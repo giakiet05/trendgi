@@ -8,7 +8,7 @@ import ErrorState from '../components/ErrorState.astro';
 import type { CardPage } from '../lib/api.ts';
 import { parseMonth, parsePage, topicPath } from '../lib/routes.ts';
 import { api, domainsEnabled, log, readDevNamespace } from '../lib/server.ts';
-import { domainName, domains, formatCompact, formatShort, sentimentLabels, statusLabels, statusTones } from '../lib/text.ts';
+import { domainName, domains, formatCompact, formatShort, sentimentLabels, trendBadge } from '../lib/text.ts';
 import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
@@ -16,7 +16,7 @@ const sp = Astro.url.searchParams;
 const month = parseMonth(sp.get('thang'));
 const pageNumber = parsePage(sp.get('trang'));
 
-const validStatuses = new Set(['ACTIVE', 'CANDIDATE', 'RISING', 'STABLE', 'FALLING', 'ENDED']);
+const validStatuses = new Set(['ACTIVE', 'RISING', 'FALLING', 'ENDED']);
 const validSentiments = new Set(['POSITIVE', 'NEUTRAL', 'NEGATIVE']);
 const validRisks = new Set(['LOW', 'MEDIUM', 'HIGH']);
 const validSorts = new Set(['featured', 'recent', 'interactions', 'items']);
@@ -86,7 +86,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
     <form method="get" action="/luu-tru" class="card filter-bar" id="explore-filter-form" aria-label="Bộ lọc xu hướng">
       {month && <input type="hidden" name="thang" value={month} />}
       <div class="filter-search">
-        <input type="search" name="q" value={q} placeholder="Tìm theo tên chủ đề hoặc từ khóa..." aria-label="Tìm kiếm chủ đề" maxlength="100" />
+        <input type="search" name="q" value={q} placeholder="Tìm theo tên chủ đề..." aria-label="Tìm kiếm chủ đề" maxlength="100" />
       </div>
       <div class="filter-controls">
         {domainsEnabled && (
@@ -98,9 +98,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
         <select name="status" aria-label="Trạng thái" data-auto-submit>
           <option value="">Tất cả trạng thái</option>
           <option value="ACTIVE" selected={status === 'ACTIVE'}>Đang diễn ra</option>
-          <option value="CANDIDATE" selected={status === 'CANDIDATE'}>Mới nổi</option>
           <option value="RISING" selected={status === 'RISING'}>Đang lên</option>
-          <option value="STABLE" selected={status === 'STABLE'}>Ổn định</option>
           <option value="FALLING" selected={status === 'FALLING'}>Đang hạ nhiệt</option>
           <option value="ENDED" selected={status === 'ENDED'}>Đã kết thúc</option>
         </select>
@@ -168,7 +166,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
               </thead>
               <tbody>
                 {page.entries.map((topic, idx) => {
-                  const dom = domainName(topic.domain);
+                  const dom = domainName(topic.domain), badge = trendBadge(topic);
                   const eng = topic.engagement;
                   const present = sourceKeys.filter(src => (topic.sources[src] ?? 0) > 0);
                   const rankNum = (page!.page - 1) * 20 + idx + 1;
@@ -181,7 +179,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
                       </div>
                     </td>
                     <td class="nowrap lb-badge-cell">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
-                    <td class="nowrap lb-badge-cell">{topic.trend ? <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span> : <span class="badge neutral">Đã kết thúc</span>}</td>
+                    <td class="nowrap lb-badge-cell"><span class:list={['badge', badge.tone]}>{badge.text}</span></td>
                     <td class="nowrap lb-badge-cell">{topic.sentiment ? <span class:list={['badge', sentimentTones[topic.sentiment] ?? 'neutral']}>{sentimentLabels[topic.sentiment] ?? topic.sentiment}</span> : <span class="muted">—</span>}</td>
                     <td class="nowrap lb-badge-cell">{topic.risk ? <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>{riskLabels[topic.risk] ?? topic.risk}</span> : <span class="muted">—</span>}</td>
                     <td class="num nowrap lb-stat-cell" data-label="Nền tảng"><strong>{present.length}/5</strong></td>

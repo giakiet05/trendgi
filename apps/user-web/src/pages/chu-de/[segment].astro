@@ -1,12 +1,10 @@
 ---
 /**
- * Topic page `/chu-de/<slug>-<shortId>`. Full analytical view: KPIs, summary, suggested actions (Marketing &
- * Social management), TrendScore breakdown (B, V, S, C, E), sentiment & risk, spread dynamics, daily/z/volume
- * charts, per-platform engagement, anonymized top comments, and representative posts.
+ * Topic page `/chu-de/<slug>-<shortId>`: figures, summary, developments, the times it was hot, suggested actions,
+ * spread, engagement per platform, anonymized top comments and representative posts.
  */
 import Base from '../../layouts/Base.astro';
 import SourceShares from '../../components/SourceShares.astro';
-import VolumeChart from '../../components/VolumeChart.astro';
 import DailyBars from '../../components/DailyBars.astro';
 import LifecycleChart from '../../components/LifecycleChart.astro';
 import WindowBars from '../../components/WindowBars.astro';
@@ -15,7 +13,7 @@ import type { TopicPage } from '../../lib/api.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
-import { domainName, domains, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones } from '../../lib/text.ts';
+import { domainName, domains, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, sentimentLabels, statusLabels, statusTones, trendBadge } from '../../lib/text.ts';
 import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
@@ -58,27 +56,19 @@ const stanceTones: Record<string, string> = {
 
 const guidance = topic?.guidance ?? null;
 const hasGuidance = Boolean(guidance && (guidance.marketing || guidance.social_management));
-const recs = topic?.recommendations ?? [];
 const pct = (v: number | null | undefined) => v == null ? '—' : `${Math.round(v * 100)}%`;
 const dynamics = topic?.dynamics ?? null;
 const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
 
-const lifecycleSteps = [
-  { key: 'CANDIDATE', label: 'Mới nổi' },
-  { key: 'RISING', label: 'Đang lên' },
-  { key: 'PEAKED', label: 'Đạt đỉnh' },
-  { key: 'FALLING', label: 'Đang hạ nhiệt' },
-  { key: 'ENDED', label: 'Đã kết thúc' },
-] as const;
-const currentStatus = topic?.trend?.status ?? (topic && topic.waves.length > 0 ? topic.waves[topic.waves.length - 1].status : 'ENDED');
-const normalizedStatus = currentStatus === 'ARCHIVED' ? 'ENDED' : currentStatus;
-const activeStepIndex = Math.max(0, lifecycleSteps.findIndex(step => step.key === normalizedStatus));
-const latestWave = topic && topic.waves.length > 0 ? topic.waves[topic.waves.length - 1] : null;
-const latestZPoint = topic?.z_series ? [...topic.z_series].reverse().find(p => p.z !== null) ?? null : null;
-const keywords = topic?.keywords ?? [];
+const lifecycleSteps = ['RISING', 'FALLING', 'ENDED'];
+const periods = topic?.trends ?? [];
+// The last period is the open trend when there is one; earlier ones are always closed.
+const latest = periods.at(-1) ?? null;
+const badge = topic && (topic.trend || latest) ? trendBadge(topic) : null;
+const activeStep = lifecycleSteps.indexOf(topic?.trend?.status ?? 'ENDED');
 type DayEventItem = { text: string; major: boolean };
 type MergedTimelineEntry =
-  | { kind: 'milestone'; at: number; rawAt: string; status: string; text: string }
+  | { kind: 'milestone'; at: number; rawAt: string; text: string }
   | { kind: 'day'; at: number; dayLabel: string; items: DayEventItem[] };
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -122,18 +112,17 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
         items: [...g.items.filter(i => i.major), ...g.items.filter(i => !i.major)],
       }));
   }
-  // Fallback for legacy trends analyzed before story_events existed.
+  // Archived topics of the previous pipeline have content updates but no dated developments.
   const steps = topic?.timeline ?? [];
   const orderedSteps = [...steps].sort((a, b) => a.at.localeCompare(b.at));
   const entries: MergedTimelineEntry[] = [];
   for (const step of orderedSteps) {
     const text = (step.development || step.summary || '').trim();
-    if (!text && !step.status) continue;
+    if (!text) continue;
     entries.push({
       kind: 'milestone',
       at: Date.parse(step.at),
       rawAt: step.at,
-      status: step.status,
       text,
     });
   }
@@ -156,8 +145,8 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             {domainMeta && <a class="domain-pill" href={`/?linh-vuc=${domainMeta.slug}`}>{domainMeta.name}</a>}
             {!domainMeta && domain && <span class="domain-pill">{domain}</span>}
             <div class="badges">
-              {topic.trend && <span class:list={['badge', statusTones[topic.trend.status] ?? 'neutral']}>{statusLabels[topic.trend.status] ?? topic.trend.status}</span>}
-              {topic.trend && topic.trend.wave > 1 && <span class="badge blue">Đợt {topic.trend.wave}</span>}
+              {badge && <span class:list={['badge', badge.tone]}>{badge.text}</span>}
+              {topic.trend && topic.trend.number > 1 && <span class="badge blue">Đợt {topic.trend.number}</span>}
               {topic.risk && <span class:list={['badge', riskTones[topic.risk] ?? 'neutral']}>Rủi ro: {riskLabels[topic.risk] ?? topic.risk}</span>}
             </div>
           </div>
@@ -232,9 +221,8 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
                   <li class:list={['timeline-step', 'timeline-milestone', { latest: idx === 0 }]}>
                     <div class="timeline-head">
                       <time class="timeline-time" datetime={entry.rawAt}>{formatDateTime(entry.rawAt)}</time>
-                      {entry.status && <span class:list={['badge', statusTones[entry.status] ?? 'neutral']}>{statusLabels[entry.status] ?? entry.status}</span>}
                     </div>
-                    {entry.text && <p class="timeline-title">{entry.text}</p>}
+                    <p class="timeline-title">{entry.text}</p>
                   </li>
                 ) : (
                   <li class:list={['timeline-step', 'timeline-day-group', { latest: idx === 0 }]}>
@@ -250,73 +238,62 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </ol>
           </section>}
 
-          {(topic.trend || topic.waves.length > 0) && <section class="card panel">
+          {latest && badge && <section class="card panel">
             <div class="section-head" style="margin:0 0 14px">
               <h2 style="margin:0">Trạng thái & vòng đời xu hướng</h2>
-              <span class:list={['badge', statusTones[normalizedStatus] ?? 'neutral']}>{statusLabels[normalizedStatus] ?? normalizedStatus}</span>
+              <span class:list={['badge', badge.tone]}>{badge.text}</span>
             </div>
             <ol class="lifecycle-stepper" aria-label="Tiến trình vòng đời xu hướng">
               {lifecycleSteps.map((step, idx) => (
-                <li class:list={['step', { done: idx < activeStepIndex, current: idx === activeStepIndex }]}>
+                <li class:list={['step', { done: idx < activeStep, current: idx === activeStep }]}>
                   <span class="step-dot" aria-hidden="true"></span>
-                  <span class="step-label">{step.label}</span>
+                  <span class="step-label">{statusLabels[step]}</span>
                 </li>
               ))}
             </ol>
             <div class="spread-grid" style="margin-top:16px">
-              <div><strong>Đợt {topic.trend?.wave ?? latestWave?.number ?? 1}</strong><span>{topic.waves.length > 1 ? `Tổng ${topic.waves.length} đợt bùng lên` : 'Đợt xu hướng hiện tại'}</span></div>
-              <div><strong>{latestWave ? formatShort(latestWave.started_at) : formatShort(topic.created_at)}</strong><span>Thời điểm phát hiện</span></div>
-              <div><strong>{latestWave?.peak_at ? formatShort(latestWave.peak_at) : (latestWave?.ended_at ? formatShort(latestWave.ended_at) : 'Chưa đạt đỉnh')}</strong><span>{latestWave?.peak_at ? 'Đạt đỉnh' : (latestWave?.ended_at ? 'Kết thúc' : 'Mốc cao điểm')}</span></div>
-              <div><strong>{latestZPoint?.z != null ? `${latestZPoint.z.toFixed(1)}σ` : `${platforms}/5`}</strong><span>{latestZPoint?.z != null ? 'Mức bất thường (z-score)' : 'Nền tảng phủ sóng'}</span></div>
+              <div><strong>Đợt {latest.number}</strong><span>{periods.length > 1 ? `Tổng ${periods.length} đợt bùng lên` : 'Lần đầu thành xu hướng'}</span></div>
+              <div><strong>{formatShort(latest.started_at)}</strong><span>Thành xu hướng</span></div>
+              <div><strong>{formatNumber(latest.peak_posts)} bài</strong><span>Cao nhất trong 24 giờ{latest.peak_at ? ` · ${formatShort(latest.peak_at)}` : ''}</span></div>
+              <div><strong>{latest.ended_at ? formatShort(latest.ended_at) : `${topic.items_24h != null ? formatNumber(topic.items_24h) : '—'} bài`}</strong><span>{latest.ended_at ? 'Kết thúc' : 'Trong 24 giờ gần nhất'}</span></div>
             </div>
           </section>}
 
-          {(hasGuidance || recs.length > 0) && <section class="card panel">
+          {hasGuidance && <section class="card panel">
             <h2>Gợi ý hành động</h2>
-            {hasGuidance ? (
-              <div class="guidance-widget">
-                <div class="guidance-tabs" role="tablist" aria-label="Đối tượng hành động">
-                  <button type="button" role="tab" class="g-tab active" data-gtab="marketing" aria-selected="true">Marketing</button>
-                  <button type="button" role="tab" class="g-tab" data-gtab="social" aria-selected="false">Quản trị xã hội</button>
-                </div>
-                {(['marketing', 'social'] as const).map(tabKey => {
-                  const g = tabKey === 'marketing' ? guidance?.marketing : guidance?.social_management;
-                  const stance = g?.stance ?? null;
-                  const conf = stance && g?.probabilities ? g.probabilities[stance] : undefined;
-                  return <div class:list={['g-panel', { hidden: tabKey !== 'marketing' }]} data-gpanel={tabKey} role="tabpanel">
-                    {g ? <>
-                      {(stance || g.rationale) && <div class:list={['guidance-callout', stance ? `tone-${stanceTones[stance] ?? 'neutral'}` : 'tone-neutral']}>
-                        {stance && <div class="guidance-head">
-                          <strong>{stanceHeadings[stance] ?? stance}</strong>
-                          {conf != null && <small>{Math.round(conf * 100)}% độ tin cậy</small>}
-                        </div>}
-                        {g.rationale && <p class="prose" style="margin:6px 0 0">{g.rationale}</p>}
-                      </div>}
-                      {g.actions.length > 0 && <ul class="events">{g.actions.map(act => <li>{act}</li>)}</ul>}
-                    </> : <p class="muted">Chưa có khuyến nghị cho nhóm này.</p>}
-                  </div>;
-                })}
+            <div class="guidance-widget">
+              <div class="guidance-tabs" role="tablist" aria-label="Đối tượng hành động">
+                <button type="button" role="tab" class="g-tab active" data-gtab="marketing" aria-selected="true">Marketing</button>
+                <button type="button" role="tab" class="g-tab" data-gtab="social" aria-selected="false">Quản trị xã hội</button>
               </div>
-            ) : (
-              <ul class="events">{recs.map(rec => <li>{rec}</li>)}</ul>
-            )}
+              {(['marketing', 'social'] as const).map(tabKey => {
+                const g = tabKey === 'marketing' ? guidance?.marketing : guidance?.social_management;
+                const stance = g?.stance ?? null;
+                return <div class:list={['g-panel', { hidden: tabKey !== 'marketing' }]} data-gpanel={tabKey} role="tabpanel">
+                  {g ? <>
+                    {(stance || g.rationale) && <div class:list={['guidance-callout', stance ? `tone-${stanceTones[stance] ?? 'neutral'}` : 'tone-neutral']}>
+                      {stance && <div class="guidance-head">
+                        <strong>{stanceHeadings[stance] ?? stance}</strong>
+                      </div>}
+                      {g.rationale && <p class="prose" style="margin:6px 0 0">{g.rationale}</p>}
+                    </div>}
+                    {g.actions.length > 0 && <ul class="events">{g.actions.map(act => <li>{act}</li>)}</ul>}
+                  </> : <p class="muted">Chưa có khuyến nghị cho nhóm này.</p>}
+                </div>;
+              })}
+            </div>
           </section>}
 
-          {topic.lifecycle && topic.lifecycle.length > 0 && <section class="card panel">
-            <h2>Vòng đời xu hướng</h2>
-            <LifecycleChart points={topic.lifecycle} preTrendShare={topic.pre_trend_share} endLevel={topic.end_level}/>
-            <p class="note">Tỷ trọng bài viết của chủ đề trên tổng lượng bài 24 giờ, từ lúc nhen nhóm qua các giai đoạn vòng đời.</p>
+          {topic.lifecycle && topic.lifecycle.length > 1 && <section class="card panel">
+            <h2>Mức độ thảo luận</h2>
+            <LifecycleChart points={topic.lifecycle}/>
+            <p class="note">Số bài đăng trong 24 giờ trước mỗi lần cập nhật. Phần tô màu là lúc chủ đề đang là xu hướng.</p>
           </section>}
 
           {topic.daily && topic.daily.length > 0 && <section class="card panel">
             <h2>Bài viết theo ngày & nền tảng</h2>
             <DailyBars days={topic.daily}/>
           </section>}
-
-          <section class="card panel">
-            <h2>Mức độ thảo luận</h2>
-            <VolumeChart points={topic.volume}/>
-          </section>
 
           {dynamics && <section class="card panel">
             <h2>Mức độ lan truyền</h2>
@@ -332,13 +309,13 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </>}
           </section>}
 
-          {topic.waves.length > 1 && <section class="card panel">
+          {periods.length > 1 && <section class="card panel">
             <h2>Các đợt bùng lên</h2>
             <div class="waves">
-              {[...topic.waves].reverse().map(wave => (
-                <div class:list={['wave', { ended: wave.status === 'ENDED' }]}>
-                  <strong>Đợt {wave.number} <span class:list={['badge', statusTones[wave.status] ?? 'neutral']}>{statusLabels[wave.status] ?? wave.status}</span></strong>
-                  <span class="muted">từ {formatShort(wave.started_at)}{wave.peak_at ? ` · đỉnh ${formatShort(wave.peak_at)}` : ''}{wave.ended_at ? ` · kết thúc ${formatShort(wave.ended_at)}` : ''}</span>
+              {[...periods].reverse().map(period => (
+                <div class:list={['wave', { ended: period.status === 'ENDED' }]}>
+                  <strong>Đợt {period.number} <span class:list={['badge', statusTones[period.status] ?? 'neutral']}>{statusLabels[period.status] ?? period.status}</span></strong>
+                  <span class="muted">từ {formatShort(period.started_at)}{period.peak_at ? ` · đỉnh ${formatNumber(period.peak_posts)} bài lúc ${formatShort(period.peak_at)}` : ''}{period.ended_at ? ` · kết thúc ${formatShort(period.ended_at)}` : ''}</span>
                 </div>
               ))}
             </div>
@@ -378,19 +355,6 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
         </div>
 
         <aside class="side">
-          {topic.sentiment_breakdown && <section class="card panel">
-            <h2>Phân bố sắc thái</h2>
-            <div class="sentiment-bar">
-              <span class="seg-pos" style={`width:${topic.sentiment_breakdown.positive * 100}%`}></span>
-              <span class="seg-neu" style={`width:${topic.sentiment_breakdown.neutral * 100}%`}></span>
-              <span class="seg-neg" style={`width:${topic.sentiment_breakdown.negative * 100}%`}></span>
-            </div>
-            <div class="sentiment-legend">
-              <span><i class="dot" style="background:#16a34a"></i> Tích cực <strong>{Math.round(topic.sentiment_breakdown.positive * 100)}%</strong></span>
-              <span><i class="dot" style="background:#94a3b8"></i> Trung lập <strong>{Math.round(topic.sentiment_breakdown.neutral * 100)}%</strong></span>
-              <span><i class="dot" style="background:#dc2626"></i> Tiêu cực <strong>{Math.round(topic.sentiment_breakdown.negative * 100)}%</strong></span>
-            </div>
-          </section>}
           <section class="card panel"><h2>Phân bố nền tảng</h2><SourceShares counts={topic.sources}/></section>
           {topic.engagement && engagementSources.length > 0 && <section class="card panel">
             <h2>Tương tác theo nền tảng</h2>
@@ -408,7 +372,6 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </div>
             <p class="note">Lượt xem TikTok thường cao hơn nhiều bậc so với các nền tảng khác; hãy so sánh riêng từng nền tảng. Báo chí không có số liệu tương tác.</p>
           </section>}
-          {keywords.length > 0 && <section class="card panel"><h2>Từ khóa nổi bật</h2><div class="chip-list">{keywords.map(kw => <span class="tag">{kw}</span>)}</div></section>}
           {topic.entities.length > 0 && <section class="card panel"><h2>Liên quan đến</h2><div class="chip-list">{topic.entities.map(entity => <span class="tag">{entity}</span>)}</div></section>}
           {topic.related.length > 0 && <section class="card panel"><h2>Chủ đề liên quan</h2><div class="related">{topic.related.map(link => <a href={topicPath(link)}>{link.name}</a>)}</div></section>}
         </aside>

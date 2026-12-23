@@ -1,14 +1,10 @@
 /** Vietnamese labels and formatting for the public site. Times are shown in Vietnam time (UTC+7, no DST). */
 
-/** Vietnamese names of trend lifecycle statuses. */
-export const statusLabels: Readonly<Record<string, string>> = {
-  PRE_TREND: 'Nhen nhóm', CANDIDATE: 'Mới nổi', RISING: 'Đang lên', STABLE: 'Ổn định', PEAKED: 'Ổn định', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc',
-};
+/** Vietnamese names of trend statuses; NONE marks runs in which a topic was not trending. */
+export const statusLabels: Readonly<Record<string, string>> = { RISING: 'Đang lên', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc', NONE: 'Chưa thành xu hướng' };
 
 /** CSS tone of a status badge. */
-export const statusTones: Readonly<Record<string, string>> = {
-  PRE_TREND: 'neutral', CANDIDATE: 'blue', RISING: 'green', STABLE: 'amber', PEAKED: 'amber', FALLING: 'neutral', ENDED: 'neutral',
-};
+export const statusTones: Readonly<Record<string, string>> = { RISING: 'green', FALLING: 'amber', ENDED: 'neutral', NONE: 'neutral' };
 
 /** Dominant sentiment as a sentence fragment (plan v0.9.1 section 3.16: a model judgement, never a share). */
 export const sentimentLabels: Readonly<Record<string, string>> = {
@@ -81,6 +77,20 @@ export function formatNumber(value: number): string {
 export function formatCompact(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} triệu`;
   return formatNumber(value);
+}
+
+/** How long a closed trend is still called "just ended". */
+const justEndedMs = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Badge of a topic: its open trend, or how long ago the last one ended.
+ * @param topic Trend state and end time as the API returns them.
+ * @param now Current time in milliseconds.
+ */
+export function trendBadge(topic: { trend: { status: string } | null; ended_at?: string | null }, now = Date.now()): { text: string; tone: string } {
+  const status = topic.trend?.status ?? 'ENDED';
+  const recent = !topic.trend && topic.ended_at && now - Date.parse(topic.ended_at) <= justEndedMs;
+  return { text: recent ? 'Vừa kết thúc' : statusLabels[status] ?? status, tone: statusTones[status] ?? 'neutral' };
 }
 
 /**

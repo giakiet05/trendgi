@@ -3,8 +3,8 @@
  * `apps/server/internal/publication/dto.go`; only allowlisted fields exist there.
  */
 
-/** Open trend state shown as a badge. */
-export interface TrendBadge { status: string; wave: number }
+/** State of a topic's open trend; `number` says how many times the topic has been hot, this time included. */
+export interface TrendBadge { status: string; number: number; started_at: string }
 
 /** Per-platform observed engagement metrics on the public site; null means unreported (e.g. News). */
 export interface PublicSourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
@@ -18,27 +18,9 @@ export interface PublicEngagement {
   by_source: Record<string, PublicSourceEngagement>;
 }
 
-/** TrendScore component weights used during evaluation. */
-export interface PublicScoreWeights { burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
-
-/** 0-100 TrendScore and its five 0-1 components (B, V, S, C, E). */
-export interface PublicTrendScore {
-  score: number | null;
-  burst: number | null;
-  velocity: number | null;
-  spread: number | null;
-  coverage: number | null;
-  engagement: number | null;
-  weights?: PublicScoreWeights | null;
-}
-
-/** Sentiment probability distribution across positive, neutral and negative classes. */
-export interface PublicSentiment { positive: number; neutral: number; negative: number }
-
 /** Actionable guidance for one audience (Marketing or Social Management). */
 export interface PublicAudienceGuidance {
   stance: string | null;
-  probabilities?: Record<string, number>;
   rationale: string | null;
   actions: string[];
 }
@@ -69,18 +51,15 @@ export interface PublicDynamics {
 /** Member posts on one local calendar day (YYYY-MM-DD, UTC+7) per source. */
 export interface PublicDailyCount { date: string; counts: Record<string, number> }
 
-/** Unusual activity (z-score) and lifecycle status at one evaluation. */
-export interface PublicZPoint { at: string; z: number | null; status: string }
-
-/** One chronological point on a trend's lifecycle curve, including pre-trend buildup. */
+/** One run on a topic's activity curve: posts of the 24 hours before `at`. */
 export interface PublicLifecyclePoint {
   at: string;
-  share_24h: number | null;
-  smoothed_share_24h?: number | null;
+  posts: number;
+  /** RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise. */
   status: string;
 }
 
-/** One deduplicated dated development of a trend's story. */
+/** One dated development of a topic's story. */
 export interface PublicStoryEvent {
   date: string | null;
   text: string;
@@ -88,21 +67,15 @@ export interface PublicStoryEvent {
   first_seen_at: string;
 }
 
-/** One chronological development snapshot of a trend. */
-export interface PublicTimelineStep {
-  at: string;
-  status: string;
-  development: string | null;
-  summary: string | null;
-  key_events: string[];
-}
+/** One chronological content update of a topic. */
+export interface PublicTimelineStep { at: string; development: string | null; summary: string | null }
 
 /** One topic in a ranking or list. */
 export interface TopicCard {
   short_id: string; slug: string; name: string; domain: string | null; rank: number | null; previous_rank: number | null;
-  pinned: boolean; items: number; items_24h?: number | null; score?: number | null; sentiment?: string | null; risk?: string | null;
+  pinned: boolean; items: number; items_24h?: number | null; sentiment?: string | null; risk?: string | null;
   sources: Record<string, number>; engagement?: PublicEngagement | null;
-  trend: TrendBadge | null; development: string | null; summary: string | null; last_seen_at: string;
+  trend: TrendBadge | null; ended_at?: string | null; development: string | null; summary: string | null; last_seen_at: string;
 }
 
 /** Optional filters for the Explore / Archive endpoint. */
@@ -118,8 +91,8 @@ export interface ArchiveFilters {
 /** The "Hot nhất" ranking. */
 export interface Ranking { kind: string; evaluated_at: string | null; previous_evaluated_at: string | null; entries: TopicCard[] }
 
-/** One heating-up episode of a topic. */
-export interface Wave { number: number; status: string; started_at: string; peak_at: string | null; ended_at: string | null }
+/** One period in which a topic was hot. */
+export interface TrendPeriod { number: number; status: string; started_at: string; peak_posts: number; peak_at: string | null; ended_at: string | null }
 
 /** One source post behind a topic. */
 export interface Evidence { title: string | null; source: string; channel: string; url: string; published_at: string | null; interactions: number | null }
@@ -133,25 +106,17 @@ export interface PublicComment { text: string; source: string; likes: number | n
 /** A topic page. */
 export interface TopicPage extends TopicCard {
   created_at: string;
-  keywords?: string[];
   key_events: string[];
   timeline?: PublicTimelineStep[];
   story_events?: PublicStoryEvent[];
   entities: string[];
   sentiment: string | null;
-  sentiment_breakdown?: PublicSentiment | null;
   risk?: string | null;
-  latest_score?: PublicTrendScore | null;
   guidance?: PublicGuidance | null;
-  recommendations?: string[];
   dynamics?: PublicDynamics | null;
-  waves: Wave[];
-  volume: { at: string; items: number }[];
+  trends: TrendPeriod[];
   daily?: PublicDailyCount[];
-  z_series?: PublicZPoint[];
   lifecycle?: PublicLifecyclePoint[];
-  pre_trend_share?: number | null;
-  end_level?: number | null;
   evidence: Evidence[];
   comments?: PublicComment[];
   related: TopicLink[];
