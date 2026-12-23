@@ -179,6 +179,13 @@ class FollowTests(unittest.TestCase):
         self.assertEqual(follow_trend(before, own, T, hidden=False, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
         self.assertEqual(follow_trend(before, own, T, hidden=False, down={}, params=RULES).status, FALLING)
 
+    def test_a_trend_without_posts_is_not_rising(self) -> None:
+        """Zero posts mean falling, unless a source is down and the zero proves nothing."""
+
+        self.assertEqual(self.follow(0, 0).status, FALLING)
+        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T), [], T, hidden=False, down={}, params=RULES).status, FALLING)
+        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T), [], T, hidden=False, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
+
     def test_hidden_topic_ends_at_once(self) -> None:
         """Hiding a topic ends its trend however hot it is, also during an outage."""
 

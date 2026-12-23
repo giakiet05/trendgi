@@ -168,8 +168,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.posts("bao", 30, at=late)
         outcome = world.run(late)
         row = self.db["topic_observations"].find_one({"_id": f"{outcome.run_id}:{topic['_id']}"})
-        # Zero against zero is no change, so after a nine-day gap between runs the label stays as it was.
-        self.assertEqual((row["posts"], row["posts_24h"], row["low_streak"], row["trend_status"]), (0, 0, 1, "RISING"))
+        self.assertEqual((row["posts"], row["posts_24h"], row["low_streak"], row["trend_status"]), (0, 0, 1, "FALLING"))
 
     def test_source_outage_does_not_end_a_trend(self) -> None:
         """Without crawls the quiet streak is frozen and marked; the same silence with live crawlers counts."""

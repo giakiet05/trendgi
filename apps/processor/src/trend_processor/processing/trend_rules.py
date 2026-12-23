@@ -230,6 +230,9 @@ def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: 
         low_streak = before.low_streak if down else before.low_streak + 1
     if low_streak >= params.close_after_runs and not down:
         return TrendState(ENDED, low_streak, peak_posts, peak_at, COOLED_DOWN)
+    if today.posts == 0 and not down:
+        # Two empty days in a row are no change, which would keep a trend without posts rising.
+        return TrendState(FALLING, low_streak, peak_posts, peak_at)
     live = [post for post in topic_posts if post.source not in down]
     current, previous = count_window(live, evaluated_at).posts, count_window(live, evaluated_at, 1).posts
     return TrendState(direction(before.status, current, previous, params.direction_min_change), low_streak, peak_posts, peak_at)

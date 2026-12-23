@@ -21,7 +21,7 @@
 1. Xét trend đã mở từ trước run này. Đếm bài 24 giờ gần nhất và 24 giờ liền trước, theo **giờ đăng bài**, tính lùi từ mốc thời gian của run. Cao hơn đỉnh cũ thì ghi đỉnh mới, chỉ để hiển thị.
 2. Người dùng ẩn topic thì kết thúc trend.
 3. Dưới 20 bài ở 8 run liền thì kết thúc. Lên lại từ 20 trong lúc đó thì đếm lại từ đầu, vẫn là trend cũ.
-4. Còn lại: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ.
+4. Còn lại: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ. Riêng 0 bài mà không có nguồn nào sập thì luôn là đang giảm.
 
 Trend đã kết thúc không mở lại. Topic nóng lại thì mở trend mới; bùng lại khi chưa nguội thì vẫn là trend cũ.
 
