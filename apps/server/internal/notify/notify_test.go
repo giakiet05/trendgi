@@ -170,7 +170,6 @@ func (r *stubReader) ListCooledTrends(_ context.Context, ids []string) ([]TrendA
 	return cooled, nil
 }
 
-
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -345,7 +344,7 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 			{Source: "threads", Posts24h: 0, Runs24h: 0, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 		},
 		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, FallingTrends: 1,
-		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "FALLING", Posts24h: 1204}},
+		TopTrends:      []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "FALLING", Posts24h: 1204}},
 		ActiveKeywords: 15, ActivatedKeywords24h: 4, ArchivedKeywords24h: 2, PendingProposals: 3,
 		LatestBackupStatus: "SUCCEEDED",
 	}}

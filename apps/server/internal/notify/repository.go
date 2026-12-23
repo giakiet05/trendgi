@@ -14,15 +14,15 @@ import (
 )
 
 const (
-	settingsDocID           = "current"
-	pipelineRunsCollection  = "pipeline_runs"
-	topicsCollection        = "topics"
-	trendsCollection        = "trends"
-	keywordsCollection      = "scraper_keywords"
-	proposalsCollection     = "keyword_proposals"
-	scraperRunsCollection   = "scraper_runs"
-	backupRunsCollection    = "backup_runs"
-	digestTopTrendsLimit    = 5
+	settingsDocID          = "current"
+	pipelineRunsCollection = "pipeline_runs"
+	topicsCollection       = "topics"
+	trendsCollection       = "trends"
+	keywordsCollection     = "scraper_keywords"
+	proposalsCollection    = "keyword_proposals"
+	scraperRunsCollection  = "scraper_runs"
+	backupRunsCollection   = "backup_runs"
+	digestTopTrendsLimit   = 5
 )
 
 // SettingsStore persists the single notification_settings document.
@@ -139,15 +139,15 @@ func (r *Repository) casUpdateSettings(ctx context.Context, expectedRevision int
 		"revision": expectedRevision,
 	}, bson.M{
 		"$set": bson.M{
-			"email_enabled":    update.EmailEnabled,
-			"email_recipients": nonNilStrings(update.EmailRecipients),
-			"telegram_enabled": update.TelegramEnabled,
+			"email_enabled":     update.EmailEnabled,
+			"email_recipients":  nonNilStrings(update.EmailRecipients),
+			"telegram_enabled":  update.TelegramEnabled,
 			"telegram_chat_ids": nonNilStrings(update.TelegramChatIDs),
-			"on_auto_approve":  update.OnAutoApprove,
-			"on_alerts":        update.OnAlerts,
-			"on_new_trend":     update.OnNewTrend,
-			"digest":           update.Digest,
-			"updated_at":       updatedAt,
+			"on_auto_approve":   update.OnAutoApprove,
+			"on_alerts":         update.OnAlerts,
+			"on_new_trend":      update.OnNewTrend,
+			"digest":            update.Digest,
+			"updated_at":        updatedAt,
 		},
 		"$inc": bson.M{"revision": int64(1)},
 	}, opts).Decode(&updated)

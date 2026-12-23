@@ -666,7 +666,7 @@ func (s *Service) AdminTopics(ctx context.Context, view AdminView) ([]AdminTopic
 		return nil, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:AdminTopics:"+string(key), 30*time.Second, func(c context.Context) ([]AdminTopicRow, error) {
-		return s.uncachedAdminTopics(c, view)
+		return s.uncachedAdminTopics(withCallerNamespace(c, ctx), view)
 	})
 }
 
@@ -709,7 +709,7 @@ func (s *Service) AdminTopic(ctx context.Context, topicID string) (AdminTopicRow
 		return AdminTopicRow{}, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:AdminTopic:"+string(key), 30*time.Second, func(c context.Context) (AdminTopicRow, error) {
-		return s.uncachedAdminTopic(c, topicID)
+		return s.uncachedAdminTopic(withCallerNamespace(c, ctx), topicID)
 	})
 }
 
@@ -735,7 +735,7 @@ func (s *Service) Summary(ctx context.Context) (AdminSummary, error) {
 		return AdminSummary{}, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:Summary:"+string(key), 30*time.Second, func(c context.Context) (AdminSummary, error) {
-		return s.uncachedSummary(c)
+		return s.uncachedSummary(withCallerNamespace(c, ctx))
 	})
 }
 

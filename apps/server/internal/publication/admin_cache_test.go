@@ -140,3 +140,47 @@ func TestAdminReadsUseAPICache(t *testing.T) {
 		t.Fatalf("topicReads after invalidate = %d, want 4", store.topicReads)
 	}
 }
+
+// namespacePubStore records the backtest namespace every snapshot read was asked for.
+type namespacePubStore struct {
+	*fakeStore
+	scopes []any
+}
+
+// Topics records the namespace of ctx and returns the fake topics.
+func (s *namespacePubStore) Topics(ctx context.Context) ([]TopicRecord, error) {
+	s.scopes = append(s.scopes, namespaceScope(ctx))
+	return s.fakeStore.Topics(ctx)
+}
+
+// TestAdminReadsKeepTheBacktestNamespaceThroughTheCache guards against the detached loader context reading live data.
+func TestAdminReadsKeepTheBacktestNamespaceThroughTheCache(t *testing.T) {
+	store := &namespacePubStore{fakeStore: &fakeStore{rules: DefaultRules()}}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc, err := NewService(store, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := apicache.New(&pubMemCache{gen: 1, data: map[string][]byte{}}, logger)
+	defer func() { _ = cache.Close() }()
+	svc.SetAPICache(cache)
+
+	ctx := WithNamespace(context.Background(), "series-1")
+	if _, err := svc.AdminTopics(ctx, ViewLive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AdminTopic(ctx, "missing"); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("AdminTopic error = %v, want ErrTopicNotFound", err)
+	}
+	if _, err := svc.Summary(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.scopes) != 3 {
+		t.Fatalf("snapshot reads = %d, want 3", len(store.scopes))
+	}
+	for i, scope := range store.scopes {
+		if scope != "series-1" {
+			t.Fatalf("read %d used namespace %v, want series-1", i, scope)
+		}
+	}
+}

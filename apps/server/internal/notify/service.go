@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	defaultAlertCooldown     = 60 * time.Minute
-	firstDigestGraceWindow   = 15 * time.Minute
-	defaultSendTimeout       = 25 * time.Second
+	defaultAlertCooldown   = 60 * time.Minute
+	firstDigestGraceWindow = 15 * time.Minute
+	defaultSendTimeout     = 25 * time.Second
 )
 
 // Options lets tests inject deterministic clocks, cooldowns and URLs.
