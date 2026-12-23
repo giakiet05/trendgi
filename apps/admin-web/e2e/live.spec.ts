@@ -13,7 +13,7 @@ test('browser controls real Go server and News scraper',async({page},testInfo)=>
   await page.getByLabel('Worker count').fill('1');
   await page.getByLabel('Request timeout (seconds)').fill('8');
   await page.getByLabel('Interval (minutes)').fill('45');
-  await page.getByRole('button',{name:'Save configuration'}).click();
+  await page.getByRole('button',{name:'Save parameters'}).click();
   await expect(page.getByRole('status')).toContainText('Saved revision 2');
   await page.getByRole('tab',{name:'Seed channels'}).click();
   await page.getByRole('button',{name:'Add seed',exact:true}).click();

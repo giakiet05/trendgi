@@ -105,6 +105,13 @@ describe('demo pipeline and persistence',()=>{
     expect(demoSnapshot().version).toBe(7);
   });
   it('builds demo topics whose size, source mix and daily activity agree',()=>{resetDemo();for(const topic of demoSnapshot().topics){const daily=topic.daily.reduce((sum,entry)=>sum+Object.values(entry.counts).reduce((a,b)=>a+(b??0),0),0);expect(topic.size).toBe(daily);expect(Object.values(topic.sources).reduce((a,b)=>a+(b??0),0)).toBe(topic.size);expect(topic.representative_ids.length).toBe(3);}});
+  it('reads its own saved data back after a reload', async () => {
+    const id = demoSnapshot().topics[0].id;
+    vi.resetModules();
+    const reloaded = await import('./demo-store');
+    expect(reloaded.demoSnapshot().topics[0].id).toBe(id);
+    expect(reloaded.demoStorageWarning()).toBeNull();
+  });
   it('retains session functionality when local storage is unavailable',()=>{vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('quota');});updateDemo(s=>{s.configs[0].is_enabled=false;});expect(demoSnapshot().configs[0].is_enabled).toBe(false);expect(demoStorageWarning()).toContain('Could not save');});
   it('resets only namespaced demo data',()=>{localStorage.setItem('unrelated','keep');const id=demoSnapshot().topics[0].id;resetDemo();expect(demoSnapshot().topics[0].id).not.toBe(id);expect(localStorage.getItem('unrelated')).toBe('keep');});
 });

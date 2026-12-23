@@ -7,12 +7,12 @@ import { useT } from '../../lib/i18n';
 
 /** What each outcome of the opening rules means (docs/pipeline-overhaul-1/detect-trends.md). */
 export const openingText: Record<TrendOpening['reason'], string> = {
-  confirmed: 'Enough posts, channels and sources, and the topic was already confirmed by an earlier run.',
-  growing: 'Enough posts, channels and sources, and the topic grew fast enough for a new one.',
+  confirmed: 'Enough posts, channels and sources, and the LLM confirmed the topic as one story.',
+  growing: 'Enough posts, channels and sources, and the topic grew fast enough for one the LLM has not confirmed.',
   few_posts: 'Too few posts in 24 hours.',
   few_channels: 'Too few channels post about it.',
   few_sources: 'Too few sources carry it.',
-  not_growing: 'The topic is new and did not grow fast enough.',
+  not_growing: 'The LLM has not confirmed the topic, and it did not grow fast enough.',
 };
 /** Why a source counts as down. */
 const outageText: Record<OutageReason, string> = { NO_CRAWL: 'no successful crawl', LOW_VOLUME: 'far fewer posts than usual' };

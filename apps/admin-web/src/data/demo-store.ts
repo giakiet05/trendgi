@@ -14,7 +14,7 @@ function validState(value: unknown): value is DemoState {
   if (!value || typeof value !== 'object') return false;
   const record = value as Record<string, unknown>;
   return record.version === 7 && typeof record.updated_at === 'string' && ['configs', 'seeds', 'keywords', 'runs', 'topics', 'trends', 'items', 'pipelineRuns', 'proposals'].every(key => Array.isArray(record[key])) &&
-    (record.configs as DemoState['configs']).length === 4 && (record.configs as DemoState['configs']).every(c => c && sources.includes(c.source) && typeof c.revision === 'number' && c.schedule && typeof c.schedule.timezone === 'string') &&
+    (record.configs as DemoState['configs']).length === sources.length && (record.configs as DemoState['configs']).every(c => c && sources.includes(c.source) && typeof c.revision === 'number' && c.schedule && typeof c.schedule.timezone === 'string') &&
     (record.topics as DemoState['topics']).every(t => t && typeof t.name === 'string' && typeof t.size === 'number' && [t.observations, t.events, t.daily, t.representative_ids, t.sample_ids].every(Array.isArray)) &&
     (record.trends as DemoState['trends']).every(t => t && typeof t.started_at === 'string' && Array.isArray(t.observations)) &&
     (record.items as DemoState['items']).every(t => t && typeof t.id === 'string' && Array.isArray(t.observations));

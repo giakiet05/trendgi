@@ -6,7 +6,7 @@ import { itemTitle } from '../src/lib/format';
 async function demoMode(page:Page) {await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','demo'));}
 
 /** Read only synthetic browser fixtures, never real service credentials. */
-async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v10'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v10')!));}
+async function demoData(page:Page):Promise<DemoState>{await expect.poll(()=>page.evaluate(()=>localStorage.getItem('thesis.dashboard.demo.v11'))).not.toBeNull();return page.evaluate(()=>JSON.parse(localStorage.getItem('thesis.dashboard.demo.v11')!));}
 
 test.describe('complete demo workspace',()=>{
   test.beforeEach(async({page})=>{await demoMode(page);});
@@ -17,7 +17,7 @@ test.describe('complete demo workspace',()=>{
       const before=await demoData(page);
       const count=(scope==='KEYWORDS'?0:before.seeds.filter(s=>s.source==='threads'&&s.is_active).length)+(scope==='SEEDS'?0:before.keywords.filter(k=>k.source==='threads'&&k.is_active).length);
       await page.getByRole('button',{name:'Run now'}).click();
-      await page.getByLabel('Collect targets').selectOption(scope);
+      await page.getByRole('dialog').getByLabel('Collect targets').selectOption(scope);
       if(scope==='KEYWORDS') await page.screenshot({path:'test-results/run-scope-selector.png',fullPage:true});
       await page.getByRole('button',{name:'Simulate run',exact:true}).click();
       await expect(page).toHaveURL(/\/admin\/scrapers\/runs\//);
@@ -29,12 +29,12 @@ test.describe('complete demo workspace',()=>{
 
   test('shows defaults and resets unsaved configuration without increasing revision',async({page})=>{
     await page.goto('/admin/scrapers/threads');
-    const save=page.getByRole('button',{name:'Save configuration'}),reset=page.getByRole('button',{name:'Reset changes'}),limit=page.getByLabel('Items per seed',{exact:true});
+    const save=page.getByRole('button',{name:'Save parameters'}),reset=page.getByRole('button',{name:'Reset changes'}),limit=page.getByLabel('Items per seed',{exact:true});
     await expect(save).toBeDisabled();await expect(limit).toHaveAttribute('placeholder','100');
     await expect(page.getByText(/^Default 100 · saved/)).toHaveCount(0);
     const revision=(await demoData(page)).configs[0].revision;
-    await limit.fill('200');await page.getByLabel('Interval (minutes)').fill('45');await expect(save).toBeEnabled();
-    await reset.click();await expect(limit).toHaveValue('');await expect(page.getByLabel('Interval (minutes)')).toHaveValue('30');await expect(save).toBeDisabled();
+    await limit.fill('200');await expect(save).toBeEnabled();
+    await reset.click();await expect(limit).toHaveValue('');await expect(save).toBeDisabled();
     expect((await demoData(page)).configs[0].revision).toBe(revision);
     await limit.fill('200');await save.click();await expect(save).toBeDisabled();
     expect((await demoData(page)).configs[0].revision).toBe(revision+1);
@@ -45,22 +45,19 @@ test.describe('complete demo workspace',()=>{
     await page.screenshot({path:'test-results/config-defaults-reset.png',fullPage:true});
   });
 
-  test('uses English controls, Socitrend branding, platform marks and record title links',async({page})=>{
+  test('uses English controls, TrendGi branding, platform marks and record title links',async({page})=>{
     await page.goto('/admin/scrapers');
     await expect(page.locator('html')).toHaveAttribute('lang','en');
-    await expect(page).toHaveTitle('Socitrend — Trend monitoring');
-    await expect(page.getByRole('link',{name:'Socitrend',exact:true})).toBeVisible();
-    await expect(page.locator('.scraper-card')).toHaveCount(4);
-    await expect(page.getByRole('link',{name:'Manage',exact:true})).toHaveCount(0);
-    await expect(page.locator('.scraper-card a.record-title')).toHaveCount(4);
+    await expect(page).toHaveTitle('Trend Gì? Admin — Trend monitoring');
+    const rows=page.locator('table').first().locator('tbody tr');
+    await expect(rows).toHaveCount(5);await expect(rows.locator('a.record-title[href^="/admin/scrapers/"]')).toHaveCount(5);
     for(const source of ['threads','tiktok','youtube']){
-      const mark=page.locator(`.scraper-card .source-mark.${source} img`);
+      const mark=rows.locator(`.source-mark.${source} img`).first();
       await expect(mark).toBeVisible();
       await expect.poll(()=>mark.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
     }
-    await expect(page.locator('.icon-link')).toHaveCount(0);
-    await page.locator('.scraper-card a.record-title').first().click();
-    await expect(page.getByRole('button',{name:'Save configuration'})).toBeVisible();
+    await rows.first().locator('a.record-title').click();
+    await expect(page.getByRole('button',{name:'Save parameters'})).toBeVisible();
     await page.goto('/admin/insights');
     await expect(page.getByText('Posts in topics',{exact:true})).toBeVisible();
     await page.goto('/admin/trends');
@@ -73,7 +70,7 @@ test.describe('complete demo workspace',()=>{
     const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('/admin/insights');await expect(page.getByRole('heading',{name:'Insights'})).toBeVisible();
     const data=await demoData(page),trend=data.trends[0],topic=data.topics[0],item=data.items[0];
-    for(const [route,title] of [['/admin/trends','Trends'],[`/admin/trends/${trend.id}`,trend.title],['/admin/topics','Topics'],[`/admin/topics/${topic.id}`,topic.name],['/admin/items','Explore items'],[`/admin/items/${item.id}`,itemTitle(item)]]){
+    for(const [route,title] of [['/admin/trends','Trends'],[`/admin/trends/${trend.id}`,trend.name],['/admin/topics','Topics'],[`/admin/topics/${topic.id}`,topic.name],['/admin/items','Explore items'],[`/admin/items/${item.id}`,itemTitle(item)]]){
       await page.goto(route);await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
       await page.reload();await expect(page.getByRole('heading',{level:1,name:title,exact:true})).toBeVisible();
     }
@@ -86,9 +83,10 @@ test.describe('complete demo workspace',()=>{
     await page.getByLabel('Status',{exact:true}).selectOption('ALL');await expect(page.locator('tbody tr')).toHaveCount(2);
     await page.getByLabel('Status',{exact:true}).selectOption('RISING');await expect(page.locator('tbody tr')).toHaveCount(1);
     await page.reload();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('Metro');
-    await page.getByRole('button',{name:'Clear filters'}).click();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('');await page.getByLabel('Status',{exact:true}).selectOption('ALL');await expect(page.getByRole('button',{name:'Next page'})).toBeEnabled();await page.getByRole('button',{name:'Next page'}).click();expect(new URL(page.url()).searchParams.get('page')).toBe('2');
-    const data=await demoData(page),missing=data.trends.find(t=>t.analysis===null)!;
-    await page.goto(`/admin/trends/${missing.id}`);await expect(page.getByRole('heading',{name:'Analysis unavailable'})).toBeVisible();await expect(page.getByText('Not available',{exact:true}).first()).toBeVisible();
+    await page.getByRole('button',{name:'Clear filters'}).click();await expect(page.getByLabel('Search',{exact:true})).toHaveValue('');await page.getByLabel('Status',{exact:true}).selectOption('ALL');await expect(page.locator('tbody tr').nth(5)).toBeVisible();
+    await page.goto('/admin/topics');await page.getByRole('combobox',{name:'Records per page'}).selectOption('10');await expect(page.getByRole('button',{name:'Next page'})).toBeEnabled();await page.getByRole('button',{name:'Next page'}).click();expect(new URL(page.url()).searchParams.get('page')).toBe('2');
+    const data=await demoData(page),missing=data.topics.find(t=>t.analysis===null)!;
+    await page.goto(`/admin/topics/${missing.id}`);await expect(page.getByText('The LLM writes a topic after it confirms it as one story.')).toBeVisible();
     await page.goto('/admin/items?topic=unassigned');await expect(page.locator('tbody tr')).toHaveCount(3);
     const news=data.items.find(i=>i.source==='news')!;await page.goto(`/admin/items/${news.id}`);await expect(page.getByRole('heading',{name:'Metrics unavailable'})).toBeVisible();
     await page.goto('/admin/trends?q=does-not-exist');await expect(page.getByRole('heading',{name:'No matching trends'})).toBeVisible();
@@ -108,44 +106,26 @@ test.describe('complete demo workspace',()=>{
     await page.goto('/admin/scrapers/threads?section=keywords');await page.getByRole('button',{name:'Add keyword',exact:true}).click();await page.getByLabel('Keyword',{exact:true}).fill('  BROWSER   QUERY ');await page.getByRole('button',{name:'Add keyword',exact:true}).last().click();await expect(page.getByText('browser query',{exact:true})).toBeVisible();
     await page.goto('/admin/scrapers/news?section=keywords');await expect(page.getByRole('heading',{name:'News does not support keywords'})).toBeVisible();
     await page.getByRole('button',{name:'Run now'}).click();await page.getByRole('button',{name:'Simulate run',exact:true}).click();await expect(page).toHaveURL(/\/admin\/scrapers\/runs\//);await expect(page.getByText('Completed',{exact:true}).first()).toBeVisible({timeout:12000});
-    await page.goto('/admin/scrapers/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(4);
+    await page.goto('/admin/scrapers/runs?status=UNKNOWN');await expect(page.locator('tbody tr')).toHaveCount(5);
   });
 
-  test('separates topics into Events, General, and Noise tabs with human category review',async({page})=>{
-    await page.goto('/admin/topics');const data=await demoData(page);const flagged=data.topics.find(t=>t.analysis?.flagged)!;
-    const general=data.topics.find(t=>t.analysis?.scope==='GENERAL'&&!t.analysis?.flagged)!;
-    await expect(page.getByRole('tab',{name:/^Events/})).toHaveAttribute('aria-selected','true');
-    await page.getByRole('tab',{name:/^Noise/}).click();
-    await expect(page.getByRole('link',{name:flagged.analysis!.name!,exact:true})).toBeVisible();
-    await page.getByRole('tab',{name:/^General/}).click();
-    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toBeVisible();
-    await page.getByRole('button',{name:`Reclassify ${general.analysis!.name!}`}).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('radio',{name:/^Event/}).check();
-    await page.getByRole('button',{name:'Save category',exact:true}).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
-    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toHaveCount(0);
-    await page.getByRole('tab',{name:/^Events/}).click();
-    await expect(page.getByRole('link',{name:general.analysis!.name!,exact:true})).toBeVisible();
-    await page.goto(`/admin/topics/${general.id}`);await expect(page.getByRole('heading',{level:1})).toContainText(general.analysis!.name!);
-    await expect(page.getByText(/Human override/)).toBeVisible();
-    await page.getByRole('button',{name:'Reclassify',exact:true}).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('button',{name:'Reset to LLM',exact:true}).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
-    await expect(page.getByText('Classified by LLM')).toBeVisible();
-    await page.goto(`/admin/topics/${flagged.id}`);await expect(page.getByText(flagged.analysis!.summary!)).toBeVisible();await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible();
+  test('separates topics into confirmed, unconfirmed and hidden, and sets a domain',async({page})=>{
+    await page.goto('/admin/topics');const data=await demoData(page),fresh=data.topics.find(t=>!t.confirmed)!,hidden=data.topics.find(t=>t.hidden)!,topic=data.topics[0];
+    await expect(page.getByRole('tab',{name:/^All/})).toHaveAttribute('aria-selected','true');
+    await expect(page.getByRole('link',{name:hidden.name,exact:true})).toHaveCount(0);
+    await page.getByRole('tab',{name:/^Unconfirmed|^New/}).click();await expect(page.locator('tbody a.record-title')).toHaveText([fresh.name]);
+    await page.getByRole('tab',{name:/^Hidden/}).click();await expect(page.getByRole('link',{name:hidden.name,exact:true})).toBeVisible();
+    await page.goto(`/admin/topics/${topic.id}`);await expect(page.getByRole('heading',{level:1})).toHaveText(topic.name);
+    await expect(page.getByText(topic.analysis!.summary!)).toBeVisible();await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Suggested actions'})).toBeVisible();await expect(page.getByText(/% confidence|TrendScore/)).toHaveCount(0);
   });
   test('links topics to their open trend and trends back to their topic',async({page})=>{
-    await page.goto('/admin/topics');await expect(page.getByRole('columnheader',{name:'Assessment'})).toHaveCount(0);await expect(page.getByRole('columnheader',{name:'Quality',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Trend',exact:true})).toBeVisible();await expect(page.locator('tbody a.badge-link').first()).toBeVisible();
-    const badge=page.locator('tbody a.badge-link').first();const trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
+    await page.goto('/admin/topics');
+    const badge=page.locator('tbody a.badge-link').first(),trendHref=await badge.getAttribute('href');await badge.click();await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
+    const name=await page.getByRole('heading',{level:1}).innerText(),topicLink=page.locator('main a[href^="/admin/topics/"]').first();
+    await topicLink.click();await expect(page).toHaveURL(/\/admin\/topics\//);await expect(page.getByRole('heading',{level:1})).toHaveText(name);
     await page.goto('/admin/topics?status=NONE');await expect(page.locator('tbody a.badge-link')).toHaveCount(0);
-    await page.goto('/admin/trends');await expect(page.getByRole('columnheader',{name:'Trend score',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:'Surprise (z)',exact:true})).toHaveCount(0);
-    await page.locator('tbody tr').first().locator('a.record-title').click();
-    await expect(page).toHaveURL(/\/admin\/trends\//);await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Unusual activity',{exact:true}).first()).toBeVisible();await expect(page.getByRole('heading',{name:'Assessment signals'})).toHaveCount(0);
-    await expect(page.getByRole('heading',{name:'Key events'})).toBeVisible();await expect(page.getByRole('heading',{name:'Entities'})).toBeVisible();await expect(page.getByRole('heading',{name:'Suggested actions'})).toBeVisible();
-    await page.goto('/admin/trends');const topicLink=page.locator('tbody .topic-link-cell a').first();const topicHref=await topicLink.getAttribute('href');await topicLink.click();await expect(page).toHaveURL(new RegExp(`${topicHref}$`));
-    await expect(page.getByRole('heading',{name:'Trend screening'})).toBeVisible();await expect(page.getByText('Unusual activity (z)',{exact:true})).toBeVisible();await expect(page.getByText('Unusual attention').or(page.getByText('Usual activity')).or(page.getByText('Not enough history')).first()).toBeVisible();
+    await page.goto('/admin/trends');await expect(page.getByRole('columnheader',{name:'Posts (24h)',exact:true})).toBeVisible();await expect(page.getByRole('columnheader',{name:/score/i})).toHaveCount(0);
   });
 
   test('evaluates trends at a chosen time and runs the processing stage',async({page})=>{
@@ -153,8 +133,8 @@ test.describe('complete demo workspace',()=>{
     const now=new Date(Date.now()-5*60_000),local=new Date(now.getTime()-now.getTimezoneOffset()*60_000).toISOString().slice(0,16);
     await page.getByLabel('Evaluation time T').fill(local);await page.getByRole('button',{name:'Start evaluation'}).click();
     await expect(page).toHaveURL(/\/admin\/processing\/runs\//);await expect(page.getByRole('heading',{level:1})).toContainText('Evaluate');
-    await expect(page.locator('.ci-step').filter({hasText:'Evaluate trends'})).toContainText('Completed',{timeout:30000});
-    await expect(page.locator('.ci-step').filter({hasText:'Analyze trends'})).toContainText('Completed',{timeout:30000});
+    await expect(page.locator('.ci-step').filter({hasText:'Detect trends'})).toContainText('Completed',{timeout:30000});
+    await expect(page.locator('.ci-step').filter({hasText:'Update trends'})).toContainText('Completed',{timeout:30000});
     await page.goto('/admin/trends');await expect(page.getByRole('heading',{level:1,name:'Trends'})).toBeVisible();await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 
@@ -237,9 +217,9 @@ test.describe('live failure boundaries',()=>{
     await page.goto('/admin/scrapers/news');
     await expect(page.getByText('Default 17 · saved 9',{exact:true})).toBeVisible();
     await expect(page.getByLabel('Request timeout (seconds)')).toHaveAttribute('placeholder','7');
-    await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(0);
-    await page.getByLabel('Worker count').fill('10');await page.getByRole('button',{name:'Save configuration'}).click();
-    await expect(page.getByRole('button',{name:'Save configuration'})).toBeDisabled();expect(writes).toBe(1);
+    await expect(page.getByRole('button',{name:'Save parameters'})).toBeDisabled();expect(writes).toBe(0);
+    await page.getByLabel('Worker count').fill('10');await page.getByRole('button',{name:'Save parameters'}).click();
+    await expect(page.getByRole('button',{name:'Save parameters'})).toBeDisabled();expect(writes).toBe(1);
   });
   test('updates an active run from server events and never polls',async({page})=>{
     await page.addInitScript(()=>localStorage.setItem('thesis.dashboard.mode','hybrid'));

@@ -30,8 +30,8 @@ export function usePageSize(collection: string) {
 
 const topicTabs: readonly { value: TopicTab; label: string; hint: string }[] = [
   { value: 'ALL', label: 'All', hint: 'Every topic that is not hidden.' },
-  { value: 'CONFIRMED', label: 'Confirmed', hint: 'Topics found as a cluster by at least two runs. Only these are written by the LLM, and they open a trend as soon as they are big enough.' },
-  { value: 'UNCONFIRMED', label: 'New', hint: 'Topics found by one run so far. They need fast growth to open a trend.' },
+  { value: 'CONFIRMED', label: 'Confirmed', hint: 'Topics the LLM judged to be one story. Only these get a permanent name and a summary, and they open a trend as soon as they are big enough.' },
+  { value: 'UNCONFIRMED', label: 'Unconfirmed', hint: 'Topics made while the LLM was off. They carry the title of a post and must also grow fast to open a trend.' },
   { value: 'HIDDEN', label: 'Hidden', hint: 'Topics a reviewer hid (spam, duplicates, out of scope). They stay stored with their history; Unhide returns one to the lists.' },
 ];
 
@@ -84,7 +84,7 @@ function TopicRows({ rows, review }: { rows: AnalyticsListItem[]; review: boolea
     <th>{t('Topic')}</th><th>{t('Domain')}</th><th>{t('Trend')}</th><th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Posts')}</th><th>{t('Sources')}</th><th>{t('Daily posts')}</th>{review && <th>{t('Review')}</th>}
   </tr></thead><tbody>{rows.map(row => <RecordRow key={row.id} to={`/admin/topics/${row.id}`}>
     <td className="topic-cell"><Link className="record-title" to={`/admin/topics/${row.id}`}>{row.name}</Link>
-      <div className="badge-row">{row.hidden && <span title={row.hidden.note || undefined}><Badge value="HIDDEN">{t(reasonName(row.hidden.reason))}</Badge></span>}{row.archived && <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>}{!row.confirmed && !row.archived && <small className="muted">{t('New, not confirmed yet')}</small>}</div></td>
+      <div className="badge-row">{row.hidden && <span title={row.hidden.note || undefined}><Badge value="HIDDEN">{t(reasonName(row.hidden.reason))}</Badge></span>}{row.archived && <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>}{!row.confirmed && !row.archived && <small className="muted">{t('Not confirmed by the LLM')}</small>}</div></td>
     <td><DomainBadge domain={row.domain}/></td>
     <td>{row.open_trend_id ? <Link className="badge-link" to={`/admin/trends/${row.open_trend_id}`}><TrendStatusBadge trend={row}/></Link> : <span className="muted">—</span>}</td>
     <td className="numeric"><PostsDelta row={row}/></td>

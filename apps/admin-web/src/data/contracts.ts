@@ -61,7 +61,7 @@ export interface TopicObservation {
 }
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */
 export interface TopicDay { date: string; counts: Partial<Record<Source, number>> }
-/** Tab key on the Topics screen: every visible topic, those seen as a cluster in at least two runs, or not yet, and hidden ones. */
+/** Tab key on the Topics screen: every visible topic, those the LLM confirmed as one story, or not, and hidden ones. */
 export type TopicTab = 'ALL' | 'CONFIRMED' | 'UNCONFIRMED' | 'HIDDEN';
 /** Subject area of a topic (plan v0.9.1 3.13, ADR-0047): seven domains plus OTHER. */
 export type TopicDomain = 'NEWS' | 'DRAMA' | 'ECONOMY' | 'TECH' | 'ENTERTAINMENT' | 'SPORTS' | 'LIFESTYLE' | 'OTHER';

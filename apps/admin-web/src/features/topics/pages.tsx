@@ -29,7 +29,7 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
       {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
       {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this topic.')}</p>}
       {analysis.key_points.length > 0 && <><h3 className="section-label">{t('Key points')}</h3><ul className="clean-list">{analysis.key_points.map(point => <li key={point}>{point}</li>)}</ul></>}
-    </> : <p className="muted body-copy">{t(topic.confirmed ? 'The LLM is off or has not written this topic yet.' : 'The LLM writes a topic once a second run finds it again.')}</p>}
+    </> : <p className="muted body-copy">{t(topic.confirmed ? 'The LLM is off or has not written this topic yet.' : 'The LLM writes a topic after it confirms it as one story.')}</p>}
     {topic.subject && <div className="detail-pair"><span>{t('Who or what')}</span><span>{topic.subject}</span></div>}
     {topic.matter && <div className="detail-pair"><span>{t('What it is about')}</span><span>{topic.matter}</span></div>}
     <DomainReview topic={topic}/>
@@ -59,7 +59,7 @@ export function TopicDetailPage() {
     <PageHeading title={name} description={`${t('First discovered {time}', { time: date(topic.created_at) })} · ${t('last seen {time}', { time: date(topic.last_seen_at) })}${topic.name_override ? ` · ${t('generated name')}: ${topic.name}` : ''}`} action={<div className="badge-row">
       {topic.archived ? <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>
         : topic.lifecycle_status && topic.lifecycle_status !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topic.lifecycle_status}>{t(topic.lifecycle_status === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}
-      {!topic.archived && !topic.confirmed && <Badge value="UNKNOWN">{t('New, not confirmed yet')}</Badge>}
+      {!topic.archived && !topic.confirmed && <Badge value="UNKNOWN">{t('Not confirmed by the LLM')}</Badge>}
       {open && <Link className="badge-link" to={`/admin/trends/${open.id}`}><TrendStatusBadge trend={open}/></Link>}
       {topic.hidden && <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">{t('Hidden')} · {t(reasonName(topic.hidden.reason))}</Badge></span>}
       <HideControl topic={{ id: topic.id, name, hidden: topic.hidden }} variant="secondary"/><RenameTopic topic={topic}/>{!topic.archived && <ReanalyzeTopic topic={topic}/>}
