@@ -17,6 +17,8 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from trend_processor.processing.centering import center
+
 
 def gated_queries(seed: bool, queries: Sequence[str]) -> tuple[str, ...]:
     """Return the queries a document is judged against.
@@ -30,14 +32,6 @@ def gated_queries(seed: bool, queries: Sequence[str]) -> tuple[str, ...]:
     """
 
     return () if seed else tuple(sorted(set(queries)))
-
-
-def _centered(vectors: np.ndarray, mean: np.ndarray) -> np.ndarray:
-    """Return rows minus the mean, L2-normalized (rows equal to the mean stay zero)."""
-
-    shifted = vectors - mean
-    norms = np.linalg.norm(shifted, axis=1, keepdims=True)
-    return np.divide(shifted, norms, out=np.zeros_like(shifted), where=norms > 0)
 
 
 def query_relevance(document_vectors: np.ndarray, document_queries: Sequence[Sequence[str]],
@@ -67,9 +61,8 @@ def query_relevance(document_vectors: np.ndarray, document_queries: Sequence[Seq
     missing = [query for query in needed if query not in query_vectors]
     if missing:
         raise ValueError(f"{len(missing)} queries have no vector")
-    mean = document_vectors.mean(axis=0)
-    documents = _centered(document_vectors.astype(np.float64), mean)
-    queries = _centered(np.stack([query_vectors[query] for query in needed]).astype(np.float64), mean)
+    documents, mean = center(document_vectors.astype(np.float64))
+    queries, _ = center(np.stack([query_vectors[query] for query in needed]).astype(np.float64), mean)
     column = {query: index for index, query in enumerate(needed)}
     similarity = documents @ queries.T
     for row, own in enumerate(document_queries):

@@ -34,6 +34,7 @@ class WorkerRuntime:
         close: Releases Spark and database resources after the manager stops.
         watermarks: Returns `(low, high)` per `(topic, partition)` of the raw topics.
         offsets_at: Returns the offset per `(topic, partition)` of the raw topics for "earliest", "latest" or a time.
+        llm: Language models the worker calls, or None without one; the Backend pins them per backtest series.
     """
 
     manager: JobManager
@@ -42,6 +43,7 @@ class WorkerRuntime:
     close: Callable[[], None]
     watermarks: Callable[[], dict[tuple[str, int], tuple[int, int]]] = lambda: {}
     offsets_at: Callable[[datetime | str], dict[tuple[str, int], int]] = lambda target: {}
+    llm: dict[str, str] | None = None
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -205,6 +207,12 @@ def create_app(build_runtime: Callable[[], WorkerRuntime]) -> FastAPI:
         """Kafka offsets of the raw topics for a read point."""
 
         return get_offsets(runtime_of(request), at)
+
+    @app.get("/internal/models")
+    def read_models(request: Request) -> dict[str, dict[str, str] | None]:
+        """Language models this worker calls; null when none is configured."""
+
+        return {"llm": runtime_of(request).llm}
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

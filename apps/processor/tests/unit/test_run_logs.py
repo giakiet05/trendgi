@@ -188,7 +188,7 @@ class JobManagerRunLogTests(unittest.TestCase):
         manager.start()
         self.addCleanup(manager.stop, 5)
         job = JobCommand(job_id=str(uuid7()), run_id=str(uuid7()), step=JobStep.STORE_OBSERVATIONS, attempt_number=2,
-                         input=JobInput(kind="INGEST", offsets=OFFSETS))
+                         input=JobInput(kind="INGEST", offsets=OFFSETS, parameters={}))
         manager.submit(job)
         deadline = time.monotonic() + 5
         while manager.get(job.job_id).state not in (JobState.COMPLETED, JobState.FAILED) and time.monotonic() < deadline:

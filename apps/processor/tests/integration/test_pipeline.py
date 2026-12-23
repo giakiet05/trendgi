@@ -14,18 +14,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
 from uuid import uuid7  # noqa: E402
 
 from fixtures import news_event, raw_event, transcript  # noqa: E402
-from harness import WorkerHarness  # noqa: E402
+from harness import WorkerHarness, ingest_input  # noqa: E402
 from pymongo import MongoClient  # noqa: E402
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION  # noqa: E402
 from trend_processor.preprocessing.identity import content_item_id  # noqa: E402
-from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version  # noqa: E402
 
 PARTITIONS = {"raw-threads": 1, "raw-tiktok": 1, "raw-youtube": 1, "raw-news": 2, "raw-facebook": 1}
 
 
 @unittest.skipUnless(os.getenv("PROCESSOR_INTEGRATION"), "Run via apps/processor/docker-compose.test.yml")
 class PipelineIntegrationTests(unittest.TestCase):
-    """Exercise ingest, replay, incremental runs, reprocess and worker exclusivity over HTTP."""
+    """Exercise ingest, dropped posts, replay, incremental runs, reprocess and worker exclusivity over HTTP."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -69,15 +68,15 @@ class PipelineIntegrationTests(unittest.TestCase):
         """Run the full scenario in order; later stages depend on earlier state."""
 
         content = raw_event()["content"]
-        video_old = raw_event(external_id="vid-1", collected_at="2026-11-10T10:00:00Z",
+        video_old = raw_event(external_id="vid-1", published_at="2026-11-10T09:00:00Z", collected_at="2026-11-10T10:00:00Z",
                               content={**content, "transcript": transcript()})
-        video_new = raw_event(external_id="vid-1", collected_at="2026-11-10T11:00:00Z",
+        video_new = raw_event(external_id="vid-1", published_at="2026-11-10T09:00:00Z", collected_at="2026-11-10T11:00:00Z",
                               content={**content, "transcript": transcript("FAILED")},
                               metrics={**raw_event()["metrics"], "views": 300000})
         news_b = news_event(external_id="https://vnexpress.net/b", url="https://vnexpress.net/b",
-                            collected_at="2026-11-10T10:30:00Z")
+                            published_at="2026-11-10T09:00:00Z", collected_at="2026-11-10T10:30:00Z")
         news_c = news_event(external_id="https://vnexpress.net/c", url="https://vnexpress.net/c",
-                            collected_at="2026-11-10T10:40:00Z")
+                            published_at="2026-11-10T09:00:00Z", collected_at="2026-11-10T10:40:00Z")
         broken_contract = raw_event(source="threads", external_id="t-1", content_type="post",
                                     url="https://www.threads.net/@a/post/t-1")
         del broken_contract["discovery"]
@@ -91,10 +90,15 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.send("raw-threads", json.dumps(broken_contract).encode())
         self.send("raw-youtube", json.dumps(news_event(external_id="misrouted")).encode())
 
+        # Well-formed posts that are not worth storing: too old, without a publish time, and a reply.
+        self.send("raw-news", json.dumps(news_event(external_id="old", published_at="2026-11-03T09:59:00Z", collected_at="2026-11-10T10:00:00Z")).encode())
+        self.send("raw-news", json.dumps(news_event(external_id="undated", published_at=None, collected_at="2026-11-10T10:00:00Z")).encode())
+
         # Stage 1: first ingest stores valid observations, counts replays and rejections.
         run1, sealed1, counts = self.worker.ingest_pipeline([])
         ingest = counts["STORE_OBSERVATIONS"]
-        self.assertEqual((ingest["records_read"], ingest["accepted"], ingest["replayed"]), (8, 4, 1))
+        self.assertEqual((ingest["records_read"], ingest["accepted"], ingest["replayed"]), (10, 4, 1))
+        self.assertEqual((ingest["skipped"], ingest["skipped_too_old_news"], ingest["skipped_missing_time_news"]), (2, 1, 1))
         self.assertEqual((ingest["rejected_INVALID_JSON"], ingest["rejected_INVALID_CONTRACT"],
                           ingest["rejected_TOPIC_SOURCE_MISMATCH"]), (1, 1, 1))
         self.assertEqual(ingest["items_written"], 3)
@@ -108,18 +112,15 @@ class PipelineIntegrationTests(unittest.TestCase):
         video_id = content_item_id("youtube", "vid-1")
         item = self.db.content_items.find_one({"_id": video_id})
         self.assertEqual((item["observation_count"], item["latest_observation_id"]), (2, video_new["event_id"]))
-        self.assertIsNone(item["topic_membership"])
         stored = self.db.item_observations.find_one({"_id": video_new["event_id"]})
         self.assertEqual(stored["metrics"]["views"], 300000)
         self.assertEqual(stored["content"]["transcript"]["status"], "FAILED")
         document = self.db.item_documents.find_one({"content_item_id": video_id})
         self.assertIn("Giá vàng hôm nay giảm mạnh.", document["analysis_text"])
-        self.assertIn(("transcript", video_old["event_id"]), [(part["part"], part["observation_id"]) for part in document["text_parts"]])
-        # BUILD_DOCUMENTS (Spark) segments kept documents once for the keyword step (plan v0.7 section 3.12).
-        self.assertEqual(document["keyword_tokens"], encode_tokens(document["analysis_text"]))
-        self.assertEqual(document["keyword_version"], keyword_tokens_version())
+        self.assertEqual(document["parts"]["sources"]["transcript"], video_old["event_id"])
+        self.assertNotIn("flags", document)
         sealed = {(r["topic"], r["partition"]): (r["start_offset"], r["end_offset"]) for r in sealed1}
-        self.assertEqual(sealed[("raw-news", 0)], (0, 2))
+        self.assertEqual(sealed[("raw-news", 0)], (0, 4))
         self.assertEqual(sealed[("raw-youtube", 0)], (0, 3))
 
         # Stage 2: nothing new -> empty ranges, nothing rewritten.
@@ -130,7 +131,7 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         # Stage 3: incremental run rebuilds only the touched item.
         news_b2 = news_event(external_id="https://vnexpress.net/b", url="https://vnexpress.net/b",
-                             collected_at="2026-11-10T12:00:00Z")
+                             published_at="2026-11-10T09:00:00Z", collected_at="2026-11-10T12:00:00Z")
         news_b2["content"] = {**news_b2["content"], "title": "Bão số 9 suy yếu"}
         self.send("raw-news", json.dumps(news_b2).encode(), partition=0)
         run3, sealed3, counts3 = self.worker.ingest_pipeline(sealed2)
@@ -143,11 +144,11 @@ class PipelineIntegrationTests(unittest.TestCase):
 
         # Stage 4: one job at a time; identical resubmission replays instead of rerunning.
         run4 = str(uuid7())
-        status, first = self.worker.submit(run4, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": sealed1})
+        status, first = self.worker.submit(run4, "STORE_OBSERVATIONS", ingest_input("STORE_OBSERVATIONS", sealed1))
         self.assertEqual(status, 202)
         busy_status, busy = self.worker.submit(run4, "BUILD_DOCUMENTS", {"kind": "INGEST", "offsets": sealed1})
         self.assertEqual((busy_status, busy["error"]["code"]), (409, "WORKER_BUSY"))
-        replay_status, replay = self.worker.submit(run4, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": sealed1}, job_id=first["job_id"])
+        replay_status, replay = self.worker.submit(run4, "STORE_OBSERVATIONS", ingest_input("STORE_OBSERVATIONS", sealed1), job_id=first["job_id"])
         self.assertEqual((replay_status, replay["job_id"]), (200, first["job_id"]))
         rerun = self.worker.wait(first["job_id"])
         self.assertEqual((rerun["state"], rerun["result"]["counts"]["accepted"], rerun["result"]["counts"]["replayed"]), ("COMPLETED", 0, 5))
@@ -160,6 +161,8 @@ class PipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(seal["state"], "COMPLETED")
         self.assertEqual(seal["result"]["output"]["criteria"]["sources"], None)
         build = self.worker.run(run5, "BUILD_DOCUMENTS", {"kind": "REPROCESS", "criteria": criteria})
-        self.assertEqual((build["state"], build["result"]["counts"]["documents_written"], build["result"]["preprocessing_version"]), ("COMPLETED", 3, PREPROCESSING_VERSION))
+        # Nothing changed since the last build, so nothing is written again.
+        self.assertEqual((build["state"], build["result"]["counts"]["items_selected"], build["result"]["counts"]["documents_written"],
+                          build["result"]["preprocessing_version"]), ("COMPLETED", 3, 0, PREPROCESSING_VERSION))
         self.assertEqual(self.db.item_documents.count_documents({}), 3)
         self.assertEqual(self.db.item_observations.count_documents({}), 5)

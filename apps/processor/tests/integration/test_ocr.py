@@ -87,7 +87,7 @@ class OcrIntegrationTests(unittest.TestCase):
                 "_id": f"obs-{external}", "event_id": f"obs-{external}", "content_item_id": item, "source": "tiktok",
                 "external_id": external, "collected_at": "2026-11-10T10:00:00Z", "published_at": "2026-11-10T09:00:00Z",
                 "author": {"external_id": "kenh"}, "kafka": {"topic": "raw-tiktok", "partition": 0, "offset": index},
-                "content": {"title": None, "text": f"video số {index} về khuyến mãi", "tags": [], "media": [
+                "content": {"title": None, "text": f"video số {index} về chương trình khuyến mãi cuối tuần tại cửa hàng của tụi mình", "tags": [], "media": [
                     {"role": "attachment", "position": position, "status": "STORED",
                      "storage": {"bucket": "thesis-media", "object_key": f"images/sha256/{digest}", "sha256": digest}}
                     for position, digest in enumerate(hashes)]},
@@ -132,11 +132,11 @@ class OcrIntegrationTests(unittest.TestCase):
                                  signatures={}, ocr_identity_key=key))
         for version, expected in (("v2", False), ("v3", True)):
             document = self.db[DOCUMENTS].find_one({"content_item_id": self.items["v2"], "preprocessing_version": version})
-            self.assertEqual("ocr" in [part["part"] for part in document["text_parts"]], expected)
+            self.assertEqual("GIẢM GIÁ 50%" in document["analysis_text"], expected)
         v3 = self.db[DOCUMENTS].find_one({"content_item_id": self.items["v2"], "preprocessing_version": "v3"})
         self.assertIn("GIẢM GIÁ 50%", v3["analysis_text"])
         missing = self.db[DOCUMENTS].find_one({"content_item_id": self.items["v3"], "preprocessing_version": "v3"})
-        self.assertNotIn("ocr", [part["part"] for part in missing["text_parts"]])
+        self.assertIsNone(missing["parts"]["ocr"])
 
     def test_channel_watermark_lines_leave_the_ocr_part(self) -> None:
         """A line a Page prints on most of its images (hotline, watermark) is dropped; the rest of the OCR stays."""

@@ -27,6 +27,9 @@ services:
 
   mongodb:
     image: mongo:7.0
+    # The suite creates and drops many databases; the default 1024 open files crash mongod halfway.
+    ulimits:
+      nofile: 64000
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
       interval: 5s

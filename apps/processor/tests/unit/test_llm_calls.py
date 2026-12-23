@@ -1,0 +1,400 @@
+"""The language model calls: what is sent, how answers are cleaned, and what the cache keeps."""
+
+from __future__ import annotations
+
+import math
+import unittest
+from types import SimpleNamespace
+
+from pydantic import ValidationError
+from trend_processor.config import LLMSettings
+from trend_processor.processing.cluster_judge import (
+    ClusterInput,
+    ExistingTopic,
+    LLMClusterJudge,
+    render_cluster,
+)
+from trend_processor.processing.llm_cache import (
+    CLUSTER_KIND,
+    AnalysisCache,
+    cache_key,
+    decode_review,
+    decode_writing,
+    encode_judge,
+    encode_review,
+    encode_writing,
+    judge_decoder,
+)
+from trend_processor.processing.llm_clients import (
+    ChoiceProbability,
+    DecisionAnswer,
+    DecisionResponse,
+    LLMUsage,
+    LogprobDecisionsClient,
+    TokenInputDetails,
+)
+from trend_processor.processing.llm_common import (
+    INCOMPLETE,
+    OK,
+    REFUSED,
+    scoring_identity,
+    writing_identity,
+)
+from trend_processor.processing.topic_review import (
+    FLAGS,
+    LLMTopicReviewer,
+    PastKeyword,
+    ReviewInput,
+    questions_for,
+    render_review,
+)
+from trend_processor.processing.topic_writer import (
+    MAX_COMMENTS,
+    Comment,
+    EvidencePost,
+    Identity,
+    LLMTopicWriter,
+    MarketingAdvice,
+    NewEvent,
+    SelectedPost,
+    SocialAdvice,
+    TopicBirth,
+    TopicEvidence,
+    TopicUpdate,
+    render_evidence,
+)
+
+ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "4000",
+       "LLM_TIMEOUT_SECONDS": "120", "LLM_REANALYZE_JACCARD": "0.7"}
+SETTINGS = LLMSettings.from_env(ENV)
+IDENTITY = Identity("Đội tuyển Việt Nam", "Hành trình tại ASEAN Cup 2026", "ASEAN Cup 2026", "SPORTS")
+
+
+class FakeDecisions:
+    """Answer every question from a mapping of question name to probability of its first choice; None refuses."""
+
+    def __init__(self, first: dict[str, float | None], default: float = 0.9) -> None:
+        """Set the answers."""
+
+        self.first, self.default, self.calls = first, default, []
+
+    def create(self, *, model: str, input: str, questions: list[dict]) -> DecisionResponse:
+        """Return one answer per question."""
+
+        self.calls.append({"model": model, "input": input, "questions": questions})
+        answers = []
+        for question in questions:
+            top = self.first.get(question["name"], self.default)
+            if top is None:
+                answers.append(DecisionAnswer(name=question["name"], type="refusal"))
+                continue
+            values = [choice["value"] for choice in question["choices"]]
+            pairs = [(values[0], top), (values[1], 1 - top), *((value, 0.0) for value in values[2:])]
+            best = max(pairs, key=lambda pair: pair[1])
+            answers.append(DecisionAnswer(question["name"], "choice", best[0], best[1], tuple(ChoiceProbability(*pair) for pair in pairs)))
+        return DecisionResponse(tuple(answers), LLMUsage(100, len(questions), TokenInputDetails(0)))
+
+
+class FakeResponses:
+    """Return one prepared parsed answer."""
+
+    def __init__(self, parsed: object, status: str = "completed", refusal: bool = False) -> None:
+        """Set the answer."""
+
+        self.parsed, self.status, self.refusal, self.calls = parsed, status, refusal, []
+
+    def parse(self, **arguments: object) -> SimpleNamespace:
+        """Record the request and return the answer."""
+
+        self.calls.append(arguments)
+        output = [SimpleNamespace(type="message", content=[SimpleNamespace(type="refusal")])] if self.refusal else []
+        details = SimpleNamespace(reason="max_output_tokens") if self.status == "incomplete" else None
+        return SimpleNamespace(output=output, output_parsed=self.parsed, status=self.status, incomplete_details=details,
+                               usage=SimpleNamespace(input_tokens=500, output_tokens=200, input_tokens_details=SimpleNamespace(cached_tokens=10),
+                                                     output_tokens_details=SimpleNamespace(reasoning_tokens=5)))
+
+
+def client(decisions: FakeDecisions | None = None, responses: FakeResponses | None = None) -> SimpleNamespace:
+    """Bundle fakes the way the real client does."""
+
+    return SimpleNamespace(decisions=decisions, responses=responses)
+
+
+def content(**changes: object) -> dict:
+    """Return valid fields of one written answer."""
+
+    return {"summary": "Việt Nam vào chung kết.", "key_points": ["Thắng Thái Lan"], "search_queries": ["asean cup 2026"], "new_events": [],
+            "entities": ["Việt Nam"], "selected_posts": [], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=["a"]),
+            "social_management": SocialAdvice(stance="MONITOR", rationale="r", actions=["a"]), **changes}
+
+
+def evidence(**changes: object) -> TopicEvidence:
+    """Return evidence with two posts."""
+
+    posts = [EvidencePost("d1", "Bài một", "news", "10/12", "representative"), EvidencePost("d2", "Bài hai", "tiktok", None, "recent")]
+    return TopicEvidence(**{"size": 4, "sources": {"tiktok": 1, "news": 3}, "posts": posts, **changes})
+
+
+class ClusterJudgeTests(unittest.TestCase):
+    """One call per cluster with one question per existing topic."""
+
+    CLUSTER = ClusterInput(120, ["bài  một\nxuống dòng", "x" * 500], [ExistingTopic("t-a", "Hậu Hoàng", "Ly hôn", ["neo 1", "neo 2", "neo 3"]),
+                                                                  ExistingTopic("t-b", "Tên tạm")])
+
+    def test_rendering(self) -> None:
+        """Posts are flattened and clipped; two anchors are shown; IDs are never sent."""
+
+        text = render_cluster(self.CLUSTER)
+        self.assertIn("1. bài một xuống dòng", text)
+        self.assertIn('"neo 1" | "neo 2"', text)
+        self.assertNotIn("neo 3", text)
+        self.assertIn("  Matter: (not described yet)\n  Anchor posts: (none)", text)
+        self.assertNotIn("t-a", text)
+        self.assertLessEqual(max(len(line) for line in text.splitlines()), 404)
+
+    def test_answers_map_to_topics(self) -> None:
+        """Each `same_n` answer belongs to the n-th topic."""
+
+        fake = FakeDecisions({"kind": 0.8, "advertising": 0.1, "same_1": 0.95, "same_2": 0.05})
+        result = LLMClusterJudge(SETTINGS, client(fake)).judge(self.CLUSTER)
+        self.assertEqual((result.verdict.one_story, result.verdict.advertising), (0.8, 0.1))
+        self.assertEqual(result.verdict.same, {"t-a": 0.95, "t-b": 0.05})
+        self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], ["kind", "advertising", "same_1", "same_2"])
+        self.assertEqual(result.usage["input_tokens"], 100)
+
+    def test_any_refusal_is_a_failed_call(self) -> None:
+        """A half-answered cluster gives no verdict and is not cached."""
+
+        result = LLMClusterJudge(SETTINGS, client(FakeDecisions({"same_2": None}))).judge(self.CLUSTER)
+        self.assertIsNone(result.verdict)
+        self.assertIsNone(encode_judge(result))
+
+
+class TopicWriterTests(unittest.TestCase):
+    """The first call writes the identity; later calls cannot."""
+
+    def test_schemas(self) -> None:
+        """Only the first schema has identity fields, and they come first; unknown stances are rejected."""
+
+        self.assertEqual(list(TopicBirth.model_fields)[:4], ["subject", "matter", "name", "domain"])
+        self.assertFalse({"subject", "matter", "name", "domain"} & set(TopicUpdate.model_fields))
+        with self.assertRaises(ValidationError):
+            MarketingAdvice(stance="MONITOR", rationale="", actions=[])
+
+    def test_first_call_returns_identity(self) -> None:
+        """Without an identity the birth schema is used and the four fields come back."""
+
+        fake = FakeResponses(TopicBirth(subject="Đội tuyển Việt Nam", matter="ASEAN Cup", name="ASEAN Cup 2026", domain="SPORTS", **content()))
+        result = LLMTopicWriter(SETTINGS, client(responses=fake)).write(evidence())
+        self.assertEqual((result.status, result.identity.name, result.identity.domain), (OK, "ASEAN Cup 2026", "SPORTS"))
+        self.assertIs(fake.calls[0]["text_format"], TopicBirth)
+        self.assertNotIn("temperature", fake.calls[0])
+
+    def test_update_never_returns_identity(self) -> None:
+        """With an identity the update schema is used; the evidence shows the permanent name and matter."""
+
+        fake = FakeResponses(TopicUpdate(**content()))
+        result = LLMTopicWriter(SETTINGS, client(responses=fake)).write(evidence(identity=IDENTITY))
+        self.assertIsNone(result.identity)
+        self.assertIs(fake.calls[0]["text_format"], TopicUpdate)
+        self.assertIn("Topic matter: Hành trình tại ASEAN Cup 2026", fake.calls[0]["input"])
+
+    def test_hole_in_the_identity_is_incomplete(self) -> None:
+        """A blank permanent field can never be repaired, so nothing is saved."""
+
+        for changes in ({"matter": " "}, {"name": ""}, {"summary": ""}):
+            with self.subTest(changes=changes):
+                parsed = TopicBirth(**{"subject": "s", "matter": "m", "name": "n", "domain": "OTHER", **content(), **changes})
+                result = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence())
+                self.assertEqual((result.status, result.incomplete_reason, encode_writing(result)), (INCOMPLETE, "empty_field", None))
+
+    def test_refused_and_cut_answers(self) -> None:
+        """Both keep their usage, because the tokens were paid for."""
+
+        refused = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(None, refusal=True))).write(evidence())
+        cut = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(None, status="incomplete"))).write(evidence())
+        self.assertEqual((refused.status, cut.status, cut.incomplete_reason), (REFUSED, INCOMPLETE, "max_output_tokens"))
+        self.assertEqual((refused.usage["input_tokens"], cut.usage["output_tokens"]), (500, 200))
+
+    def test_content_is_bounded(self) -> None:
+        """Lists are cut, repeats and invalid entries go, dates must be ISO."""
+
+        parsed = TopicUpdate(**content(
+            key_points=["- Một", "một", "", *(f"ý {n}" for n in range(9))], search_queries=["  ASEAN  Cup ", "asean cup", "a", "b", "c"],
+            new_events=[NewEvent(date="2026-12-10", text="A", major=True), NewEvent(date="hôm qua", text="B", major=False),
+                        NewEvent(date="", text="a", major=False)],
+            selected_posts=[SelectedPost(post_index=0, display_title="x"), SelectedPost(post_index=3, display_title="x"),
+                            SelectedPost(post_index=2, display_title=" "), SelectedPost(post_index=2, display_title="Hai"),
+                            SelectedPost(post_index=2, display_title="Lặp")]))
+        written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
+        self.assertEqual(written["key_points"], ["Một", "ý 0", "ý 1", "ý 2", "ý 3"])
+        self.assertEqual(written["search_queries"], ["asean cup", "a", "b"])
+        self.assertEqual(written["new_events"], [{"date": "2026-12-10", "text": "A", "major": True}, {"date": None, "text": "B", "major": False}])
+        self.assertEqual(written["selected_posts"], [{"post_index": 2, "display_title": "Hai"}])
+
+    def test_rendering(self) -> None:
+        """Counts, shares, numbered posts, at most 30 comments and recorded events appear; document IDs do not."""
+
+        text = render_evidence(evidence(channels=2, top_channels=[3, 1], posts_per_day=[("09/12", 1), ("10/12", 3)],
+                                        comments=[Comment("youtube", "hay " * 100, 5)] * 40, events=[{"date": None, "text": "Khởi đầu"}]))
+        self.assertIn("Cluster size: 4 posts (news: 3, tiktok: 1)", text)
+        self.assertIn("Channels: 2 distinct; largest channels: 3 (75%), 1 (25%)", text)
+        self.assertIn("[2] (recent | tiktok) Bài hai", text)
+        self.assertIn(f"[C{MAX_COMMENTS}] (youtube, 5 likes)", text)
+        self.assertNotIn(f"[C{MAX_COMMENTS + 1}]", text)
+        self.assertTrue(text.endswith("Recorded events:\n- [undated] Khởi đầu"))
+        self.assertNotIn("d1", text)
+        self.assertTrue(render_evidence(evidence()).endswith("(none yet)"))
+
+
+class TopicReviewTests(unittest.TestCase):
+    """Sentiment, risk and five questions per keyword in one call."""
+
+    def test_question_count(self) -> None:
+        """Three keywords ask 17 questions, none asks two."""
+
+        self.assertEqual((len(questions_for(3)), len(questions_for(0))), (17, 2))
+
+    def test_verdicts(self) -> None:
+        """The score is P(APPROVE) in percent; flags are YES or NO; sentiment and risk are labels only."""
+
+        fake = FakeDecisions({"decision_1": 0.85, "novel_1": 0.2, "decision_2": 0.3, "sentiment": 0.9, "risk": 0.4})
+        result = LLMTopicReviewer(SETTINGS, client(fake)).review(ReviewInput(["a b", "c d"], "Tên", "Tóm tắt", "bài"))
+        first, second = result.keywords
+        self.assertEqual((first.query, first.decision, first.score, first.flags["novel"], first.flags["specific"]), ("a b", "APPROVE", 85, False, True))
+        self.assertEqual((second.decision, second.score), ("REJECT", 30))
+        self.assertEqual((result.sentiment, result.risk, result.complete), ("POSITIVE", "MEDIUM", True))
+
+    def test_partial_refusal(self) -> None:
+        """A refused question leaves its own answer empty and keeps the result out of the cache."""
+
+        for name in ("risk", "decision_1", "safe_1"):
+            with self.subTest(name=name):
+                result = LLMTopicReviewer(SETTINGS, client(FakeDecisions({name: None}))).review(ReviewInput(["a"], "Tên", None, "bài"))
+                self.assertFalse(result.complete)
+                self.assertIsNone(encode_review(result))
+        self.assertEqual(len(result.keywords[0].flags), len(FLAGS) - 1)
+
+    def test_rendering(self) -> None:
+        """Order of keywords does not matter except for the proposed ones; empty parts say so."""
+
+        item = ReviewInput(["mới"], "Tên", None, "BÀI", topic_keywords=["b", "a"], past_keywords=[PastKeyword("cũ", False, 3, 2, "EMPTY")])
+        text = render_review(item)
+        self.assertTrue(text.startswith("Từ khoá đề xuất 1: mới\nTopic: Tên\nTrạng thái trend: chưa thành trend\nTừ khoá đang chạy của topic: a, b"))
+        self.assertIn("- cũ: 3 bài vào topic, 2 lượt cào rỗng liên tiếp, đã dừng (EMPTY)", text)
+        self.assertTrue(text.endswith("Bài mẫu của topic:\nBÀI"))
+
+
+class MemoryStore:
+    """Dict-backed cache store."""
+
+    def __init__(self) -> None:
+        """Start empty."""
+
+        self.rows: dict[str, dict] = {}
+
+    def find_one(self, filter: dict) -> dict | None:
+        """Return the row with the ID."""
+
+        return self.rows.get(filter["_id"])
+
+    def replace_one(self, filter: dict, replacement: dict, upsert: bool = False) -> None:
+        """Store the row."""
+
+        self.rows[filter["_id"]] = dict(replacement)
+
+
+class CacheTests(unittest.TestCase):
+    """Equal evidence is paid for once."""
+
+    def judge(self, cache: AnalysisCache, topic_ids: list[str], calls: list[int], *, fresh: bool = False):
+        """Judge one cluster through the cache, counting real calls."""
+
+        judge = LLMClusterJudge(SETTINGS, client(FakeDecisions({"same_1": 0.9, "same_2": 0.2})))
+        cluster = ClusterInput(9, ["bài"], [ExistingTopic(topic_id, "s", "m") for topic_id in topic_ids])
+
+        def call():
+            calls.append(1)
+            return judge.judge(cluster)
+
+        return cache.analyze(CLUSTER_KIND, judge.identity.key, render_cluster(cluster), call, encode_judge, judge_decoder(topic_ids), fresh=fresh)
+
+    def test_a_second_series_reuses_answers_under_its_own_topic_ids(self) -> None:
+        """Topic IDs differ between series; a hit maps the stored answers to the current ones and costs nothing."""
+
+        cache, calls = AnalysisCache(MemoryStore(), enabled=True), []
+        self.judge(cache, ["a1", "a2"], calls)
+        result, hit = self.judge(cache, ["b1", "b2"], calls)
+        self.assertEqual((hit, len(calls), result.verdict.same, result.usage["input_tokens"]), (True, 1, {"b1": 0.9, "b2": 0.2}, 0))
+        self.judge(cache, ["b1", "b2"], calls, fresh=True)
+        self.assertEqual(len(calls), 2)
+
+    def test_disabled_cache_always_calls(self) -> None:
+        """LLM_CACHE=false measures the model itself."""
+
+        store, calls = MemoryStore(), []
+        cache = AnalysisCache(store, enabled=False)
+        self.judge(cache, ["a", "b"], calls)
+        self.judge(cache, ["a", "b"], calls)
+        self.assertEqual((len(calls), store.rows), (2, {}))
+
+    def test_round_trips(self) -> None:
+        """Written content and reviews survive storage."""
+
+        parsed = TopicBirth(subject="s", matter="m", name="n", domain="TECH", **content())
+        written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence())
+        decoded = decode_writing(encode_writing(written))
+        self.assertEqual((decoded.identity, decoded.content), (written.identity, written.content))
+        review = LLMTopicReviewer(SETTINGS, client(FakeDecisions({}))).review(ReviewInput(["a"], "n", None, "e"))
+        again = decode_review(encode_review(review))
+        self.assertEqual((again.sentiment, again.risk, again.keywords), (review.sentiment, review.risk, review.keywords))
+
+    def test_models_never_share_answers(self) -> None:
+        """Another model, prompt or call kind has another key; reasoning effort only matters for written calls."""
+
+        other = LLMSettings.from_env({**ENV, "LLM_MODEL": "gpt-6-terra"})
+        effort = LLMSettings.from_env({**ENV, "LLM_REASONING_EFFORT": "high"})
+        self.assertNotEqual(scoring_identity(SETTINGS, "v1").key, scoring_identity(other, "v1").key)
+        self.assertNotEqual(scoring_identity(SETTINGS, "v1").key, scoring_identity(SETTINGS, "v2").key)
+        self.assertEqual(scoring_identity(SETTINGS, "v1").key, scoring_identity(effort, "v1").key)
+        self.assertNotEqual(writing_identity(SETTINGS, "v1").key, writing_identity(effort, "v1").key)
+        self.assertNotEqual(cache_key("cluster", "k", "e"), cache_key("topic_review", "k", "e"))
+
+
+class LogprobDecisionsTests(unittest.TestCase):
+    """Decisions on a server that only has chat completions."""
+
+    QUESTION = {"name": "kind", "instructions": "Pick.", "choices": [{"value": "ONE", "description": "d1"}, {"value": "TWO", "description": "d2"}]}
+
+    def ask(self, tokens: dict[str, float]):
+        """Answer one question with the given token probabilities."""
+
+        requests: list[dict] = []
+
+        def create(**arguments: object) -> SimpleNamespace:
+            requests.append(arguments)
+            top = [SimpleNamespace(token=token, logprob=math.log(share)) for token, share in tokens.items()]
+            return SimpleNamespace(choices=[SimpleNamespace(logprobs=SimpleNamespace(content=[SimpleNamespace(top_logprobs=top)]))],
+                                   usage=SimpleNamespace(prompt_tokens=50, completion_tokens=1))
+
+        sdk = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        response = LogprobDecisionsClient(api_key="k", base_url="http://x/v1", sdk_client=sdk).create(model="m", input="TEXT", questions=[self.QUESTION])
+        return response, requests
+
+    def test_probabilities_are_normalized_over_the_letters(self) -> None:
+        """Variants of a letter add up; other tokens are left out."""
+
+        response, requests = self.ask({"A": 0.5, " A": 0.1, "B": 0.2, "The": 0.2})
+        answer = response.answers[0]
+        self.assertEqual((answer.choice, [round(entry.probability, 6) for entry in answer.probabilities]), ("ONE", [0.75, 0.25]))
+        self.assertTrue(requests[0]["messages"][0]["content"].startswith("TEXT\n\nQuestion: Pick.\nA. ONE: d1\nB. TWO: d2"))
+        self.assertEqual((requests[0]["max_tokens"], requests[0]["temperature"], response.usage.input_tokens), (1, 0, 50))
+
+    def test_an_answer_that_is_not_a_letter_is_a_refusal(self) -> None:
+        """Too little probability on the letters means the model said something else."""
+
+        self.assertEqual(self.ask({"A": 0.3, "B": 0.1, "Sorry": 0.6})[0].answers[0].type, "refusal")
+
+
+if __name__ == "__main__":
+    unittest.main()

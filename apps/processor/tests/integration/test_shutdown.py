@@ -15,7 +15,7 @@ from uuid import uuid7
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
 
 from fixtures import news_event  # noqa: E402
-from harness import WorkerHarness, free_port, http  # noqa: E402
+from harness import WorkerHarness, free_port, http, ingest_input  # noqa: E402
 from pymongo import MongoClient  # noqa: E402
 from trend_processor.config import Settings  # noqa: E402
 from trend_processor.spark import create_spark  # noqa: E402
@@ -57,7 +57,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
             run_id = str(uuid7())
             seal = worker.run(run_id, "SEAL_INPUT", {"kind": "INGEST", "previous_offsets": []})
             offsets = seal["result"]["output"]["offsets"]
-            status, job = worker.submit(run_id, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": offsets})
+            status, job = worker.submit(run_id, "STORE_OBSERVATIONS", ingest_input("STORE_OBSERVATIONS", offsets))
             self.assertEqual(status, 202)
             worker.wait(job["job_id"], {"RUNNING", "COMPLETED", "FAILED", "CANCELLED"})
             cancel_status, cancelled = http(worker.base, "PUT", f"/internal/jobs/{job['job_id']}/control", {"action": "cancel", "control_revision": 1})
@@ -66,18 +66,19 @@ class ShutdownIntegrationTests(unittest.TestCase):
             self.assertEqual(final["state"], "CANCELLED", final)
             self.assertIsNone(final["result"])
 
-            retry = worker.submit(run_id, "STORE_OBSERVATIONS", {"kind": "INGEST", "offsets": offsets}, attempt=2)[1]
+            retry = worker.submit(run_id, "STORE_OBSERVATIONS", ingest_input("STORE_OBSERVATIONS", offsets), attempt=2)[1]
             completed = worker.wait(retry["job_id"])
             self.assertEqual(completed["state"], "COMPLETED", completed)
             counts = completed["result"]["counts"]
             records = sum(r["end_offset"] - r["start_offset"] for r in offsets)
             rejected = sum(v for k, v in counts.items() if k.startswith("rejected_"))
-            self.assertEqual(counts["accepted"] + counts["replayed"] + rejected, records)
+            self.assertEqual(counts["accepted"] + counts["replayed"] + counts["skipped"] + rejected, records)
             build = worker.run(run_id, "BUILD_DOCUMENTS", {"kind": "INGEST", "offsets": offsets})
             self.assertEqual(build["state"], "COMPLETED")
             with MongoClient(worker.settings.mongo.uri) as client:
                 db = client["processor_cancel"]
-                self.assertEqual(db.item_documents.count_documents({}), db.content_items.count_documents({}))
+                self.assertEqual(db.item_documents.count_documents({}), build["result"]["counts"]["documents_written"])
+                self.assertGreater(db.item_documents.count_documents({}), 0)
         finally:
             worker.close()
 
@@ -105,7 +106,7 @@ class ShutdownIntegrationTests(unittest.TestCase):
                 time.sleep(0.1)
             ingest_id = str(uuid7())
             body = {"job_id": ingest_id, "run_id": run_id, "step": "STORE_OBSERVATIONS", "attempt_number": 1,
-                    "input": {"kind": "INGEST", "offsets": seal["result"]["output"]["offsets"]}}
+                    "input": ingest_input("STORE_OBSERVATIONS", seal["result"]["output"]["offsets"])}
             self.assertEqual(http(base, "POST", "/internal/jobs", body)[0], 202)
             while http(base, "GET", f"/internal/jobs/{ingest_id}")[1]["state"] == "QUEUED":
                 time.sleep(0.05)

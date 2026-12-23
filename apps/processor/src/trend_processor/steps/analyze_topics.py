@@ -1,673 +1,495 @@
-"""ANALYZE_TOPICS: score and describe the topics of a run with an LLM."""
+"""ANALYZE_TOPICS: write the identity of new topics once and keep the content of every topic current."""
 
 from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
-from trend_processor.processing.keyword_review import (
-    KeywordReviewer,
-    PastKeyword,
-    ReviewInput,
-    build_reviewer,
-    render_review_input,
-    review_document,
-)
-from trend_processor.processing.keyword_review import identity_of as reviewer_identity
 from trend_processor.processing.llm_cache import (
-    KEYWORD_KIND,
-    TOPIC_KIND,
+    REVIEW_KIND,
+    WRITING_KIND,
     AnalysisCache,
     decode_review,
-    decode_topic,
+    decode_writing,
     encode_review,
-    encode_topic,
+    encode_writing,
 )
-from trend_processor.processing.manual import (
-    clear_reanalysis,
-    manual_gate,
-    reanalysis_requested,
-)
+from trend_processor.processing.llm_common import OK, REFUSED
+from trend_processor.processing.manual import clear_reanalysis, reanalysis_requested
+from trend_processor.processing.matching import BY_CLUSTER
 from trend_processor.processing.parallel import ordered_map
-from trend_processor.processing.topic_analysis import (
-    NAMING_COMPATIBLE_VERSIONS,
-    AnalyzerIdentity,
-    AnalyzerResult,
-    TopicAnalyzer,
-    TopicEvidencePost,
-    TopicInput,
-    build_analyzer,
-    identity_of,
-    is_non_vietnamese_cluster,
-    render_describe_input,
-    render_evidence,
+from trend_processor.processing.topic_review import (
+    LLMTopicReviewer,
+    PastKeyword,
+    ReviewInput,
+    ReviewResult,
+    TopicReviewer,
+    render_review,
+    review_document,
 )
+from trend_processor.processing.topic_writer import (
+    MAX_COMMENTS,
+    MAX_QUERIES,
+    Comment,
+    EvidencePost,
+    Identity,
+    LLMTopicWriter,
+    TopicEvidence,
+    TopicWriter,
+    Writing,
+    render_evidence,
+    render_posts,
+)
+from trend_processor.processing.trend_rules import OPEN_STATUSES
 from trend_processor.steps.base import StepContext, StepResult
-from trend_processor.storage.mongo import DOCUMENTS, connect
+from trend_processor.storage.comments import comments_for_items
+from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, connect
 from trend_processor.storage.processing import (
-    ASSIGNMENTS,
     KEYWORD_PROPOSALS,
     LLM_ANALYSIS_CACHE,
+    RUN_DOCUMENTS,
     SCRAPER_KEYWORDS,
     TOPIC_ANALYSES,
     TOPICS,
     TRENDS,
     count_natural_items,
-    item_channels,
     propose_keywords,
     renewal_min_natural_items,
 )
-from trend_processor.worker.schemas import JobInput
+from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
 
-# NOISE since topic-analysis-v5; COMMERCIAL and CHITCHAT are the v4-and-earlier labels of the same thing.
-NOISE_SCOPES = frozenset({"NOISE", "COMMERCIAL", "CHITCHAT"})
 DISPLAY_TZ = timezone(timedelta(hours=7))
-MAX_EVIDENCE_POSTS = 18
-# Reserve balanced evidence quotas so uniform random samples always reach the LLM (plan v0.9.18).
-MAX_REP_POSTS = 5
+MAX_POSTS = 18
+MAX_CENTRAL_POSTS = 5
 MAX_RECENT_POSTS = 5
-RECENT_PER_SOURCE = 1
-MIN_SUBSTANTIVE_CHARS = 60
+RECENT_CANDIDATES_PER_SOURCE = 3
+SUBSTANTIVE_CHARS = 60
+MAX_EVENTS = 40
+MAX_ANCHORS = 3
+# `analysis.review_status` before the review answered; FAILED is tried again by the next run, a refusal is final.
+PENDING, FAILED = "PENDING", "FAILED"
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
-    """Return the Jaccard similarity of two sets (1.0 when both are empty).
-
-    Args:
-        left: First set.
-        right: Second set.
-
-    Returns:
-        Similarity in `[0, 1]`.
-    """
+    """Return the Jaccard similarity of two sets (1.0 when both are empty)."""
 
     union = left | right
     return len(left & right) / len(union) if union else 1.0
 
 
-def needs_analysis(analysis: dict | None, identity: AnalyzerIdentity, run_id: str,
-                   members: Callable[[str], set[str]], threshold: float) -> bool:
-    """Decide whether a topic is analyzed again in this run.
+def writing_reason(topic: Mapping, identity_key: str, run_id: str, members: Callable[[str], set[str]], threshold: float) -> str | None:
+    """Tell why a topic must be written in this run, or None when its content is still current.
 
     Args:
-        analysis: Stored `topics.analysis`, or None.
-        identity: Current analyzer identity.
+        topic: Topic document.
+        identity_key: Key of the current writer (model and prompt).
         run_id: Current run.
-        members: Member document IDs of the topic in a given run.
-        threshold: Minimum Jaccard similarity to keep the stored analysis.
+        members: Cluster members of the topic in a given run.
+        threshold: Smallest member similarity that keeps the stored content.
 
     Returns:
-        True for a new topic, a changed identity, or members that drifted below the threshold;
-        False when this run already analyzed it (retry) or the members barely changed.
+        `new`, `requested`, `model changed`, `members changed`, or None.
     """
 
-    if analysis is None or analysis.get("identity_key") != identity.key:
-        return True
-    analyzed_run = analysis.get("analyzed_run_id")
-    if analyzed_run == run_id:
-        return False
-    return jaccard(members(analyzed_run), members(run_id)) < threshold
-
-
-def name_to_keep(analysis: dict | None) -> str | None:
-    """Return the stored topic name the model is asked to keep, if it was written under the current naming rules.
-
-    A name from an older prompt version follows older rules (v7 names were long umbrella names), so sending it as
-    `previous_name` would keep it forever; the model then names the topic afresh once under the new rules. Versions
-    that only changed the Decisions questions (v9 added `domain`) keep the v8 naming rules, so their names are kept.
-
-    Args:
-        analysis: Stored `topics.analysis`, or None.
-
-    Returns:
-        The stored name when it came from a naming-compatible prompt version, otherwise None.
-    """
-
-    if not analysis or analysis.get("prompt_version") not in NAMING_COMPATIBLE_VERSIONS:
+    analysis = topic.get("analysis")
+    if not topic.get("matter") or not analysis:
+        return "new"
+    if reanalysis_requested(topic):
+        return "requested"
+    if analysis.get("identity_key") != identity_key:
+        return "model changed"
+    if analysis.get("analyzed_run_id") == run_id:
         return None
-    return analysis.get("name")
+    return "members changed" if jaccard(members(analysis.get("analyzed_run_id")), members(run_id)) < threshold else None
 
 
-NON_VI_SAMPLE_LIMIT = 100
-
-
-def non_vietnamese_analysis_document(identity: AnalyzerIdentity, *, run_id: str, vi_ratio: float) -> dict:
-    """Build a deterministic flagged NOISE analysis for a non-Vietnamese cluster (0 LLM tokens, plan v0.9 3.18).
+def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id: str, evaluated_at: datetime) -> list[dict]:
+    """Append new developments to a topic's timeline; recorded ones are never rewritten.
 
     Args:
-        identity: Current analyzer identity (stored so normal re-analysis policy applies when members change).
-        run_id: Run that evaluated the cluster.
-        vi_ratio: Observed fraction of cluster posts containing Vietnamese-distinctive characters.
-
-    Returns:
-        Stored `topics.analysis` document with `flagged=True`, `scope='NOISE'`, and `non_vietnamese=True`.
-    """
-
-    return {
-        "name": None,
-        "summary": None,
-        "key_points": [],
-        "description_status": "SKIPPED_NON_VIETNAMESE",
-        "incomplete_reason": None,
-        "coherence": None,
-        "coherence_probabilities": {},
-        "coherence_confidence": None,
-        "scope": "NOISE",
-        "scope_probabilities": {},
-        "domain": None,
-        "domain_probabilities": {},
-        "judgement_status": {},
-        "flagged": True,
-        "non_vietnamese": True,
-        "vietnamese_char_ratio": round(vi_ratio, 4),
-        "identity_key": identity.key,
-        "model": identity.model,
-        "reasoning_effort": identity.reasoning_effort,
-        "prompt_version": identity.prompt_version,
-        "analyzed_run_id": run_id,
-        "analyzed_at": datetime.now(timezone.utc),
-        "usage": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0},
-        "search_queries": [],
-    }
-
-
-def analysis_document(result: AnalyzerResult, identity: AnalyzerIdentity, *, run_id: str, flag_min: float) -> dict:
-    """Build the stored `topics.analysis` record.
-
-    Args:
-        result: Analyzer outcome.
-        identity: Analyzer identity.
+        existing: Current `events`, oldest first. Those of this same run are replaced, so a retry adds nothing twice.
+        new: Events of this analysis (`date`, `text`, `major`).
         run_id: Run that produced the analysis.
-        flag_min: P(INCOHERENT) from which a topic is flagged.
+        evaluated_at: Evaluation time T.
 
     Returns:
-        Analysis record; `flagged` is True when the cluster is likely incoherent or has a noise scope
-        (`NOISE`, or `COMMERCIAL`/`CHITCHAT` before v5), and None when coherence was refused and scope is not noise.
-        `domain` keeps the model's raw answer even for NOISE topics, so a human category override to EVENT or
-        GENERAL shows a domain at once; readers drop the domain while the effective category is NOISE (ADR-0047).
-        A flagged topic keeps no `key_points` or `search_queries` (ADR-0039: the Decisions answers judge, the
-        description only writes).
+        At most `MAX_EVENTS` events; the oldest are dropped first.
     """
 
-    coherence, scope, domain = result.coherence, result.scope, result.domain
-    incoherent = coherence.probabilities.get("INCOHERENT", 0.0) >= flag_min if coherence.status == "OK" else None
-    noise_scope = scope.status == "OK" and scope.choice in NOISE_SCOPES
-    flagged = True if noise_scope else incoherent
-    keep_lists = flagged is not True
-    return {
-        "name": result.name, "summary": result.summary, "key_points": list(result.key_points) if keep_lists else [],
-        "description_status": result.description_status, "incomplete_reason": result.incomplete_reason,
-        "coherence": coherence.choice, "coherence_probabilities": coherence.probabilities,
-        "coherence_confidence": coherence.confidence, "scope": scope.choice, "scope_probabilities": scope.probabilities,
-        "domain": domain.choice, "domain_probabilities": domain.probabilities,
-        "judgement_status": {"coherence": coherence.status, "scope": scope.status, "domain": domain.status},
-        "flagged": flagged,
-        "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
-        "prompt_version": identity.prompt_version, "analyzed_run_id": run_id,
-        "analyzed_at": datetime.now(timezone.utc), "usage": result.usage,
-        "search_queries": list(result.search_queries) if keep_lists else [],
-    }
+    kept = [dict(event) for event in existing if event.get("first_seen_run_id") != run_id]
+    known = {str(event.get("text", "")).casefold() for event in kept}
+    kept += [{**event, "first_seen_run_id": run_id, "first_seen_at": evaluated_at} for event in new
+             if event["text"].casefold() not in known]
+    return kept[-MAX_EVENTS:]
 
 
-def apply_name_lock(stored: dict, topic: dict) -> dict:
-    """Keep a locked topic name over the name the model just wrote (plan v0.9.1 3.18).
+def latest_development(events: Sequence[Mapping]) -> str | None:
+    """Return the text of the event with the latest date; the last recorded one when none is dated."""
 
-    A topic is locked when a trend opened on it: the trend is named by the topic, and topic names carry no
-    development (3.17), so a later rename would only swap the story's name for one of its developments. The
-    model's proposal is kept as `model_name` for comparison.
+    if not events:
+        return None
+    return max(enumerate(events), key=lambda entry: (entry[1].get("date") or "", entry[0]))[1].get("text")
+
+
+def choose_posts(central: Sequence[str], sample: Sequence[str], members: Sequence[Mapping], texts: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Choose the posts the writer reads: central ones, the latest per platform, then a random sample.
 
     Args:
-        stored: The `topics.analysis` record just built.
-        topic: Topic document as read by the step (`name_lock` when locked).
+        central: Representative document IDs, most central first.
+        sample: Uniform random sample of document IDs.
+        members: Cluster members (`document_id`, `source`, `published_at`).
+        texts: Text per document ID; documents without text are skipped.
 
     Returns:
-        `stored` itself, with `name` set to the locked name and `model_name` added when the topic is locked.
+        Up to `MAX_POSTS` `(document_id, role)` pairs.
     """
 
-    locked = (topic.get("name_lock") or {}).get("name")
-    if isinstance(locked, str) and locked.strip():
-        stored["model_name"] = stored.get("name")
-        stored["name"] = locked.strip()
-    return stored
+    chosen: dict[str, str] = {}
+
+    def add(document_id: str, role: str) -> bool:
+        """Add a post that has text and is not chosen yet."""
+
+        if len(chosen) >= MAX_POSTS or document_id in chosen or not texts.get(document_id, "").strip():
+            return False
+        chosen[document_id] = role
+        return True
+
+    for document_id in central[:MAX_CENTRAL_POSTS]:
+        add(document_id, "representative")
+    recent = recent_candidates(members)
+    # Prefer a post with substance from every platform; fall back to a short one.
+    served: set[str] = set()
+    for minimum in (SUBSTANTIVE_CHARS, 1):
+        for source, document_id in recent:
+            if len(served) < MAX_RECENT_POSTS and source not in served and len(texts.get(document_id, "").strip()) >= minimum:
+                if add(document_id, "recent"):
+                    served.add(source)
+    for document_id in sample:
+        add(document_id, "sample")
+    for document_id in central[MAX_CENTRAL_POSTS:]:
+        add(document_id, "representative")
+    for _source, document_id in recent:
+        add(document_id, "recent")
+    return list(chosen.items())
 
 
-def history_record(topic: dict, stored: dict, *, run_id: str, evaluated_at: datetime, namespace: str | None, reason: str) -> dict:
-    """Build the `topic_analyses` record of one analysis, kept after `topics.analysis` is overwritten.
+def recent_candidates(members: Sequence[Mapping]) -> list[tuple[str, str]]:
+    """Return the newest `(source, document_id)` pairs of every platform, newest first within each."""
 
-    The history shows how a topic's name and scope change while its members change (topic drift, plan
-    v0.7 T4), which the latest analysis alone cannot.
-
-    Args:
-        topic: Topic document as read by the step (`size` is its member count in this run).
-        stored: The `topics.analysis` record just written.
-        run_id: Run that analyzed the topic.
-        evaluated_at: Evaluation time T of that run.
-        namespace: Topic namespace of the run (backtest series); None for live data.
-        reason: Why the topic was analyzed: `new`, `members changed` or `requested`.
-
-    Returns:
-        The record, without `_id`.
-    """
-
-    # Statuses and the incomplete reason feed the structured-output compliance rate (plan v0.9 P2).
-    keep = ("name", "model_name", "summary", "scope", "scope_probabilities", "domain", "domain_probabilities", "coherence", "coherence_probabilities", "flagged",
-            "description_status", "incomplete_reason", "judgement_status", "identity_key", "model", "prompt_version",
-            "analyzed_at", "usage")
-    return {"topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace,
-            "reason": reason, "member_count": int(topic.get("size", 0)), **{key: stored.get(key) for key in keep}}
+    by_source: dict[str, list[Mapping]] = {}
+    for member in sorted(members, key=lambda row: (row["published_at"], row["document_id"]), reverse=True):
+        by_source.setdefault(member["source"], []).append(member)
+    return [(source, member["document_id"]) for source, rows in sorted(by_source.items()) for member in rows[:RECENT_CANDIDATES_PER_SOURCE]]
 
 
-def proposes_keywords(analysis: dict) -> bool:
-    """Decide whether an analysis may turn its search queries into keyword proposals.
+def display(topic: Mapping) -> tuple[str, str | None]:
+    """Return the name and domain readers see: a human override first."""
 
-    Args:
-        analysis: Stored `topics.analysis`.
-
-    Returns:
-        True only for a coherent, unflagged topic about a specific event that has queries.
-    """
-
-    return (analysis.get("coherence") == "COHERENT" and analysis.get("flagged") is False and analysis.get("scope") == "EVENT"
-            and bool(analysis.get("search_queries")))
+    return topic.get("name_override") or topic.get("name") or topic["_id"], (topic.get("domain_override") or {}).get("value") or topic.get("domain")
 
 
 class AnalyzeTopicsStep:
-    """Analyze new or changed topics of this run, several LLM requests at once, writing each result in topic order so a retry only analyzes what is left."""
+    """Write new and changed topics, then score sentiment, risk and proposed keywords.
 
-    def __init__(self, settings: Settings, analyzer_factory: Callable[[LLMSettings], TopicAnalyzer] = build_analyzer,
-                 reviewer_factory: Callable[[LLMSettings], KeywordReviewer] = build_reviewer) -> None:
+    Only topics the language model confirmed as one story are written: an identity can never be changed afterwards.
+    """
+
+    def __init__(self, settings: Settings, writer_factory: Callable[[LLMSettings], TopicWriter] = LLMTopicWriter,
+                 reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
-            analyzer_factory: Builds the analyzer; tests inject a fake.
-            reviewer_factory: Builds the keyword proposal reviewer (LLM_ASSISTED mode); tests inject a fake.
+            writer_factory: Builds the writer; tests inject a fake.
+            reviewer_factory: Builds the reviewer; tests inject a fake.
         """
 
         self._settings = settings
-        self._factory = analyzer_factory
-        self._analyzer: TopicAnalyzer | None = None
+        self._writer_factory = writer_factory
         self._reviewer_factory = reviewer_factory
-        self._reviewer: KeywordReviewer | None = None
+        self._writer: TopicWriter | None = None
+        self._reviewer: TopicReviewer | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
-        """Analyze the topics MATCH_TOPICS touched in this run.
+        """Analyze the topics that got a cluster in this run.
+
+        A failed call skips its topic, which the next run picks up again; it never fails the run.
 
         Args:
             job_input: Evaluation time and parameters.
             context: Job context.
 
         Returns:
-            Counters of analyzed, reused, flagged, refused and incomplete topics, coherence levels, keyword
-            proposals created, token usage and cache hits; output `skipped_reason: LLM_NOT_CONFIGURED` without an LLM.
-
-        Raises:
-            openai.APIError: The provider failed after the SDK's own retries; the job fails and a retry
-                resumes with the topics not analyzed yet.
+            Counters of written, reused, refused and failed topics, keyword proposals, token usage and cache hits;
+            output `skipped_reason` when analysis is off or no LLM is configured.
         """
 
-        counts = {"topics_analyzed": 0, "topics_reused": 0, "topics_reanalysis_requested": 0, "topics_skipped_manual": 0,
-                  "topics_skipped_non_vietnamese": 0, "topics_flagged": 0, "topics_refused": 0, "topics_incomplete": 0,
-                  "keyword_proposals_created": 0, "keyword_proposals_reviewed": 0, "keyword_reviews_failed": 0,
-                  "llm_input_tokens": 0, "llm_output_tokens": 0, "llm_cache_hits": 0}
-        if job_input.parameters.analysis_mode == "none":
-            return StepResult(counts, {"skipped_reason": "ANALYSIS_MODE_NONE"})
-        llm = self._settings.llm
-        if llm is None:
-            return StepResult(counts, {"skipped_reason": "LLM_NOT_CONFIGURED"})
-        identity, run_id = identity_of(llm), context.run_id
-        target = self._settings.mongo
+        counts: Counter[str] = Counter(dict.fromkeys((
+            "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
+            "topics_incomplete", "topics_failed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
+            "keyword_proposals_reviewed", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+        params, llm = job_input.parameters, self._settings.llm
+        if params.analysis_mode == "none" or llm is None:
+            return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
+        self._writer = self._writer or self._writer_factory(llm)
+        self._reviewer = self._reviewer or self._reviewer_factory(llm)
+        run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
-            topics = list(db[TOPICS].find({"last_run_id": run_id}, projection={
-                "keywords": 1, "size": 1, "sources": 1, "representative_document_ids": 1, "sample_document_ids": 1, "analysis": 1,
-                "hidden": 1, "category_override": 1, "reanalyze_requested_at": 1, "name_lock": 1,
-            }).sort("_id", 1))
-
-            def members(topic_id: str) -> Callable[[str], set[str]]:
-                return lambda run: {row["document_id"] for row in db[ASSIGNMENTS].find(
-                    {"run_id": run, "topic_id": topic_id}, projection={"document_id": 1})}
-
-            analyzer = self._get_analyzer(llm)
-            # Decide on the caller's thread which topics need the LLM; only the requests run in parallel.
-            work: list[tuple[dict, str]] = []
-            for topic in topics:
-                context.checkpoint()
-                if manual_gate(topic, datetime.now(timezone.utc)).suppressed:
-                    # A user hid the topic or set it to NOISE: no more LLM spending on it.
+            topics = []
+            for topic in db[TOPICS].find({"last_run_id": run_id}, projection={"centroid": 0, "before": 0}).sort("_id", 1):
+                if topic.get("hidden"):
                     counts["topics_skipped_manual"] += 1
-                    continue
-                analysis = topic.get("analysis")
-                requested = reanalysis_requested(topic)
-                counts["topics_reanalysis_requested"] += requested
-                if not requested and not needs_analysis(analysis, identity, run_id, members(topic["_id"]), llm.reanalyze_jaccard):
-                    counts["topics_reused"] += 1
-                    self._count(counts, analysis)
-                    if analysis.get("analyzed_run_id") == run_id or job_input.parameters.topic_namespace is None:
-                        # Retry after a crash, or check whether an expired live keyword is eligible for renewal (plan v0.9 3.13).
-                        counts["keyword_proposals_created"] += self._propose(db, topic["_id"], analysis, run_id, job_input.parameters.topic_namespace)
-                    continue
-                reason = "requested" if requested else "new" if not analysis else "members changed"
-                non_vi, vi_ratio = self._check_non_vietnamese(db, topic["_id"], run_id)
-                if non_vi:
-                    stored = non_vietnamese_analysis_document(identity, run_id=run_id, vi_ratio=vi_ratio)
-                    db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
-                    db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
-                        topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
-                        namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
-                    clear_reanalysis(db[TOPICS], topic)
-                    counts["topics_skipped_non_vietnamese"] += 1
-                    counts["topics_flagged"] += 1
-                    logger.info("topic skipped as non-vietnamese", extra={"run_id": run_id, "step": "ANALYZE_TOPICS",
-                                                                          "topic_id": topic["_id"], "vi_ratio": round(vi_ratio, 4)})
-                    continue
-                work.append((topic, reason))
-
+                elif not topic.get("confirmed"):
+                    counts["topics_unconfirmed"] += 1
+                else:
+                    topics.append(topic)
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
+            self._write(db, topics, job_input, llm, cache, context, counts)
+            self._review(db, [topic["_id"] for topic in topics], params, llm, cache, context, counts)
+        logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": dict(counts)})
+        return StepResult(dict(counts), {"model": self._writer.identity.model, "decision_model": self._reviewer.identity.model,
+                                         "identity_key": self._writer.identity.key})
 
-            def analyze(entry: tuple[dict, str]) -> tuple[AnalyzerResult, bool]:
-                topic_input = self._input(db, entry[0], run_id)
-                return cache.analyze(TOPIC_KIND, identity.key, render_describe_input(topic_input), lambda: analyzer.analyze(topic_input),
-                                     encode_topic, decode_topic, fresh=entry[1] == "requested")
+    def _write(self, db: Database, topics: list[dict], job_input: JobInput, llm: LLMSettings, cache: AnalysisCache,
+               context: StepContext, counts: Counter[str]) -> None:
+        """Write every topic that needs it, saving results in topic order so a retry only does what is left."""
 
-            results = ordered_map(work, analyze, concurrency=llm.concurrency, before_submit=context.checkpoint)
-            # Results arrive in topic order, so every write happens in the same order as a sequential run.
-            for (topic, reason), (result, cache_hit) in results:
-                stored = apply_name_lock(analysis_document(result, identity, run_id=run_id, flag_min=llm.incoherent_flag_min), topic)
-                db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored}})
-                db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, history_record(
-                    topic, stored, run_id=run_id, evaluated_at=job_input.evaluated_at,
-                    namespace=job_input.parameters.topic_namespace, reason=reason), upsert=True)
-                clear_reanalysis(db[TOPICS], topic)
-                counts["keyword_proposals_created"] += self._propose(db, topic["_id"], stored, run_id, job_input.parameters.topic_namespace)
-                counts["topics_analyzed"] += 1
-                logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                     "topic_name": stored.get("name"), "scope": stored.get("scope"), "domain": stored.get("domain"), "reason": reason, "cache_hit": cache_hit,
-                                                     "input_tokens": result.usage["input_tokens"], "output_tokens": result.usage["output_tokens"]})
-                if stored.get("description_status") == "REFUSED" or "REFUSED" in (stored.get("judgement_status") or {}).values():
-                    logger.warning("model refused part of a topic analysis", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
-                counts["llm_input_tokens"] += result.usage["input_tokens"]
-                counts["llm_output_tokens"] += result.usage["output_tokens"]
-                counts["llm_cache_hits"] += cache_hit
-                self._count(counts, stored)
-                context.report_progress(counts)
-            if job_input.parameters.keyword_review_mode == "LLM_ASSISTED" and job_input.parameters.topic_namespace is None:
-                self._review(db, topics, run_id, llm, cache, context, counts)
-        logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": counts})
-        return StepResult(counts, {"identity_key": identity.key, "model": identity.model})
+        writer, run_id, params = self._writer, context.run_id, job_input.parameters
+        work: list[tuple[dict, str]] = []
+        for topic in topics:
+            context.checkpoint()
+            reason = writing_reason(topic, writer.identity.key, run_id,
+                                    lambda run, topic_id=topic["_id"]: {row["document_id"] for row in cluster_members(db, run, topic_id)},
+                                    llm.reanalyze_jaccard)
+            if reason:
+                work.append((topic, reason))
+                continue
+            counts["topics_reused"] += 1
+            if params.topic_namespace is None or topic["analysis"].get("analyzed_run_id") == run_id:
+                # A retry, or a live topic whose expired keyword may be due for renewal.
+                counts["keyword_proposals_created"] += self._propose(db, topic, topic["analysis"], run_id, params.topic_namespace)
 
-    def _review(self, db: Database, topics: list[dict], run_id: str, llm: LLMSettings, cache: AnalysisCache,
-                context: StepContext, counts: dict[str, int]) -> None:
-        """Score the unreviewed PENDING proposals of this run's topics (LLM_ASSISTED mode, ADR-0034).
+        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Writing, bool] | None:
+            """Write one topic; a failed call returns None so the other topics still finish."""
 
-        Only `review` is written, and only while the proposal is still PENDING: the server stays the only
-        writer of decisions. Backtest series never review, so they spend no tokens on proposals.
+            topic, reason = entry
+            try:
+                evidence = load_evidence(db, topic, run_id)
+                result, hit = cache.analyze(WRITING_KIND, writer.identity.key, render_evidence(evidence), lambda: writer.write(evidence),
+                                            encode_writing, decode_writing, fresh=reason == "requested")
+                return evidence, result, hit
+            except Exception as error:
+                logger.warning("topic writing failed", exc_info=error, extra={
+                    "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
+                return None
 
-        Args:
-            db: Processor database.
-            topics: Topics MATCH_TOPICS touched in this run.
-            run_id: Run.
-            llm: LLM settings.
-            cache: LLM answer cache shared with topic analysis.
-            context: Job context (checkpoints).
-            counts: Step counters, updated in place.
+        for (topic, reason), outcome in ordered_map(work, write, concurrency=llm.concurrency, before_submit=context.checkpoint):
+            if outcome is None:
+                counts["topics_failed"] += 1
+                continue
+            evidence, result, hit = outcome
+            add_usage(counts, result.usage, hit)
+            if result.status != OK:
+                counts["topics_refused" if result.status == REFUSED else "topics_incomplete"] += 1
+                logger.warning("topic not written", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
+                                                           "status": result.status, "reason": result.incomplete_reason})
+                continue
+            stored = self._save(db, topic, evidence, result, reason, job_input.evaluated_at, run_id, params.topic_namespace)
+            counts["topics_analyzed"] += 1
+            counts["topics_created_identity"] += result.identity is not None
+            counts["keyword_proposals_created"] += self._propose(db, topic, stored, run_id, params.topic_namespace)
+            logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"], "reason": reason,
+                                                 "cache_hit": hit, "input_tokens": result.usage["input_tokens"],
+                                                 "output_tokens": result.usage["output_tokens"]})
+            context.report_progress(dict(counts))
 
-        Raises:
-            openai.APIError: The provider failed after the SDK's own retries.
+    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, result: Writing, reason: str, evaluated_at: datetime,
+              run_id: str, namespace: str | None) -> dict:
+        """Store one written topic and its history record.
+
+        Returns:
+            The stored `topics.analysis` record.
         """
 
-        by_id = {topic["_id"]: topic for topic in topics}
-        pending = list(db[KEYWORD_PROPOSALS].find({"status": "PENDING", "namespace": None, "review": {"$exists": False}, "topic_id": {"$in": sorted(by_id)}},
-                                                  projection={"topic_id": 1, "query": 1}).sort("_id", 1))
-        if not pending:
+        content = dict(result.content)
+        events = merge_events(topic.get("events") or [], content.pop("new_events"), run_id=run_id, evaluated_at=evaluated_at)
+        content["selected_posts"] = [{"document_id": evidence.posts[entry["post_index"] - 1].document_id,
+                                      "source": evidence.posts[entry["post_index"] - 1].source, "display_title": entry["display_title"]}
+                                     for entry in content["selected_posts"]]
+        identity, previous = self._writer.identity, topic.get("analysis") or {}
+        stored = {**content, "development": latest_development(events),
+                  # The last known labels stay until the review below answers, so readers never see them disappear.
+                  "sentiment": previous.get("sentiment"), "risk": previous.get("risk"), "review_status": PENDING, "review_identity_key": None,
+                  "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
+                  "prompt_version": identity.prompt_version, "analyzed_run_id": run_id, "analyzed_at": datetime.now(timezone.utc),
+                  "usage": result.usage}
+        if result.identity:
+            # `matter: None` in the filter: an identity is written once, whatever runs at the same time.
+            db[TOPICS].update_one({"_id": topic["_id"], "matter": None}, {"$set": {
+                **asdict(result.identity), "anchor_document_ids": list(topic.get("representative_document_ids") or [])[:MAX_ANCHORS],
+                "identity_run_id": run_id}})
+        db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis": stored, "events": events}})
+        saved = db[TOPICS].find_one({"_id": topic["_id"]}, projection={"name": 1, "subject": 1, "matter": 1, "domain": 1})
+        topic.update(saved)
+        db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, {
+            "topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace, "reason": reason,
+            "member_count": evidence.size, "name": saved["name"], "domain": saved["domain"],
+            "new_events": [event for event in events if event["first_seen_run_id"] == run_id], **stored}, upsert=True)
+        clear_reanalysis(db[TOPICS], topic)
+        return stored
+
+    def _review(self, db: Database, topic_ids: list[str], params: ProcessingParameters, llm: LLMSettings, cache: AnalysisCache,
+                context: StepContext, counts: Counter[str]) -> None:
+        """Score sentiment and risk of rewritten topics, with their new keyword proposals in the same call.
+
+        The proposals are only scored on live runs in LLM_ASSISTED mode, and only `review` is written while a proposal is
+        PENDING: the server stays the only writer of decisions.
+        """
+
+        reviewer, run_id = self._reviewer, context.run_id
+        assisted = params.keyword_review_mode == "LLM_ASSISTED" and params.topic_namespace is None
+        waiting: dict[str, list[dict]] = {}
+        if assisted:
+            for proposal in db[KEYWORD_PROPOSALS].find({"status": "PENDING", "namespace": None, "review": {"$exists": False},
+                                                        "topic_id": {"$in": topic_ids}}, projection={"topic_id": 1, "query": 1}).sort("_id", 1):
+                waiting.setdefault(proposal["topic_id"], []).append(proposal)
+        work = []
+        for topic in db[TOPICS].find({"_id": {"$in": topic_ids}, "analysis": {"$ne": None}}, projection={"centroid": 0, "before": 0}).sort("_id", 1):
+            analysis = topic["analysis"]
+            due = analysis.get("review_status") in (None, PENDING, FAILED) or analysis.get("review_identity_key") != reviewer.identity.key
+            if due or topic["_id"] in waiting:
+                work.append((topic, waiting.get(topic["_id"], [])[:MAX_QUERIES]))
+        if not work:
             return
-        reviewer = self._get_reviewer(llm)
-        identity = reviewer_identity(llm)
         keywords = list(db[SCRAPER_KEYWORDS].find({}, projection={"query": 1, "is_active": 1, "origin": 1, "items_into_topic": 1,
-                                                                   "empty_crawls": 1, "disabled_reason": 1}))
-        active = sorted({keyword["query"] for keyword in keywords if keyword.get("is_active")})
-        evidence: dict[str, str] = {}
-        work: list[tuple[dict, ReviewInput]] = []
-        for proposal in pending:
-            context.checkpoint()
-            topic_id = proposal["topic_id"]
-            topic = db[TOPICS].find_one({"_id": topic_id}) or by_id[topic_id]
-            if topic_id not in evidence:
-                evidence[topic_id] = render_evidence(self._input(db, topic, run_id))
-            analysis = topic.get("analysis") or {}
-            trend = db[TRENDS].find_one({"topic_id": topic_id, "namespace": None}, projection={"status": 1}, sort=[("updated_at", -1)])
-            own = [keyword for keyword in keywords if (keyword.get("origin") or {}).get("topic_id") == topic_id]
-            past = [PastKeyword(query=keyword["query"], active=bool(keyword.get("is_active")), items_into_topic=int(keyword.get("items_into_topic") or 0),
-                                empty_crawls=int(keyword.get("empty_crawls") or 0), stop_reason=keyword.get("disabled_reason")) for keyword in own]
-            work.append((proposal, ReviewInput(query=proposal["query"], topic_name=analysis.get("name"), topic_summary=analysis.get("summary"),
-                                               evidence=evidence[topic_id], trend_status=trend["status"] if trend else None,
-                                               topic_keywords=sorted({keyword["query"] for keyword in own if keyword.get("is_active")}),
-                                               active_keywords=active, past_keywords=past)))
+                                                                   "empty_crawls": 1, "disabled_reason": 1})) if assisted else []
 
-        def review(entry: tuple[dict, ReviewInput]):
-            return cache.analyze(KEYWORD_KIND, identity.key, render_review_input(entry[1]), lambda: reviewer.review(entry[1]),
-                                 encode_review, decode_review)
+        def review(entry: tuple[dict, list[dict]]) -> tuple[ReviewResult, bool] | None:
+            """Review one topic; a failed call returns None so the other topics still finish."""
 
-        for (proposal, _), (result, cache_hit) in ordered_map(work, review, concurrency=llm.concurrency, before_submit=context.checkpoint):
-            counts["llm_input_tokens"] += result.usage.get("input_tokens", 0)
-            counts["llm_output_tokens"] += result.usage.get("output_tokens", 0)
-            counts["llm_cache_hits"] += cache_hit
-            if result.status != "OK":
-                counts["keyword_reviews_failed"] += 1
-                logger.warning("keyword proposal review failed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS",
-                                                                       "proposal_id": proposal["_id"], "status": result.status})
+            topic, proposals = entry
+            try:
+                item = self._review_input(db, topic, [proposal["query"] for proposal in proposals], keywords, run_id, params.topic_namespace)
+                return cache.analyze(REVIEW_KIND, reviewer.identity.key, render_review(item), lambda: reviewer.review(item),
+                                     encode_review, decode_review)
+            except Exception as error:
+                logger.warning("topic review failed", exc_info=error, extra={
+                    "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
+                return None
+
+        for (topic, proposals), outcome in ordered_map(work, review, concurrency=llm.concurrency, before_submit=context.checkpoint):
+            if outcome is None:
+                counts["reviews_failed"] += 1
+                db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {"analysis.review_status": FAILED}})
                 continue
-            db[KEYWORD_PROPOSALS].update_one({"_id": proposal["_id"], "status": "PENDING"}, {"$set": {
-                "review": review_document(result, identity, run_id=run_id, reviewed_at=datetime.now(timezone.utc))}})
-            counts["keyword_proposals_reviewed"] += 1
-            logger.info("keyword proposal reviewed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "proposal_id": proposal["_id"],
-                                                            "query": proposal["query"], "decision": result.decision, "score": result.score,
-                                                            "cache_hit": cache_hit})
-
-    def _get_reviewer(self, settings: LLMSettings) -> KeywordReviewer:
-        """Build the keyword reviewer on first use."""
-
-        if self._reviewer is None:
-            self._reviewer = self._reviewer_factory(settings)
-        return self._reviewer
+            result, hit = outcome
+            add_usage(counts, result.usage, hit)
+            labels = {"sentiment": result.sentiment, "risk": result.risk, "review_status": OK if result.sentiment and result.risk else REFUSED,
+                      "review_identity_key": reviewer.identity.key}
+            db[TOPICS].update_one({"_id": topic["_id"]}, {"$set": {f"analysis.{key}": value for key, value in labels.items()}})
+            db[TOPIC_ANALYSES].update_one({"_id": f"{topic['_id']}:{topic['analysis']['analyzed_run_id']}"}, {"$set": labels})
+            counts["topics_reviewed"] += 1
+            for proposal, verdict in zip(proposals, result.keywords, strict=True):
+                if verdict.decision is None:
+                    logger.warning("keyword not scored", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "proposal_id": proposal["_id"]})
+                    continue
+                db[KEYWORD_PROPOSALS].update_one({"_id": proposal["_id"], "status": "PENDING"}, {"$set": {
+                    "review": review_document(verdict, reviewer.identity, run_id=run_id, reviewed_at=datetime.now(timezone.utc))}})
+                counts["keyword_proposals_reviewed"] += 1
+            context.report_progress(dict(counts))
 
     @staticmethod
-    def _propose(db: Database, topic_id: str, analysis: dict, run_id: str, namespace: str | None) -> int:
-        """Write keyword proposals (or live renewals gated on organic seed items) and return how many were created."""
+    def _review_input(db: Database, topic: dict, queries: list[str], keywords: list[dict], run_id: str, namespace: str | None) -> ReviewInput:
+        """Collect what the reviewer reads about one topic."""
 
-        if not proposes_keywords(analysis):
+        trend = db[TRENDS].find_one({"topic_id": topic["_id"], "namespace": namespace, "status": {"$in": sorted(OPEN_STATUSES)}},
+                                    projection={"status": 1}) if queries else None
+        own = [keyword for keyword in keywords if (keyword.get("origin") or {}).get("topic_id") == topic["_id"]] if queries else []
+        return ReviewInput(
+            queries=queries, topic_name=display(topic)[0], topic_summary=topic["analysis"].get("summary"),
+            evidence=render_posts(load_evidence(db, topic, run_id)), trend_status=trend["status"] if trend else None,
+            topic_keywords=[keyword["query"] for keyword in own if keyword.get("is_active")],
+            active_keywords=[keyword["query"] for keyword in keywords if keyword.get("is_active")] if queries else [],
+            past_keywords=[PastKeyword(keyword["query"], bool(keyword.get("is_active")), int(keyword.get("items_into_topic") or 0),
+                                       int(keyword.get("empty_crawls") or 0), keyword.get("disabled_reason")) for keyword in own])
+
+    @staticmethod
+    def _propose(db: Database, topic: dict, analysis: dict, run_id: str, namespace: str | None) -> int:
+        """Turn the search queries of a topic into keyword proposals and return how many were created."""
+
+        if not analysis.get("search_queries"):
             return 0
-        natural = count_natural_items(db, topic_id, run_id)
-        min_natural = renewal_min_natural_items(db)
-        created = propose_keywords(db, topic_id=topic_id, topic_name=analysis.get("name"), coherence=analysis["coherence"],
-                                   queries=analysis["search_queries"], run_id=run_id, namespace=namespace,
-                                   created_at=datetime.now(timezone.utc),
-                                   natural_items_count=natural, min_natural_items=min_natural)
+        natural = count_natural_items(db, topic["_id"], run_id)
+        created = propose_keywords(db, topic_id=topic["_id"], topic_name=display(topic)[0], queries=analysis["search_queries"], run_id=run_id,
+                                   namespace=namespace, created_at=datetime.now(timezone.utc), natural_items_count=natural,
+                                   min_natural_items=renewal_min_natural_items(db))
         if created:
-            logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id,
+            logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                            "proposals": created, "natural_items": natural})
         return created
 
-    @staticmethod
-    def _count(counts: dict[str, int], analysis: dict) -> None:
-        """Add one stored analysis to the outcome counters."""
 
-        if analysis.get("flagged"):
-            counts["topics_flagged"] += 1
-        statuses = [analysis.get("description_status"), *analysis.get("judgement_status", {}).values()]
-        if "REFUSED" in statuses:
-            counts["topics_refused"] += 1
-        if analysis.get("description_status") == "INCOMPLETE":
-            counts["topics_incomplete"] += 1
-        if analysis.get("coherence"):
-            key = f"topics_{analysis['coherence'].lower()}"
-            counts[key] = counts.get(key, 0) + 1
+def add_usage(counts: Counter[str], usage: Mapping[str, int], hit: bool) -> None:
+    """Add the tokens of one answer to the step counters."""
 
-    @staticmethod
-    def _format_day(value: object) -> str | None:
-        """Format a stored UTC datetime or ISO string as a compact UTC+7 `dd/mm` label."""
+    counts["llm_input_tokens"] += usage["input_tokens"]
+    counts["llm_output_tokens"] += usage["output_tokens"]
+    counts["llm_cache_hits"] += hit
 
-        if isinstance(value, datetime):
-            dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-            return dt.astimezone(DISPLAY_TZ).strftime("%d/%m")
-        if isinstance(value, str) and value:
-            try:
-                dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except ValueError:
-                return None
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            return dt.astimezone(DISPLAY_TZ).strftime("%d/%m")
-        return None
 
-    @classmethod
-    def _input(cls, db: Database, topic: dict, run_id: str) -> TopicInput:
-        """Load diverse evidence for one topic: centroid representatives, recent per-source posts, and random sample.
+def cluster_members(db: Database, run_id: str | None, topic_id: str) -> list[dict]:
+    """Return the posts the topic's clusters held in one run; empty once the server expired the run's details.
 
-        Combining centroid representatives, source-stratified recent substantive posts, and the uniform random
-        sample keeps `coherence` judgement unbiased while giving the summary concrete multi-platform context.
-        """
+    Loose posts are left out: they are attached for counting and may be off the story.
+    """
 
-        rep_ids = list(dict.fromkeys(topic.get("representative_document_ids", [])))
-        sample_ids = list(dict.fromkeys(topic.get("sample_document_ids", [])))
-        seen: set[str] = set()
-        selected: list[tuple[str, str]] = []
+    return list(db[RUN_DOCUMENTS].find({"run_id": run_id, "topic_id": topic_id, "assigned_by": BY_CLUSTER},
+                                       projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1, "channel": 1}))
 
-        def add(doc_id: str, role: str, cap: int = MAX_EVIDENCE_POSTS) -> bool:
-            if doc_id in seen or len(selected) >= cap:
-                return False
-            seen.add(doc_id)
-            selected.append((doc_id, role))
-            return True
 
-        for doc_id in rep_ids[:MAX_REP_POSTS]:
-            add(doc_id, "representative", MAX_REP_POSTS)
+def load_evidence(db: Database, topic: Mapping, run_id: str) -> TopicEvidence:
+    """Load everything the writer and the reviewer read about one topic.
 
-        # Pull up to RECENT_PER_SOURCE recent posts per platform present in this topic's latest run.
-        sources = sorted(source for source, count in topic.get("sources", {}).items() if count > 0)
-        recent_candidates: list[str] = []
-        for source in sources:
-            rows = list(db[ASSIGNMENTS].find(
-                {"run_id": run_id, "topic_id": topic["_id"], "source": source},
-                projection={"document_id": 1},
-            ).sort("published_at", -1).limit(RECENT_PER_SOURCE * 3))
-            recent_candidates.extend(row["document_id"] for row in rows if row["document_id"] not in seen)
+    Events this same run recorded are left out, so a retry sends the same evidence and hits the cache.
 
-        lookup_ids = list(dict.fromkeys([*rep_ids, *sample_ids, *recent_candidates]))
-        docs = {
-            row["_id"]: row
-            for row in db[DOCUMENTS].find(
-                {"_id": {"$in": lookup_ids}},
-                projection={"analysis_text": 1, "source": 1, "published_at": 1, "collected_at": 1, "char_length": 1},
-            )
-        }
+    Args:
+        db: Processor database.
+        topic: Topic document as MATCH_TOPICS left it.
+        run_id: Run whose cluster members describe the topic.
 
-        per_source_added: dict[str, int] = {}
-        recent_added = 0
-        # Prefer substantive recent posts first, capped at MAX_RECENT_POSTS so random samples keep >= 8 slots.
-        for min_len in (MIN_SUBSTANTIVE_CHARS, 1):
-            for doc_id in recent_candidates:
-                if recent_added >= MAX_RECENT_POSTS:
-                    break
-                doc = docs.get(doc_id)
-                if doc is None or doc_id in seen:
-                    continue
-                src = doc.get("source") or "unknown"
-                if per_source_added.get(src, 0) >= RECENT_PER_SOURCE:
-                    continue
-                text = (doc.get("analysis_text") or "").strip()
-                if len(text) < min_len:
-                    continue
-                if add(doc_id, "recent"):
-                    per_source_added[src] = per_source_added.get(src, 0) + 1
-                    recent_added += 1
+    Returns:
+        The evidence; `identity` is None until the topic has one.
+    """
 
-        # Fill remaining slots with the uniform random sample (preserving unbiased coherence/scope coverage).
-        for doc_id in sample_ids:
-            if doc_id in docs:
-                add(doc_id, "sample")
-
-        # Backfill any unused slots (small clusters) with remaining representatives and recent posts.
-        for doc_id in rep_ids[MAX_REP_POSTS:]:
-            if doc_id in docs:
-                add(doc_id, "representative")
-        for doc_id in recent_candidates:
-            if doc_id in docs:
-                add(doc_id, "recent")
-
-        posts = [
-            TopicEvidencePost(
-                text=docs[doc_id]["analysis_text"],
-                source=docs[doc_id].get("source"),
-                published_at=cls._format_day(docs[doc_id].get("published_at") or docs[doc_id].get("collected_at")),
-                role=role,
-            )
-            for doc_id, role in selected
-            if doc_id in docs and docs[doc_id].get("analysis_text")
-        ]
-        channels, top_counts, per_day = cls._spread(db, topic["_id"], run_id)
-        previous_name = name_to_keep(topic.get("analysis"))
-        return TopicInput(
-            topic["_id"],
-            [(entry["term"], entry["weight"]) for entry in topic.get("keywords", [])],
-            int(topic.get("size", 0)),
-            topic.get("sources", {}),
-            posts,
-            channels=channels,
-            top_channel_counts=top_counts,
-            posts_per_day=per_day,
-            previous_name=previous_name,
-        )
-
-    @classmethod
-    def _spread(cls, db: Database, topic_id: str, run_id: str) -> tuple[int | None, list[int], list[tuple[str, int]]]:
-        """Count a topic's members per channel and per UTC+7 publication day in one run.
-
-        Args:
-            db: Processor database.
-            topic_id: Topic.
-            run_id: Run whose assignments are counted.
-
-        Returns:
-            Distinct known channels (None when no member has a known author), member counts of the
-            channels largest first, and `(dd/mm, count)` per day oldest first.
-        """
-
-        rows = list(db[ASSIGNMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1, "published_at": 1}))
-        known = item_channels(db, sorted({row["content_item_id"] for row in rows}))
-        per_channel = Counter(known[row["content_item_id"]].channel for row in rows
-                              if row["content_item_id"] in known and known[row["content_item_id"]].channel)
-        days: Counter[datetime] = Counter()
-        for row in rows:
-            published = row.get("published_at")
-            if isinstance(published, datetime):
-                local = (published if published.tzinfo else published.replace(tzinfo=timezone.utc)).astimezone(DISPLAY_TZ)
-                days[local.replace(hour=0, minute=0, second=0, microsecond=0)] += 1
-        per_day = [(day.strftime("%d/%m"), count) for day, count in sorted(days.items())]
-        return (len(per_channel) or None), [count for _channel, count in per_channel.most_common()], per_day
-
-    @staticmethod
-    def _check_non_vietnamese(db: Database, topic_id: str, run_id: str) -> tuple[bool, float]:
-        """Sample member document texts of one topic in this run and check whether it is non-Vietnamese."""
-
-        doc_ids = [row["document_id"] for row in db[ASSIGNMENTS].find(
-            {"run_id": run_id, "topic_id": topic_id}, projection={"document_id": 1}, limit=NON_VI_SAMPLE_LIMIT)]
-        if not doc_ids:
-            return False, 1.0
-        texts = [row.get("analysis_text") or "" for row in db[DOCUMENTS].find(
-            {"_id": {"$in": doc_ids}}, projection={"analysis_text": 1})]
-        return is_non_vietnamese_cluster(texts)
-
-    def _get_analyzer(self, settings: LLMSettings) -> TopicAnalyzer:
-        """Build the analyzer on first use."""
-
-        if self._analyzer is None:
-            self._analyzer = self._factory(settings)
-        return self._analyzer
+    members = cluster_members(db, run_id, topic["_id"])
+    central, sample = topic.get("representative_document_ids") or [], topic.get("sample_document_ids") or []
+    wanted = list(dict.fromkeys([*central, *sample, *(document_id for _source, document_id in recent_candidates(members))]))
+    texts = {row["_id"]: row.get("analysis_text") or "" for row in db[DOCUMENTS].find({"_id": {"$in": wanted}}, projection={"analysis_text": 1})}
+    by_id = {row["document_id"]: row for row in members}
+    chosen = [(document_id, role) for document_id, role in choose_posts(central, sample, members, texts) if document_id in by_id]
+    channels = Counter(row["channel"] for row in members if row.get("channel"))
+    days = Counter(row["published_at"].astimezone(DISPLAY_TZ).date() for row in members)
+    comments = [entry for found in comments_for_items(db[COMMENTS], [by_id[document_id]["content_item_id"] for document_id, _ in chosen]).values()
+                for entry in found]
+    comments.sort(key=lambda entry: (-(entry.get("likes") or 0), str(entry.get("external_id") or "")))
+    name, domain = display(topic)
+    return TopicEvidence(
+        size=len(members), sources=Counter(row["source"] for row in members),
+        posts=[EvidencePost(document_id, texts[document_id], by_id[document_id]["source"],
+                            by_id[document_id]["published_at"].astimezone(DISPLAY_TZ).strftime("%d/%m"), role) for document_id, role in chosen],
+        identity=Identity(topic["subject"], topic["matter"], name, domain or "OTHER") if topic.get("matter") else None,
+        channels=len(channels) or None,
+        # Ties break by channel key, so equal members always render the same evidence.
+        top_channels=[count for _channel, count in sorted(channels.items(), key=lambda entry: (-entry[1], entry[0]))],
+        posts_per_day=[(day.strftime("%d/%m"), count) for day, count in sorted(days.items())],
+        comments=[Comment(str(entry.get("source") or "unknown"), entry["text"], entry.get("likes")) for entry in comments[:MAX_COMMENTS]],
+        events=[event for event in topic.get("events") or [] if event.get("first_seen_run_id") != run_id])

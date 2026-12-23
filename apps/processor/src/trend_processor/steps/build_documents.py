@@ -18,7 +18,7 @@ from trend_processor.processing.ocr import identity_of as ocr_identity
 from trend_processor.spark import SparkProvider
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked, merge_counts, slice_count
-from trend_processor.storage.documents import upsert_documents
+from trend_processor.storage.documents import delete_documents, upsert_documents
 from trend_processor.storage.items import item_ids_in_window
 from trend_processor.storage.mongo import DOCUMENTS, ITEMS, OBSERVATIONS, connect
 from trend_processor.storage.observations import (
@@ -84,16 +84,18 @@ def build_partition(item_ids: Iterable[str], *, target: MongoTarget, version: st
                 counts["ocr_lines_removed"] += removed
                 results.append(build_document(item_id, observations, version=version, run_id=run_id, built_at=built_at,
                                               signatures=signatures, ocr=ocr))
-            counts["documents_written"] += upsert_documents(db[DOCUMENTS], [result.document for result in results])
+            kept = [result for result in results if not result.junk]
+            written = upsert_documents(db[DOCUMENTS], [result.document for result in kept])
+            counts["documents_written"] += written
+            counts["documents_unchanged"] += len(kept) - written
+            counts["documents_deleted"] += delete_documents(db[DOCUMENTS], [result.document["_id"] for result in results if result.junk])
             for result in results:
-                flags = result.document["flags"]
-                counts["empty_text"] += flags["empty_text"]
-                counts["short_text"] += flags["short_text"]
-                for name in ("bot_author", "reply", "low_content"):
-                    counts[name] += flags[name]
-                counts["hashtags_removed"] += bool(result.document["removed_hashtags"])
+                counts["documents_skipped"] += bool(result.junk)
+                for name in result.junk:
+                    counts[name] += 1
+                counts["hashtags_removed"] += result.hashtags_removed
                 counts["transcript_borrowed"] += result.transcript_borrowed
-                counts["ocr_included"] += any(part["part"] == "ocr" for part in result.document["text_parts"])
+                counts["ocr_included"] += result.ocr_included
     yield dict(counts)
 
 
@@ -132,7 +134,8 @@ class BuildDocumentsStep:
             context: Job context.
 
         Returns:
-            Counters: items_selected, documents_written, empty_text, short_text, bot_author, reply, low_content,
+            Counters: items_selected, documents_written, documents_unchanged, documents_skipped (junk, never stored) with
+            one counter per rule (empty_text, short_text, bot_author, reply, low_content), documents_deleted,
             hashtags_removed (documents that lost boilerplate hashtags), channel_signatures, transcript_borrowed,
             channel_ocr_signatures and ocr_lines_removed (channel watermark lines dropped from OCR text).
         """
@@ -144,7 +147,8 @@ class BuildDocumentsStep:
             signatures = channel_signatures(db[OBSERVATIONS], item_ids)
             ocr_key = ocr_identity_key(self._settings)
             ocr_signatures = channel_ocr_signatures(db[OBSERVATIONS], db[MEDIA_OCR], item_ids, ocr_key) if ocr_key else {}
-        totals = {"items_selected": len(item_ids), "documents_written": 0, "empty_text": 0, "short_text": 0, "bot_author": 0,
+        totals = {"items_selected": len(item_ids), "documents_written": 0, "documents_unchanged": 0, "documents_skipped": 0,
+                  "documents_deleted": 0, "empty_text": 0, "short_text": 0, "bot_author": 0,
                   "reply": 0, "low_content": 0, "hashtags_removed": 0, "channel_signatures": len(signatures), "transcript_borrowed": 0,
                   "channel_ocr_signatures": len(ocr_signatures)}
         context.report_progress(totals)

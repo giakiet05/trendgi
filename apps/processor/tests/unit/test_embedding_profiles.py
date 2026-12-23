@@ -19,6 +19,7 @@ from trend_processor.processing.embedding import (
     from_binary,
     identity_of,
 )
+from trend_processor.worker.schemas import ProcessingParameters
 
 VALID = {"default": "a", "profiles": {"a": {"label": "A", "model": "m", "revision": "r", "prompt": "", "max_seq_length": 8}}}
 
@@ -97,12 +98,10 @@ class ProfileCatalogueTests(unittest.TestCase):
     def test_run_parameters_reject_unknown_profile(self) -> None:
         """A snapshot naming an undefined profile never reaches a step."""
 
-        from test_processing import make_params
-
-        self.assertIsNone(make_params().embedding_profile)
-        self.assertEqual(make_params(embedding_profile="e5-large").embedding_profile, "e5-large")
+        self.assertIsNone(ProcessingParameters().embedding_profile)
+        self.assertEqual(ProcessingParameters(embedding_profile="e5-large").embedding_profile, "e5-large")
         with self.assertRaises(ValidationError):
-            make_params(embedding_profile="missing")
+            ProcessingParameters(embedding_profile="missing")
 
 
 class MaintenanceTests(unittest.TestCase):
@@ -139,9 +138,9 @@ class MaintenanceTests(unittest.TestCase):
                   {"_id": "t2", "identity_key": self.old_key, "lifecycle_status": "DORMANT", "last_run_id": "r", "namespace": None},
                   {"_id": "t3", "identity_key": self.old_key, "lifecycle_status": "ARCHIVED", "last_run_id": "r", "namespace": None}]),
               "topic_assignments": FakeCollection([
-                  {"_id": "r:d1", "run_id": "r", "topic_id": "t1", "document_id": "d1"},
-                  {"_id": "r:d2", "run_id": "r", "topic_id": "t1", "document_id": "d2"},
-                  {"_id": "r:d3", "run_id": "r", "topic_id": "t2", "document_id": "d3"}]),
+                  {"_id": "r:d1", "cluster_run_id": "r", "cluster_topic_id": "t1", "document_id": "d1"},
+                  {"_id": "r:d2", "cluster_run_id": "r", "cluster_topic_id": "t1", "document_id": "d2"},
+                  {"_id": "r:d3", "cluster_run_id": "r", "cluster_topic_id": "t2", "document_id": "d3"}]),
               "document_embeddings": FakeCollection([
                   {"_id": f"{doc}:{self.new_key}", "document_id": doc, "identity_key": self.new_key, "vector": Binary(to_binary(vector))}
                   for doc, vector in vectors.items()])}

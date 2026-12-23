@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from trend_processor.preprocessing.cleaning import (
-    EXCLUDING_FLAGS,
     GENERIC_HASHTAGS,
     channel_key,
     junk_flags,
@@ -20,7 +21,6 @@ from trend_processor.preprocessing.compose import (
     options_for,
 )
 from trend_processor.preprocessing.identity import document_id
-from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
 
 logger = logging.getLogger(__name__)
 # Maximum forward clock skew tolerated on `published_at` before clamping to `collected_at` (plan v0.9.14 Phase 2).
@@ -49,6 +49,41 @@ def clamp_published_at(published: datetime | None, collected: datetime, *, sourc
         )
         return collected
     return published
+
+
+def item_published_at(observations: Sequence[dict]) -> datetime | None:
+    """Return the publish time of an item: the first one reported, never later than its latest crawl.
+
+    Args:
+        observations: Non-empty observations of one item, in any order.
+
+    Returns:
+        Publish time, or None when no observation reported one.
+    """
+
+    ordered = sorted(observations, key=observation_order)
+    latest = ordered[-1]
+    reported = next((parse_utc(obs["published_at"]) for obs in ordered if obs.get("published_at")), None)
+    return clamp_published_at(reported, parse_utc(latest["collected_at"]), source=latest.get("source", ""), url=latest.get("url", ""))
+
+
+def content_hash(document: Mapping) -> str:
+    """Fingerprint everything Processing reads from a document, so an unchanged one is not written again.
+
+    The hash covers the cleaned output, so new boilerplate hashtags of the channel or new cleaning rules change it even
+    when the post itself did not.
+
+    Args:
+        document: Built `item_documents` document.
+
+    Returns:
+        SHA-256 hex digest.
+    """
+
+    published = document["published_at"]
+    payload = [document["preprocessing_version"], document["source"], document["channel"],
+               published.isoformat() if published else None, document["analysis_text"], document["parts"]]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 def parse_utc(value: str) -> datetime:
@@ -146,13 +181,7 @@ def summarize_item(item_id: str, observations: Sequence[dict]) -> ItemSummary:
     ordered = sorted(observations, key=observation_order)
     latest = ordered[-1]
     collected_latest = parse_utc(latest["collected_at"])
-    published = [parse_utc(obs["published_at"]) for obs in ordered if obs.get("published_at")]
-    clamped_published = clamp_published_at(
-        published[0] if published else None,
-        collected_latest,
-        source=latest.get("source", ""),
-        url=latest.get("url", ""),
-    )
+    published = {parse_utc(obs["published_at"]) for obs in ordered if obs.get("published_at")}
     return ItemSummary(
         fields={
             "_id": item_id,
@@ -160,14 +189,14 @@ def summarize_item(item_id: str, observations: Sequence[dict]) -> ItemSummary:
             "external_id": latest["external_id"],
             "content_type": latest["content_type"],
             "canonical_url": latest["url"],
-            "published_at": clamped_published,
+            "published_at": item_published_at(ordered),
             "author_external_id": latest["author"]["external_id"],
             "first_seen_at": parse_utc(ordered[0]["collected_at"]),
             "last_seen_at": collected_latest,
             "observation_count": len(ordered),
             "latest_observation_id": latest["_id"],
         },
-        published_at_conflict=len(set(published)) > 1,
+        published_at_conflict=len(published) > 1,
     )
 
 
@@ -178,10 +207,16 @@ class DocumentResult:
     Attributes:
         document: Full `item_documents` document.
         transcript_borrowed: Transcript came from an older observation.
+        junk: Rules the text breaks (`EXCLUDING_FLAGS` names); such a document is not stored.
+        hashtags_removed: Boilerplate hashtags were removed from the text.
+        ocr_included: Text read from images is part of the document.
     """
 
     document: dict
     transcript_borrowed: bool
+    junk: tuple[str, ...] = ()
+    hashtags_removed: bool = False
+    ocr_included: bool = False
 
 
 def build_document(
@@ -199,7 +234,7 @@ def build_document(
     Title, text and tags always come from the latest observation; an empty
     latest text is a real observation and is never replaced by older content.
     Generic and channel-signature hashtags are removed from the analysis text, and
-    junk rules set flags; flagged documents are stored but skipped by Processing.
+    junk rules are reported in the result; the caller does not store such a document.
 
     Args:
         item_id: Content item ID.
@@ -246,13 +281,6 @@ def build_document(
     )
     junk = junk_flags(latest["source"], channel, composed.text)
     collected_latest = parse_utc(latest["collected_at"])
-    published = [parse_utc(obs["published_at"]) for obs in sorted(observations, key=observation_order) if obs.get("published_at")]
-    clamped_published = clamp_published_at(
-        published[0] if published else None,
-        collected_latest,
-        source=latest.get("source", ""),
-        url=latest.get("url", ""),
-    )
     document = {
         "_id": document_id(item_id, version),
         "content_item_id": item_id,
@@ -260,34 +288,22 @@ def build_document(
         "observation_id": latest["_id"],
         "source": latest["source"],
         "channel": channel,
-        "published_at": clamped_published,
+        "published_at": item_published_at(observations),
         "collected_at": collected_latest,
         "analysis_text": composed.text,
-        "text_parts": [{"part": part.part, "observation_id": part.observation_id, "chars": part.chars, "truncated": part.truncated}
-                       for part in composed.parts],
         "char_length": len(composed.text),
-        "flags": {
-            "empty_text": not composed.text,
-            "short_text": 0 < len(composed.text) < SHORT_TEXT_CHARS,
-            "bot_author": junk.bot_author,
-            "reply": junk.reply,
-            "low_content": junk.low_content,
-        },
         "parts": parts.to_document(),
-        "removed_hashtags": list(composed.removed_hashtags),
-        "removed_lines": composed.removed_lines,
         "built_by_run_id": run_id,
         "built_at": built_at,
     }
-    # Segmented once here (Spark, per document) instead of at every run's keyword step (plan v0.7 section 3.12).
-    # Documents Processing skips are not segmented.
-    excluded = any(document["flags"][flag] for flag in EXCLUDING_FLAGS)
-    document["keyword_tokens"] = None if excluded else encode_tokens(composed.text)
-    document["keyword_version"] = None if excluded else keyword_tokens_version()
+    document["content_sha256"] = content_hash(document)
     borrowed = transcript_source is not None and transcript_source is not latest and any(
         part.part == "transcript" for part in composed.parts
     )
-    return DocumentResult(document, borrowed)
+    broken = {"empty_text": not composed.text, "short_text": 0 < len(composed.text) < SHORT_TEXT_CHARS,
+              "bot_author": junk.bot_author, "reply": junk.reply, "low_content": junk.low_content}
+    return DocumentResult(document, borrowed, tuple(name for name, value in broken.items() if value),
+                          bool(composed.removed_hashtags), any(part.part == "ocr" for part in composed.parts))
 
 
 def _transcript_text(observation: dict) -> str | None:

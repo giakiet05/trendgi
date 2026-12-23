@@ -8,17 +8,17 @@ from trend_processor.config import Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.spark import SparkProvider
 from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
-from trend_processor.steps.analyze_trends import AnalyzeTrendsStep
 from trend_processor.steps.build_documents import BuildDocumentsStep
 from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.detect_trends import DetectTrendsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
-from trend_processor.steps.evaluate_trends import EvaluateTrendsStep
 from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.steps.store_observations import StoreObservationsStep
+from trend_processor.steps.update_trends import UpdateTrendsStep
 from trend_processor.storage.kafka_offsets import KafkaWatermarks
 from trend_processor.storage.mongo import connect, ensure_indexes
 from trend_processor.storage.processing import ensure_processing_indexes
@@ -57,11 +57,11 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         JobStep.SELECT_DOCUMENTS: SelectDocumentsStep(settings),
         JobStep.EMBED_DOCUMENTS: EmbedDocumentsStep(settings),
         JobStep.FILTER_OFF_QUERY: FilterOffQueryStep(settings),
-        JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings, spark=spark),
+        JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings),
         JobStep.MATCH_TOPICS: MatchTopicsStep(settings),
         JobStep.ANALYZE_TOPICS: AnalyzeTopicsStep(settings),
-        JobStep.EVALUATE_TRENDS: EvaluateTrendsStep(settings),
-        JobStep.ANALYZE_TRENDS: AnalyzeTrendsStep(settings),
+        JobStep.DETECT_TRENDS: DetectTrendsStep(settings),
+        JobStep.UPDATE_TRENDS: UpdateTrendsStep(settings),
     }, PREPROCESSING_VERSION, on_cancel=spark.cancel, on_idle=spark.stop_if_idle,
        run_log=pipeline_run_log(client[settings.mongo.database]))
 
@@ -92,4 +92,5 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
 
     return WorkerRuntime(manager=manager, version=PREPROCESSING_VERSION, check_dependencies=check_dependencies, close=close,
                          watermarks=lambda: kafka.watermarks(settings.raw_topics),
-                         offsets_at=lambda target: kafka.offsets_at(settings.raw_topics, target))
+                         offsets_at=lambda target: kafka.offsets_at(settings.raw_topics, target),
+                         llm=settings.llm.describe() if settings.llm else None)

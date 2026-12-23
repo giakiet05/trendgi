@@ -19,15 +19,15 @@ from pymongo.errors import DuplicateKeyError
 
 from trend_processor.preprocessing.cleaning import EXCLUDING_FLAGS
 from trend_processor.processing.embedding import from_binary, to_binary
-from trend_processor.processing.keywords import keyword_tokens_version
 from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import DOCUMENTS, OBSERVATIONS
 
 EMBEDDINGS = "document_embeddings"
-# Texts a non-default compose recipe produced, keyed by SHA-256, with their keyword tokens (ADR-0035).
+# Texts a non-default compose recipe produced, keyed by SHA-256 (ADR-0035).
 COMPOSED_TEXTS = "composed_texts"
 QUERY_EMBEDDINGS = "query_embeddings"
 TOPICS = "topics"
+# The topic each document belongs to now, one row per namespace and document.
 ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
 # One record per LLM analysis of a topic; `topics.analysis` keeps only the latest (plan v0.7, T4).
@@ -35,9 +35,6 @@ TOPIC_ANALYSES = "topic_analyses"
 # LLM answers keyed by analyzer identity + evidence hash; survives analytics resets (plan v0.7, S2).
 LLM_ANALYSIS_CACHE = "llm_analysis_cache"
 TRENDS = "trends"
-TREND_OBSERVATIONS = "trend_observations"
-# One record per LLM analysis of a trend; `trends.analysis` keeps only the latest (ADR-0027).
-TREND_ANALYSES = "trend_analyses"
 RUN_DOCUMENTS = "run_documents"
 RUN_CLUSTERS = "run_clusters"
 RUN_CLUSTER_MAPS = "run_cluster_maps"
@@ -69,8 +66,10 @@ def ensure_processing_indexes(db: Database) -> None:
         IndexModel([("last_evaluated_at", ASCENDING)], name="last_evaluated"),
     ])
     db[ASSIGNMENTS].create_indexes([
-        IndexModel([("run_id", ASCENDING), ("topic_id", ASCENDING)], name="run_topic"),
-        IndexModel([("topic_id", ASCENDING), ("evaluated_at", ASCENDING)], name="topic_time"),
+        IndexModel([("run_id", ASCENDING)], name="run"),
+        IndexModel([("topic_id", ASCENDING), ("published_at", ASCENDING)], name="topic_published"),
+        IndexModel([("cluster_topic_id", ASCENDING), ("cluster_run_id", ASCENDING)], name="cluster_topic_run"),
+        IndexModel([("content_item_id", ASCENDING), ("namespace", ASCENDING)], name="item_namespace"),
     ])
     db[TOPIC_OBSERVATIONS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("observed_at", ASCENDING)], name="topic_time"),
@@ -83,16 +82,11 @@ def ensure_processing_indexes(db: Database) -> None:
     db[TRENDS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("status", ASCENDING)], name="topic_status"),
         IndexModel([("status", ASCENDING), ("updated_at", ASCENDING)], name="status_updated"),
-    ])
-    db[TREND_OBSERVATIONS].create_indexes([
-        IndexModel([("trend_id", ASCENDING), ("observed_at", ASCENDING)], name="trend_time"),
-    ])
-    db[TREND_ANALYSES].create_indexes([
-        IndexModel([("trend_id", ASCENDING), ("evaluated_at", ASCENDING)], name="trend_time"),
-        IndexModel([("run_id", ASCENDING)], name="run"),
+        IndexModel([("namespace", ASCENDING), ("status", ASCENDING)], name="namespace_status"),
     ])
     db[RUN_DOCUMENTS].create_indexes([
         IndexModel([("run_id", ASCENDING), ("excluded_reason", ASCENDING)], name="run_excluded"),
+        IndexModel([("run_id", ASCENDING), ("topic_id", ASCENDING)], name="run_topic"),
     ])
     db[RUN_CLUSTERS].create_indexes([IndexModel([("run_id", ASCENDING), ("label", ASCENDING)], name="run_label")])
     # Unique on the query, whatever the status: a rejected query is never proposed again.
@@ -139,20 +133,20 @@ def count_natural_items(db: Database, topic_id: str, run_id: str) -> int:
     Args:
         db: Processor database.
         topic_id: Topic to inspect.
-        run_id: Run whose topic assignments define the current window.
+        run_id: Run whose documents define the current window.
 
     Returns:
         Count of distinct content items with at least one `seed` discovery observation.
     """
 
-    rows = list(db[ASSIGNMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1}))
+    rows = list(db[RUN_DOCUMENTS].find({"run_id": run_id, "topic_id": topic_id}, projection={"content_item_id": 1}))
     item_ids = sorted({row["content_item_id"] for row in rows})
     if not item_ids:
         return 0
     return sum(1 for info in item_discovery(db, item_ids).values() if info.seed)
 
 
-def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coherence: str, queries: Sequence[str],
+def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, queries: Sequence[str],
                      run_id: str, namespace: str | None, created_at: datetime,
                      natural_items_count: int | None = None,
                      min_natural_items: int = DEFAULT_RENEWAL_MIN_NATURAL_ITEMS) -> int:
@@ -167,7 +161,6 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
         db: Processor database (shared with the server).
         topic_id: Topic the queries describe.
         topic_name: LLM name of the topic.
-        coherence: Coherence level of the topic.
         queries: Normalized search queries.
         run_id: Run that produced them.
         namespace: Topic namespace of the run; a backtest series stores its own, live data stores None. Only live
@@ -213,7 +206,7 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
                 {"_id": pid, "status": "APPROVED"},
                 {
                     "$set": {
-                        "status": "PENDING", "topic_id": topic_id, "topic_name": topic_name, "coherence": coherence,
+                        "status": "PENDING", "topic_id": topic_id, "topic_name": topic_name,
                         "created_by_run_id": run_id, "namespace": None, "created_at": created_at,
                         "is_renewal": True, "natural_items_count": natural_items_count,
                     },
@@ -224,7 +217,7 @@ def propose_keywords(db: Database, *, topic_id: str, topic_name: str | None, coh
             if reopened.modified_count:
                 created += 1
                 continue
-        document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name, "coherence": coherence,
+        document = {"topic_id": topic_id, "query": query, "status": "PENDING", "topic_name": topic_name,
                     "created_by_run_id": run_id, "namespace": namespace, "created_at": created_at, "revision": 0,
                     "is_renewal": is_renewal}
         if natural_items_count is not None:
@@ -248,8 +241,7 @@ class EligibleDocument:
         source: Platform.
         published_at: Publication time.
         text: Analysis text.
-        keyword_tokens: Keyword tokens stored by BUILD_DOCUMENTS in the current `keyword_tokens_version`,
-            None when missing or stale (they are then segmented again).
+        channel: Channel key of the author; None when unknown.
     """
 
     id: str
@@ -257,7 +249,7 @@ class EligibleDocument:
     source: str
     published_at: datetime
     text: str
-    keyword_tokens: str | None = None
+    channel: str | None = None
 
 
 def population_filter(db: Database, *, version: str, start: datetime, end: datetime,
@@ -314,9 +306,10 @@ def eligible_documents(db: Database, *, version: str, start: datetime, end: date
     flags = {f"flags.{name}": {"$ne": True} for name in EXCLUDING_FLAGS}
     cursor = db[DOCUMENTS].find(
         {"preprocessing_version": version, **flags, "published_at": {"$gte": start, "$lte": end}, **(population or {})},
-        projection={"content_item_id": 1, "source": 1, "published_at": 1, "analysis_text": 1},
+        projection={"content_item_id": 1, "source": 1, "published_at": 1, "analysis_text": 1, "channel": 1},
     ).sort("_id", ASCENDING)
-    return [EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], row["analysis_text"])
+    return [EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], row["analysis_text"],
+                             row.get("channel"))
             for row in cursor]
 
 
@@ -344,7 +337,7 @@ def excluded_flag_counts(db: Database, *, version: str, start: datetime, end: da
 
 
 def write_run_documents(collection: Collection, documents: Sequence[EligibleDocument], *, run_id: str,
-                        evaluated_at: datetime, composed: bool = False) -> int:
+                        evaluated_at: datetime, composed: bool = False, namespace: str | None = None) -> int:
     """Replace the frozen document selection of one run.
 
     Args:
@@ -352,6 +345,8 @@ def write_run_documents(collection: Collection, documents: Sequence[EligibleDocu
         documents: Eligible documents at T, ordered by ID.
         run_id: Run that owns the selection.
         evaluated_at: Evaluation time T.
+        composed: The texts come from a non-default compose recipe.
+        namespace: Topic namespace of the run; the server only expires rows of live runs (None).
 
     Returns:
         Number of rows written.
@@ -359,8 +354,10 @@ def write_run_documents(collection: Collection, documents: Sequence[EligibleDocu
 
     collection.delete_many({"run_id": run_id})
     rows = [{"_id": f"{run_id}:{document.id}", "run_id": run_id, "document_id": document.id,
-             "content_item_id": document.content_item_id, "source": document.source, "published_at": document.published_at,
+             "content_item_id": document.content_item_id, "source": document.source, "channel": document.channel,
+             "published_at": document.published_at, "namespace": namespace,
              "evaluated_at": evaluated_at, "excluded_reason": None, "query_relevance": None, "cluster_label": None,
+             "topic_id": None, "assigned_by": None,
              **({"text_sha256": text_hash(document.text)} if composed else {})}
             for document in documents]
     for chunk in chunked(rows, LOOKUP_BATCH):
@@ -375,8 +372,7 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
         db: Processor database.
         run_id: Run.
         kept_only: Only documents no filter excluded.
-        with_text: Load the current analysis text from `item_documents` (empty string otherwise), with its
-            keyword tokens when they match `keyword_tokens_version`.
+        with_text: Load the current analysis text from `item_documents` (empty string otherwise).
 
     Returns:
         Selected documents.
@@ -386,31 +382,24 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
     if kept_only:
         query["excluded_reason"] = None
     rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1,
-                                                         "text_sha256": 1})
+                                                         "channel": 1, "text_sha256": 1})
                 .sort("document_id", ASCENDING))
     texts: dict[str, str] = {}
-    tokens: dict[str, str] = {}
     if with_text:
-        version = keyword_tokens_version()
         # Runs of a non-default compose recipe point at their own texts (ADR-0035).
         hashes = {row["document_id"]: row["text_sha256"] for row in rows if row.get("text_sha256")}
         by_digest: dict[str, list[str]] = {}
         for document_id, digest in hashes.items():
             by_digest.setdefault(digest, []).append(document_id)
         for chunk in chunked(sorted(by_digest), LOOKUP_BATCH):
-            for row in db[COMPOSED_TEXTS].find({"_id": {"$in": chunk}}, projection={"text": 1, "keyword_tokens": 1, "keyword_version": 1}):
+            for row in db[COMPOSED_TEXTS].find({"_id": {"$in": chunk}}, projection={"text": 1}):
                 for document_id in by_digest[row["_id"]]:
                     texts[document_id] = row["text"]
-                    if row.get("keyword_version") == version and row.get("keyword_tokens") is not None:
-                        tokens[document_id] = row["keyword_tokens"]
         for chunk in chunked([row["document_id"] for row in rows if row["document_id"] not in hashes], LOOKUP_BATCH):
-            for row in db[DOCUMENTS].find({"_id": {"$in": chunk}},
-                                          projection={"analysis_text": 1, "keyword_tokens": 1, "keyword_version": 1}):
+            for row in db[DOCUMENTS].find({"_id": {"$in": chunk}}, projection={"analysis_text": 1}):
                 texts[row["_id"]] = row["analysis_text"]
-                if row.get("keyword_version") == version and row.get("keyword_tokens") is not None:
-                    tokens[row["_id"]] = row["keyword_tokens"]
     return [EligibleDocument(row["document_id"], row["content_item_id"], row["source"], row["published_at"],
-                             texts.get(row["document_id"], ""), tokens.get(row["document_id"])) for row in rows]
+                             texts.get(row["document_id"], ""), row.get("channel")) for row in rows]
 
 
 def mark_query_relevance(collection: Collection, run_id: str, scores: Mapping[str, float], off: Iterable[str]) -> None:
@@ -725,47 +714,6 @@ def item_channels(db: Database, item_ids: Sequence[str]) -> dict[str, ItemChanne
             channel = f"{row['source']}:{row['author']}" if row.get("author") else None
             channels[row["_id"]] = ItemChannel(channel, bool(row["seed"]))
     return channels
-
-
-def collection_start(db: Database) -> datetime | None:
-    """Return the earliest `collected_at` of any observation, i.e. when collection coverage began.
-
-    Args:
-        db: Processor database.
-
-    Returns:
-        Earliest collection time, or None without observations.
-    """
-
-    rows = list(db[OBSERVATIONS].aggregate([{"$group": {"_id": None, "start": {"$min": "$collected_at"}}}]))
-    value = rows[0]["start"] if rows else None
-    if isinstance(value, str):
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return value
-
-
-def population_collection_start(db: Database, *, sources: Sequence[str] | None, seed_only: bool) -> datetime | None:
-    """Return earliest valid observation of the filtered sources/discovery in the stored corpus.
-
-    Args:
-        db: Processor database.
-        sources: Allowed platforms, or None for all; history outside the cluster window counts.
-        seed_only: Count only seed evidence when seed discovery defines the population.
-
-    Returns:
-        Earliest qualifying observation, or None when coverage is unavailable.
-    """
-
-    match = {} if sources is None else {"source": {"$in": list(sources)}}
-    if seed_only:
-        match["discovery.scope"] = "seed"
-    rows = list(db[OBSERVATIONS].aggregate([
-        {"$match": match},
-        {"$set": {"_observed_at": {"$convert": {"input": "$collected_at", "to": "date", "onError": None, "onNull": None}}}},
-        {"$match": {"_observed_at": {"$ne": None}}},
-        {"$group": {"_id": None, "start": {"$min": "$_observed_at"}}},
-    ]))
-    return rows[0]["start"] if rows else None
 
 
 def write_run_cluster_map(db: Database, artifact: dict) -> None:
