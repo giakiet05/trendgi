@@ -5,6 +5,15 @@ description: "TrendGi releases from v0.9 onwards and the main changes in each."
 
 Each release is a `v*` tag in the repository; a new tag is deployed automatically. The list below summarises changes users and admins can see, newest first. For every commit, run `git log <previous tag>..<tag>`.
 
+## Upcoming: pipeline overhaul
+
+- **Topics are the centre**: name and identity are written once and locked; a trend holds only numbers and a status. A new hot spell is a new trend ([ADR-0056](/en/reference/adr/)).
+- **Clustering** returns to HDBSCAN on mean-centred vectors and targets big stories; valley_carve, waves, the z-score and the source share cap are gone.
+- **The LLM filters clusters** first: mixed or advertising clusters never become topics.
+- **Trends open** with 40 posts, 10 channels and 3 sources in 24 hours; the threshold drops when a source stops.
+- `DETECT_TRENDS` and `UPDATE_TRENDS` replace `EVALUATE_TRENDS` and `ANALYZE_TRENDS`. Details of live runs are deleted after 7 days unless pinned.
+- Old topics and trends are kept for reading.
+
 ## v0.9.14 (2026-12-09)
 
 - A steadier trend lifecycle: anti-greedy opening, hysteresis between waves, and a cross-platform gate: a topic living on only one platform must clear stricter thresholds ([ADR-0052](/en/reference/adr/)).

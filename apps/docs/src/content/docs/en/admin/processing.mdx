@@ -33,10 +33,11 @@ Select any row to open the run detail view, which has two outer tabs: **Pipeline
 
 ![Pipeline run detail page](../../../../assets/console/en/run-detail.png)
 
-The left rail lists **Summary**, all **12 steps** grouped into **Preprocessing** (`SEAL_INPUT`, `STORE_OBSERVATIONS`, `EXTRACT_OCR`, `BUILD_DOCUMENTS`) and **Processing** (`SELECT_DOCUMENTS`, `EMBED_DOCUMENTS`, `FILTER_OFF_QUERY`, `CLUSTER_DOCUMENTS`, `MATCH_TOPICS`, `ANALYZE_TOPICS`, `EVALUATE_TRENDS`, `ANALYZE_TRENDS`), and **Full run log**. When viewing a step, use the left/right arrow keys to move between steps.
+The left rail lists **Summary**, all **12 steps** grouped into **Preprocessing** (`SEAL_INPUT`, `STORE_OBSERVATIONS`, `EXTRACT_OCR`, `BUILD_DOCUMENTS`) and **Processing** (`SELECT_DOCUMENTS`, `EMBED_DOCUMENTS`, `FILTER_OFF_QUERY`, `CLUSTER_DOCUMENTS`, `MATCH_TOPICS`, `ANALYZE_TOPICS`, `DETECT_TRENDS`, `UPDATE_TRENDS`), and **Full run log**. When viewing a step, use the left/right arrow keys to move between steps.
 
 - **Summary**: step status graph, headline counters (records sealed, events accepted, documents built, clusters, trends created), the parameter snapshot frozen at start, and the sealed input (Kafka offset ranges, reprocess window or `T`).
 - **Step view**: attempt history, timing, step-specific counters (reused vectors, off-query drops, LLM tokens, Silhouette/DBCV validity scores), error code (if any) and step logs.
+- **Pin**: documents, clusters and the map of a live run are deleted 7 days after it finishes. Pin a run to keep them.
 - **Full run log**: combined log stream across the entire run. See [Run error codes](/en/reference/run-errors/) for what each code means.
 
 ## Pause, resume, cancel and retry

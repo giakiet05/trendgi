@@ -8,9 +8,9 @@ A **run** is one pass of the system through the pipeline: read new posts, clean 
 | Record | Collection | Lifetime |
 |---|---|---|
 | Run | `pipeline_runs` | Kept forever, the system's journal |
-| Posts in the run | `run_documents` | Tied to that run |
-| Cluster | `run_clusters` | Meaningful only within that run |
-| Cluster map | `run_cluster_maps` | Display only |
+| Run document | `run_documents` | Live runs: 7 days unless pinned. Backtests: kept |
+| Cluster | `run_clusters` | Same; with the decision for each cluster |
+| Cluster map | `run_cluster_maps` | Same; for display only |
 
 ## Runs
 
@@ -45,7 +45,7 @@ At the selection step, every document selected into the run gets a row in `run_d
 
 The clustering step splits posts into **clusters**, each with a number within the run, a size, characteristic keywords and a few representative posts near its centre.
 
-The key point: **the next run groups again from scratch**. Cluster 5 of this run and cluster 5 of the next run have nothing to do with each other. What keeps an identity over time is the **topic**: in each run, each cluster is linked to an existing topic or becomes a new one. See [Topics](/en/system/topics/) and [Topic matching](/en/concepts/topic-matching/).
+Most important: **the next run groups from scratch**. Cluster 5 of this run has nothing to do with cluster 5 of the next. What keeps its identity over time is the **topic**. See [Topics](/en/system/topics/) and [Topic matching](/en/concepts/topic-matching/).
 
 ## Cluster map
 

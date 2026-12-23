@@ -1,6 +1,6 @@
 ---
 title: "Cấu hình xử lý"
-description: "Chỉnh tham số pipeline trong console: 8 nhóm tham số, kiểm soát phiên bản (revision), thanh lưu thay đổi, ghi chú lịch sử và ghi đè theo từng lượt."
+description: "Chỉnh tham số pipeline trong console: các nhóm tham số, kiểm soát phiên bản, ghi chú lịch sử và ghi đè theo từng lượt."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -9,22 +9,21 @@ Trang **Xử lý → Cấu hình** chứa toàn bộ tham số điều khiển c
 
 ## Cách lưu cấu hình
 
-- Khi server khởi động lần đầu, phiên bản 1 (`Revision 1`) được khởi tạo từ các biến `PROCESSING_*` trong `deploy/compose.yaml`. Sau đó, mọi thay đổi được lưu trong MongoDB (`processing_config`), không cần sửa biến môi trường hay khởi động lại dịch vụ.
+- Lần đầu khởi động, phiên bản 1 (`Revision 1`) dùng các giá trị mặc định trong code. Sau đó, mọi thay đổi được lưu trong MongoDB (`processing_config`), không cần sửa biến môi trường hay khởi động lại dịch vụ.
 - Mỗi lượt chạy mới **sao chép nguyên bản** cấu hình tại thời điểm tạo lượt. Các lượt đã tạo hoặc đang chạy vẫn giữ nguyên tham số lúc bắt đầu.
 - Thiết lập nhà cung cấp LLM nằm ở biến môi trường của processor (xem [Biến môi trường](/vi/reference/env/)), không nằm trên trang này.
 
-## Tám nhóm tham số
+## Các nhóm tham số
 
-Form được chia thành 8 khối tương ứng với dòng chảy pipeline:
-
-1. **Phân tích LLM**: chọn chạy phân tích cả chủ đề lẫn trend (`full`), chỉ chủ đề (`topics_only`), hay tắt LLM (`none`).
-2. **Dữ liệu đầu vào**: chọn nguồn tham gia gom nhóm, phạm vi bài (`all` hoặc `seed_only`) và trần tỷ lệ nguồn (`source_max_share`).
-3. **Đề xuất từ khoá**: chọn duyệt tay (`MANUAL`) hay có LLM chấm điểm gợi ý (`LLM_ASSISTED`). Các quy tắc TTL và tự động duyệt nằm ở [Đề xuất từ khoá](/vi/admin/keyword-proposals/).
-4. **Vector (Embedding)**: chọn bộ mã hoá và công thức ghép chữ (`compose_recipe`). Vector của từng bộ mã hoá được lưu cache riêng, nên đổi qua lại không tốn chi phí embed lại.
-5. **Gom nhóm**: chọn `valley_carve` hoặc `hdbscan`. Form **chỉ hiện các ô thuộc cách đang chọn**; tham số của cách còn lại vẫn được giữ nguyên trong bản nháp và trong DB. Với `valley_carve`, các nhóm nhỏ (đồ thị, TF-IDF, tầng thô, khoét, cổng, mảnh copy) đóng mở gọn bằng mục gập.
-6. **Nối chủ đề**: ngưỡng bài chung, nhập mảnh tách và chốt chống gộp nhầm.
-7. **Phát hiện trend**: ngưỡng z, số bài/kênh tối thiểu, lối phụ cho sự kiện nhiều ngày và cổng một nền tảng áp đảo.
-8. **Vòng đời trend**: các ngưỡng tăng/giảm/kết thúc, cửa sổ hồi sinh, hệ số làm mượt EMA và 4 chốt chống giật.
+1. **LLM**: bật (`full`) hoặc tắt (`none`). Khi tắt, chủ đề nối theo số bài trùng và không có tóm tắt.
+2. **Dữ liệu đầu vào**: nguồn tham gia, phạm vi bài, cửa sổ phân tích và ngưỡng lọc lạc đề.
+3. **Đề xuất từ khoá**: duyệt tay (`MANUAL`) hay có LLM chấm điểm gợi ý (`LLM_ASSISTED`). Các quy tắc TTL và tự động duyệt nằm ở [Đề xuất từ khoá](/vi/admin/keyword-proposals/).
+4. **Vector**: bộ mã hoá và công thức ghép chữ. Vector của từng bộ mã hoá được lưu riêng, nên đổi qua lại không tốn chi phí embed lại.
+5. **Gom nhóm**: cỡ nhóm nhỏ nhất và các tham số UMAP, HDBSCAN.
+6. **Nối chủ đề**: số chủ đề đề cử, số bài gửi LLM, xác suất cần có, và luật bài trùng khi tắt LLM.
+7. **Mở trend**: số bài, kênh, nguồn tối thiểu trong 24 giờ.
+8. **Hướng và đóng trend**: mức tăng giảm, ngưỡng nguội và số lượt nguội.
+9. **Khi nguồn ngừng cào**: thế nào là ngừng, và ngưỡng mở được giảm bao nhiêu.
 
 ## Lưu phiên bản và lịch sử thay đổi
 

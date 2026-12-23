@@ -1,6 +1,6 @@
 ---
 title: "Processing configuration"
-description: "Edit pipeline parameters in the console: 8 parameter groups, revision checking, sticky save bar, change history and per-run overrides."
+description: "Edit pipeline parameters in the console: parameter groups, revisions, history notes and per-run overrides."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -9,22 +9,21 @@ The **Processing → Configuration** page exposes every tunable parameter of the
 
 ## How configuration is stored
 
-- On first startup, `Revision 1` is seeded from the `PROCESSING_*` variables in `deploy/compose.yaml`. From then on, configuration lives in MongoDB (`processing_config`), so edits take effect without changing environment variables or restarting services.
+- On first start, `Revision 1` uses the defaults in the code. After that every change is stored in MongoDB (`processing_config`), with no environment change or restart.
 - Every new run **snapshots** the active configuration when created. Runs already created or running keep the values they started with.
 - LLM provider settings stay in the processor environment (see [Environment variables](/en/reference/env/)), not on this page.
 
-## Eight parameter groups
+## Parameter groups
 
-The form is organized in pipeline order:
-
-1. **LLM analysis**: choose `full` (topics and trends), `topics_only`, or `none`.
-2. **Data selection**: active sources, discovery scope (`all` or `seed_only`) and per-source share cap (`source_max_share`).
-3. **Keyword proposals**: `MANUAL` or `LLM_ASSISTED` review. TTL, caps and auto-approve live on the [Keyword proposals](/en/admin/keyword-proposals/) page.
-4. **Embedding**: encoder profile and text compose recipe (`compose_recipe`). Vectors for each profile remain cached, so switching back costs nothing.
-5. **Clustering**: choose `valley_carve` or `hdbscan`. Only fields belonging to the chosen method are displayed; the other method's saved values are preserved untouched. For `valley_carve`, subgroups (graph, TF-IDF, coarse stage, carving, gates, fragments) expand and collapse individually.
-6. **Topic matching**: shared-item thresholds, split joining and the merge guard.
-7. **Trend detection**: seasonal z-score, volume/channel gates, sustained-event path and single-source dominance gates.
-8. **Trend lifecycle**: rise/dip/end ratios, revival window, EMA smoothing and stability guards.
+1. **LLM**: on (`full`) or off (`none`). When off, topics continue by shared posts and have no summary.
+2. **Input data**: sources, scope, analysis window and the off-query threshold.
+3. **Keyword proposals**: decided by hand (`MANUAL`) or with LLM scores (`LLM_ASSISTED`). Expiry and automatic approval are in [Keyword proposals](/en/admin/keyword-proposals/).
+4. **Embeddings**: encoder and compose recipe. Vectors are stored per encoder, so switching back costs nothing.
+5. **Clustering**: minimum cluster size and the UMAP and HDBSCAN parameters.
+6. **Topic matching**: candidate topics, posts sent to the LLM, required probability, and the shared-post rules used without the LLM.
+7. **Opening a trend**: minimum posts, channels and sources in 24 hours.
+8. **Direction and closing**: the change that switches the label, the quiet level and the number of quiet runs.
+9. **When a source stops**: what counts as down and how far the opening threshold drops.
 
 ## Saving revisions and history
 

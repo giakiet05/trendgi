@@ -1,6 +1,6 @@
 ---
 title: "Keyword proposals"
-description: "Review search queries proposed by the LLM for coherent event topics: manual decisions, cap replacement, archive restore and LLM auto-approve policy."
+description: "Review search queries proposed by the LLM for confirmed topics: manual decisions, cap replacement, archive restore and LLM auto-approve policy."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -11,7 +11,7 @@ The **Collection → Keyword proposals** page controls which newly discovered se
 
 ## Where proposals come from
 
-During **Analyze topics** (`ANALYZE_TOPICS`), the LLM proposes short search queries for coherent `EVENT` topics so scrapers can collect posts beyond seed channels.
+In the **topic analysis** step (`ANALYZE_TOPICS`), the LLM proposes short search phrases for confirmed topics so scrapers can find more posts beyond the seed channels.
 
 When processing configuration uses `keyword_review_mode = LLM_ASSISTED`, the LLM also scores each proposal (**0–100**), recommends *Approve* or *Reject*, and gives a short reason. The **Pending** list sorts highest-scoring proposals first.
 

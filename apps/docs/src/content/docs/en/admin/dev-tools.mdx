@@ -11,7 +11,7 @@ Both tools let you restart experiments cleanly without **ever deleting** content
 
 ## 1. Reset analytics
 
-Clears all Processing-derived data across 10 collections: `topics`, `topic_assignments`, `topic_observations`, `topic_analyses`, `trends`, `trend_observations`, `run_clusters`, `run_documents`, `keyword_proposals` and `manual_actions`.
+Clears all Processing-derived data across 9 collections: `topics`, `topic_assignments`, `topic_observations`, `topic_analyses`, `trends`, `run_clusters`, `run_documents`, `keyword_proposals` and `manual_actions`.
 
 - **Default scope**: wipes **Live data** only; [Backtest](/en/admin/backtests/) series keep their results unless you check *Also delete the results of every backtest series*.
 - **Unblocks earlier evaluations**: evaluations completed before the reset no longer prevent running `EVALUATE` at an earlier timestamp `T`; an *Analytics reset* marker is recorded inline in run history.
@@ -25,7 +25,7 @@ Before you select **Start re-cluster run**, the live preview shows:
 
 - Evaluation time `T`, window span (hours / days) and earliest document.
 - Count of documents matching the processor's current preprocessing version, plus all stored versions.
-- Count of documents **without a vector**: if non-zero, `EMBED_DOCUMENTS` will encode them on Modal GPU (or you can import existing lab vectors first with `trend-processor lab import-embeddings` inside the processor container).
+- Count of documents **without a vector**: if non-zero, `EMBED_DOCUMENTS` will encode them on Modal GPU.
 
 <Aside type="caution">
 If stored documents exist only under an older preprocessing version, the matching count will be `0`. Run **Processing → Reprocess…** over the items' last-seen window first to build documents at the current version before re-clustering.

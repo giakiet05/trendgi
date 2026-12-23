@@ -125,6 +125,12 @@ describe('TopicPublicationPanel', () => {
     renderWithProviders(<TopicPublicationPanel topicId="missing"/>);
     expect(await screen.findByText('This topic is not a candidate for the public site.')).toBeInTheDocument();
   });
+
+  it('does not ask the server about a topic that never had a trend', () => {
+    renderWithProviders(<TopicPublicationPanel topicId="missing" candidate={false}/>);
+    expect(screen.getByText('This topic is not a candidate for the public site.')).toBeInTheDocument();
+    expect(calls.filter(call => call.url.includes('/publication/topics/'))).toHaveLength(0);
+  });
 });
 
 describe('helpers', () => {

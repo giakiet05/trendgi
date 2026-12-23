@@ -39,39 +39,40 @@ ADR giữ nguyên mã và ngày ghi. Một ADR có thể đã cũ hoặc bị th
 |---|---|---|
 | [0003](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0003-visobert-and-hdbscan-for-topic-clustering.md) | ViSoBERT, UMAP và HDBSCAN để gom nhóm tiếng Việt | Bị thay bởi ADR-0012 |
 | [0011](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0011-backend-orchestrated-pipeline.md) | Server điều phối pipeline, processor chạy từng bước | Đang áp dụng |
-| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic với e5 trên Modal, không dùng thư viện BERTrend | Đang áp dụng |
-| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Chia bước xử lý theo mốc lưu kết quả | Đang áp dụng, sửa bởi ADR-0039 |
+| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic với e5 trên Modal, không dùng thư viện BERTrend | Đang áp dụng, sửa bởi ADR-0056 |
+| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Chia bước xử lý theo mốc lưu kết quả | Đang áp dụng, sửa bởi ADR-0039, sửa bởi ADR-0056 |
 | [0020](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0020-system-mode-and-namespaced-backtests.md) | Chế độ hệ thống và backtest có namespace | Đang áp dụng |
 | [0029](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0029-embedding-profiles-per-run.md) | Chọn bộ mã hoá theo lượt bằng embedding profile | Đang áp dụng |
 | [0035](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0035-content-parts-and-compose-recipes.md) | Document giữ từng phần nội dung, công thức ghép chữ | Đang áp dụng |
-| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Lượt gom bùng phát và lựa chọn giảm chiều (thử nghiệm) | Đang áp dụng |
-| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API chấm, Responses API chỉ viết chữ | Đang áp dụng |
-| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Trần tỷ lệ nguồn khi chọn bài | Đang áp dụng |
-| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Chiến lược gom nhóm và cấu hình theo thuật toán | Đang áp dụng |
-| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Chạy valley_carve phân tán trên Spark | Đang áp dụng |
+| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Lượt gom bùng phát và lựa chọn giảm chiều (thử nghiệm) | Đang áp dụng, sửa bởi ADR-0056 |
+| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API chấm, Responses API chỉ viết chữ | Đang áp dụng, sửa bởi ADR-0056 |
+| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Trần tỷ lệ nguồn khi chọn bài | Bị thay bởi ADR-0056 |
+| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Chiến lược gom nhóm và cấu hình theo thuật toán | Bị thay bởi ADR-0056 |
+| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Chạy valley_carve phân tán trên Spark | Bị thay bởi ADR-0056 |
+| [0056](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0056-topic-centred-pipeline.md) | Pipeline lấy chủ đề làm trung tâm: HDBSCAN trừ trung bình, LLM lọc nhóm, trend chỉ là số liệu | Đang áp dụng |
 
 ## Chủ đề và gom nhóm
 
 | Mã | Quyết định | Trạng thái |
 |---|---|---|
-| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Nối chủ đề giữa các lượt bằng bài chung | Đang áp dụng |
-| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Nhập mảnh tách vào chủ đề, vòng đời chủ đề, độ trễ khi đóng trend GENERAL | Đang áp dụng |
-| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Chốt gộp nhầm: trả bài về chủ đề cũ | Đề xuất |
-| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | Chủ đề là đối tượng trung tâm | Đang áp dụng |
-| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Gom nhóm đồ thị hai tầng theo thung lũng mật độ (valley_carve) | Đang áp dụng |
-| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Phân tầng tên chủ đề / trend và ngưỡng on_story | Đang áp dụng |
-| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Mỏ neo khi tách nhóm, chủ đề bị hấp thụ, kết thúc trend trôi | Đang áp dụng |
-| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Phân loại lĩnh vực của chủ đề | Đang áp dụng |
+| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Nối chủ đề giữa các lượt bằng bài chung | Bị thay bởi ADR-0056 |
+| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Nhập mảnh tách vào chủ đề, vòng đời chủ đề, độ trễ khi đóng trend GENERAL | Bị thay bởi ADR-0056 |
+| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Chốt gộp nhầm: trả bài về chủ đề cũ | Bị thay bởi ADR-0056 |
+| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | Chủ đề là đối tượng trung tâm | Đang áp dụng, sửa bởi ADR-0056 |
+| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Gom nhóm đồ thị hai tầng theo thung lũng mật độ (valley_carve) | Bị thay bởi ADR-0056 |
+| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Phân tầng tên chủ đề / trend và ngưỡng on_story | Bị thay bởi ADR-0056 |
+| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Mỏ neo khi tách nhóm, chủ đề bị hấp thụ, kết thúc trend trôi | Bị thay bởi ADR-0056 |
+| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Phân loại lĩnh vực của chủ đề | Đang áp dụng, sửa bởi ADR-0056 |
 
 ## Trend
 
 | Mã | Quyết định | Trạng thái |
 |---|---|---|
-| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Tìm trend bằng mức nền theo khung giờ và z-score Poisson | Đang áp dụng |
-| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Vòng đời trend theo tỷ lệ 24 giờ, một trend qua nhiều đợt | Đang áp dụng |
-| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | Trend giữ câu chuyện lúc mở, chủ đề được phép trôi | Đang áp dụng |
-| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Vòng đời trend chống tham lam và cổng đa nền tảng | Đang áp dụng |
-| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Bỏ TrendScore, xếp hạng theo tầng minh bạch | Đang áp dụng |
+| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Tìm trend bằng mức nền theo khung giờ và z-score Poisson | Bị thay bởi ADR-0056 |
+| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Vòng đời trend theo tỷ lệ 24 giờ, một trend qua nhiều đợt | Bị thay bởi ADR-0056 |
+| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | Trend giữ câu chuyện lúc mở, chủ đề được phép trôi | Bị thay bởi ADR-0056 |
+| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Vòng đời trend chống tham lam và cổng đa nền tảng | Bị thay bởi ADR-0056 |
+| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Bỏ TrendScore, xếp hạng theo tầng minh bạch | Đang áp dụng, sửa bởi ADR-0056 |
 
 ## Từ khoá
 
@@ -79,7 +80,7 @@ ADR giữ nguyên mã và ngày ghi. Một ADR có thể đã cũ hoặc bị th
 |---|---|---|
 | [0014](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0014-keyword-proposals-from-topics.md) | Đề xuất từ khoá từ chủ đề, quản trị viên duyệt rồi mới cào | Đang áp dụng |
 | [0033](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0033-keyword-and-proposal-expiry.md) | Hạn dùng của đề xuất và từ khoá | Đang áp dụng |
-| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM chấm đề xuất từ khoá, người vẫn duyệt | Đang áp dụng, sửa bởi ADR-0038 |
+| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM chấm đề xuất từ khoá, người vẫn duyệt | Đang áp dụng, sửa bởi ADR-0038, sửa bởi ADR-0056 |
 | [0038](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0038-proposals-belong-to-live-data.md) | Đề xuất từ khoá chỉ thuộc dữ liệu thật | Đang áp dụng |
 | [0041](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0041-llm-auto-approve-keywords.md) | LLM tự duyệt đề xuất từ khoá theo lô | Đang áp dụng |
 

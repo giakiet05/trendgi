@@ -1,12 +1,38 @@
 ---
 title: "LLM phân tích"
-description: "LLM đặt tên, phân loại chủ đề, và kiểm tra trend còn đúng câu chuyện ban đầu không."
+description: "LLM viết tên, tóm tắt và diễn biến của chủ đề, chấm cảm xúc và rủi ro; khi nào được gọi và cái gì không bao giờ đổi."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+Máy gom nhóm không biết nhóm đó nói về cái gì. LLM **lọc nhóm** ở bước [nối chủ đề](/vi/concepts/topic-matching/), rồi ở bước này **viết nội dung cho chủ đề**. Trend không có lời gọi LLM riêng: trend đọc tên và tóm tắt từ chủ đề của nó.
 
-Máy gom nhóm không biết nhóm đó nói về cái gì. LLM làm hai việc: **đặt tên cho chủ đề**, và với trend đang mở thì **kiểm tra trend còn đúng câu chuyện ban đầu không**. LLM chỉ được gọi cho chủ đề mới hoặc chủ đề đổi nhiều bài, nên không tốn mỗi lượt.
+## Hai lời gọi cho mỗi chủ đề
 
-<Figure name="llm" />
+| Lời gọi | Trả về |
+|---|---|
+| 1. Viết | Lần đầu: danh tính gốc, tên, lĩnh vực. Mọi lần: tóm tắt, ý chính, diễn biến theo ngày, thực thể, gợi ý hành động, từ khoá đề xuất |
+| 2. Chấm | Cảm xúc (tích cực, trung tính, tiêu cực), mức rủi ro (thấp, trung bình, cao), và từ khoá nào đáng cào |
 
-<Figure name="llm-tech" />
+## Khi nào được gọi
+
+- Chủ đề **mới** được xác nhận.
+- Chủ đề cũ có **đủ nhiều bài thay đổi** so với lần viết trước.
+- Quản trị viên bấm **Phân tích lại**.
+
+Các chủ đề còn lại không tốn lời gọi nào. Chủ đề đã ẩn và chủ đề chưa xác nhận cũng không được viết. Kết quả trùng đầu vào được lấy lại từ `llm_analysis_cache`.
+
+## Cái gì khoá, cái gì đổi
+
+| Khoá từ lần đầu | Cập nhật theo câu chuyện |
+|---|---|
+| Danh tính gốc, tên, lĩnh vực | Tóm tắt, ý chính, diễn biến, cảm xúc, rủi ro, gợi ý |
+
+Người dùng có thể đặt tên hoặc lĩnh vực khác; giá trị của người luôn được ưu tiên.
+
+## Hai loại API
+
+- **Decisions**: câu hỏi có sẵn lựa chọn, trả xác suất của từng lựa chọn. Dùng để lọc, nhận lại chủ đề và chấm điểm. Giao diện chỉ hiện nhãn, không hiện phần trăm.
+- **Responses**: viết ra JSON theo khuôn cố định. Dùng để viết nội dung.
+
+## Khi LLM lỗi hoặc từ chối
+
+Lượt chạy không dừng. Chủ đề giữ nội dung cũ và được thử lại ở lượt sau.

@@ -401,15 +401,19 @@ export function PublicSitePage() {
   </>;
 }
 
-/** Panel on the admin topic page: the topic's public placement and its actions. */
-export function TopicPublicationPanel({ topicId }: { topicId: string }) {
+/**
+ * Panel on the admin topic page: the topic's public placement and its actions.
+ * @param topicId Topic ID.
+ * @param candidate False when the topic never had a trend: the public site only lists topics that did, so the server has no row to read.
+ */
+export function TopicPublicationPanel({ topicId, candidate = true }: { topicId: string; candidate?: boolean }) {
   const t = useT(), live = usePublicationLive(), namespace = useActiveNamespace();
-  const query = useQuery({ queryKey: ['publication', 'topic', topicId, namespace], queryFn: ({ signal }) => fetchPublicationTopic(topicId, namespace, signal), enabled: live, retry: false });
+  const query = useQuery({ queryKey: ['publication', 'topic', topicId, namespace], queryFn: ({ signal }) => fetchPublicationTopic(topicId, namespace, signal), enabled: live && candidate, retry: false });
   if (!live) return null;
   const row = query.data;
   const view: PublicationView = row?.publication?.mode === 'HIDDEN' ? 'hidden' : row?.decision.placement === 'PENDING' ? 'pending' : 'live';
   return <Panel title="Public site" description="Whether visitors of the public site see this topic.">
-    {query.isPending ? <p className="muted">{t('Loading data…')}</p> : !row ? <p className="muted">{t('This topic is not a candidate for the public site.')}</p> : <>
+    {candidate && query.isPending ? <p className="muted">{t('Loading data…')}</p> : !row ? <p className="muted">{t('This topic is not a candidate for the public site.')}</p> : <>
       <div className="badge-row">
         <Badge value={row.decision.placement === 'RANKED' || row.decision.placement === 'ARCHIVE_ONLY' ? 'APPROVED' : row.decision.placement === 'PENDING' ? 'PENDING' : 'HIDDEN'}>
           {t({ RANKED: 'Ranked', ARCHIVE_ONLY: 'Archive only', PENDING: 'Pending review', HIDDEN: 'Not public' }[row.decision.placement])}

@@ -1,36 +1,40 @@
 ---
 title: "Vòng đời trend"
-description: "Trend sống thế nào sau khi mở: câu chuyện mẫu từng bước, các trạng thái, 4 chốt chống giật và bộ mô phỏng."
+description: "Trend sống thế nào sau khi mở: đang tăng, hạ nhiệt, kết thúc, và vì sao nóng lại là một trend mới."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+Trend chỉ có ba trạng thái, và chỉ nhìn vào **số bài trong 24 giờ gần nhất**.
 
-Bấm **Tiếp** để đi theo một chủ đề từ lúc bình thường, nổi lên, lên đỉnh, hạ dần cho tới lúc hết. Các phần bên dưới giải thích kỹ từng chặng.
+| Trạng thái | Nghĩa |
+|---|---|
+| **Đang tăng** (`RISING`) | Số bài 24 giờ tăng ít nhất 10% so với 24 giờ liền trước. Trend vừa mở cũng ở trạng thái này |
+| **Hạ nhiệt** (`FALLING`) | Số bài 24 giờ giảm ít nhất 10% |
+| **Đã kết thúc** (`ENDED`) | Đã nguội hẳn, hoặc chủ đề bị ẩn |
 
-<Figure name="words-trend" />
+Khi số bài đổi dưới 10%, trend giữ nguyên trạng thái cũ, nên nhãn không nhấp nháy giữa các lượt. Ngoài ra người dùng có thể **bỏ qua** một trend (`DISMISSED`).
 
-## Đời của một trend, kể từng bước
+## Ví dụ
 
-<Figure name="story" />
+| Lượt | Bài 24 giờ | 24 giờ liền trước | Trạng thái |
+|---|---|---|---|
+| 1 | 62 | 15 | Đang tăng (vừa mở) |
+| 2 | 90 | 20 | Đang tăng |
+| 5 | 88 | 86 | Đang tăng (đổi dưới 10%, giữ nguyên) |
+| 7 | 60 | 89 | Hạ nhiệt |
+| 12 đến 19 | dưới 20 | | Hạ nhiệt; đếm 8 lượt nguội |
+| 19 | 6 | 11 | Đã kết thúc |
 
-## Mỗi 6 giờ, hệ thống làm ba việc với trend
+*Số trong bảng là ví dụ minh hoạ.*
 
-<Figure name="three-tasks" />
+## Nóng lại là một trend mới
 
-## Trend đổi trạng thái thế nào?
+Trend đã kết thúc không bao giờ mở lại. Nếu câu chuyện nóng lên lần nữa, hệ thống mở **một trend mới trên cùng chủ đề**. Trang chủ đề liệt kê mọi trend của nó, nên vẫn thấy được cả lịch sử.
 
-Sau khi mở, mỗi lần chấm hệ thống chỉ so **độ nóng hiện tại** với **đỉnh** trend từng đạt và với **mức bình thường** trước khi trend nổi lên. Mọi trạng thái đều suy ra từ ba con số đó.
+## Hai bước trong mỗi lượt
 
-<Figure name="states" />
+- `DETECT_TRENDS` ghi số liệu của mọi chủ đề và mở trend mới.
+- `UPDATE_TRENDS` cập nhật các trend đã mở từ trước.
 
-## Bốn chốt giữ trend khỏi "giật"
+Chủ đề đang có trend thì lượt nào cũng có một dòng số liệu, kể cả khi không có bài mới, nên biểu đồ không bị đứt.
 
-<Figure name="guards" />
-
-## Tự thử: kéo các điểm lên xuống
-
-<Figure name="simulator" />
-
-<Figure name="lifecycle-tech" />
-
-Trend kết thúc thế nào và có quay lại được không: xem [Trend kết thúc thế nào](/vi/concepts/trend-endings/).
+Trend kết thúc thế nào: xem [Trend kết thúc thế nào](/vi/concepts/trend-endings/).

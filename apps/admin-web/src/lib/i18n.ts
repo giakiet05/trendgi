@@ -73,6 +73,7 @@ const VI_CORE: Record<string, string> = {
 
   // Status & badge labels
   'Confirmed': 'Đã xác nhận',
+  'Unconfirmed': 'Chưa xác nhận',
   'False alarm': 'Báo động giả',
   'Hidden': 'Đã ẩn',
   'Rising': 'Đang tăng',

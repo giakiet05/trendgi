@@ -14,15 +14,14 @@ Bấm **Chuỗi mới (New series)** và điền:
 - **Tên chuỗi**: 3–40 ký tự chữ thường, số hoặc dấu gạch ngang (ví dụ `nov-week-2`). Tên này cũng là `namespace` của toàn bộ chủ đề và trend sinh ra.
 - **Từ – Đến** và **Bước nhảy (Step)**: 1, 2, 3, 4, 6, 8, 12 hoặc 24 giờ. Mốc kết thúc không được ở tương lai, và mỗi chuỗi tối đa **200 lượt**.
 - **Chế độ phân tích LLM**:
-  - **Không dùng LLM (`none`, mặc định)**: nhanh và miễn phí, nhưng không áp bộ lọc mạch lạc/phạm vi của LLM nên kết quả có thể khác chế độ đầy đủ.
-  - **Chỉ chủ đề (`topics_only`)**: chạy LLM cho chủ đề (có đủ lọc mạch lạc và phân loại `EVENT`/`GENERAL` cho phát hiện trend), bỏ qua bản tin LLM của trend.
-  - **Đầy đủ (`full`)**: phân tích cả chủ đề lẫn trend; kết quả giống hệt chạy thật và tái sử dụng cache LLM khi khớp.
+  - **Không dùng LLM (`none`, mặc định)**: nhanh và miễn phí, nhưng không lọc nhóm lẫn lộn nên kết quả khác chế độ đầy đủ; chủ đề không có tóm tắt.
+  - **Đầy đủ (`full`)**: giống hệt chạy thật, và tái sử dụng kết quả LLM đã lưu khi đầu vào trùng.
 - **Nguồn dữ liệu**, **Phạm vi bài** (`all` hoặc `seed_only`) và **Ghi đè tham số** (nếu muốn thử tham số khác với cấu hình hiện hành).
 
 Toàn bộ cấu hình hiện tại cùng các tham số ghi đè được **đóng băng cố định** cho cả chuỗi ngay khi tạo.
 
 <Aside type="caution">
-Một chuỗi có thể gồm hàng chục lượt. Nếu chọn `topics_only` hoặc `full`, hãy lưu ý **chi phí gọi LLM** (dù kết quả trùng đã được tái sử dụng từ `llm_analysis_cache`) và chi phí embed trên Modal nếu cửa sổ đó chưa có vector sẵn.
+Một chuỗi có thể gồm hàng chục lượt. Nếu chọn `full`, hãy lưu ý **chi phí gọi LLM** (dù kết quả trùng đã được tái sử dụng từ `llm_analysis_cache`) và chi phí embed trên Modal nếu cửa sổ đó chưa có vector sẵn.
 </Aside>
 
 ## Theo dõi, điều khiển và xem kết quả

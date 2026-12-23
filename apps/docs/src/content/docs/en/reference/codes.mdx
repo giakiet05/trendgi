@@ -1,12 +1,98 @@
 ---
-title: "State and reason codes"
-description: "Look up every state and reason code written by the dashboard, logs and MongoDB, for example STORY_DRIFTED."
+title: "Status and reason codes"
+description: "Look up every status and reason code the console, logs and MongoDB record."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+The console, logs and MongoDB record statuses and reasons as codes. Use your browser's find (Ctrl+F) to look one up.
 
-The dashboard, logs and MongoDB record states and reasons as upper-case English codes. Type a code (or a few words) to search, or filter by group. Every code is taken from the dev branch code at v0.9.14.
+## Trend status
 
-<Figure name="codes" />
+| Code | Plain name | Meaning |
+|---|---|---|
+| `RISING` | Rising | Just opened, or 24-hour posts are up at least 10% |
+| `FALLING` | Falling | 24-hour posts are down at least 10% |
+| `ENDED` | Ended | Cooled down or topic hidden; never reopens |
+| `DISMISSED` | Dismissed | A person dismissed it; can be restored |
 
-<Figure name="codes-tech" />
+## Why a trend opened or ended
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `confirmed` | Confirmed | Opened because the LLM confirmed the topic and it is big enough |
+| `growing` | Growing | Opened without LLM confirmation because posts grew enough |
+| `COOLED_DOWN` | Cooled down | Few posts for many runs in a row |
+| `TOPIC_HIDDEN` | Topic hidden | An administrator hid the topic |
+
+## Why a topic opened no trend
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `few_posts` | Few posts | Not enough posts in 24 hours |
+| `few_channels` | Few channels | Not enough different channels |
+| `few_sources` | Few sources | Not enough different sources |
+| `not_growing` | Not growing | Unconfirmed topic that has not grown enough |
+| `blocked` | Blocked | Topic hidden, or its trend was recently dismissed |
+
+## Decision per cluster
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `JOINED` | Joined | Continues a topic |
+| `CREATED` | Created | Became a new topic |
+| `DROPPED` | Dropped | Made no topic, see the reasons below |
+| `SKIPPED` | Skipped | No decision in this run |
+| `NOT_VIETNAMESE` | Not Vietnamese | Too few posts contain Vietnamese |
+| `NOT_ONE_STORY` | Not one story | A general field or a mixture of stories |
+| `ADVERTISING` | Advertising | Posts selling something |
+| `LLM_FAILED` | LLM failed | The call failed and shared posts were not enough to join |
+
+## Source outage
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `NO_CRAWL` | No crawl | No successful crawl for too long |
+| `LOW_VOLUME` | Low volume | 24-hour volume far below the usual |
+
+## LLM ratings
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `POSITIVE`, `NEUTRAL`, `NEGATIVE` | Sentiment | Overall attitude of the posts |
+| `LOW`, `MEDIUM`, `HIGH` | Risk level | How much attention the story needs |
+| `RIDE`, `CAUTIOUS`, `AVOID` | Content creators | Join in, be careful, stay away |
+| `MONITOR`, `WATCH`, `INTERVENE` | Managers | Follow, watch closely, act |
+
+## Topic status
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `ACTIVE` | Active | Continued in the last 24 hours |
+| `DORMANT` | Dormant | Not continued for 24 hours |
+| `ARCHIVED` | Archived | Dormant for 7 more days |
+
+## Post flags
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `empty_text` | No text | Nothing left after cleaning |
+| `short_text` | Too short | Too short to understand |
+| `low_content` | Low content | Only emoji, tags or greetings |
+| `reply` | Reply | A Threads reply |
+| `bot_author` | Bot | The author is a known bot |
+| `off_query` | Off-query | Found by keyword but unrelated to it |
+
+## Reasons people choose
+
+| Code | Plain name | Meaning |
+|---|---|---|
+| `SPAM` | Spam | Hide a topic: adverts, junk |
+| `DUPLICATE` | Duplicate | Same as another topic or trend |
+| `OUT_OF_SCOPE` | Out of scope | Outside what is monitored |
+| `FALSE_ALARM` | False alarm | Does not reflect real attention |
+| `NOT_AN_EVENT` | Not an event | Real but not worth following |
+| `CONFIRMED` | Confirmed | Label: a real trend |
+| `OTHER` | Other | Reason in the note |
+
+## Codes of old data
+
+Trends made before the overhaul may carry `CANDIDATE`, `STABLE`, `PEAKED` or `ARCHIVED`, and old topics a kind `EVENT`, `GENERAL` or `NOISE`. They are kept for reading; the system no longer produces them.

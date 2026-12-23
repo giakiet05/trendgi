@@ -8,7 +8,6 @@
     <div class="kinds">
       <div><b>INGEST</b><br>Run thường: đọc offset Kafka mới rồi chạy đủ 12 bước.</div>
       <div><b>REPROCESS</b><br>Làm lại document theo một tiêu chí (ví dụ đổi luật làm sạch), bỏ qua bước lưu observation.</div>
-      <div><b>EVALUATE</b><br>Không đọc bài mới, chỉ chấm lại tại một mốc T. Dùng cho backtest. Phễu ở mục trước là một run EVALUATE chạy valley_carve.</div>
+      <div><b>EVALUATE</b><br>Không đọc bài mới, chỉ chấm lại tại một mốc T. Dùng cho backtest.</div>
     </div>
-    <p>Run trong phễu chưa áp trần nguồn (counter <code>documents_capped_*</code> chưa có). Trên prod 05/12, trần 50% cắt thêm khoảng 2,6 nghìn bài news ở bước SELECT.</p>
   </details>

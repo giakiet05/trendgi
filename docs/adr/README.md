@@ -19,10 +19,10 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0013](0013-processing-steps-by-checkpoint.md) | ADR-0013: Chia step của Processing theo mốc lưu kết quả | Accepted, sửa bởi [ADR-0039](0039-decisions-judge-responses-write.md) (2026-12-02): Decisions chấm, Responses chỉ viết chữ; amended by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0014](0014-keyword-proposals-from-topics.md) | ADR-0014: Đề xuất keyword từ topic, admin duyệt rồi mới crawl | Accepted |
 | [0015](0015-ci-shared-template.md) | ADR-0015: CI/CD qua template dùng chung, Compose làm manifest | Accepted |
-| [0016](0016-seasonal-z-score-trend-detection.md) | ADR-0016: Tìm trend bằng baseline theo khung giờ và z-score Poisson | Accepted |
+| [0016](0016-seasonal-z-score-trend-detection.md) | ADR-0016: Tìm trend bằng baseline theo khung giờ và z-score Poisson | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0017](0017-tiktok-remote-captcha-viewer.md) | ADR-0017: Xác minh CAPTCHA TikTok từ xa qua màn hình ảo và noVNC | Accepted, partly superseded by [ADR-0023](0023-tiktok-automated-captcha-handling.md) (the scraper may now solve CAPTCHA itself; this viewer stays as the fallback) |
 | [0018](0018-topic-matching-by-shared-items.md) | ADR-0018: Khớp topic qua các run bằng bài chung | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
-| [0019](0019-trend-lifecycle-v2.md) | ADR-0019: Vòng đời trend theo tỷ lệ 24 giờ, giữ một trend qua nhiều sóng | Accepted |
+| [0019](0019-trend-lifecycle-v2.md) | ADR-0019: Vòng đời trend theo tỷ lệ 24 giờ, giữ một trend qua nhiều sóng | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0020](0020-system-mode-and-namespaced-backtests.md) | ADR-0020: System mode và backtest có namespace trên database chính | Accepted |
 | [0021](0021-run-logs-in-mongodb.md) | ADR-0021: Lưu log run trong MongoDB `run_logs` | Accepted |
 | [0022](0022-dashboard-updates-over-sse.md) | ADR-0022: Dashboard nhận thay đổi qua Server-Sent Events, bỏ polling | Accepted |
@@ -30,7 +30,7 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0024](0024-topic-split-join-lifecycle-general-hysteresis.md) | ADR-0024: Nhập cụm tách đôi vào topic, vòng đời topic và độ trễ khi đóng trend GENERAL | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0025](0025-facebook-logged-out-scraper.md) | ADR-0025: Cào Facebook khi chưa đăng nhập, keyword qua DuckDuckGo | Accepted |
 | [0026](0026-topic-merge-guard.md) | ADR-0026: Merge guard: trả bài về topic cũ khi HDBSCAN gộp hai topic vào một cụm | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
-| [0027](0027-trend-identity.md) | ADR-0027: Trend giữ câu chuyện lúc mở, topic được phép trôi | Accepted |
+| [0027](0027-trend-identity.md) | ADR-0027: Trend giữ câu chuyện lúc mở, topic được phép trôi | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0028](0028-facebook-signed-in-session-and-images.md) | ADR-0028: Cào Facebook bằng tài khoản đã đăng nhập, lấy cả ảnh | Accepted |
 | [0029](0029-embedding-profiles-per-run.md) | ADR-0029: Chọn encoder theo run bằng embedding profile | Accepted |
 | [0030](0030-oidc-sign-in-and-roles.md) | ADR-0030: Đăng nhập OIDC, hai vai trò và trang trend công khai | Accepted |

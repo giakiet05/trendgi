@@ -5,6 +5,15 @@ description: "Các phiên bản TrendGi từ v0.9 trở đi và thay đổi chí
 
 Mỗi bản phát hành là một tag `v*` trên repo; tag mới được tự động triển khai. Danh sách dưới đây tóm tắt thay đổi người dùng và quản trị viên thấy được, mới nhất ở trên. Chi tiết từng commit xem bằng `git log <tag trước>..<tag>`.
 
+## Sắp phát hành: đại tu pipeline
+
+- **Chủ đề là trung tâm**: tên và danh tính viết một lần rồi khoá; trend chỉ còn số liệu và trạng thái. Nóng lại là một trend mới ([ADR-0056](/vi/reference/adr/)).
+- **Gom nhóm** quay về HDBSCAN trên vector đã trừ trung bình, nhắm chuyện lớn; bỏ valley_carve, đợt bùng, z-score và giới hạn tỷ lệ nguồn.
+- **LLM lọc nhóm** ngay từ đầu: nhóm lẫn nhiều chuyện hoặc quảng cáo không thành chủ đề.
+- **Mở trend** khi có 40 bài, 10 kênh, 3 nguồn trong 24 giờ; tự hạ ngưỡng khi một nguồn ngừng cào.
+- Hai bước `DETECT_TRENDS`, `UPDATE_TRENDS` thay `EVALUATE_TRENDS`, `ANALYZE_TRENDS`. Chi tiết lượt chạy thật được xoá sau 7 ngày trừ khi ghim.
+- Chủ đề và trend cũ được giữ để xem lại.
+
 ## v0.9.14 (09/12/2026)
 
 - Vòng đời trend ổn định hơn: chống "tham lam" khi mở trend, độ trễ giữa các đợt bùng, và cổng đa nền tảng: chủ đề chỉ nằm trên một nền tảng phải vượt ngưỡng chặt hơn ([ADR-0052](/vi/reference/adr/)).

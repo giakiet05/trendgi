@@ -86,7 +86,7 @@ export function TopicDetailPage() {
     {topic.anchor_ids.length > 0 && <Panel title="Anchor posts" description="Posts the topic's identity was written from. New clusters are compared with them."><EvidenceCards items={itemsOf(data.items, topic.anchor_ids)}/></Panel>}
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(data.items, topic.representative_ids)}/></Panel>
     <Panel title="Random sample" description="Random members of the topic. Read them to judge whether it is one story."><EvidenceCards items={itemsOf(data.items, topic.sample_ids)}/></Panel>
-    <TopicPublicationPanel topicId={topic.id}/>
+    <TopicPublicationPanel topicId={topic.id} candidate={trends.length > 0}/>
     <AnalysisHistory topicId={topic.id}/>
     <ActionHistory subjectId={topic.id}/>
   </>;

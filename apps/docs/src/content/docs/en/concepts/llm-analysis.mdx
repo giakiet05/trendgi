@@ -1,12 +1,38 @@
 ---
 title: "LLM analysis"
-description: "The LLM names and classifies topics, and checks whether a trend is still the original story."
+description: "The LLM writes a topic's name, summary and developments and rates sentiment and risk; when it is called and what never changes."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+Clustering does not know what a cluster is about. The LLM **filters clusters** in [topic matching](/en/concepts/topic-matching/), and in this step it **writes the topic**. Trends have no LLM call of their own: a trend reads its name and summary from its topic.
 
-Clustering does not know what a cluster is about. The LLM does two jobs: **name the topic**, and for open trends **check whether the trend is still the original story**. The LLM is only called for new or heavily changed topics, so it does not cost money every run.
+## Two calls per topic
 
-<Figure name="llm" />
+| Call | Returns |
+|---|---|
+| 1. Write | First time: founding identity, name, domain. Every time: summary, key points, developments by day, entities, suggested actions, proposed keywords |
+| 2. Rate | Sentiment (positive, neutral, negative), risk (low, medium, high), and which keywords are worth crawling |
 
-<Figure name="llm-tech" />
+## When it is called
+
+- For a **new** confirmed topic.
+- For an existing topic when **enough posts have changed** since the last text.
+- When an administrator clicks **Reanalyze**.
+
+Other topics cost nothing. Hidden and unconfirmed topics are not written either. Answers to an identical input are reused from `llm_analysis_cache`.
+
+## What is locked and what changes
+
+| Locked from the first time | Updated with the story |
+|---|---|
+| Founding identity, name, domain | Summary, key points, developments, sentiment, risk, suggestions |
+
+Users can set another name or domain; a person's value always wins.
+
+## Two kinds of API
+
+- **Decisions**: questions with fixed choices, returning a probability per choice. Used to filter, recognise topics and rate. The interface shows labels only, never percentages.
+- **Responses**: writes JSON in a fixed shape. Used for text.
+
+## When the LLM fails or refuses
+
+The run does not stop. The topic keeps its old text and is tried again in the next run.
