@@ -1,13 +1,13 @@
 # Prompt, đầu vào và đầu ra của các lời gọi LLM (bước 9 và 10)
 
-> 23/12/2026. Luồng đã chốt, **prompt là bản nháp, chưa triển khai**. Luồng chung: [topic-matching.md](topic-matching.md) và [topic-analysis.md](topic-analysis.md).
+> 23/12/2026. Luồng đã chốt, **prompt là bản đang chạy, chép từ mã**. Luồng chung: [topic-matching.md](topic-matching.md) và [topic-analysis.md](topic-analysis.md).
 
 | # | Bước | API | Gọi khi nào | Prompt |
 |---|---|---|---|---|
-| 1 | 9. Chấm cụm (ô A1) | Decisions | Mỗi cụm, mỗi run | Đã thử, có sửa phần topic cũ |
-| 2 | 10. Viết lần đầu (ô 5A) | Responses | Topic mới | Mới, chưa thử |
-| 3 | 10. Cập nhật (ô 5B) | Responses | Bài đổi nhiều hoặc có yêu cầu | Mới, chưa thử |
-| 4 | 10. Chấm từ khóa, cảm xúc, rủi ro (ô 6) | Decisions | Ngay sau lời gọi 2 hoặc 3 | Câu hỏi đang chạy; bản gộp chưa thử |
+| 1 | 9. Chấm cụm (ô A1) | Decisions | Mỗi cụm, mỗi run | Đã thử, đang chạy |
+| 2 | 10. Viết lần đầu (ô 5A) | Responses | Topic mới | Đã thử, đang chạy |
+| 3 | 10. Cập nhật (ô 5B) | Responses | Bài đổi nhiều hoặc có yêu cầu | Đã thử, đang chạy |
+| 4 | 10. Chấm từ khóa, cảm xúc, rủi ro (ô 6) | Decisions | Ngay sau lời gọi 2 hoặc 3 | Đã thử, đang chạy |
 
 - **Decisions API** nhận câu hỏi có sẵn lựa chọn, trả xác suất cho từng lựa chọn, không viết chữ tự do.
 - **Responses API** nhận chỉ dẫn và viết ra JSON theo khuôn cố định.
@@ -52,7 +52,7 @@ Một lời gọi, tối đa 5 câu hỏi: hai câu về cụm, và mỗi topic 
     "name": "same_1",
     "instructions": "Compare the new cluster with existing topic 1. Judge the main body of the cluster, not a few posts.",
     "choices": [
-      {"value": "SAME", "description": "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter count as the same."},
+      {"value": "SAME", "description": "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter, and posts about another side of the same event count as the same."},
       {"value": "NOT_SAME", "description": "Another matter, even if the field, people or place overlap; or a broad cluster in which the topic's specific matter is only a part."}
     ]
   }
@@ -132,11 +132,12 @@ Hãy viết bằng tiếng Việt tự nhiên các trường sau:
   1. Cơ quan chức năng vào cuộc (bắt, khởi tố, xét xử, xử phạt): NEWS, kể cả với người nổi tiếng.
   2. Đời tư hoặc xung đột của người nổi tiếng: DRAMA.
   3. Tác phẩm hoặc thành tích: ENTERTAINMENT hoặc SPORTS.
-  4. Còn lại: NEWS (thời sự, tai nạn, chính sách, đối ngoại), ECONOMY (kinh tế, giá cả, doanh nghiệp), TECH (công nghệ, sản phẩm số), ENTERTAINMENT, SPORTS, LIFESTYLE (sức khỏe, ăn uống, du lịch, đời sống), OTHER (không thuộc nhóm nào).
+  4. Còn lại: xét ngành trước. ECONOMY (giá cả, ngân hàng, lãi suất, chứng khoán, tiền số, bất động sản, kinh doanh và nhân sự của doanh nghiệp), TECH (công nghệ, AI, sản phẩm số), ENTERTAINMENT (nghệ sĩ, phim, nhạc, chương trình), SPORTS, LIFESTYLE (sức khỏe, y tế, ăn uống, du lịch, đời sống).
+  5. Không thuộc ngành nào ở trên: NEWS nếu là thời sự (tai nạn, thiên tai, chính sách, đối ngoại, xã hội), còn lại là OTHER (xổ số, thông báo vặt).
 - `summary`: tối đa 6 câu, nói thẳng chuyện gì đang xảy ra, có nhân vật, địa điểm, con số, ngày tháng nếu dữ liệu có, và phản ứng nổi bật của công chúng. Dữ liệu ít thì viết ngắn. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận.
 - `key_points`: 3 đến 5 ý ngắn, không trùng nhau.
 - `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, đủ cụ thể để tìm thêm bài về đúng chuyện này.
-- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
+- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
 - `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.
 - `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm `post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc đề cho đủ số.
 - `marketing`: gợi ý cho đội marketing, gồm:
@@ -220,7 +221,7 @@ Hãy viết lại phần mô tả cho đúng tình hình mới nhất. Chỉ dù
 - `summary`: tối đa 6 câu. Mở đầu bằng diễn biến mới nhất, sau đó là bối cảnh cần để hiểu chuyện, cuối cùng là phản ứng nổi bật của công chúng. Nếu các bài mâu thuẫn, ưu tiên thông tin mới hơn và có nguồn chính thức. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận; tin đã bị bác bỏ thì nói rõ đã bị bác bỏ.
 - `key_points`: 3 đến 5 ý ngắn, không trùng nhau.
 - `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, bám vào diễn biến mới nhất.
-- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
+- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
 - `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.
 - `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm `post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc đề cho đủ số.
 - `marketing`: gợi ý cho đội marketing, gồm:
@@ -315,9 +316,6 @@ Phần riêng của câu `decision`, chọn `APPROVE` hoặc `REJECT`:
 
 ```text
 Decide whether an admin should approve this keyword. Approve when it is specific, novel, searchable and safe, and the topic is a current or developing event/story (entertainment, drama, sports, tech, lifestyle, economy, or news). Do NOT reject a keyword merely because the topic is not yet a trend ('chưa thành trend') or its trend is cooling down — early and ongoing discovery is the goal of keywords. Do NOT penalize prior keywords that stopped due to routine TTL expiration after pulling useful posts; only be stricter when earlier keywords for this topic stopped due to EMPTY_CRAWLS or pulled very few posts.
-
-APPROVE: Worth running: it should bring more posts about this event soon.
-REJECT: Not worth running: too broad, redundant, unsearchable, unsafe, or the topic is not a current event.
 ```
 
 Bốn câu còn lại chọn `YES` hoặc `NO`, mỗi câu kết thúc bằng `Answer YES or NO.`:
@@ -376,12 +374,14 @@ Bài mẫu của topic:
 
 ---
 
-## Phải thử trước khi code
+## Kết quả thử
 
-1. **Lời gọi 1:** danh tính gốc và bài neo có nối đúng bằng bản dùng tên và tóm tắt không (bản đó đúng 11/11).
-2. **Lời gọi 2:** lĩnh vực gộp vào Responses có đúng bằng Decisions không, nhất là DRAMA.
-3. **Lời gọi 2:** `matter` có thật sự trung tính với tin đồn không, thử trên ca Hậu Hoàng.
-4. **Lời gọi 2:** tên đặt từ run đầu có bị hẹp không. Tên đã khóa cứng, nên nếu hẹp thì phải sửa prompt; người dùng vẫn sửa tay được.
-5. **Lời gọi 4:** chấm gộp có cho cùng quyết định với chấm từng từ khóa không.
-6. **Lời gọi 2 và 3:** viết gộp nhiều trường có làm tóm tắt, diễn biến hay gợi ý kém đi không; mức gợi ý có khớp lý do và hành động không.
-7. **Lời gọi 4:** hỏi chung với từ khóa có làm nhãn cảm xúc và rủi ro khác đi so với hỏi riêng không.
+Đo ngày 23–24/12/2026 trên các bộ nhãn nháp ở [topic-matching](topic-matching.md) và [topic-analysis](topic-analysis.md). Chi tiết: [`experiments/pipeline-overhaul`](../../experiments/pipeline-overhaul/REPORT.md).
+
+| Câu hỏi | Kết quả |
+|---|---|
+| Danh tính gốc và bài neo có nối đúng không | `gpt-6-luna` 10/10, Qwen 10/11 |
+| Lĩnh vực gộp vào lời gọi viết | `gpt-6-luna` 132/141, Qwen 118/141 |
+| `matter` trung tính với tin đồn | Đạt ở `gpt-6-luna`; Qwen đôi khi chen nhận định |
+| Tên có bị hẹp không | Ca BIGBANG đặt đúng phạm vi |
+| Chấm gộp có khớp chấm riêng không | `gpt-6-luna` 309/318, Qwen 314/323 |

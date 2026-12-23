@@ -1,6 +1,6 @@
 # Gom cụm
 
-> 23/12/2026. **Đã chốt**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Chưa code. Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
+> 23/12/2026. **Đã chốt**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
 
 **Tóm tắt.** Bỏ Valley Carve, quay về HDBSCAN và thêm một phép trừ tâm. Ở cỡ cụm 100, hai cách đạt tổng tiêu chí gần bằng nhau, còn HDBSCAN đơn giản hơn nhiều. Cái giá là nhiều báo sai hơn trên bộ dữ liệu lớn, và sự kiện nhỏ thường bị trộn vào cụm chung.
 

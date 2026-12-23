@@ -1,6 +1,6 @@
 # Mở trend
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
 
 **Tóm tắt.** Topic đang nóng thì mở trend, không đòi phải tăng đột biến. "Nóng" là trong 24 giờ gần nhất có ít nhất **40 bài, từ 10 kênh và 3 nguồn khác nhau**. Chỉ khi tắt LLM mới xét thêm topic có đang tăng không.
 

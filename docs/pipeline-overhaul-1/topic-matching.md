@@ -1,6 +1,6 @@
 # Topic matching
 
-> 23/12/2026. Luồng chính **đã chốt**, chưa code. Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
+> 23/12/2026. Luồng chính **đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
 
 **Tóm tắt.** Matching hiện chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Hướng mới: hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn hiện tại.
 

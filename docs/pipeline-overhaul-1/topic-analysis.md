@@ -1,6 +1,6 @@
 # Phân tích topic
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau `MATCH_TOPICS` và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau `MATCH_TOPICS` và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
 
 **Tóm tắt.** Bước 9 đã lo việc "cụm này có đáng thành topic không", nên bước này chỉ còn viết nội dung. Topic mới được viết danh tính gốc, tên và lĩnh vực **một lần rồi khóa cứng**; về sau chỉ cập nhật nội dung. Mọi nội dung, kể cả diễn biến, cảm xúc và rủi ro, đều thuộc về topic; trend chỉ là số liệu tăng trưởng. Mỗi topic cần viết lại tốn 2 lời gọi LLM: một để viết, một để chấm.
 

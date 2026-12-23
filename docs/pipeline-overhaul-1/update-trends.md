@@ -1,6 +1,6 @@
 # Theo dõi và kết thúc trend
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
 
 **Tóm tắt.** Trend nguội xuống **dưới 20 bài trong 24 giờ ở 8 run liền** (2 ngày) thì kết thúc. Chưa nguội thì chỉ có hai nhãn: đang tăng hoặc đang giảm. Đường số bài thuộc về topic nên không đứt khi trend kết thúc.
 

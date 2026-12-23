@@ -1,6 +1,6 @@
 # Database
 
-> 23/12/2026. **Đã chốt**, chưa code. Mục 16 của [checklist](checklist.md).
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Mục 16 của [checklist](checklist.md).
 
 **Tóm tắt.** Giữ MongoDB. Không gộp các bảng bài viết. Bỏ hai bảng nội dung và số liệu riêng của trend, không chép "bài thuộc topic nào" theo từng run nữa, và chi tiết của run thật tự xóa sau 7 ngày. Từ 44 còn 42 bảng, trong đó 12 bảng chính.
 

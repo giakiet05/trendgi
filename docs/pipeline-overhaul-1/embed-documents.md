@@ -1,6 +1,6 @@
 # Đổi văn bản thành vector
 
-> 23/12/2026. **Đã chốt**, chưa code. Bước trong pipeline: `EMBED_DOCUMENTS`.
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `EMBED_DOCUMENTS`.
 
 **Tóm tắt.** Mỗi bài thành một vector 1.024 số, bài gần nghĩa thì vector gần nhau. Giữ model e5-large trên GPU của Modal. Thay đổi duy nhất: gửi **4 lượt cùng lúc** thay vì lần lượt. Không gọi LLM. Mặc định chạy một máy; dữ liệu quá sức một máy thì chia bằng Spark.
 
