@@ -1,0 +1,40 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="Topic đã qua bước 9\nvà có bài trong run này", fillcolor="#f1f5f9", color="#64748b"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  manual [label="1. Người dùng\nđã ẩn topic?"]
+  llm [label="2. Có bật LLM?"]
+  isnew [label="3. Topic chưa từng\nđược phân tích?"]
+  need [label="4. Đổi nhiều bài, hoặc\nđược yêu cầu chạy lại?"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#e2e8f0", color="#64748b"]
+  skip [label="BỎ QUA"]
+  nollm [label="TÊN TẠM TỪ TỪ KHÓA\nKhông có nội dung khác"]
+  reuse [label="DÙNG LẠI KẾT QUẢ CŨ"]
+
+  node [fillcolor="#fed7aa", color="#ea580c"]
+  full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API, 1 lời gọi)\l- Danh tính gốc, tên, lĩnh vực: viết một lần, khóa cứng\l- Mọi nội dung của ô 5B\l"]
+  update [label="5B. LLM CẬP NHẬT (RESPONSES API, 1 lời gọi)\l- Tóm tắt, ý chính, từ khóa tìm kiếm\l- Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu\l- Gợi ý cho marketing và quản lý dư luận\l"]
+  review [label="6. LLM CHẤM (DECISIONS API, 1 lời gọi)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
+
+  node [fillcolor="#bfdbfe", color="#2563eb"]
+  save [label="7. LƯU VÀO TOPIC\lNối diễn biến mới vào dòng thời gian,\lkhông sửa diễn biến cũ. Lưu lịch sử phân tích\l"]
+  done [label="XONG\nSang DETECT_TRENDS", fillcolor="#bbf7d0", color="#16a34a"]
+
+  start -> manual
+  manual -> skip [label="  Có"]
+  manual -> llm [label="  Không"]
+  llm -> nollm [label="  Không"]
+  llm -> isnew [label="  Có"]
+  isnew -> full [label="  Đúng"]
+  isnew -> need [label="  Không"]
+  need -> update [label="  Có"]
+  need -> reuse [label="  Không"]
+  full -> review
+  update -> review
+  review -> save -> done
+}

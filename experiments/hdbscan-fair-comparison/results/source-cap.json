@@ -1,0 +1,434 @@
+[
+ {
+  "run": 30,
+  "seed": 42,
+  "mix": "real",
+  "cap": null,
+  "docs": 8382,
+  "before": {
+   "tiktok": 1440,
+   "news": 2988,
+   "threads": 2947,
+   "youtube": 1007
+  },
+  "dropped": {},
+  "clusters": 27,
+  "news_only": 3,
+  "social_led": 12,
+  "events": 9,
+  "clean": [
+   "bigbang",
+   "california_fitness",
+   "france_unrest",
+   "halloween",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.077
+ },
+ {
+  "run": 30,
+  "seed": 42,
+  "mix": "real",
+  "cap": 0.35,
+  "docs": 8155,
+  "before": {
+   "tiktok": 1440,
+   "news": 2988,
+   "threads": 2947,
+   "youtube": 1007
+  },
+  "dropped": {
+   "news": 134,
+   "threads": 93
+  },
+  "clusters": 27,
+  "news_only": 0,
+  "social_led": 14,
+  "events": 9,
+  "clean": [
+   "california_fitness",
+   "france_unrest",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.128
+ },
+ {
+  "run": 30,
+  "seed": 42,
+  "mix": "news60",
+  "cap": null,
+  "docs": 4980,
+  "before": {
+   "news": 2988,
+   "tiktok": 536,
+   "threads": 1093,
+   "youtube": 363
+  },
+  "dropped": {},
+  "clusters": 21,
+  "news_only": 9,
+  "social_led": 6,
+  "events": 9,
+  "clean": [
+   "bigbang",
+   "california_fitness",
+   "france_unrest",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.089
+ },
+ {
+  "run": 30,
+  "seed": 42,
+  "mix": "news60",
+  "cap": 0.35,
+  "docs": 2995,
+  "before": {
+   "news": 2988,
+   "tiktok": 536,
+   "threads": 1093,
+   "youtube": 363
+  },
+  "dropped": {
+   "news": 1940,
+   "threads": 45
+  },
+  "clusters": 8,
+  "news_only": 0,
+  "social_led": 5,
+  "events": 8,
+  "clean": [
+   "bigbang",
+   "california_fitness",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.04
+ },
+ {
+  "run": 30,
+  "seed": 43,
+  "mix": "real",
+  "cap": null,
+  "docs": 8382,
+  "before": {
+   "tiktok": 1440,
+   "news": 2988,
+   "threads": 2947,
+   "youtube": 1007
+  },
+  "dropped": {},
+  "clusters": 23,
+  "news_only": 2,
+  "social_led": 10,
+  "events": 9,
+  "clean": [
+   "bigbang",
+   "california_fitness",
+   "france_unrest",
+   "halloween",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.087
+ },
+ {
+  "run": 30,
+  "seed": 43,
+  "mix": "real",
+  "cap": 0.35,
+  "docs": 8155,
+  "before": {
+   "tiktok": 1440,
+   "news": 2988,
+   "threads": 2947,
+   "youtube": 1007
+  },
+  "dropped": {
+   "news": 134,
+   "threads": 93
+  },
+  "clusters": 22,
+  "news_only": 1,
+  "social_led": 8,
+  "events": 9,
+  "clean": [
+   "bigbang",
+   "california_fitness",
+   "france_unrest",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.115
+ },
+ {
+  "run": 30,
+  "seed": 43,
+  "mix": "news60",
+  "cap": null,
+  "docs": 4980,
+  "before": {
+   "news": 2988,
+   "tiktok": 513,
+   "threads": 1100,
+   "youtube": 379
+  },
+  "dropped": {},
+  "clusters": 17,
+  "news_only": 7,
+  "social_led": 4,
+  "events": 9,
+  "clean": [
+   "bigbang",
+   "france_unrest",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.139
+ },
+ {
+  "run": 30,
+  "seed": 43,
+  "mix": "news60",
+  "cap": 0.35,
+  "docs": 2972,
+  "before": {
+   "news": 2988,
+   "tiktok": 513,
+   "threads": 1100,
+   "youtube": 379
+  },
+  "dropped": {
+   "news": 1948,
+   "threads": 60
+  },
+  "clusters": 7,
+  "news_only": 0,
+  "social_led": 4,
+  "events": 8,
+  "clean": [
+   "bigbang",
+   "iphone_duo",
+   "organ_donation"
+  ],
+  "outliers": 0.059
+ },
+ {
+  "run": 58,
+  "seed": 42,
+  "mix": "real",
+  "cap": null,
+  "docs": 19377,
+  "before": {
+   "news": 9336,
+   "youtube": 2681,
+   "threads": 3371,
+   "tiktok": 3989
+  },
+  "dropped": {},
+  "clusters": 38,
+  "news_only": 4,
+  "social_led": 12,
+  "events": 14,
+  "clean": [
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation",
+   "us_midterms"
+  ],
+  "outliers": 0.087
+ },
+ {
+  "run": 58,
+  "seed": 42,
+  "mix": "real",
+  "cap": 0.35,
+  "docs": 15447,
+  "before": {
+   "news": 9336,
+   "youtube": 2681,
+   "threads": 3371,
+   "tiktok": 3989
+  },
+  "dropped": {
+   "news": 3930
+  },
+  "clusters": 37,
+  "news_only": 0,
+  "social_led": 21,
+  "events": 14,
+  "clean": [
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation",
+   "quan_nha_haha"
+  ],
+  "outliers": 0.091
+ },
+ {
+  "run": 58,
+  "seed": 42,
+  "mix": "news60",
+  "cap": null,
+  "docs": 15560,
+  "before": {
+   "news": 9336,
+   "youtube": 1678,
+   "threads": 2090,
+   "tiktok": 2456
+  },
+  "dropped": {},
+  "clusters": 36,
+  "news_only": 11,
+  "social_led": 11,
+  "events": 14,
+  "clean": [
+   "a2_prison_escape",
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation"
+  ],
+  "outliers": 0.107
+ },
+ {
+  "run": 58,
+  "seed": 42,
+  "mix": "news60",
+  "cap": 0.35,
+  "docs": 9575,
+  "before": {
+   "news": 9336,
+   "youtube": 1678,
+   "threads": 2090,
+   "tiktok": 2456
+  },
+  "dropped": {
+   "news": 5985
+  },
+  "clusters": 26,
+  "news_only": 0,
+  "social_led": 14,
+  "events": 12,
+  "clean": [
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation",
+   "quan_nha_haha"
+  ],
+  "outliers": 0.076
+ },
+ {
+  "run": 58,
+  "seed": 43,
+  "mix": "real",
+  "cap": null,
+  "docs": 19377,
+  "before": {
+   "news": 9336,
+   "youtube": 2681,
+   "threads": 3371,
+   "tiktok": 3989
+  },
+  "dropped": {},
+  "clusters": 40,
+  "news_only": 7,
+  "social_led": 12,
+  "events": 14,
+  "clean": [
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation"
+  ],
+  "outliers": 0.116
+ },
+ {
+  "run": 58,
+  "seed": 43,
+  "mix": "real",
+  "cap": 0.35,
+  "docs": 15447,
+  "before": {
+   "news": 9336,
+   "youtube": 2681,
+   "threads": 3371,
+   "tiktok": 3989
+  },
+  "dropped": {
+   "news": 3930
+  },
+  "clusters": 39,
+  "news_only": 1,
+  "social_led": 21,
+  "events": 14,
+  "clean": [
+   "a2_prison_escape",
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation",
+   "quan_nha_haha"
+  ],
+  "outliers": 0.109
+ },
+ {
+  "run": 58,
+  "seed": 43,
+  "mix": "news60",
+  "cap": null,
+  "docs": 15560,
+  "before": {
+   "news": 9336,
+   "youtube": 1621,
+   "tiktok": 2509,
+   "threads": 2094
+  },
+  "dropped": {},
+  "clusters": 43,
+  "news_only": 9,
+  "social_led": 13,
+  "events": 14,
+  "clean": [
+   "france_unrest",
+   "halloween",
+   "olympia",
+   "organ_donation",
+   "quan_nha_haha"
+  ],
+  "outliers": 0.149
+ },
+ {
+  "run": 58,
+  "seed": 43,
+  "mix": "news60",
+  "cap": 0.35,
+  "docs": 9575,
+  "before": {
+   "news": 9336,
+   "youtube": 1621,
+   "tiktok": 2509,
+   "threads": 2094
+  },
+  "dropped": {
+   "news": 5985
+  },
+  "clusters": 25,
+  "news_only": 0,
+  "social_led": 13,
+  "events": 13,
+  "clean": [
+   "california_fitness",
+   "halloween",
+   "olympia",
+   "organ_donation"
+  ],
+  "outliers": 0.071
+ }
+]

@@ -1,0 +1,22 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một trend đang mở từ trước run này", fillcolor="#f1f5f9", color="#64748b"]
+  count [label="1. ĐẾM BÀI CỦA TOPIC\l24 giờ gần nhất, và 24 giờ liền trước đó.\lCao hơn đỉnh cũ thì ghi lại đỉnh mới\l"]
+  end [label="KẾT THÚC TREND\nSau này nóng lại thì mở trend mới", fillcolor="#e2e8f0", color="#64748b"]
+  gone [label="KẾT THÚC VÀ ẨN LUÔN", fillcolor="#e2e8f0", color="#64748b"]
+  up [label="ĐANG TĂNG", fillcolor="#bbf7d0", color="#16a34a"]
+  down [label="ĐANG GIẢM", fillcolor="#bbf7d0", color="#16a34a"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  hide [label="2. Người dùng đã ẩn topic?"]
+  cold [label="3. Đã nguội?\nDưới 20 bài trong 24 giờ,\nở 8 run liền (2 ngày)"]
+  cmp [label="4. 24 giờ này so với\n24 giờ liền trước?\nChênh dưới 10%: giữ nhãn cũ"]
+  start -> count -> hide
+  hide -> gone [label="  Có"]
+  hide -> cold [label="  Không"]
+  cold -> end [label="  Có"]
+  cold -> cmp [label="  Không"]
+  cmp -> up [label="  Tăng từ 10%  "]
+  cmp -> down [label="  Giảm từ 10%"]
+}
