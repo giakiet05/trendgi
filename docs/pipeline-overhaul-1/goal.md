@@ -107,7 +107,7 @@ Sửa theo mặc định ở mục 2. Không thiết kế lại giao diện, nh�
 **Backtest phải xem được trên trang admin:**
 
 - Mọi chuỗi đo ở mục 5.2 tạo qua API Backtest của hệ thống, giống bấm trên trang admin. Không chạy bằng script riêng rồi chỉ để lại file kết quả.
-- Tên chuỗi dễ nhận: `overhaul-a-openai`, `overhaul-a2-qwen`, `overhaul-b-nollm`, `overhaul-c-qwen`, `overhaul-d-qwen`.
+- Tên chuỗi dễ nhận: `overhaul-a-openai`, `overhaul-a2-qwen`, `overhaul-b-nollm`, `overhaul-c-qwen`, `overhaul-d-qwen`, `overhaul-e-prod`.
 - Chọn chuỗi ở ô nguồn dữ liệu thì xem được topic, trend, run, bản đồ cụm và biểu đồ của chuỗi đó, không lẫn dữ liệu thật.
 - Stack local bật `BACKTEST_ENABLED` và trỏ vào `trend_overhaul`. Chuỗi được giữ lại sau khi goal xong. Các chuỗi cũ vẫn nằm ở `trend_detection`, theo cấu trúc cũ nên không mở bằng giao diện mới; báo cáo để bảng so sánh số liệu.
 
@@ -158,9 +158,19 @@ Sửa prompt tối đa 2 vòng cho mỗi lời gọi. Không đạt thì giữ b
 | B. 59 run, LLM tắt | Kiểm phần code |
 | C. 59 run, model tự host | **Kết quả chính** |
 | D. 59 run, model tự host, lần hai | Chỉ chạy khi C lộ lỗi code đã sửa **và** còn đủ tiền trong trần 15 USD |
+| E. 28 run trên data prod, model tự host | Xem bản mới chạy với data gần đây, đủ 5 nguồn. Không có nhãn nên **không chấm điểm** |
 
 - Kết quả C là của model tự host, **không được ghi là của `gpt-6-luna`**. A và A2 cho biết hai model lệch nhau cỡ nào.
 - Model tự host không đạt mục 5.1 sau 2 vòng sửa prompt thì không chạy C bằng nó. Dùng phần OpenAI còn lại chạy một chuỗi ngắn, và báo rõ là chưa có kết quả đủ 59 run.
+
+**Data prod cho chuỗi E đã có sẵn trên máy**, không cần đụng homeserver:
+
+- Nằm ở database `trend_detection_prod` trong container `deploy-lab-mongo-1` (đang tắt; bật để đọc, xong tắt lại). Bản sao tới ngày 15/12/2026, 138.515 bài: báo 65.678, Facebook 24.387, TikTok 19.294, YouTube 18.124, Threads 11.032. Dữ liệu cào liên tục từ 04/12.
+- Chuỗi chạy từ 08/12/2026 12:00 tới 15/12/2026 06:00 giờ Việt Nam, cách nhau 6 giờ. Bài từ 04/12 làm dữ liệu nền.
+- Chỉ chép bài có `first_seen_at` từ 04/12 vào `trend_overhaul`: `content_items`, `item_observations`, `item_documents`, vector. **Không chép** phiên đăng nhập, cấu hình, thông báo, phản hồi, lưu lượng truy cập. Không ghi vào bản gốc.
+- Chép sau khi các chuỗi 66k đã chấm xong, để số bài của bộ 66k không bị lẫn.
+- Kiểm: số topic, trend theo ngày; nguồn nào góp vào trend; trend nào mở được nhờ Facebook; đọc tay 20 trend và 20 cụm bị loại, ghi rõ đúng, sai, không chắc. Kết quả này là nhận xét, không phải điểm số.
+- Sắp hết tiền Modal thì bỏ chuỗi E trước, giữ chuỗi C.
 
 Mốc so sánh đã có:
 
@@ -209,7 +219,8 @@ Cộng token sau mỗi đợt; tới 0,9 USD thì ngừng gọi OpenAI. Cả chu
 | Dựng app, thử prompt | Khoảng 0,7–1 giờ GPU | 2–3 |
 | Chuỗi A2 và C | Khoảng 2–2,5 giờ GPU | 6–7,5 |
 | Đo bước 6 | Khoảng 24.000 bài | dưới 1 |
-| **Tổng** | | **khoảng 8–11,5** |
+| Chuỗi E, data prod | Khoảng 0,7–1 giờ GPU | 2–3 |
+| **Tổng** | | **khoảng 10–14,5**, nhưng dừng ở 13,5 |
 | Chuỗi D | Khoảng 1,5–2 giờ GPU | 4–6, chỉ chạy nếu còn đủ tiền |
 
 Giá A100 80 GB trên trang Modal: 0,000747 USD mỗi giây, khoảng 2,7 USD mỗi giờ; cộng CPU và RAM thành khoảng 3 USD. Số giờ là ước đoán vì chưa đo tốc độ model.
@@ -230,14 +241,14 @@ Prod gọi LLM ít và rải rác. Một run khoảng 0,5 triệu token vào, t�
 
 Chuỗi cũ 59 run mất 37 phút khi tắt LLM và 46 phút khi bật. Các chuỗi ước tính khoảng 3–4 giờ máy chạy. Cộng dựng và chọn model tự host, viết code, build và test, dự kiến **6–10 giờ**; phần viết code và sửa lỗi là ước đoán.
 
-Không kịp thì ưu tiên theo thứ tự: processor và test → server → trang admin (gồm Backtest) → thử prompt → chuỗi A, A2, B, C → trang public → các phép đo thêm. Server và trang admin làm trước các chuỗi, vì chuỗi phải tạo và xem được trên đó. Phần nào chưa xong phải ghi rõ, không để code nửa chừng.
+Không kịp thì ưu tiên theo thứ tự: processor và test → server → trang admin (gồm Backtest) → thử prompt → chuỗi A, A2, B, C → trang public → chuỗi E → các phép đo thêm. Server và trang admin làm trước các chuỗi, vì chuỗi phải tạo và xem được trên đó. Phần nào chưa xong phải ghi rõ, không để code nửa chừng.
 
 ## 8. Luật an toàn
 
 - Chỉ commit local trên nhánh mới. **Không push, không mở PR, không merge, không gắn tag.**
 - Chỉ chạy trên máy local. Không đọc nội dung file `.env`; khóa API đi vào container qua `--env-file`.
 - Không xóa database, volume, nhánh hay worktree có sẵn. Chỉ dừng container do goal tạo ra.
-- Ổ đĩa còn 34 GB (23/12/2026). Dưới 10 GB thì ngừng build image và ghi lại; không tự dọn Docker.
+- Ổ đĩa còn 27 GB (23/12/2026). Dưới 10 GB thì ngừng build image và ghi lại; không tự dọn Docker.
 - Không cài thư viện mới vào dự án; vLLM chỉ nằm trong image trên Modal. Thật sự cần thì bỏ qua phần đó và ghi lại.
 - Một lỗi sửa 2 lần không được: quay về bản chạy tốt gần nhất, phân tích lại, đổi hướng một lần. Vẫn không được thì ghi lại và làm phần khác.
 - Không sửa nhãn, bộ chấm hay ngưỡng để qua bài đo. Bộ chấm chỉ được sửa để hiểu cấu trúc trend mới, kèm test.
@@ -258,5 +269,5 @@ Kiệt cần sáng hôm sau ngủ dậy là thấy **toàn bộ đã xong, kể 
 2. Toàn bộ test ở phần 4 xanh.
 3. Chuỗi C chạy hết 59 run và có bảng so với hai mốc cũ, đạt hay không đều báo thật.
 4. Processor, server, trang admin và trang public đều chạy với dữ liệu mới trên stack local; không còn chỗ nào đọc bảng hay trường đã bỏ.
-5. Các chuỗi A, A2, B, C hiện trong trang Backtests và mở xem được topic, trend, run trên trang admin; có ảnh chụp.
+5. Các chuỗi A, A2, B, C, E hiện trong trang Backtests và mở xem được topic, trend, run trên trang admin; có ảnh chụp.
 6. Có báo cáo `docs/pipeline-overhaul-1/goal-report.md`: làm gì, kết quả đo, chi phí thật, chỗ lệch thiết kế, việc Kiệt cần quyết, và lệnh để tự chạy thử.
