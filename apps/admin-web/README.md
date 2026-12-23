@@ -1,4 +1,4 @@
-# Socitrend dashboard
+# TrendGi dashboard
 
 The React/TypeScript/Vite admin application operates collection, pipeline and analytical workflows.
 The Astro public site is a separate application in `apps/user-web`. Backend middleware enforces

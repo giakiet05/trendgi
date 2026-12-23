@@ -164,7 +164,7 @@ def _parse_decision_answers(
 ) -> tuple[DecisionAnswer, ...]:
     """Normalize dict- or list-shaped provider decision answers into `DecisionAnswer` tuples.
 
-    Handles both Gemini Decisions (`{"coherence": {"value": ..., "probabilities": {...}}}`) and
+    Handles both Gemini Decisions (`{"one_story": {"value": ..., "probabilities": {...}}}`) and
     Jev / OpenAI-like (`[{"name": ..., "choice": ..., "probabilities": [...]}]`) shapes.
 
     Args:

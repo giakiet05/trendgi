@@ -323,8 +323,8 @@ func TestServiceSendTestAndAutoApprove(t *testing.T) {
 	if !anySent(autoReport) || email.count() != 2 {
 		t.Fatalf("expected auto-approve email sent, report=%+v", autoReport)
 	}
-	if !strings.Contains(email.sent[1].msg.Subject, "[Socitrend]") {
-		t.Fatalf("expected Socitrend prefix in subject: %s", email.sent[1].msg.Subject)
+	if !strings.Contains(email.sent[1].msg.Subject, "[TrendGi]") {
+		t.Fatalf("expected TrendGi prefix in subject: %s", email.sent[1].msg.Subject)
 	}
 	if !strings.Contains(email.sent[1].msg.Body, "https://trend.example.com/admin/topics/t1") {
 		t.Fatalf("expected topic link in auto-approve body: %s", email.sent[1].msg.Body)
@@ -371,7 +371,7 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 	if email.count() != 1 {
 		t.Fatalf("expected digest to be sent exactly once for the new slot, got %d", email.count())
 	}
-	if !strings.Contains(email.sent[0].msg.Subject, "[Socitrend]") || !strings.Contains(email.sent[0].msg.Body, "Total posts: 1,042 (+16% vs prev 24h)") || !strings.Contains(email.sent[0].msg.Body, "THREADS: 0 posts (0 runs) [WARN]") || !strings.Contains(email.sent[0].msg.Body, "Latest: SUCCEEDED") {
+	if !strings.Contains(email.sent[0].msg.Subject, "[TrendGi]") || !strings.Contains(email.sent[0].msg.Body, "Total posts: 1,042 (+16% vs prev 24h)") || !strings.Contains(email.sent[0].msg.Body, "THREADS: 0 posts (0 runs) [WARN]") || !strings.Contains(email.sent[0].msg.Body, "Latest: SUCCEEDED") {
 		t.Fatalf("unexpected digest message: subject=%q body=%s", email.sent[0].msg.Subject, email.sent[0].msg.Body)
 	}
 }

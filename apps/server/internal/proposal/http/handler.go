@@ -77,7 +77,6 @@ type ProposalResponse struct {
 	TopicName         string                  `json:"topic_name"`
 	Query             string                  `json:"query"`
 	Status            string                  `json:"status"`
-	Coherence         string                  `json:"coherence"`
 	CreatedByRunID    string                  `json:"created_by_run_id"`
 	Namespace         *string                 `json:"namespace"`
 	CreatedAt         string                  `json:"created_at"`
@@ -129,7 +128,7 @@ func NewProposalResponse(proposal model.KeywordProposal) ProposalResponse {
 	}
 	return ProposalResponse{
 		ID: proposal.ID, TopicID: proposal.TopicID, TopicName: proposal.TopicName, Query: proposal.Query, Status: string(proposal.Status),
-		Coherence: proposal.Coherence, CreatedByRunID: proposal.CreatedByRunID, Namespace: proposal.Namespace, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
+		CreatedByRunID: proposal.CreatedByRunID, Namespace: proposal.Namespace, CreatedAt: proposal.CreatedAt.UTC().Format(time.RFC3339Nano),
 		RestoredAt: restoredAt, IsRenewal: proposal.IsRenewal, NaturalItemsCount: proposal.NaturalItemsCount,
 		Revision: proposal.Revision, DecidedAt: decidedAt, DecidedBy: decidedBy, Keywords: keywords, ExpiredReason: expiredReason,
 		Review: reviewResponse(proposal.Review),

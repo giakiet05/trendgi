@@ -1060,7 +1060,6 @@ export const VI_EXTENDED: Record<string, string> = {
   "Trend": "Xu hướng",
   "Trend label": "Nhãn xu hướng",
   "Trend leaderboard": "Bảng xếp hạng xu hướng",
-  "Trend observations": "Quan sát xu hướng",
   "Trend pages are public; collection, processing and system pages need a listed Google account.": "Các trang xu hướng là công khai; các trang thu thập, xử lý và hệ thống yêu cầu tài khoản Google nằm trong danh sách được cấp phép.",
   "Trigger": "Kích hoạt",
   "Type RESET to confirm": "Nhập RESET để xác nhận",

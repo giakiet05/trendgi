@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	brandPrefix       = "[Socitrend]"
+	brandPrefix       = "[TrendGi]"
 	displayTimeFormat = "2006-01-02 15:04 MST"
 )
 
@@ -21,7 +21,7 @@ func FormatTestMessage(envMode, publicURL string, sentAt time.Time) Message {
 		envMode = "dev"
 	}
 	var b strings.Builder
-	b.WriteString("This is a test notification from Socitrend.\n")
+	b.WriteString("This is a test notification from TrendGi.\n")
 	fmt.Fprintf(&b, "Environment: %s\n", envMode)
 	fmt.Fprintf(&b, "Sent at: %s\n", formatTime(sentAt, defaultDisplayLocation))
 	if link := dashboardURL(publicURL, "/admin/system/notifications"); link != "" {
