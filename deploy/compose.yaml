@@ -59,12 +59,12 @@ x-processing-environment: &processing-environment
   EMBEDDING_CHUNK_SIZE: "1024"
   EMBEDDING_MODAL_APP: "trend-embed"
 
-  # Topic analysis (ANALYZE_TOPICS): OpenAI Decisions API scores coherence and scope, the Responses API
-  # writes the Vietnamese name and summary. Empty LLM_PROVIDER makes the step skip. OPENAI_API_KEY is a
-  # secret read by the OpenAI SDK: put it in deploy/.env, never here.
+  # LLM (ADR-0056): the Decisions API filters and recognises clusters and grades topics, the Responses API writes
+  # topics. Empty LLM_PROVIDER runs the rules without an LLM. OPENAI_API_KEY is a secret read by the OpenAI SDK:
+  # put it in deploy/.env, never here.
   LLM_PROVIDER: ${LLM_PROVIDER:-openai}
   LLM_MODEL: ${LLM_MODEL:-gpt-6-luna}
-  # Optional split-provider overrides (Decisions: openai|gemini|jev; Response: openai|openai_compat).
+  # Optional split-provider overrides (Decisions: openai|openai_compat|gemini|jev; Response: openai|openai_compat).
   LLM_DECISION_PROVIDER: ${LLM_DECISION_PROVIDER:-}
   LLM_DECISION_MODEL: ${LLM_DECISION_MODEL:-}
   LLM_DECISION_BASE_URL: ${LLM_DECISION_BASE_URL:-}
@@ -77,11 +77,9 @@ x-processing-environment: &processing-environment
   LLM_SERVICE_TIER: ${LLM_SERVICE_TIER:-}
   LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-4000}
   LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
-  # Re-analyze a topic when the Jaccard similarity of its members to the analyzed run drops below this.
+  # Analyze a topic again when the Jaccard similarity of its members to the analyzed run drops below this.
   LLM_REANALYZE_JACCARD: "0.7"
-  # Flag a topic as incoherent from this P(INCOHERENT); 0.3 from experiments/llm-calibration (2026-11-16).
-  LLM_INCOHERENT_FLAG_MIN: "0.3"
-  # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
+  # LLM requests in flight at once in MATCH_TOPICS and ANALYZE_TOPICS; results are still written in order.
   LLM_CONCURRENCY: ${LLM_CONCURRENCY:-4}
   # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
   # Set "false" only to measure LLM noise between backtest series.
@@ -140,7 +138,7 @@ services:
       AUTH_OIDC_CLIENT_SECRET: ${AUTH_OIDC_CLIENT_SECRET:-}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
-      # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
+      # Bearer token of non-human clients (scripts that create backtest series); at least 32 characters, empty disables it.
       SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
       BACKUP_URL: http://backup:8080
       # "Connect Google Drive" on System -> Backup (ADR-0032). Empty means the sign-in client above; its
@@ -222,9 +220,7 @@ services:
       # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
-      # Sent by `trend-processor backtest`, which calls the server's admin API.
-      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
-      # ANALYZE_TOPICS / ANALYZE_TRENDS API keys; set only the keys required by active providers.
+      # API keys of MATCH_TOPICS and ANALYZE_TOPICS; set only the keys required by active providers.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_DECISION_API_KEY: ${LLM_DECISION_API_KEY:-}
       LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}
