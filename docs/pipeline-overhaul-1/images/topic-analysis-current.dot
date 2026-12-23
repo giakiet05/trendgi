@@ -1,0 +1,38 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="Một topic có bài trong run này", fillcolor="#f1f5f9", color="#64748b"]
+  input [label="4. CHUẨN BỊ ĐẦU VÀO\lTối đa 18 bài: gần tâm, mới nhất, ngẫu nhiên.\lKèm từ khóa, số bài theo nguồn, theo kênh, theo ngày\l"]
+  skip [label="BỎ QUA\nKhông gọi LLM", fillcolor="#e2e8f0", color="#64748b"]
+  reuse [label="DÙNG LẠI KẾT QUẢ CŨ\nKhông gọi LLM", fillcolor="#e2e8f0", color="#64748b"]
+  foreign [label="GÁN NHÃN NHIỄU\nKhông tên, không gọi LLM", fillcolor="#e2e8f0", color="#64748b"]
+
+  node [fillcolor="#fed7aa", color="#ea580c"]
+  judge [label="5. LLM CHẤM (DECISIONS API)\l- Các bài có cùng một chủ đề không?\l- Sự kiện, chủ đề chung hay nhiễu?\l- Thuộc lĩnh vực nào?\l"]
+  write [label="6. LLM VIẾT (RESPONSES API)\lTên, tóm tắt, ý chính, từ khóa tìm kiếm\l"]
+  review [label="9. LLM CHẤM TỪNG TỪ KHÓA (2 lời gọi)\l- DECISIONS API: chấm duyệt hay loại, cho điểm\l- RESPONSES API: viết lý do\l"]
+
+  node [fillcolor="#bfdbfe", color="#2563eb"]
+  save [label="7. LƯU KẾT QUẢ\lTopic đã có trend thì giữ tên đã khóa.\lNhiễu hoặc rời rạc thì gắn cờ, xóa ý chính và từ khóa\l"]
+  done [label="XONG\nSang bước EVALUATE_TRENDS", fillcolor="#bbf7d0", color="#16a34a"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  manual [label="1. Người dùng đã ẩn\nhoặc đánh dấu nhiễu?"]
+  need [label="2. Topic mới, đổi nhiều bài,\nhoặc được yêu cầu chạy lại?"]
+  vi [label="3. Phần lớn bài\nlà tiếng nước ngoài?"]
+  event [label="8. Là sự kiện, các bài\ncùng chủ đề, không bị gắn cờ?"]
+
+  start -> manual
+  manual -> skip [label="  Có"]
+  manual -> need [label="  Không"]
+  need -> reuse [label="  Không"]
+  need -> vi [label="  Có"]
+  vi -> foreign [label="  Có"]
+  vi -> input [label="  Không"]
+  input -> judge -> write -> save -> event
+  event -> review [label="  Có: đề xuất từ khóa"]
+  event -> done [label="  Không"]
+  review -> done
+}

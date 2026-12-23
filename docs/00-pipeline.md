@@ -10,6 +10,7 @@ Updated 2026-12-08 against release v0.9.13. This page replaces the stale pre-Pro
 | Functional/quality requirements | [SRS](02-srs.md) | Implementation-aligned draft; quality targets are not declared passed |
 | Architecture | [SAD](03-architecture.md), [ADRs](adr/README.md) | Source-reconciled overview; original decisions retained |
 | API and persistence | [API](04-api.md), [database](05-database.md) | Current boundaries and source-owned definitions |
+| Database field reference | [Database schema](05-database.md) | IN_REVIEW — Complete — awaiting sign-off; source-reconciled on 2026-12-22 |
 | Execution and operations | [Index](README.md) | Current guides with explicit verification limits |
 | Planning | `docs/plans/` | Local-only release plans/backlogs; not a public feature checklist |
 

@@ -1,0 +1,20 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài vừa được cào ở run này", fillcolor="#f1f5f9", color="#64748b"]
+  on [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="1. OCR có bật?\nMặc định đang tắt"]
+  off [label="BỎ QUA BƯỚC NÀY\nBài chỉ dùng tiêu đề, nội dung, lời thoại", fillcolor="#e2e8f0", color="#64748b"]
+  pick [label="2. LẤY ẢNH CỦA TỪNG BÀI\lẢnh ở lần cào mới nhất, đã tải về kho ảnh.\lẢnh trùng nhau chỉ tính một lần\l"]
+  done0 [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="3. Ảnh này đã\nđọc chữ rồi?"]
+  cache [label="DÙNG LẠI KẾT QUẢ CŨ", fillcolor="#e2e8f0", color="#64748b"]
+  run [label="4. ĐỌC CHỮ TRÊN GPU (MODAL)\l16 ảnh mỗi lượt gọi.\lPaddle tìm vùng chữ, VietOCR đọc chữ tiếng Việt.\lKhông phải LLM\l"]
+  save [label="5. LƯU KẾT QUẢ THEO ẢNH\lCó chữ, không có chữ, hoặc lỗi.\lẢnh lỗi cũng được lưu nên không thử lại mãi\l"]
+  done [label="XONG\nBước 4 ghép chữ này vào văn bản của bài", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> on
+  on -> off [label="  Tắt"]; on -> pick [label="  Bật"]
+  pick -> done0
+  done0 -> cache [label="  Rồi"]; done0 -> run [label="  Chưa"]
+  run -> save -> done
+  cache -> done
+}

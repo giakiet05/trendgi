@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một bài trong danh sách của run,\nđã có vector", fillcolor="#f1f5f9", color="#64748b"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  kw [label="1. Chỉ tìm thấy nhờ\ntìm kiếm từ khóa?"]
+  near [label="3. Điểm giống từ 0,21?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  score [label="2. SO BÀI VỚI TỪ KHÓA ĐÃ TÌM RA NÓ\lSo hai vector sau khi trừ tâm.\lNhiều từ khóa thì lấy điểm cao nhất\l"]
+  keep [label="GIỮ\nĐi tiếp sang gom cụm", fillcolor="#bbf7d0", color="#16a34a"]
+  drop [label="LOẠI KHỎI RUN\nKhông gom cụm, không đếm.\nBài và vector vẫn lưu", fillcolor="#e2e8f0", color="#64748b"]
+  start -> kw
+  kw -> keep [label="  Không: báo, hoặc\n  kênh mình theo dõi"]
+  kw -> score [label="  Đúng"]
+  score -> near
+  near -> keep [label="  Có"]
+  near -> drop [label="  Không"]
+}

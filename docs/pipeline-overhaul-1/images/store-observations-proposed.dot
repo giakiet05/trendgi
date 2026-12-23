@@ -1,0 +1,28 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Khoảng bản ghi đã chốt ở bước 1", fillcolor="#f1f5f9", color="#64748b"]
+  read [label="1. SPARK ĐỌC KAFKA\lĐúng khoảng đã chốt, thiếu bản ghi nào thì báo lỗi\l"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  valid [label="2. Bản ghi hợp lệ?\nĐọc được, đúng khuôn,\nđúng nguồn"]
+  dated [label="3. Có giờ đăng?"]
+  fresh [label="4. Lúc cào, bài đã đăng\nquá 7 ngày?"]
+  junk [label="5. Bài của bot, hoặc\nbài trả lời trên Threads?"]
+  dup [label="6. Lần cào này\nđã lưu rồi?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  rej [label="BỎ, KHÔNG LƯU GÌ\nĐếm theo nguồn và lý do", fillcolor="#e2e8f0", color="#64748b"]
+  skip [label="KHÔNG LƯU LẠI\nChỉ đếm", fillcolor="#e2e8f0", color="#64748b"]
+  store [label="7. LƯU LẦN CÀO\lNguyên bản, không bao giờ sửa\l"]
+  com [label="8. LƯU BÌNH LUẬN\lMỗi bài giữ bộ mới nhất lấy được\l"]
+  touch [label="9. TÌM CÁC BÀI VỪA ĐƯỢC LƯU\lBài đã bỏ không đi tiếp sang bước nào\l"]
+  sum [label="10. TÍNH LẠI THÔNG TIN TỪNG BÀI\lGiờ đăng, lần đầu và lần cuối thấy, số lần cào\l"]
+  done [label="XONG\nChỉ còn bài dùng được cho phân tích", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> read -> valid
+  valid -> rej [label="  Không"]; valid -> dated [label="  Có"]
+  dated -> rej [label="  Không"]; dated -> fresh [label="  Có"]
+  fresh -> rej [label="  Đúng"]; fresh -> junk [label="  Chưa"]
+  junk -> rej [label="  Đúng"]; junk -> dup [label="  Không"]
+  dup -> skip [label="  Rồi"]; dup -> store [label="  Chưa"]
+  store -> com -> touch -> sum -> done
+}

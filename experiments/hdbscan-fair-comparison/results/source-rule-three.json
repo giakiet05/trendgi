@@ -1,0 +1,36 @@
+{
+ "clusters": 84,
+ "events": 12,
+ "rules": {
+  "1": {
+   "clusters_open": 83,
+   "events_on_time": 10,
+   "delay_runs": {
+    "organ_donation": 2,
+    "bigbang": 4
+   },
+   "blocked_mostly_news": 0
+  },
+  "2": {
+   "clusters_open": 77,
+   "events_on_time": 10,
+   "delay_runs": {
+    "organ_donation": 7,
+    "bigbang": 9
+   },
+   "blocked_mostly_news": 6
+  },
+  "3": {
+   "clusters_open": 69,
+   "events_on_time": 7,
+   "delay_runs": {
+    "organ_donation": 10,
+    "bigbang": 9,
+    "california_fitness": 2,
+    "halloween": 10,
+    "us_midterms": 2
+   },
+   "blocked_mostly_news": 12
+  }
+ }
+}

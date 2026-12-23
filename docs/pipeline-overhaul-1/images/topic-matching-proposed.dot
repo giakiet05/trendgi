@@ -1,0 +1,55 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="Một cụm của run này", fillcolor="#f1f5f9", color="#64748b"]
+  count [label="1. CODE: TÌM TOPIC CŨ CÓ THỂ KHỚP\n- Đếm bài trùng: so toàn bộ bài của cụm\l  với toàn bộ bài của topic ở run gần nhất\l- So độ gần nghĩa: nội dung trung bình của cụm\l  có giống nội dung trung bình của topic không\l  (chỉ để tìm topic cũ đưa cho LLM)\l"]
+  llm [label="A1. LLM CHẤM (DECISIONS API, 1 lời gọi)\nĐọc 30 bài ngẫu nhiên và 3 topic cũ, trả lời:\n- Cụm này có phải một chuyện không?\n- Phần lớn bài có phải quảng cáo không?\n- Có cùng chuyện với topic cũ nào không?", fillcolor="#fed7aa", color="#ea580c"]
+  drop [label="BỎ QUA CỤM\nLưu lý do, không tạo topic.\nTopic cũ liên quan được đánh dấu,\nkhông coi là kết thúc", fillcolor="#e2e8f0", color="#64748b"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  foreign [label="0. Phần lớn bài\nlà tiếng nước ngoài?"]
+  mode [label="LLM đang bật?"]
+  one [label="A2. LLM chắc ít nhất 70%\nđây là một chuyện?"]
+  ad [label="A3. LLM chắc ít nhất 70%\nđây là quảng cáo?"]
+  same [label="A4. LLM chắc ít nhất 70%\nlà cùng chuyện với\nmột topic cũ?"]
+  off1 [label="B1. Ít nhất 70% bài của cụm\ntừng thuộc topic cũ đó?", ordering=out]
+  off2 [label="B2. Cụm giữ ít nhất 25%\nsố bài của topic cũ đó?"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
+  new [label="TẠO TOPIC MỚI\nGán bài, bắt đầu đếm"]
+  join [label="NỐI VÀO TOPIC CŨ\nGiữ ID và danh tính gốc.\nGán bài, cập nhật số đếm"]
+
+  start -> foreign
+  foreign -> drop [label="  Có"]
+  foreign -> count [label="  Không"]
+  count -> mode
+  mode -> llm [label="  Bật"]
+  mode -> off1 [label="  Tắt"]
+  llm -> one
+  one -> drop [label="  Không"]
+  one -> ad [label="  Có"]
+  ad -> drop [label="  Có"]
+  ad -> same [label="  Không"]
+  same -> join [label="  Có"]
+  same -> new [label="  Không"]
+  off1 -> new [label="  Không"]
+  off1 -> off2 [label="  Có"]
+  off2 -> join [label="  Có"]
+  off2 -> new [label="  Không"]
+  new -> join [style=invis]
+
+  all [label="ĐÃ XÉT HẾT MỌI CỤM CỦA RUN", fillcolor="#f1f5f9", color="#64748b"]
+  loose [label="5. CODE: LẤY CÁC BÀI CHƯA CÓ TOPIC\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ vì không phải một chuyện\l  (không lấy cụm quảng cáo, cụm tiếng nước ngoài)\l", fillcolor="#bfdbfe", color="#2563eb"]
+  near [label="6. CODE: TÌM TOPIC GIỐNG NHẤT CHO TỪNG BÀI\lSo vector của bài với vector trung bình của từng topic,\lgồm cả topic đã lưu trữ\l", fillcolor="#bfdbfe", color="#2563eb"]
+  sure [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="7. Độ giống từ 0,70 trở lên,\nVÀ hơn topic đứng nhì\nít nhất 0,05?"]
+  add [label="GẮN BÀI LẺ VÀO TOPIC\nChỉ dùng để đếm số bài"]
+  out [label="ĐỂ NGOÀI\nKhông tạo topic mới", fillcolor="#e2e8f0", color="#64748b"]
+  drop -> all
+  new -> all
+  join -> all
+  all -> loose -> near -> sure
+  sure -> add [label="  Có"]
+  sure -> out [label="  Không"]
+}

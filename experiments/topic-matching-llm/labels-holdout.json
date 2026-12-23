@@ -1,0 +1,9 @@
+{"_note": "Holdout labels written before any LLM call, same conventions as labels.json.",
+"01a27692:37": ["FIELD", "NNN"], "01a27692:10": ["FIELD", "?NN"], "01a27692:2": ["FIELD", "NNN"], "01a27692:75": ["ONE", "YNN"],
+"01a27692:39": ["ONE", "YNN"], "01a27692:54": ["ONE", "NNN"], "01a27692:48": ["?", "??N"], "01a27692:67": ["FIELD", "Y?N"],
+"01a27692:45": ["ONE", "?NN"], "01a27692:16": ["FIELD", "YNN"], "01a27692:24": ["FIELD", "NNN"], "01a27692:34": ["?", "?NN"],
+"01a27692:56": ["MIXED", "NNN"], "01a27692:1": ["ONE", "YNN"], "01a27692:28": ["FIELD", "YNN"], "01a27692:58": ["FIELD", "???"],
+"01a29d31:37": ["?", "??N"], "01a29d31:10": ["FIELD", "Y?N"], "01a29d31:2": ["FIELD", "YNN"], "01a29d31:75": ["FIELD", "??N"],
+"01a29d31:39": ["FIELD", "YNN"], "01a29d31:54": ["FIELD", "?NN"], "01a29d31:48": ["FIELD", "?NN"], "01a29d31:67": ["FIELD", "YNN"],
+"01a29d31:45": ["ONE", "YNN"], "01a29d31:16": ["FIELD", "?NN"], "01a29d31:24": ["FIELD", "NNN"], "01a29d31:34": ["FIELD", "Y?N"],
+"01a29d31:56": ["FIELD", "YNN"], "01a29d31:1": ["FIELD", "YNN"], "01a29d31:28": ["FIELD", "NNN"], "01a29d31:58": ["MIXED", "NNN"]}

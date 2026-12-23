@@ -1,0 +1,4 @@
+__pycache__/
+# Full text of scraped posts. The repository is public, so these stay local; rebuild with fetch_*.py.
+/results/cases*.json
+/results/random.json

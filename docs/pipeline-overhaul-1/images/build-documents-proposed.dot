@@ -1,0 +1,21 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài vừa được lưu ở run này\nĐã bỏ sẵn bài quá cũ, bot, bài trả lời", fillcolor="#f1f5f9", color="#64748b"]
+  sig [label="1. TÌM HASHTAG QUEN TAY CỦA TỪNG KÊNH\lHashtag có trong ít nhất 50% số bài của kênh,\lkênh phải có từ 5 bài\l"]
+  pick [label="2. CHỌN NỘI DUNG CỦA BÀI (SPARK, CHIA NHIỀU LUỒNG)\lTiêu đề, nội dung, hashtag: lấy ở lần cào mới nhất\l"]
+  clean [label="3. LÀM SẠCH VÀ GHÉP, TỐI ĐA 1.450 KÝ TỰ\lBỏ hashtag chung, hashtag quen tay,\ldòng link và kêu gọi đăng ký của YouTube\l"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  junk [label="4. Rỗng, dưới 24 ký tự\nhoặc dưới 6 từ?"]
+  same [label="5. Văn bản giống\nhệt bản đã lưu?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  drop [label="KHÔNG LƯU VĂN BẢN\nChỉ đếm theo lý do", fillcolor="#e2e8f0", color="#64748b"]
+  keep [label="GIỮ BẢN CŨ\nKhông ghi lại", fillcolor="#e2e8f0", color="#64748b"]
+  save [label="6. LƯU VĂN BẢN MỚI\nKhông tách từ nữa"]
+  done [label="XONG\nMỗi bài dùng được có một văn bản sạch", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> sig -> pick -> clean -> junk
+  junk -> drop [label="  Có"]; junk -> same [label="  Không"]
+  same -> keep [label="  Có"]; same -> save [label="  Không"]
+  keep -> done; save -> done
+}
