@@ -5,20 +5,60 @@ import { demoPage, scraperApi } from './scraper-api';
 import { demoBacklog, demoDocument, pipelineApi } from './pipeline-api';
 import { DEMO_STEP_MS, runSteps } from './demo-pipeline';
 import { ApiError, request, requestPage } from './client';
-import { fetchAnalytics, setTopicCategory } from './analytics-api';
-import { filterTrends, openTrendOf, openTrendStatuses } from '../features/trends/pages';
-import { filterTopics } from '../features/topics/pages';
-import { llmTopicCategory, noiseReason, riskOdds, topicCategory, topicTitle, trendTitle } from '../features/analytics/parts';
+import { fetchInsights } from './analytics-queries';
+import { demoList } from './demo-lists';
+import { isOpenTrend, topicName } from './topics';
 
 beforeEach(()=>{localStorage.clear();resetDemo();});
 
 describe('relational analytical fixtures',()=>{
-  it('connects every topic, trend and evidence identity with explicit missing data',()=>{const data=createDemoState(new Date('2026-11-01T00:00:00Z'));expect(data.topics).toHaveLength(12);for(const trend of data.trends){expect(data.topics.some(t=>t.id===trend.topic_id)).toBe(true);for(const id of trend.evidence_ids)expect(data.items.some(i=>i.id===id)).toBe(true);}expect(data.items.some(i=>i.topic_id===null)).toBe(true);expect(data.trends.some(t=>t.analysis===null&&t.observations.at(-1)?.detection?.z===null)).toBe(true);expect(data.items.some(i=>i.observations.at(-1)?.metrics.shares===0)).toBe(true);});
-  it('filters source/risk/state and keeps absent surprise values after observed ones',()=>{const data=demoSnapshot();const results=filterTrends(data.trends,data.items,new URLSearchParams('status=RISING&source=news'));expect(results.length).toBeGreaterThan(0);expect(results.every(t=>t.status==='RISING')).toBe(true);const sorted=filterTrends(data.trends,data.items,new URLSearchParams('sort=surprise'));expect(sorted.at(-1)?.observations.at(-1)?.detection?.z).toBeNull();expect(filterTrends(data.trends,data.items,new URLSearchParams('q=DOES_NOT_EXIST'))).toEqual([]);});
-  it('shows open trend episodes by default and every state with status=ALL',()=>{const data=demoSnapshot();const open=filterTrends(data.trends,data.items,new URLSearchParams());expect(open.length).toBeGreaterThan(0);expect(open.every(t=>openTrendStatuses.includes(t.status))).toBe(true);expect(open.some(t=>t.status==='CANDIDATE')).toBe(true);const all=filterTrends(data.trends,data.items,new URLSearchParams('status=ALL'));expect(all.length).toBe(data.trends.length);expect(filterTrends(data.trends,data.items,new URLSearchParams('status=ENDED')).every(t=>t.status==='ENDED')).toBe(true);});
-  it('finds the open trend of a topic and filters topics by it',()=>{const data=demoSnapshot();const metro=data.trends.find(t=>t.title.startsWith('Metro')&&t.status==='RISING')!;expect(openTrendOf(metro.topic_id,data.trends)?.id).toBe(metro.id);const ended=data.trends.find(t=>t.status==='ENDED'&&!data.trends.some(o=>o.topic_id===t.topic_id&&openTrendStatuses.includes(o.status)))!;expect(openTrendOf(ended.topic_id,data.trends)).toBeUndefined();const rising=filterTopics(data.topics,data.trends,new URLSearchParams('status=RISING'));expect(rising.length).toBeGreaterThan(0);expect(rising.every(t=>openTrendOf(t.id,data.trends)?.status==='RISING')).toBe(true);const none=filterTopics(data.topics,data.trends,new URLSearchParams('status=NONE'));expect(none.some(t=>t.id===ended.topic_id)).toBe(true);expect(none.every(t=>!openTrendOf(t.id,data.trends))).toBe(true);});
-  it('groups topics into Events, General, Noise, and Unanalyzed tabs and supports human category overrides',async()=>{const data=demoSnapshot();const flagged=data.topics.find(t=>t.analysis?.flagged)!;const general=data.topics.find(t=>t.analysis?.scope==='GENERAL'&&!t.analysis?.flagged)!;const unanalyzed=data.topics.find(t=>t.analysis===null)!;expect(topicCategory(flagged)).toBe('NOISE');expect(topicCategory(general)).toBe('GENERAL');expect(topicCategory(unanalyzed)).toBe('UNANALYZED');expect(topicCategory({analysis:{...general.analysis!,scope:'COMMERCIAL',flagged:false},category_override:null})).toBe('NOISE');expect(noiseReason({analysis:{...general.analysis!,scope:'COMMERCIAL',flagged:true},category_override:null})).toBe('Commercial / ad');expect(filterTopics(data.topics,data.trends,new URLSearchParams('tab=NOISE')).some(t=>t.id===flagged.id)).toBe(true);expect(filterTopics(data.topics,data.trends,new URLSearchParams('tab=EVENT')).some(t=>t.id===flagged.id)).toBe(false);expect(topicTitle({name:'vàng, giá',analysis:null})).toBe('vàng, giá');expect(topicTitle({name:'vàng, giá',analysis:{...flagged.analysis!,name:'Giá vàng'}})).toBe('Giá vàng');const summary=flagged.analysis!.summary!.split(' ').slice(0,3).join(' ');expect(filterTopics(data.topics,data.trends,new URLSearchParams(`q=${summary}`)).length).toBeGreaterThan(0);const override=await setTopicCategory('demo',general.id,'EVENT');expect(override?.value).toBe('EVENT');const refreshed=demoSnapshot().topics.find(t=>t.id===general.id)!;expect(topicCategory(refreshed)).toBe('EVENT');expect(llmTopicCategory(refreshed)).toBe('GENERAL');await setTopicCategory('demo',general.id,null);expect(topicCategory(demoSnapshot().topics.find(t=>t.id===general.id)!)).toBe('GENERAL');});
-  it('resolves trend titles with analysis > topic analysis > raw title priority and formats risk odds',()=>{const data=demoSnapshot();const analyzed=data.trends.find(t=>t.analysis)!;expect(trendTitle({title:'raw',analysis:null},{name:'kw',analysis:null})).toBe('raw');expect(trendTitle({title:'raw',analysis:null},{name:'kw',analysis:{...data.topics[0].analysis!,name:'Topic LLM'}})).toBe('Topic LLM');expect(trendTitle({title:'raw',analysis:{...analyzed.analysis!,title:'Trend LLM'}},{name:'kw',analysis:{...data.topics[0].analysis!,name:'Topic LLM'}})).toBe('Trend LLM');expect(riskOdds(analyzed.analysis!)).toContain('Low ');expect(riskOdds({risk_probabilities:{}})).toBe('');});
+  it('connects every topic, trend and evidence identity with explicit missing data', () => {
+    const data = createDemoState(new Date('2026-11-01T00:00:00Z')), ids = new Set(data.items.map(item => item.id));
+    expect(data.topics).toHaveLength(12);
+    for (const trend of data.trends) expect(data.topics.some(topic => topic.id === trend.topic_id)).toBe(true);
+    for (const topic of data.topics) for (const id of [...topic.representative_ids, ...topic.sample_ids, ...topic.anchor_ids]) expect(ids.has(id)).toBe(true);
+    expect(data.items.some(item => item.topic_id === null)).toBe(true);
+    expect(data.topics.some(topic => topic.analysis === null && !topic.confirmed)).toBe(true);
+    expect(data.items.some(item => item.observations.at(-1)?.metrics.shares === 0)).toBe(true);
+  });
+  it('gives a topic that was hot twice two trends, only one of them open', () => {
+    const data = demoSnapshot(), again = data.topics.find(topic => data.trends.filter(trend => trend.topic_id === topic.id).length > 1)!;
+    expect(data.trends.filter(trend => trend.topic_id === again.id && isOpenTrend(trend))).toHaveLength(1);
+  });
+  const list = (query: string, collection: 'topics' | 'trends' = 'trends') => demoList(demoSnapshot(), collection, new URLSearchParams(query), 100);
+  it('lists open trends by default, by most posts, and every state with status=ALL', () => {
+    const open = list('').items, data = demoSnapshot();
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.every(row => row.status === 'RISING' || row.status === 'FALLING')).toBe(true);
+    expect(open.map(row => row.posts_24h)).toEqual(open.map(row => row.posts_24h).sort((a, b) => b - a));
+    expect(list('status=ALL').items).toHaveLength(data.trends.length);
+    expect(list('status=ENDED').items.every(row => row.status === 'ENDED')).toBe(true);
+    expect(list('q=DOES_NOT_EXIST').items).toEqual([]);
+    expect(list('status=RISING&source=news').items.every(row => (row.sources.news ?? 0) > 0)).toBe(true);
+  });
+  it('filters trends by review: dismissed by a user, labelled and unlabelled', () => {
+    const state = demoSnapshot(), labelled = state.trends.find(trend => trend.label)!;
+    expect(list('status=USER_DISMISSED').items.map(row => row.id)).toEqual(state.trends.filter(trend => trend.dismissed_by === 'USER').map(trend => trend.id));
+    expect(list('status=ALL&label=CONFIRMED').items.map(row => row.id)).toEqual([labelled.id]);
+    expect(list('status=ALL&label=NONE').items.some(row => row.id === labelled.id)).toBe(false);
+  });
+  it('splits topics into confirmed, unconfirmed and hidden, and filters them by trend and domain', () => {
+    const all = list('', 'topics'), hidden = list('tab=HIDDEN', 'topics');
+    expect(all.counts).toEqual({ ALL: 11, CONFIRMED: 10, UNCONFIRMED: 1, HIDDEN: 1 });
+    expect(hidden.items).toHaveLength(1);
+    expect(all.items.some(row => row.id === hidden.items[0].id)).toBe(false);
+    expect(list('status=NONE', 'topics').items.every(row => !row.open_trend_id)).toBe(true);
+    expect(list('status=RISING', 'topics').items.every(row => row.status === 'RISING')).toBe(true);
+    expect(list('domain=UNCLASSIFIED', 'topics').items.every(row => !row.domain)).toBe(true);
+    const domain = all.items.find(row => row.domain)!.domain!;
+    expect(list(`domain=${domain}`, 'topics').items.every(row => row.domain === domain)).toBe(true);
+  });
+  it('names a trend after its topic, so a rename shows on both', () => {
+    const data = demoSnapshot(), trend = data.trends[0];
+    updateDemo(state => { state.topics.find(topic => topic.id === trend.topic_id)!.name_override = 'Tên mới'; });
+    expect(list('status=ALL').items.find(row => row.id === trend.id)!.name).toBe('Tên mới');
+    expect(topicName(demoSnapshot().topics.find(topic => topic.id === trend.topic_id)!)).toBe('Tên mới');
+  });
   it('provides a stable nonmutating page and an honest out-of-range result',()=>{const items=[{id:'2',name:'b'},{id:'1',name:'b'}];expect(demoPage(items,{'page[size]':1},'name').items[0].id).toBe('1');expect(items[0].id).toBe('2');expect(demoPage(items,{'page[number]':3,'page[size]':1},'name').items).toEqual([]);});
 });
 
@@ -57,8 +97,14 @@ describe('demo scraper provider',()=>{
 });
 
 describe('demo pipeline and persistence',()=>{
-  it('drops retired demo stores instead of reporting damaged data',()=>{localStorage.setItem('thesis.dashboard.demo.v1','{"version":1}');localStorage.setItem('thesis.dashboard.demo.v2','{"version":2}');localStorage.setItem('thesis.dashboard.demo.v3','{"version":3}');localStorage.setItem('thesis.dashboard.demo.v4','{"version":4}');localStorage.setItem('thesis.dashboard.demo.v5','{"version":5}');resetDemo();for(const version of [1,2,3,4,5])expect(localStorage.getItem(`thesis.dashboard.demo.v${version}`)).toBeNull();expect(demoSnapshot().version).toBe(6);});
-  it('builds demo topics whose size, source mix and daily activity agree',()=>{resetDemo();for(const topic of demoSnapshot().topics){const daily=topic.daily.reduce((sum,entry)=>sum+Object.values(entry.counts).reduce((a,b)=>a+(b??0),0),0);expect(topic.size).toBe(daily);expect(Object.values(topic.sources).reduce((a,b)=>a+(b??0),0)).toBe(topic.size);expect(topic.keywords.length).toBeGreaterThan(0);expect(topic.representative_ids.length).toBe(3);}});
+  it('drops retired demo stores instead of reporting damaged data', () => {
+    const versions = Array.from({ length: 10 }, (_, index) => index + 1);
+    for (const version of versions) localStorage.setItem(`thesis.dashboard.demo.v${version}`, `{"version":${version}}`);
+    resetDemo();
+    for (const version of versions) expect(localStorage.getItem(`thesis.dashboard.demo.v${version}`)).toBeNull();
+    expect(demoSnapshot().version).toBe(7);
+  });
+  it('builds demo topics whose size, source mix and daily activity agree',()=>{resetDemo();for(const topic of demoSnapshot().topics){const daily=topic.daily.reduce((sum,entry)=>sum+Object.values(entry.counts).reduce((a,b)=>a+(b??0),0),0);expect(topic.size).toBe(daily);expect(Object.values(topic.sources).reduce((a,b)=>a+(b??0),0)).toBe(topic.size);expect(topic.representative_ids.length).toBe(3);}});
   it('retains session functionality when local storage is unavailable',()=>{vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('quota');});updateDemo(s=>{s.configs[0].is_enabled=false;});expect(demoSnapshot().configs[0].is_enabled).toBe(false);expect(demoStorageWarning()).toContain('Could not save');});
   it('resets only namespaced demo data',()=>{localStorage.setItem('unrelated','keep');const id=demoSnapshot().topics[0].id;resetDemo();expect(demoSnapshot().topics[0].id).not.toBe(id);expect(localStorage.getItem('unrelated')).toBe('keep');});
 });
@@ -72,26 +118,44 @@ describe('live boundary',()=>{
 describe('pipeline provider',()=>{
   const stepCountsOf=(run:{stages:{steps:{name:string;attempts:{counts:Record<string,number>|null}[]}[]}[]},name:string)=>run.stages.flatMap(s=>s.steps).find(s=>s.name===name)!.attempts.at(-1)!.counts!;
   const statuses=(run:{stages:{steps:{status:string}[]}[]})=>runSteps(run as never).map(s=>s.status);
-  it('serves demo runs in the live shape with stages, attempts and filters',async()=>{const api=pipelineApi('demo');const all=await api.runs({});expect(all.items.map(r=>r.kind).sort()).toEqual(['INGEST','REPROCESS']);const ingest=(await api.runs({'filter[kind]':'INGEST'})).items[0];expect(ingest.stages.map(s=>s.name)).toEqual(['PREPROCESSING','PROCESSING']);expect(ingest.stages[1].steps.map(s=>s.name)).toEqual(['SELECT_DOCUMENTS','EMBED_DOCUMENTS','FILTER_OFF_QUERY','CLUSTER_DOCUMENTS','MATCH_TOPICS','ANALYZE_TOPICS','EVALUATE_TRENDS','ANALYZE_TRENDS']);expect(ingest.stages[1].steps.every(s=>s.status==='COMPLETED')).toBe(true);expect(ingest.sealed?.evaluated_at).toBeTruthy();expect(runSteps(ingest).find(s=>s.name==='STORE_OBSERVATIONS')!.attempts.map(a=>a.status)).toEqual(['FAILED','COMPLETED']);expect((await api.runs({'filter[status]':'FAILED'})).items[0].kind).toBe('REPROCESS');await expect(api.run('missing')).rejects.toMatchObject({code:'PIPELINE_RUN_NOT_FOUND'});});
+  it('serves demo runs in the live shape with stages, attempts and filters',async()=>{const api=pipelineApi('demo');const all=await api.runs({});expect(all.items.map(r=>r.kind).sort()).toEqual(['INGEST','REPROCESS']);const ingest=(await api.runs({'filter[kind]':'INGEST'})).items[0];expect(ingest.stages.map(s=>s.name)).toEqual(['PREPROCESSING','PROCESSING']);expect(ingest.stages[1].steps.map(s=>s.name)).toEqual(['SELECT_DOCUMENTS','EMBED_DOCUMENTS','FILTER_OFF_QUERY','CLUSTER_DOCUMENTS','MATCH_TOPICS','ANALYZE_TOPICS','DETECT_TRENDS','UPDATE_TRENDS']);expect(ingest.stages[1].steps.every(s=>s.status==='COMPLETED')).toBe(true);expect(ingest.sealed?.evaluated_at).toBeTruthy();expect(runSteps(ingest).find(s=>s.name==='STORE_OBSERVATIONS')!.attempts.map(a=>a.status)).toEqual(['FAILED','COMPLETED']);expect((await api.runs({'filter[status]':'FAILED'})).items[0].kind).toBe('REPROCESS');await expect(api.run('missing')).rejects.toMatchObject({code:'PIPELINE_RUN_NOT_FOUND'});});
   it('runs steps in order, pauses at the boundary, resumes and completes',async()=>{const api=pipelineApi('demo');const key=crypto.randomUUID();const run=await api.create('INGEST',null,key);let now=Date.now();expect((await api.create('INGEST',null,key)).id).toBe(run.id);await expect(api.create('INGEST',null,crypto.randomUUID())).rejects.toMatchObject({code:'PIPELINE_RUN_ALREADY_ACTIVE'});
     expect(statuses(run)).toEqual(['RUNNING',...Array(11).fill('PENDING')]);const paused=await api.control(run.id,'pause',0);expect(paused.status).toBe('PAUSE_REQUESTED');
     now+=DEMO_STEP_MS+10;advanceDemo(now);let current=await api.run(run.id);expect(current.status).toBe('PAUSED');expect(statuses(current)).toEqual(['COMPLETED',...Array(11).fill('PENDING')]);expect(current.sealed?.offsets.length).toBeGreaterThan(0);
     advanceDemo(now+5000);expect((await api.run(run.id)).status).toBe('PAUSED');await expect(api.control(run.id,'resume',0)).rejects.toMatchObject({code:'PIPELINE_CONTROL_CONFLICT'});
     current=await api.control(run.id,'resume',1);expect(current.status).toBe('RUNNING');expect(statuses(current)).toEqual(['COMPLETED','RUNNING',...Array(10).fill('PENDING')]);
-    for(let i=0;i<15;i++){now+=DEMO_STEP_MS+10;advanceDemo(now);}current=await api.run(run.id);expect(current.status).toBe('COMPLETED');expect(statuses(current)).toEqual(Array(12).fill('COMPLETED'));expect(stepCountsOf(current,'CLUSTER_DOCUMENTS').clusters).toBeGreaterThan(0);expect(stepCountsOf(current,'ANALYZE_TOPICS').topics_analyzed).toBeGreaterThan(0);expect(stepCountsOf(current,'ANALYZE_TRENDS').trends_analyzed).toBeGreaterThan(0);});
+    for(let i=0;i<15;i++){now+=DEMO_STEP_MS+10;advanceDemo(now);}current=await api.run(run.id);expect(current.status).toBe('COMPLETED');expect(statuses(current)).toEqual(Array(12).fill('COMPLETED'));expect(stepCountsOf(current,'CLUSTER_DOCUMENTS').clusters).toBeGreaterThan(0);expect(stepCountsOf(current,'ANALYZE_TOPICS').topics_analyzed).toBeGreaterThan(0);expect(stepCountsOf(current,'DETECT_TRENDS').topics_observed).toBeGreaterThan(0);});
   it('cancels a running step and retries a failed run with a new attempt',async()=>{const api=pipelineApi('demo');const run=await api.create('INGEST',null,crypto.randomUUID());let now=Date.now();const cancelling=await api.control(run.id,'cancel',0);expect(cancelling.status).toBe('CANCEL_REQUESTED');expect(statuses(cancelling)[0]).toBe('CANCEL_REQUESTED');
     now+=DEMO_STEP_MS+10;advanceDemo(now);const cancelled=await api.run(run.id);expect(cancelled.status).toBe('CANCELLED');await expect(api.control(run.id,'retry',1)).rejects.toMatchObject({code:'PIPELINE_CONTROL_CONFLICT'});
     const failed=(await api.runs({'filter[status]':'FAILED'})).items[0];const retried=await api.control(failed.id,'retry',failed.control_revision);const build=runSteps(retried).find(s=>s.name==='BUILD_DOCUMENTS')!;expect(retried.status).toBe('RUNNING');expect(build.attempts.map(a=>a.number)).toEqual([1,2]);expect(runSteps(retried)[0].attempts).toHaveLength(1);
     for(let i=0;i<9;i++){now+=DEMO_STEP_MS+10;advanceDemo(now);}expect((await api.run(failed.id)).status).toBe('COMPLETED');});
   it('evaluates at a chosen time, in order only',async()=>{const api=pipelineApi('demo');let now=Date.now();await expect(api.create('EVALUATE',null,crypto.randomUUID())).rejects.toMatchObject({code:'VALIDATION_FAILED'});await expect(api.create('EVALUATE',null,crypto.randomUUID(),new Date(now+3600_000).toISOString())).rejects.toMatchObject({code:'VALIDATION_FAILED'});await expect(api.create('EVALUATE',null,crypto.randomUUID(),'2020-01-01T00:00:00.000Z')).rejects.toMatchObject({code:'PIPELINE_EVALUATION_OUT_OF_ORDER'});
-    const at=new Date(now-60_000).toISOString();const run=await api.create('EVALUATE',null,crypto.randomUUID(),at);expect(runSteps(run).map(s=>s.name)).toEqual(['SEAL_INPUT','SELECT_DOCUMENTS','EMBED_DOCUMENTS','FILTER_OFF_QUERY','CLUSTER_DOCUMENTS','MATCH_TOPICS','ANALYZE_TOPICS','EVALUATE_TRENDS','ANALYZE_TRENDS']);for(let i=0;i<11;i++){now+=DEMO_STEP_MS+10;advanceDemo(now);}const done=await api.run(run.id);expect(done.status).toBe('COMPLETED');expect(done.sealed?.evaluated_at).toBe(at);});
+    const at=new Date(now-60_000).toISOString();const run=await api.create('EVALUATE',null,crypto.randomUUID(),at);expect(runSteps(run).map(s=>s.name)).toEqual(['SEAL_INPUT','SELECT_DOCUMENTS','EMBED_DOCUMENTS','FILTER_OFF_QUERY','CLUSTER_DOCUMENTS','MATCH_TOPICS','ANALYZE_TOPICS','DETECT_TRENDS','UPDATE_TRENDS']);for(let i=0;i<11;i++){now+=DEMO_STEP_MS+10;advanceDemo(now);}const done=await api.run(run.id);expect(done.status).toBe('COMPLETED');expect(done.sealed?.evaluated_at).toBe(at);});
   it('reports Kafka backlog relative to the last completed ingest run',async()=>{const summary=await pipelineApi('demo').summary();expect(summary.backlog.available).toBe(true);expect(summary.backlog.pending).toBe(summary.backlog.partitions.reduce((s,p)=>s+p.pending,0));expect(summary.backlog.pending).toBeGreaterThan(0);const last=demoSnapshot().pipelineRuns.find(r=>r.kind==='INGEST'&&r.status==='COMPLETED')!;expect(summary.backlog.partitions.map(p=>p.next)).toEqual(last.sealed!.offsets.map(o=>o.end_offset));expect(demoBacklog([])).toEqual({available:true,pending:0,expired:0,partitions:[]});});
-  it('derives flagged documents and filters them like the server',async()=>{const api=pipelineApi('demo'),item=demoSnapshot().items[0];const doc=demoDocument({...item,title:'  Bão  ',text:'  Bão  '},'run');expect(doc.analysis_text).toBe('Bão');expect(doc.text_parts.map(p=>p.part)).toEqual(['title']);expect(doc.flags).toEqual({empty_text:false,short_text:true});expect(demoDocument({...item,title:null,text:' '},'run').flags.empty_text).toBe(true);const page=await api.documents({'page[size]':5});expect(page.items).toHaveLength(5);const word=page.items[0].analysis_text.split(' ')[0];const found=await api.documents({'filter[q]':word.toUpperCase(),'page[size]':100});expect(found.items.every(d=>d.analysis_text.toLocaleLowerCase('vi').includes(word.toLocaleLowerCase('vi')))).toBe(true);const detail=await api.document(page.items[0].id);expect(detail.observations.length).toBe(detail.item?.observation_count);await expect(api.document('missing')).rejects.toMatchObject({code:'ITEM_DOCUMENT_NOT_FOUND'});});
+  it('derives documents with the origin of each part and filters them like the server',async()=>{const api=pipelineApi('demo'),item=demoSnapshot().items[0];const doc=demoDocument({...item,title:'  Bão  ',text:'  Bão  '},'run');expect(doc.analysis_text).toBe('Bão');expect(Object.keys(doc.parts!.sources!)).toEqual(['title']);const page=await api.documents({'page[size]':5});expect(page.items).toHaveLength(5);const word=page.items[0].analysis_text.split(' ')[0];const found=await api.documents({'filter[q]':word.toUpperCase(),'page[size]':100});expect(found.items.every(d=>d.analysis_text.toLocaleLowerCase('vi').includes(word.toLocaleLowerCase('vi')))).toBe(true);const detail=await api.document(page.items[0].id);expect(detail.observations.length).toBe(detail.item?.observation_count);await expect(api.document('missing')).rejects.toMatchObject({code:'ITEM_DOCUMENT_NOT_FOUND'});});
+  it('pins and releases a run in demo mode and through the API', async () => {
+    const api = pipelineApi('demo'), run = (await api.runs({})).items[0];
+    expect((await api.pin(run.id, true)).pinned).toBe(true);
+    expect((await api.run(run.id)).pinned).toBe(true);
+    expect((await api.pin(run.id, false)).pinned).toBe(false);
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ success: true, data: { id: 'r' }, meta: {} })));
+    vi.stubGlobal('fetch', fetchMock);
+    await pipelineApi('hybrid').pin('r', true); await pipelineApi('hybrid').pin('r', false);
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method])).toEqual([['/api/v1/admin/pipeline/runs/r/pin', 'POST'], ['/api/v1/admin/pipeline/runs/r/unpin', 'POST']]);
+    vi.unstubAllGlobals();
+  });
   it('sends commands to the pipeline endpoints with idempotency and revisions',async()=>{const fetchMock=vi.fn().mockImplementation(async()=>new Response(JSON.stringify({success:true,data:{id:'r'},meta:{}}),{status:202}));vi.stubGlobal('fetch',fetchMock);await pipelineApi('hybrid').create('REPROCESS',{sources:null,last_seen_from:'2026-11-01T00:00:00.000Z',last_seen_until:'2026-11-02T00:00:00.000Z'},'key-1');let [url,init]=fetchMock.mock.calls[0];expect(url).toBe('/api/v1/admin/pipeline/runs');expect(init.method).toBe('POST');expect(init.headers['Idempotency-Key']).toBe('key-1');expect(JSON.parse(init.body).criteria.sources).toBeNull();
     await pipelineApi('hybrid').create('INGEST',null,'key-2');expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({kind:'INGEST'});await pipelineApi('hybrid').create('EVALUATE',null,'key-3','2026-11-04T12:00:00.000Z');expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({kind:'EVALUATE',evaluated_at:'2026-11-04T12:00:00.000Z'});fetchMock.mockClear();await pipelineApi('hybrid').control('r','pause',3);[url,init]=fetchMock.mock.calls[0];expect(url).toBe('/api/v1/admin/pipeline/runs/r/pause');expect(JSON.parse(init.body)).toEqual({expected_control_revision:3});
     vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new TypeError('offline')));await expect(pipelineApi('hybrid').summary()).rejects.toMatchObject({code:'NETWORK_ERROR'});vi.unstubAllGlobals();});
 });
 
 describe('analytics provider',()=>{
-  it('reads the Backend snapshot envelope',async()=>{const body={topics:[],trends:[],items:[],updated_at:null};const fetchMock=vi.fn().mockResolvedValue(new Response(JSON.stringify({success:true,data:body,meta:{}})));vi.stubGlobal('fetch',fetchMock);await expect(fetchAnalytics()).resolves.toEqual(body);expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/analytics/snapshot');vi.unstubAllGlobals();});
+  it('reads the aggregates of live data or of one series', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ success: true, data: { posts: 3 }, meta: {} })));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchInsights(null)).resolves.toEqual({ posts: 3 });
+    await fetchInsights('overhaul b');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/admin/analytics/insights', '/api/v1/admin/analytics/insights?namespace=overhaul%20b']);
+    vi.unstubAllGlobals();
+  });
 });

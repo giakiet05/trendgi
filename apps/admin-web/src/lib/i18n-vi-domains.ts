@@ -18,8 +18,6 @@ export const VI_DOMAINS: Record<string, string> = {
   'LLM chose {domain}': 'LLM chọn {domain}',
   'No LLM domain yet': 'LLM chưa gán lĩnh vực',
   'Human override · LLM: {domain}': 'Người dùng sửa · LLM: {domain}',
-  'LLM probabilities': 'Xác suất của LLM',
-  'Noise topics carry no domain.': 'Chủ đề nhiễu không gán lĩnh vực.',
   'Accidents, disasters, crimes, policy and law, education, environment, politics and foreign news. Wins when authorities act, even on a celebrity.':
     'Tai nạn, thiên tai, vụ án, chính sách và luật, giáo dục, môi trường, chính trị và thời sự nước ngoài. Được ưu tiên khi có cơ quan chức năng vào cuộc, kể cả với người nổi tiếng.',
   'Controversies, scandals, conflicts and private life of public figures. Always reviewed before the public site shows it.':

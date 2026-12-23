@@ -30,8 +30,6 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'HIGH risk trend': 'Trend rủi ro CAO',
   'HIGH risk, hidden by rules': 'Rủi ro CAO, luật tự ẩn',
   'Topic hidden in Topics': 'Chủ đề đã bị ẩn ở trang Chủ đề',
-  'Absorbed into another topic': 'Đã gộp vào chủ đề khác',
-  'Noise topic': 'Chủ đề nhiễu',
   'Never became a trend': 'Chưa thành trend',
   'Trend ended': 'Trend đã kết thúc',
   'New': 'Mới',

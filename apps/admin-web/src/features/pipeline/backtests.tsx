@@ -16,10 +16,15 @@ const POLL_MS = 3000;
 const STEPS = [1, 2, 3, 4, 6, 8, 12, 24];
 const DEDICATED_PARAMETERS = ['analysis_mode', 'data_sources', 'discovery_scope'];
 const ANALYSIS_MODES = [
-  { value: 'none', label: 'No LLM', description: 'Find topics and trends without LLM analysis. Topic coherence and scope filters are not applied; results can differ from Full mode.' },
-  { value: 'topics_only', label: 'Topics only', description: 'Analyze topics with the LLM, including coherence and scope used by trend detection. Trends are still detected, without LLM trend briefings.' },
-  { value: 'full', label: 'Full', description: 'Analyze both topics and trends with the LLM. Cached analyses are reused when applicable.' },
+  { value: 'none', label: 'No LLM', description: 'Code rules decide which clusters continue a topic. Topics keep the title of their most central post, without summary, sentiment or risk.' },
+  { value: 'full', label: 'With LLM', description: 'The LLM judges every cluster and writes confirmed topics. Cached answers are reused; new ones cost tokens.' },
 ];
+
+/** Models a series was created with, as one short text; empty when its LLM is off or it predates the record. */
+export function modelsText(models: BacktestSeries['models']): string {
+  if (!models) return '';
+  return [...new Set([models.decision_model, models.response_model].filter(Boolean))].join(' + ');
+}
 
 /** Number of evaluation times of a series form, or 0 when the window is invalid. */
 function runCount(from: string, to: string, step: number): number {
@@ -58,10 +63,10 @@ export function BacktestsPage() {
 function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: boolean; onControl: (action: 'pause' | 'resume' | 'cancel' | 'retry') => void }) {
   const t = useT(), open = series.status === 'RUNNING' || series.status === 'PAUSED';
   const parameters = series.parameters ?? series.parameter_overrides ?? {};
-  const analysis = ANALYSIS_MODES.find(mode => mode.value === parameters.analysis_mode)?.label ?? 'Full';
+  const analysis = ANALYSIS_MODES.find(mode => mode.value === parameters.analysis_mode)?.label ?? 'With LLM';
   const selected = Array.isArray(parameters.data_sources) ? parameters.data_sources.filter((source): source is Source => sources.includes(source as Source)) : sources;
   return <tr>
-    <td><strong>{series.name}</strong><small className="block muted">{t('every {hours}h', { hours: series.step_hours })} · {t(analysis)}{typeof parameters.embedding_profile === 'string' && parameters.embedding_profile ? ` · ${parameters.embedding_profile}` : ''}</small>
+    <td><strong>{series.name}</strong><small className="block muted">{t('every {hours}h', { hours: series.step_hours })} · {t(analysis)}{modelsText(series.models) && <> · <code>{modelsText(series.models)}</code></>}{typeof parameters.embedding_profile === 'string' && parameters.embedding_profile ? ` · ${parameters.embedding_profile}` : ''}</small>
       <small className="block muted">{selected.length === sources.length ? t('All sources') : selected.map(source => sourceNames[source]).join(', ')} · {t(parameters.discovery_scope === 'seed_only' ? 'Seed only' : 'All discovery paths')}</small>
       <small className="block muted">{series.parameters ? `${series.config_revision ? t('Config revision {rev}', { rev: series.config_revision }) : t('Startup configuration')} ${t('fixed for this series')}` : t('Settings will be fixed before the next run')}</small>
       {series.error && <small className="block muted">{series.error}</small>}</td>

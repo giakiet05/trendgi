@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { sources, type BacktestSeries, type ProcessingConfig } from '../../data/contracts';
-import { BacktestsPage } from './backtests';
+import { BacktestsPage, modelsText } from './backtests';
 
 const config: ProcessingConfig = { revision: 8, updated_at: '2026-11-30T00:00:00Z', note: '', parameters: {},
   values: { analysis_mode: 'full', data_sources: ['news'], discovery_scope: 'seed_only', embedding_profile: 'e5-large', min_cluster_size: 100 },
   fields: [
-    { key: 'analysis_mode', group: 'analysis', label: 'Analysis mode', kind: 'enum', description: '', options: ['none', 'topics_only', 'full'] },
+    { key: 'analysis_mode', group: 'analysis', label: 'Analysis mode', kind: 'enum', description: '', options: ['full', 'none'] },
     { key: 'data_sources', group: 'data', label: 'Data sources', kind: 'multiselect', description: '', options: sources },
     { key: 'discovery_scope', group: 'data', label: 'Discovery scope', kind: 'enum', description: '', options: ['all', 'seed_only'] },
     { key: 'embedding_profile', group: 'embedding', label: 'Embedding profile', kind: 'enum', description: '', options: ['e5-large', 'bge-m3'] },
@@ -51,12 +51,12 @@ async function openForm(): Promise<void> {
 beforeEach(() => { queryClient.clear(); localStorage.clear(); localStorage.setItem('thesis.dashboard.mode', 'hybrid'); vi.unstubAllGlobals(); });
 
 describe('backtest series form', () => {
-  it.each(['none', 'topics_only', 'full'])('submits %s with explicit data defaults, separate from live settings', async analysisMode => {
+  it.each(['none', 'full'])('submits %s with explicit data defaults, separate from live settings', async analysisMode => {
     const calls = backend();
     mount();
     await openForm();
     expect(screen.getByLabelText('LLM analysis')).toHaveValue('none');
-    expect(screen.getByText(/Topic coherence and scope filters are not applied/)).toBeTruthy();
+    expect(screen.getByText(/Code rules decide which clusters continue a topic/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('LLM analysis'), { target: { value: analysisMode } });
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     await waitFor(() => expect(calls.some(call => call.method === 'POST')).toBe(true));
@@ -103,11 +103,11 @@ describe('backtest series form', () => {
     backend([], true);
     mount();
     await openForm();
-    fireEvent.change(screen.getByLabelText('LLM analysis'), { target: { value: 'topics_only' } });
-    expect(screen.getByText(/Trends are still detected/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('LLM analysis'), { target: { value: 'full' } });
+    expect(screen.getByText(/The LLM judges every cluster/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start series' }));
     expect(await screen.findByText('The series name is already used.')).toBeTruthy();
-    expect(screen.getByLabelText('LLM analysis')).toHaveValue('topics_only');
+    expect(screen.getByLabelText('LLM analysis')).toHaveValue('full');
   });
 });
 
@@ -121,5 +121,14 @@ describe('backtest series settings', () => {
     expect(await screen.findByText('every 6h · No LLM · bge-m3')).toBeTruthy();
     expect(screen.getByText('News · Seed only')).toBeTruthy();
     expect(screen.getByText('Config revision 8 fixed for this series')).toBeTruthy();
+  });
+});
+
+describe('models of a series', () => {
+  it('names each model once and nothing while the LLM is off', () => {
+    const models = { decision_provider: 'openai_compat', decision_model: 'qwen', response_provider: 'openai_compat', response_model: 'qwen' };
+    expect(modelsText(models)).toBe('qwen');
+    expect(modelsText({ ...models, decision_model: 'small' })).toBe('small + qwen');
+    expect(modelsText(null)).toBe('');
   });
 });

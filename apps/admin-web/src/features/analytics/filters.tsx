@@ -7,7 +7,9 @@ import { topicDomains, UNCLASSIFIED_DOMAIN } from './domains';
 /** Sort choices of a list: `[value, label]`, the first one being the default. */
 export type SortOptions = readonly (readonly [string, string])[];
 
-export const trendSortOptions: SortOptions = [['', 'Priority'], ['updated', 'Recently updated'], ['name', 'Name A–Z']];
+export const trendSortOptions: SortOptions = [['', 'Most posts in 24h'], ['growth', 'Fastest growing'], ['started', 'Recently opened'], ['updated', 'Recently updated'], ['name', 'Name A–Z']];
+
+export const topicSortOptions: SortOptions = [['size', 'Most posts'], ['recent', 'Recently seen'], ['name', 'Name A–Z']];
 
 /** Sentiment filter choices (`sentiment` param); NONE keeps trends without an analysis. */
 export const sentimentOptions: SortOptions = [['POSITIVE', 'Positive'], ['NEUTRAL', 'Neutral'], ['NEGATIVE', 'Negative'], ['NONE', 'Not analyzed']];
@@ -24,7 +26,7 @@ export const sentimentOptions: SortOptions = [['POSITIVE', 'Positive'], ['NEUTRA
  */
 export function AnalyticsFilters({ params, set, clear, statusOptions, risk = false, sentiment = false, topics, sortOptions, search = true, dates = true, labels = false, activity = false, domain = false }: {
   params: URLSearchParams; set: (key: string, value: string) => void; clear: () => void; statusOptions?: SortOptions; risk?: boolean; sentiment?: boolean;
-  topics?: { id: string; name: string; analysis?: { name: string | null } | null }[]; sortOptions?: SortOptions; search?: boolean; dates?: boolean; labels?: boolean; activity?: boolean; domain?: boolean;
+  topics?: { id: string; name: string }[]; sortOptions?: SortOptions; search?: boolean; dates?: boolean; labels?: boolean; activity?: boolean; domain?: boolean;
 }) {
   const t = useT();
   return <div className="filters">
@@ -36,7 +38,7 @@ export function AnalyticsFilters({ params, set, clear, statusOptions, risk = fal
     {risk && <Field label="Risk"><select value={params.get('risk') || ''} onChange={event => set('risk', event.target.value)}><option value="">{t('All levels')}</option>{['LOW', 'MEDIUM', 'HIGH'].map(value => <option key={value} value={value}>{t(statusNames[value])}</option>)}<option value="NONE">{t('Not analyzed')}</option></select></Field>}
     {sentiment && <Field label="Sentiment"><select value={params.get('sentiment') || ''} onChange={event => set('sentiment', event.target.value)}><option value="">{t('All sentiments')}</option>{sentimentOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>}
     {labels && <Field label="Label"><select value={params.get('label') || ''} onChange={event => set('label', event.target.value)}><option value="">{t('All labels')}</option><option value="CONFIRMED">{t('Confirmed')}</option><option value="FALSE_ALARM">{t('False alarm')}</option><option value="NONE">{t('Not labelled')}</option></select></Field>}
-    {topics && <Field label="Topic"><select value={params.get('topic') || ''} onChange={event => set('topic', event.target.value)}><option value="">{t('All topics')}</option><option value="unassigned">{t('Unassigned')}</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.analysis?.name || topic.name}</option>)}</select></Field>}
+    {topics && <Field label="Topic"><select value={params.get('topic') || ''} onChange={event => set('topic', event.target.value)}><option value="">{t('All topics')}</option><option value="unassigned">{t('Unassigned')}</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></Field>}
     {dates && <Field label="From date"><input type="date" aria-label={t('From date')} value={params.get('from') || ''} onChange={event => set('from', event.target.value)}/></Field>}
     {dates && <Field label="To date"><input type="date" aria-label={t('To date')} value={params.get('to') || ''} min={params.get('from') || undefined} onChange={event => set('to', event.target.value)}/></Field>}
     {sortOptions && <Field label="Sort by"><select value={params.get('sort') || sortOptions[0][0]} onChange={event => set('sort', event.target.value)}>{sortOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>}

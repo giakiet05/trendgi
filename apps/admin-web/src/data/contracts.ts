@@ -7,8 +7,8 @@ export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
 export type RunStatus = 'QUEUED' | 'RUNNING' | 'PAUSE_REQUESTED' | 'PAUSED' | 'RESUME_REQUESTED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
 export type Health = 'HEALTHY' | 'DEGRADED' | 'DOWN';
-export type TrendStatus = 'CANDIDATE' | 'RISING' | 'STABLE' | 'FALLING' | 'ENDED' | 'DISMISSED' | 'ARCHIVED';
-export type TopicStatus = 'INSUFFICIENT_DATA' | 'LOW_POTENTIAL' | 'STABLE_TOPIC' | 'POTENTIAL_TOPIC';
+/** A trend is one hot spell of a topic (ADR-0056): open while RISING or FALLING; DISMISSED only by a user. */
+export type TrendStatus = 'RISING' | 'FALLING' | 'ENDED' | 'DISMISSED';
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
 /** Scraper schedule; `target_scope` picks the target groups each scheduled run polls (missing = ALL, as older servers send). */
@@ -34,7 +34,7 @@ export type KeywordSource = Exclude<Source, 'news'>;
 export const keywordSources: KeywordSource[] = ['threads', 'tiktok', 'youtube', 'facebook'];
 export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve, reject or restore it. */
-export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; coherence: string; created_by_run_id: string; namespace?: string | null; created_at: string; restored_at?: string | null; is_renewal?: boolean; natural_items_count?: number | null; revision: number; decided_at: string | null; decided_by?: 'ADMIN' | 'LLM' | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean; reactivated?: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
+export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; created_by_run_id: string; namespace?: string | null; created_at: string; restored_at?: string | null; is_renewal?: boolean; natural_items_count?: number | null; revision: number; decided_at: string | null; decided_by?: 'ADMIN' | 'LLM' | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean; reactivated?: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
 /** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034). */
 export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
 export type ExpiryAction = 'NOTIFY' | 'ARCHIVE';
@@ -49,29 +49,43 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 /** Analytical read models are UI contracts, not a proposed backend wire schema. */
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
-export interface TopicObservation { id: string; at: string; status: TopicStatus; enough_data: 'TRUE' | 'FALSE' | 'UNKNOWN'; direction: 'INCREASING' | 'STABLE' | 'FALLING' | 'UNKNOWN'; items: number; authors: number | null; platforms: number; outside_seed_ratio: number | null; reasons: string[]; coverage: string; share_24h?: number | null; detection?: TopicDetection | null }
-/** Trend detection (v0.3): posts in the latest window against the same window on earlier days, as a Poisson z-score. Null before v0.3. */
-export interface TopicDetection { decision: 'TRUE' | 'FALSE' | 'UNKNOWN'; z: number | null; items: number; expected: number | null; baseline_windows: (number | null)[]; channels: number; spread: number | null; gates: Record<string, 'TRUE' | 'FALSE' | 'UNKNOWN'>; reasons: string[]; window_hours: number }
-/** One c-TF-IDF term of a topic with its relative weight. */
-export interface TopicKeyword { term: string; weight: number }
+/** Why an unopened topic did or did not open a trend in one run; `growth` is null for topics that need none. */
+export interface TrendOpening { opens: boolean; reason: 'confirmed' | 'growing' | 'few_posts' | 'few_channels' | 'few_sources' | 'not_growing'; threshold: number; growth: number | null }
+/** Why a source counts as down in one run: no successful crawl, or far fewer posts than usual. */
+export type OutageReason = 'NO_CRAWL' | 'LOW_VOLUME';
+/** Figures of a topic in one run; `trend_id` and `trend_status` are the trend the run left open or just ended. */
+export interface TopicObservation {
+  id: string; at: string; posts_24h: number; previous_posts_24h: number; channels_24h: number; sources_24h: Partial<Record<Source, number>>;
+  posts: number; loose_posts: number; down_sources: Partial<Record<Source, OutageReason>>;
+  trend_id: string | null; trend_status: TrendStatus | null; low_streak: number | null; opening: TrendOpening | null;
+}
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */
 export interface TopicDay { date: string; counts: Partial<Record<Source, number>> }
-/** LLM coherence judgement of a cluster (Decisions API). */
-export type TopicCoherence = 'COHERENT' | 'MIXED' | 'INCOHERENT';
-/** What kind of subject a cluster is about (Decisions API). */
-/** LLM topic scope; NOISE since topic-analysis-v5, COMMERCIAL and CHITCHAT on older analyses. */
-export type TopicScope = 'EVENT' | 'GENERAL' | 'NOISE' | 'COMMERCIAL' | 'CHITCHAT';
-/** User-facing topic bucket separating events, general subjects, and noise. */
-export type TopicCategory = 'EVENT' | 'GENERAL' | 'NOISE';
-/** Tab key on the Topics screen (`UNANALYZED` appears only when topics lack LLM analysis). */
-export type TopicTab = TopicCategory | 'UNANALYZED';
-/** Human review override stored independently of `Topic.analysis` so pipeline runs never overwrite it. */
-export interface TopicCategoryOverride { value: TopicCategory; updated_at: string }
-/** Subject area of a topic (plan v0.9.1 3.13, ADR-0047): seven domains plus OTHER, independent of the category. */
+/** Tab key on the Topics screen: every visible topic, those seen as a cluster in at least two runs, or not yet, and hidden ones. */
+export type TopicTab = 'ALL' | 'CONFIRMED' | 'UNCONFIRMED' | 'HIDDEN';
+/** Subject area of a topic (plan v0.9.1 3.13, ADR-0047): seven domains plus OTHER. */
 export type TopicDomain = 'NEWS' | 'DRAMA' | 'ECONOMY' | 'TECH' | 'ENTERTAINMENT' | 'SPORTS' | 'LIFESTYLE' | 'OTHER';
 export interface TopicDomainOverride { value: TopicDomain; updated_at: string }
-/** ANALYZE_TOPICS result: Vietnamese name, detailed summary, key points, coherence and scope with probabilities; `flagged` marks a likely junk cluster. */
-export interface TopicAnalysis { name: string | null; summary: string | null; key_points?: string[]; coherence: TopicCoherence | null; coherence_probabilities: Partial<Record<TopicCoherence, number>>; scope: TopicScope | null; domain?: TopicDomain | null; domain_probabilities?: Partial<Record<TopicDomain, number>>; flagged: boolean | null; model: string; analyzed_at: string }
+export type Sentiment = 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE';
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+/** Stance towards using a topic in marketing, and towards managing public opinion about it. */
+export type MarketingStance = 'RIDE' | 'CAUTIOUS' | 'AVOID';
+export type SocialManagementStance = 'MONITOR' | 'WATCH' | 'INTERVENE';
+/** One audience's stance, rationale and concrete actions. */
+export interface AudienceGuidance<S extends string = string> { stance: S | null; rationale: string | null; actions: string[] }
+/** A member post the LLM picked for readers, with the short title it wrote. */
+export interface SelectedPost { item_id: string; source: Source; display_title: string }
+/**
+ * What the LLM last wrote about a topic. The name, identity and domain are written once and live on the topic;
+ * `review_status` is PENDING until sentiment and risk have been graded, REFUSED or FAILED when the model gave none.
+ */
+export interface TopicAnalysis {
+  summary: string | null; key_points: string[]; entities: string[]; selected_posts: SelectedPost[]; development: string | null;
+  marketing: AudienceGuidance<MarketingStance> | null; social_management: AudienceGuidance<SocialManagementStance> | null;
+  sentiment: Sentiment | null; risk: RiskLevel | null; review_status: 'PENDING' | 'OK' | 'FAILED' | 'REFUSED' | null; model: string; analyzed_at: string;
+}
+/** One development of a topic's story, recorded once by the analysis that first saw it; `date` is YYYY-MM-DD or null. */
+export interface StoryEvent { date: string | null; text: string; major: boolean; first_seen_run_id: string; first_seen_at: string }
 /** Why a human hid a topic from the topic lists. */
 export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
@@ -80,79 +94,37 @@ export interface TopicHidden { reason: HideReason; note: string; at: string }
 export interface SourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
 /** Precomputed engagement summary for a topic or trend episode (plan v0.9.8 3.1). */
 export interface EngagementSummary { views_total: number | null; interactions_total: number | null; posts_total: number; posts_with_metrics: number; by_source: Partial<Record<Source, SourceEngagement>>; top_item_ids: string[] }
-/** A semantic cluster: size, source mix and daily activity describe its latest clustering run. */
-export interface Topic { id: string; name: string; created_at: string; keywords: TopicKeyword[]; size: number; sources: Partial<Record<Source, number>>; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; observations: TopicObservation[]; analysis?: TopicAnalysis | null; category_override?: TopicCategoryOverride | null; domain_override?: TopicDomainOverride | null; hidden?: TopicHidden | null; name_override?: string | null; reanalyze_requested_at?: string | null; last_seen_at?: string; lifecycle_status?: TopicLifecycle | null; absorbed_into?: TopicAbsorbed | null; joined_clusters?: number; embedding_model?: string | null; engagement?: EngagementSummary | null }
-/** Link from a duplicate topic to the topic its posts moved into when no run continued it (plan v0.9.1 3.7, ADR-0044). */
-export interface TopicAbsorbed { topic_id: string; run_id: string; share: number }
-/** Topic lifecycle (plan v0.7 section 3.1): ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
+/** Topic lifecycle: ACTIVE seen in the last day, DORMANT up to eight days, ARCHIVED older. */
 export type TopicLifecycle = 'ACTIVE' | 'DORMANT' | 'ARCHIVED';
-/** One trend evaluation; `wave` (missing = 1) and `share_24h` (topic's 24h rolling share of collected documents) come from lifecycle v2. */
-export interface TrendObservation { at: string; status: TrendStatus; detection?: TopicDetection | null; items: number; sources: Partial<Record<Source, number>>; reasons: string[]; wave?: number; share_24h?: number | null; score?: TrendScore | null }
-/** TrendScore 0-100 of docs/trend.md section 12 with its 0-1 components (plan v0.8 3.5); null where not computable. */
-/** Activity of a whole trend episode, from the window that opened it to the latest evaluation (01/12/2026). */
-export interface TrendEpisode { items: number; sources: Partial<Record<Item['source'], number>>; channels: number }
-/** TrendScore component weights used during evaluation (plan v0.9.8 3.3). */
-export interface ScoreWeights { burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null }
-export interface TrendScore { score: number | null; burst: number | null; velocity: number | null; spread: number | null; coverage: number | null; engagement: number | null; weights?: ScoreWeights | null }
-/** One heating-up episode of a lifecycle v2 trend; `peak_at` is null while the wave has not peaked yet. */
-export interface TrendWave { wave: number; started_at: string; peak_at: string | null; peak_share: number }
-/** Decisions API verdict on whether a trend's evidence still matches its locked story (ADR-0039). */
-export type TrendOnStory = 'ON_STORY' | 'DRIFTED' | 'ABSORBED';
-/** Decisions API marketing engagement stance (plan v0.9 3.20). */
-export type MarketingStance = 'RIDE' | 'CAUTIOUS' | 'AVOID';
-/** Decisions API social/public-opinion management stance (plan v0.9 3.20). */
-export type SocialManagementStance = 'MONITOR' | 'WATCH' | 'INTERVENE';
-/** One audience's scored stance, rationale, and concrete actions (plan v0.9 3.20). */
-export interface AudienceGuidance<S extends string = string> {
-  stance: S | null;
-  probabilities?: Partial<Record<S, number>>;
-  rationale: string | null;
-  actions: string[];
-}
-/** Audience-split action guidance for Marketing and Social Management teams. */
-export interface TrendGuidance {
-  marketing?: AudienceGuidance<MarketingStance> | null;
-  social_management?: AudienceGuidance<SocialManagementStance> | null;
-}
-/** ANALYZE_TRENDS LLM briefing: Vietnamese headline, summary, developments, entities, sentiment, risk and story alignment probabilities. */
-export interface TrendAnalysis {
-  /** The trend's name at this analysis: its topic's name since plan v0.9.1 3.17, an LLM headline before. */
-  title?: string | null;
-  /** One sentence on the latest development, shown under the name; missing on analyses before plan v0.9.1 3.17. */
-  development?: string | null;
-  summary: string | null;
-  key_events?: string[];
-  entities?: string[];
-  sentiment: { positive: number; neutral: number; negative: number } | null;
-  /** Winning sentiment of the analysis; null on analyses written before it existed. */
-  sentiment_choice?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE' | null;
-  risk: 'LOW' | 'MEDIUM' | 'HIGH' | null;
-  risk_probabilities?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH', number>>;
-  /** Story alignment verdict on locked trends; null on first analysis or pre-ADR-0039 analyses. */
-  on_story?: TrendOnStory | null;
-  on_story_probabilities?: Partial<Record<TrendOnStory, number>>;
-  recommendations: string[];
-  /** Audience-specific Marketing and Social Management guidance (plan v0.9 3.20); null on older analyses. */
-  guidance?: TrendGuidance | null;
-  generated_at: string;
-  model: string;
-}
+/** Spread numbers of a topic (v0.5 round 3); shares are 0-1, null when unknown. */
+export interface TopicDynamics { evaluated_at: string; window_hours: number; first_post_at: string; first_source: Source; posts: number; channels: number;
+  windows: { start: string; posts: number; channels: number; new_channels: number }[]; outside_seed_share: number | null;
+  source_shares: Partial<Record<Source, number>>; top_channels: { channel: string; posts: number }[]; top_channels_share: number | null; engagement_change: null }
+/** One anonymized top comment sampled from a topic's evidence posts (plan v0.9.8 3.9, no author identity). */
+export interface TopicComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
 /**
- * An attention episode of a topic. Lifecycle v2 (ADR-0019) keeps one trend when the event heats up again:
- * `wave` counts the episodes (missing = 1 on v1 trends), `waves` lists them oldest first (missing = none),
- * `share_24h` is the topic's latest 24h rolling share of collected documents.
+ * A story followed across runs. `subject`, `matter`, the anchor posts, the name and the domain are its identity:
+ * written once and then locked. `archived` marks topics of the pipeline before ADR-0056, kept for reading only.
  */
-/** One anonymized top comment sampled from a trend's evidence posts (plan v0.9.8 3.9, no author identity). */
-export interface TrendComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
-export interface Trend { id: string; topic_id: string; title: string; status: TrendStatus; created_at: string; updated_at: string; observations: TrendObservation[]; evidence_ids: string[]; analysis: TrendAnalysis | null; wave?: number; waves?: TrendWave[]; share_24h?: number | null; pre_trend_share?: number | null; end_level?: number | null; dip_threshold?: number | null; dynamics?: TrendDynamics | null; dismissed_by?: 'USER' | null; dismissal?: TrendDismissal | null; label?: TrendLabel | null; title_override?: string | null; reanalyze_requested_at?: string | null; topic_at_open?: TopicAtOpen | null; latest_score?: TrendScore | null; episode?: TrendEpisode | null; story_events?: StoryEvent[]; engagement?: EngagementSummary | null; top_comments?: TrendComment[] }
-/** One development of a trend's story, recorded once by the analysis that first saw it (plan v0.9.1 3.18); `date` is YYYY-MM-DD or null. */
-export interface StoryEvent { date: string | null; text: string; first_seen_run_id: string; first_seen_at: string }
-/** The topic as it was when the trend opened; topics change name and scope as their posts change (plan v0.7 T3). */
-export interface TopicAtOpen { name: string | null; summary: string | null; scope: string | null }
+export interface Topic {
+  id: string; name: string; name_override: string | null; subject: string | null; matter: string | null; domain: TopicDomain | null; domain_override: TopicDomainOverride | null;
+  confirmed: boolean; archived: boolean; created_at: string; last_seen_at: string; lifecycle_status: TopicLifecycle | null;
+  size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
+  observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; hidden: TopicHidden | null; reanalyze_requested_at: string | null;
+  embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
+}
+/** Why a trend ended: the topic cooled down, a user hid the topic, or the migration to ADR-0056 closed it. */
+export type TrendEndReason = 'COOLED_DOWN' | 'TOPIC_HIDDEN' | 'ARCHIVED';
+/** One hot spell of a topic. It holds figures only: the name, summary, domain, sentiment and risk are its topic's. */
+export interface Trend {
+  id: string; topic_id: string; name: string; summary: string | null; domain: TopicDomain | null; sentiment: Sentiment | null; risk: RiskLevel | null;
+  status: TrendStatus; started_at: string; updated_at: string; observed_at: string | null; ended_at: string | null; end_reason: TrendEndReason | null;
+  open_reason: 'confirmed' | 'growing' | null; open_threshold: number | null; posts_24h: number; previous_posts_24h: number; channels_24h: number;
+  sources_24h: Partial<Record<Source, number>>; peak_posts: number; peak_at: string | null; low_streak: number; observations: TopicObservation[];
+  dismissed_by: 'USER' | null; dismissal: TrendDismissal | null; label: TrendLabel | null;
+}
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
-export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; scope: string | null; domain?: string | null; coherence: string | null; flagged: boolean | null; model: string | null }
-/** One LLM analysis of a trend, kept after a newer one replaces it (plan v0.9 3.17). */
-export interface TrendAnalysisRecord { run_id: string; evaluated_at: string; reason: string; status: string; model_title: string | null; title: string | null; development?: string | null; summary: string | null; key_events: string[]; sentiment_choice: string | null; risk: string | null; on_story: string | null; model: string | null }
+export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; key_points: string[]; domain: string | null; development: string | null; sentiment: string | null; risk: string | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
@@ -168,23 +140,22 @@ export interface ManualAction { id: string; subject: ActionSubject; subject_id: 
 export type PipelineKind = 'INGEST' | 'REPROCESS' | 'EVALUATE';
 export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest', REPROCESS: 'Reprocess', EVALUATE: 'Evaluate' };
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
-/** `DISCOVER_TOPICS` is retired (split by ADR-0013) and only appears in runs created before the split. */
+/** `EVALUATE_TRENDS` and `ANALYZE_TRENDS` (ADR-0056) and `DISCOVER_TOPICS` (ADR-0013) are retired and only appear in older runs. */
 export type PipelineStepName = 'SEAL_INPUT' | 'STORE_OBSERVATIONS' | 'EXTRACT_OCR' | 'BUILD_DOCUMENTS' | 'SELECT_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'FILTER_OFF_QUERY'
-  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'EVALUATE_TRENDS' | 'ANALYZE_TRENDS' | 'DISCOVER_TOPICS';
+  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'DETECT_TRENDS' | 'UPDATE_TRENDS' | 'EVALUATE_TRENDS' | 'ANALYZE_TRENDS' | 'DISCOVER_TOPICS';
 export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 export type PipelineAction = 'pause' | 'resume' | 'cancel' | 'retry';
 /** Preprocessing steps per kind; Processing steps follow when the Backend has Processing enabled. */
 export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'STORE_OBSERVATIONS', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], EVALUATE: ['SEAL_INPUT'] };
-export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'EVALUATE_TRENDS', 'ANALYZE_TRENDS'];
+export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'DETECT_TRENDS', 'UPDATE_TRENDS'];
 export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null }
-export interface DocumentFlags { empty_text: boolean; short_text: boolean }
+export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null; pinned?: boolean; details_expired_at?: string | null }
 /** Cleaned, uncut content parts a compose recipe joins (ADR-0035); null for documents built before they existed. */
-export interface DocumentParts { title: string | null; text: string | null; transcript: string | null; ocr: string | null; hashtags: string[] }
-export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; text_parts: { part: 'title' | 'text' | 'transcript' | 'ocr' | 'tags'; observation_id: string; chars?: number; truncated?: boolean }[]; parts?: DocumentParts | null; char_length: number; flags: DocumentFlags; built_by_run_id: string; built_at: string }
+export interface DocumentParts { title: string | null; text: string | null; transcript: string | null; ocr: string | null; hashtags: string[]; sources?: Record<string, string> | null }
+export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; parts?: DocumentParts | null; char_length: number; built_by_run_id: string; built_at: string }
 export interface ContentItem { id: string; source: Source; external_id: string; content_type: string; canonical_url: string; published_at: string | null; author_external_id: string | null; first_seen_at: string; last_seen_at: string; observation_count: number; latest_observation_id: string }
 export interface ObservationMetrics { observed_at: string; method: string; views: number | null; likes: number | null; comments: number | null; shares: number | null; reposts: number | null; quotes: number | null; saves: number | null }
 export interface RawObservation { id: string; url: string; published_at: string | null; collected_at: string; title: string | null; text: string | null; tags: string[] | null; language: string | null; transcript: { status: string; language: string | null; text: string | null; error_code: string | null } | null; author: { external_id: string | null; username: string | null; display_name: string | null; followers: number | null }; metrics: ObservationMetrics | null; discovery: { method: string; scope: string; target: string | null; query: string | null }; kafka: { topic: string; partition: number; offset: number } }
@@ -192,8 +163,8 @@ export interface DocumentDetail { document: ItemDocument; item: ContentItem | nu
 export interface PartitionBacklog { topic: string; partition: number; low: number; high: number; next: number; pending: number; expired: number }
 /** Kafka events not yet ingested, computed from watermarks and the last completed ingest run; `available` is false when Kafka could not be read. */
 export interface KafkaBacklog { available: boolean; pending: number; expired: number; partitions: PartitionBacklog[] }
-export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number; empty_text: number; short_text: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
-export interface DemoState { version: 6; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; proposals: KeywordProposal[]; updated_at: string }
+export interface PipelineSummary { observations: number; items: number; documents: { version: string; documents: number }[]; latest_run: PipelineRun | null; active_run: PipelineRun | null; backlog: KafkaBacklog }
+export interface DemoState { version: 7; configs: ScraperConfig[]; seeds: Seed[]; keywords: Keyword[]; runs: ScraperRun[]; topics: Topic[]; trends: Trend[]; items: Item[]; pipelineRuns: PipelineRun[]; proposals: KeywordProposal[]; updated_at: string }
 
 /** Identify executions that still occupy their source, including parked runs. */
 export function isActiveRun(status: RunStatus | undefined): boolean {
@@ -212,7 +183,10 @@ export interface OffsetReset { id: string; requested_at: string; target: 'time' 
 /** Status of a backtest series. */
 export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 /** A backtest series: EVALUATE runs at past times in its own topic namespace (`name`). */
-export interface BacktestSeries { id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+/** Language models of the worker: `decision` grades clusters and reactions, `response` writes topics. */
+export interface LanguageModels { decision_provider: string; decision_model: string; response_provider: string; response_model: string }
+/** A backtest series; `models` is fixed when it was created and null while its LLM is off. */
+export interface BacktestSeries { models?: LanguageModels | null; id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
@@ -224,9 +198,9 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
 /** One editable processing parameter with its accepted range (v0.5 round 2). */
 /**
  * One editable processing parameter. `visible_when` maps other keys to the value they must hold for the form to
- * show this field (ADR-0048); `subgroup` names a collapsible section inside the group.
+ * show this field (ADR-0048).
  */
-export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'detection' | 'lifecycle'; subgroup?: string; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
 /** A typed editable processing parameter, including a nonempty source selection. */
 export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */
@@ -239,7 +213,3 @@ export interface AnalyticsReset { id: string; at: string; include_backtests: boo
 export interface ReclusterPreview { evaluated_at: string; earliest: string | null; window_hours: number; documents: number; missing_vectors: number; preprocessing_version: string; stored_versions: Record<string, number> }
 /** One configuration revision with what changed. */
 export interface ConfigRevision { id: string; revision: number; changes: { key: string; before: unknown; after: unknown }[]; note: string; at: string }
-/** Spread numbers of a trend from EVALUATE_TRENDS (v0.5 round 3); shares are 0–1, null when unknown. */
-export interface TrendDynamics { evaluated_at: string; window_hours: number; first_post_at: string; first_source: Source; posts: number; channels: number;
-  windows: { start: string; posts: number; channels: number; new_channels: number }[]; outside_seed_share: number | null;
-  source_shares: Partial<Record<Source, number>>; top_channels: { channel: string; posts: number }[]; top_channels_share: number | null; engagement_change: null }

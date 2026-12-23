@@ -5,13 +5,13 @@ import { proposalApi } from './proposal-api';
 beforeEach(() => { localStorage.clear(); resetDemo(); vi.restoreAllMocks(); });
 
 describe('demo keyword proposal provider', () => {
-  it('lists pending proposals only from coherent event topics', async () => {
+  it('lists pending proposals only from confirmed topics', async () => {
     const page = await proposalApi('demo').list({ 'filter[status]': 'PENDING' }), state = demoSnapshot();
     expect(page.items.length).toBe(3);
     for (const proposal of state.proposals) {
       const topic = state.topics.find(t => t.id === proposal.topic_id)!;
-      expect(topic.analysis).toMatchObject({ coherence: 'COHERENT', scope: 'EVENT', flagged: false });
-      expect(proposal.topic_name).toBe(topic.analysis!.name);
+      expect(topic.confirmed).toBe(true);
+      expect(proposal.topic_name).toBe(topic.name);
     }
   });
 

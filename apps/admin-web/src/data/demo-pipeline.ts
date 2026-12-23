@@ -9,15 +9,15 @@ const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   SEAL_INPUT: { partitions: 4, records_sealed: 1000, expired_records: 0, offset_resets: 0 },
   STORE_OBSERVATIONS: { records_read: 1000, accepted: 992, replayed: 6, rejected_INVALID_CONTRACT: 2, items_written: 940, published_at_conflicts: 0 },
   EXTRACT_OCR: { items_selected: 940, images_cached: 120, images_read: 610, images_with_text: 402, images_without_text: 203, images_failed: 5 },
-  BUILD_DOCUMENTS: { items_selected: 940, documents_written: 940, empty_text: 7, short_text: 31, transcript_borrowed: 3 },
+  BUILD_DOCUMENTS: { items_selected: 940, documents_written: 884, documents_unchanged: 18, documents_skipped: 38, empty_text: 7, short_text: 31, transcript_borrowed: 3 },
   SELECT_DOCUMENTS: { documents_selected: 6200, documents_excluded_reply: 410, documents_excluded_short_text: 120, documents_excluded_bot_author: 64 },
   EMBED_DOCUMENTS: { documents_eligible: 6200, embeddings_reused: 5260, embeddings_created: 940, queries: 12, query_embeddings_created: 1 },
   FILTER_OFF_QUERY: { documents_scored: 2400, documents_off_query: 380, documents_kept: 5820 },
   CLUSTER_DOCUMENTS: { documents_clustered: 5820, clusters: 42, outliers: 410 },
-  MATCH_TOPICS: { topics_created: 5, topics_matched: 37, candidate_topics: 40 },
-  ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 33, topics_flagged: 3, topics_coherent: 30, topics_mixed: 9, topics_incoherent: 3, llm_input_tokens: 31000, llm_output_tokens: 2100 },
-  EVALUATE_TRENDS: { topics_evaluated: 44, topics_potential_topic: 6, topics_low_potential: 30, topics_insufficient_data: 8, trends_created: 2, trends_rising: 3, trends_falling: 2, trends_archived: 0 },
-  ANALYZE_TRENDS: { trends_analyzed: 3, trends_reused: 2, trends_risk_low: 3, trends_risk_medium: 1, trends_risk_high: 1, llm_input_tokens: 9200, llm_output_tokens: 1400 },
+  MATCH_TOPICS: { clusters: 42, clusters_joined: 33, clusters_dropped: 4, clusters_skipped: 0, topics_created: 5, topics_matched: 31, candidate_topics: 58, loose_posts: 410, loose_posts_assigned: 35, llm_input_tokens: 61000, llm_output_tokens: 900 },
+  ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 22, topics_reviewed: 9, topics_unconfirmed: 5, llm_input_tokens: 31000, llm_output_tokens: 5100 },
+  DETECT_TRENDS: { topics_observed: 47, topics_with_open_trend: 6, trends_opened: 2, topics_few_posts: 36, topics_few_sources: 3, sources_down: 0 },
+  UPDATE_TRENDS: { trends_updated: 8, trends_rising: 5, trends_falling: 2, trends_ended: 1, trends_ended_cooled_down: 1 },
 };
 
 /** Build an attempt record. */
@@ -30,7 +30,7 @@ function skeleton(kind: PipelineKind, criteria: PipelineCriteria | null, request
   const pending = (names: PipelineStepName[]): PipelineStep[] => names.map(name => ({ name, status: 'PENDING', attempts: [] }));
   return { id: uuid(), command_id: commandId, kind, trigger: 'MANUAL', status: 'QUEUED', criteria, evaluated_at: evaluatedAt, parameters: null, sealed: null, preprocessing_version: null,
     stages: [{ name: 'PREPROCESSING', steps: pending(stepsByKind[kind]) }, { name: 'PROCESSING', steps: pending(processingSteps) }],
-    control_revision: 0, control_action: '', control_requested_at: null, error: null, requested_at: requestedAt, started_at: null, finished_at: null };
+    control_revision: 0, control_action: '', control_requested_at: null, error: null, requested_at: requestedAt, started_at: null, finished_at: null, pinned: false, details_expired_at: null };
 }
 
 /** Synthetic history: a completed ingest whose INGEST step was interrupted then retried, and a failed reprocess to retry. */

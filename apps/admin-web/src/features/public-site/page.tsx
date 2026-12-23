@@ -38,7 +38,7 @@ const tabHints: Record<Tab, string> = {
 export const reasonNames: Record<string, string> = {
   rules: 'Publishing rules', approved: 'Approved by admin', drama_review: 'Drama topic', high_risk_review: 'HIGH risk trend',
   high_risk_auto_hidden: 'HIGH risk, hidden by rules', hidden_by_admin: 'Hidden by admin', hidden_in_admin: 'Topic hidden in Topics',
-  absorbed: 'Absorbed into another topic', noise: 'Noise topic', unanalyzed: 'Not analyzed yet', no_trend: 'Never became a trend', trend_ended: 'Trend ended',
+  unanalyzed: 'Not analyzed yet', risk_unknown: 'Risk not graded yet', no_trend: 'Never became a trend', trend_ended: 'Trend ended',
 };
 
 /** Public URL of a topic page. */
@@ -140,7 +140,7 @@ function TopicTable({ view }: { view: PublicationView }) {
   return <QueryState query={query}>
     {rows.length === 0 ? <Empty title="Nothing here" description={tabHints[view]}/> : <div className="publication-layout">
       <div className="table-wrap publication-table"><table><thead><tr>
-        <th>{t('Topic')}</th><th>{t('Trend')}</th><th>{t(third[view])}</th>{view === 'live' && <th>{t('Rank')}</th>}<th className="numeric">{t('Posts')}</th><th>{t('Sources')}</th><th>{t('Last seen')}</th><th aria-label={t('Actions')}/>
+        <th>{t('Topic')}</th><th>{t('Trend')}</th><th>{t(third[view])}</th>{view === 'live' && <th>{t('Rank')}</th>}<th className="numeric">{t('Posts (24h)')}</th><th>{t('Sources')}</th><th>{t('Last seen')}</th><th aria-label={t('Actions')}/>
       </tr></thead><tbody>
         {rows.map(row => <tr key={row.id} className={row.id === current?.id ? 'selected' : undefined}>
           <td className="topic-cell"><button type="button" className="record-title link-button" onClick={() => setSelected(row.id)}>{row.name}</button>
@@ -205,7 +205,7 @@ function FeedbackTab() {
     OTHER: 'Other',
   };
   const statusBadge: Record<FeedbackStatus, string> = {
-    NEW: 'CANDIDATE',
+    NEW: 'PENDING',
     RESOLVED: 'APPROVED',
     ARCHIVED: 'HIDDEN',
   };
@@ -411,7 +411,7 @@ export function TopicPublicationPanel({ topicId }: { topicId: string }) {
   return <Panel title="Public site" description="Whether visitors of the public site see this topic.">
     {query.isPending ? <p className="muted">{t('Loading data…')}</p> : !row ? <p className="muted">{t('This topic is not a candidate for the public site.')}</p> : <>
       <div className="badge-row">
-        <Badge value={row.decision.placement === 'RANKED' || row.decision.placement === 'ARCHIVE_ONLY' ? 'APPROVED' : row.decision.placement === 'PENDING' ? 'CANDIDATE' : 'HIDDEN'}>
+        <Badge value={row.decision.placement === 'RANKED' || row.decision.placement === 'ARCHIVE_ONLY' ? 'APPROVED' : row.decision.placement === 'PENDING' ? 'PENDING' : 'HIDDEN'}>
           {t({ RANKED: 'Ranked', ARCHIVE_ONLY: 'Archive only', PENDING: 'Pending review', HIDDEN: 'Not public' }[row.decision.placement])}
         </Badge>
         <span className="muted">{t(reasonNames[row.decision.reason] ?? row.decision.reason)}</span>

@@ -17,12 +17,12 @@ export interface Publication { mode: PublicationMode; pinned: boolean; hidden_re
 
 /** One topic in the admin Public site tables (`internal/publication.AdminTopicRow`). */
 export interface PublicationRow {
-  id: string; short_id: string; slug: string; name: string; domain: string | null; category: string;
+  id: string; short_id: string; slug: string; name: string; domain: string | null;
   decision: { placement: PublicationPlacement; reason: string }; publication: Publication | null;
   rank: number | null; previous_rank: number | null; items: number; sources: Record<string, number>;
   open_trend: { id: string; status: string; risk: string | null } | null;
   development: string | null; summary: string | null; last_seen_at: string;
-  trend: { status: string; wave: number } | null;
+  trend: { status: string; number: number; started_at: string } | null;
 }
 
 /** Counts for the stat tiles and the sidebar badge. */

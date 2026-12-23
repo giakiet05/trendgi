@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { usePreferences } from '../../app/context';
 import { ApiError } from '../../data/client';
-import { getClusterMap, type ClusterMapPoint, type RunClusterMap, type ClusterMapCluster, type MapProjection } from '../../data/cluster-map-api';
+import { getClusterMap, type ClusterDecision, type ClusterMapPoint, type RunClusterMap, type ClusterMapCluster, type MapProjection } from '../../data/cluster-map-api';
 import { mapPosition, mapProjections } from './cluster-map-layout';
-import { isActiveRun, type PipelineRun } from '../../data/contracts';
+import { isActiveRun, sourceNames, type PipelineRun, type Source } from '../../data/contracts';
 import { runSteps } from '../../data/demo-pipeline';
 import { useT } from '../../lib/i18n';
-import { Badge, ErrorBox, Panel } from '../../components/ui';
+import { Badge, ErrorBox, Panel, statusNames } from '../../components/ui';
 import './cluster-map.css';
 
 /** Pan offset in CSS pixels and a bounded multiplier over the fixed display coordinates. */
@@ -31,10 +31,10 @@ export function ClusterMapPanel({ runId, run }: { runId: string; run?: PipelineR
 export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineRun }) {
   const t = useT(), { theme } = usePreferences();
   const canvas = useRef<HTMLCanvasElement>(null), container = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(720), [macro, setMacro] = useState(false);
+  const [width, setWidth] = useState(720);
   const [height, setHeight] = useState(460);
-  const [outliers, setOutliers] = useState(true), [carved, setCarved] = useState(false);
-  const [selection, setSelection] = useState<{ kind: 'macro' | 'final'; label: number } | null>(null);
+  const [outliers, setOutliers] = useState(true);
+  const [selection, setSelection] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [hover, setHover] = useState<ClusterMapPoint | null>(null);
   const [view, setView] = useState<View>(initialView);
@@ -42,33 +42,25 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
   const projections = mapProjections(data);
   const projection = chosenProjection && projections.includes(chosenProjection) ? chosenProjection : projections[0] ?? 'pca_2d';
   const drag = useRef<{ x: number; y: number; moved: boolean; distance: number } | null>(null);
-  const hasStages = data.clustering_method === 'valley_carve' && data.lineage_available && data.points.some(p => p.coarse_label !== undefined);
-  /** Resolve the current stage label without changing coordinates or final metadata. */
-  function labelOf(point: ClusterMapPoint): number { return macro ? point.coarse_label ?? -1 : point.label; }
-  const children = selection?.kind === 'macro' ? data.clusters.filter(c => c.coarse_labels?.includes(selection.label)) : data.clusters.filter(c => c.label === selection?.label);
-  const active = selection?.kind === 'macro' ? data.macro_clusters?.find(c => c.label === selection.label) : data.clusters.find(c => c.label === selection?.label);
-  const selectedLabels = new Set(selection ? (macro ? selection.kind === 'macro' ? [selection.label] : children.flatMap(c => c.coarse_labels ?? []) : selection.kind === 'final' ? [selection.label] : children.map(c => c.label)) : []);
+  const active = data.clusters.find(cluster => cluster.label === selection);
   const term = normalizeSearch(search.trim());
-  const matchingFinal = useMemo(() => new Set(data.clusters.filter(cluster => !term || normalizeSearch([clusterTitle(cluster), ...cluster.keywords.map(k => k.term), String(cluster.label), ...data.points.filter(p => p.label === cluster.label).map(p => p.preview)].join(' ')).includes(term)).map(c => c.label)), [data, term]);
-  const matchingMacro = new Set(data.clusters.filter(c => matchingFinal.has(c.label)).flatMap(c => c.coarse_labels ?? []));
-  const points = data.points.filter(p => (outliers || labelOf(p) !== -1));
-  const summaries = (macro ? data.macro_clusters ?? [] : data.clusters).filter(c => (outliers || c.label !== -1) && (!term || (macro ? matchingMacro : matchingFinal).has(c.label)));
+  const matching = useMemo(() => new Set(data.clusters.filter(cluster => !term || normalizeSearch([clusterTitle(cluster), String(cluster.label), ...data.points.filter(p => p.label === cluster.label).map(p => p.preview)].join(' ')).includes(term)).map(c => c.label)), [data, term]);
+  const points = data.points.filter(p => (outliers || p.label !== -1));
+  const summaries = data.clusters.filter(c => (outliers || c.label !== -1) && matching.has(c.label));
   const clusterCount = summaries.filter(c => c.label >= 0).length;
   /** Format population counts with an explicit localized post unit. */
   function postCount(count: number): string { return t(count === 1 ? '{count} post' : '{count} posts', { count: count.toLocaleString() }); }
   /** Name a cluster ID explicitly, preserving the special outlier population. */
-  function clusterLabel(label: number, isMacro = false): string { return label < 0 ? t('Outliers (-1)') : `${t(isMacro ? 'Macro cluster' : 'Cluster')} #${label}`; }
-  /** Distinguish a macro identifier from its full post population. */
-  function originLabel(label: number): string { const parent = data.macro_clusters?.find(c => c.label === label); return `${clusterLabel(label, true)} · ${parent ? postCount(parent.size) : t('Count unavailable')}`; }
-  /** Select a stage-specific cluster while keeping its identity across view changes. */
-  function selectLabel(label: number | null) { setSelection(label === null ? null : { kind: macro ? 'macro' : 'final', label }); setHover(null); }
+  function clusterLabel(label: number): string { return label < 0 ? t('Outliers (-1)') : `${t('Cluster')} #${label}`; }
+  /** Select a cluster, or nothing. */
+  function selectLabel(label: number | null) { setSelection(label); setHover(null); }
   /** Show progress from the current run, falling back to the artifact's historical status. */
   function stepStatus(name: string, fallback?: string): string { return run ? runSteps(run).find(s => s.name === name)?.status ?? 'PENDING' : fallback ?? 'PENDING'; }
   /** Translate status codes as readable phase labels instead of exposing enum values. */
   function phaseLabel(status: string): string { return status === 'PENDING' ? t('Awaiting pipeline step') : t(status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ')); }
   /** Fit the selected population without recomputing the projection. */
   function focusSelection() {
-    const chosen = points.filter(p => selection?.kind === 'macro' ? p.coarse_label === selection.label : p.label === selection?.label);
+    const chosen = points.filter(p => p.label === selection);
     if (!chosen.length) return;
     const positions = chosen.map(point => mapPosition(point, projection));
     const xs = positions.map(p => p.x), ys = positions.map(p => p.y), minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -88,7 +80,7 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
     const x = clientX - rect.left, y = clientY - rect.top;
     let nearest: ClusterMapPoint | null = null, distance = 81;
     for (const point of points) {
-      if (term && !matchingFinal.has(point.label)) continue;
+      if (term && !matching.has(point.label)) continue;
       const [px, py] = screen(point), d = (px - x) ** 2 + (py - y) ** 2;
       if (d < distance) { nearest = point; distance = d; }
     }
@@ -114,10 +106,10 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
     context.scale(ratio, ratio);
     context.clearRect(0, 0, width, height);
     for (const point of points) {
-      const label = labelOf(point), [x, y] = screen(point);
+      const label = point.label, [x, y] = screen(point);
       if (x < -8 || x > width + 8 || y < -8 || y > height + 8) continue;
-      const emphasized = selectedLabels.has(label) || (carved && point.carved);
-      context.globalAlpha = term && !matchingFinal.has(point.label) ? 0.06 : selection !== null && !selectedLabels.has(label) ? 0.12 : carved && !point.carved ? 0.2 : 0.85;
+      const emphasized = label === selection;
+      context.globalAlpha = term && !matching.has(point.label) ? 0.06 : selection !== null && label !== selection ? 0.12 : 0.85;
       context.fillStyle = label < 0 ? (theme === 'dark' ? '#9ca3af' : '#64748b') : `hsl(${(label * 137.508) % 360} 65% ${theme === 'dark' ? 67 : 40}%)`;
       context.beginPath(); context.arc(x, y, emphasized ? 4 : 2.6, 0, Math.PI * 2); context.fill();
       if (emphasized) { context.strokeStyle = theme === 'dark' ? '#fff' : '#111'; context.lineWidth = 0.7; context.stroke(); }
@@ -154,35 +146,29 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
       <details className="cluster-map-method"><summary>{t('About this map')}</summary><p>{t('Display projection only. Distances and density do not prove cluster quality.')} · {projection === 'umap_2d' ? 'UMAP' : 'PCA'}</p></details>
     </header>
     <div className="cluster-map-progress">
-      {([['Matching', 'MATCH_TOPICS', data.matching_status], ['Topic analysis', 'ANALYZE_TOPICS', data.analysis_status], ['Trend evaluation', 'EVALUATE_TRENDS', data.trends_status]] as const).map(([label, name, fallback]) => <div key={name}><span>{t(label)}</span><strong>{phaseLabel(stepStatus(name, fallback))}</strong></div>)}
+      {([['Matching', 'MATCH_TOPICS', data.matching_status], ['Topic analysis', 'ANALYZE_TOPICS', data.analysis_status], ['Trends', 'UPDATE_TRENDS', data.trends_status]] as const).map(([label, name, fallback]) => <div key={name}><span>{t(label)}</span><strong>{phaseLabel(stepStatus(name, fallback))}</strong></div>)}
     </div>
-    {stepStatus('ANALYZE_TOPICS', data.analysis_status) !== 'COMPLETED' && <p className="cluster-map-notice">{t('Topic analysis has not completed. Cluster keywords remain available.')}</p>}
+    {stepStatus('MATCH_TOPICS', data.matching_status) !== 'COMPLETED' && <p className="cluster-map-notice">{t('Clusters show what was decided about them once matching completes.')}</p>}
     <div className="cluster-map-toolbar">
       <label className="cluster-map-projection"><span>{t('Projection')}</span><select aria-label={t('Projection')} value={projection} onChange={event => { setChosenProjection(event.target.value as MapProjection); setView(initialView); setHover(null); }}>
         <option value="umap_2d" disabled={!projections.includes('umap_2d')}>UMAP</option>
         <option value="pca_2d" disabled={!projections.includes('pca_2d')}>PCA</option>
       </select></label>
-      {hasStages && <div className="cluster-map-stage" role="group" aria-label={t('Clustering stage')}>
-        <button type="button" aria-pressed={macro} onClick={() => { setMacro(true); setHover(null); }}>{t('Stage 1 (Louvain Macro)')}</button>
-        <button type="button" aria-pressed={!macro} onClick={() => { setMacro(false); setHover(null); }}>{t('Stage 2 (Final)')}</button>
-      </div>}
     </div>
     {!projections.includes('umap_2d') && <p className="cluster-map-notice">{t('UMAP is unavailable for this map. Showing PCA.')}</p>}
     <div className="cluster-map-tools">
-      <div className="cluster-map-filters"><label><input type="checkbox" checked={outliers} onChange={e => { setOutliers(e.target.checked); if (!e.target.checked && selection?.label === -1) setSelection(null); setHover(null); }}/><span>{t('Outliers (-1)')}</span></label>
-      {hasStages && <button className="button secondary" aria-pressed={carved} onClick={() => setCarved(!carved)}>{t('Highlight carved')}</button>}</div>
-      <div className="cluster-map-actions"><button className="button secondary" disabled={!selection} onClick={focusSelection}>{t('Focus selection')}</button>
+      <div className="cluster-map-filters"><label><input type="checkbox" checked={outliers} onChange={e => { setOutliers(e.target.checked); if (!e.target.checked && selection === -1) setSelection(null); setHover(null); }}/><span>{t('Outliers (-1)')}</span></label></div>
+      <div className="cluster-map-actions"><button className="button secondary" disabled={selection === null} onClick={focusSelection}>{t('Focus selection')}</button>
       <button className="button secondary" onClick={() => { setView(initialView); setSelection(null); setHover(null); }}>{t('Reset view')}</button></div>
     </div>
-    {!hasStages && data.clustering_method === 'valley_carve' && <p className="cluster-map-notice">{t('Macro lineage is unavailable for this historical run.')}</p>}
     <div className="cluster-map-layout">
       <aside className="cluster-map-directory" aria-label={t('Clusters')}>
         <header><h3>{t('Clusters')}</h3><span>{t(clusterCount === 1 ? '{count} cluster' : '{count} clusters', { count: clusterCount.toLocaleString() })}</span></header>
-        <label className="cluster-map-search"><span>{t('Search clusters')}</span><input type="search" value={search} onChange={event => { setSearch(event.target.value); setHover(null); }} placeholder={t('Topic or keyword')}/></label>
+        <label className="cluster-map-search"><span>{t('Search clusters')}</span><input type="search" value={search} onChange={event => { setSearch(event.target.value); setHover(null); }} placeholder={t('Topic or post text')}/></label>
         <div className="cluster-map-list" role="group" aria-label={t('Clusters')} tabIndex={0}>
-          {summaries.map(cluster => <button type="button" key={cluster.label} title={!macro ? clusterTitle(cluster as ClusterMapCluster) : undefined} aria-pressed={selectedLabels.has(cluster.label)} onClick={() => selectLabel(cluster.label)}>
-            {!macro && clusterTitle(cluster as ClusterMapCluster) ? <strong>{clusterTitle(cluster as ClusterMapCluster)}</strong> : null}{' '}
-            <span>{clusterLabel(cluster.label, macro)} · {postCount(cluster.size)}</span>
+          {summaries.map(cluster => <button type="button" key={cluster.label} title={clusterTitle(cluster)} aria-pressed={cluster.label === selection} onClick={() => selectLabel(cluster.label)}>
+            {clusterTitle(cluster) ? <strong>{clusterTitle(cluster)}</strong> : null}{' '}
+            <span>{clusterLabel(cluster.label)} · {postCount(cluster.size)}{cluster.decision && ` · ${t(statusNames[cluster.decision.action])}`}</span>
           </button>)}
         </div>
         {term && !summaries.length && <p className="cluster-map-notice">{t('No clusters match this search.')}</p>}
@@ -192,32 +178,20 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
         <canvas ref={canvas} style={{ width: '100%', height }} aria-label={t('Cluster map canvas')} onPointerDown={event => {
           if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); drag.current = { x: event.clientX, y: event.clientY, moved: false, distance: 0 };
         }} onPointerMove={move} onPointerUp={event => {
-          if (drag.current && !drag.current.moved) { const point = hit(event.clientX, event.clientY); selectLabel(point ? labelOf(point) : null); }
+          if (drag.current && !drag.current.moved) { const point = hit(event.clientX, event.clientY); selectLabel(point ? point.label : null); }
           drag.current = null; event.currentTarget.releasePointerCapture(event.pointerId);
         }} onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => setHover(null)}/>
 
-        {hover && <div role="tooltip" className="cluster-map-tooltip"><strong>{hover.preview}</strong><p>{hover.source} · {t('Cluster')} #{labelOf(hover)}</p><p>{data.clusters.find(c => c.label === hover.label)?.topics?.map(topic => topic.topic_name).join(', ')}</p></div>}
+        {hover && <div role="tooltip" className="cluster-map-tooltip"><strong>{hover.preview}</strong><p>{sourceNames[hover.source as Source] ?? hover.source} · {clusterLabel(hover.label)}</p><p>{clusterTitle(data.clusters.find(c => c.label === hover.label))}</p></div>}
         </div>
         <p className="cluster-map-hint">{t('Scroll to zoom. Drag to pan. Select a point or a cluster from the sidebar.')}</p>
       </div>
       <aside className="cluster-map-details" aria-label={t('Selected cluster')} aria-live="polite">
-        <div className="cluster-map-detail-head"><span className="cluster-map-eyebrow">{t('Selected cluster')}</span><h3>{selection === null ? t('Select a cluster') : selection.kind === 'macro' ? clusterLabel(selection.label, true) : clusterTitle(children[0]) || clusterLabel(selection.label)}</h3></div>
+        <div className="cluster-map-detail-head"><span className="cluster-map-eyebrow">{t('Selected cluster')}</span><h3>{selection === null ? t('Select a cluster') : clusterTitle(active) || clusterLabel(selection)}</h3></div>
         {active && <div className="cluster-map-counts"><div><strong>{active.size.toLocaleString()}</strong><span>{t('posts')}</span></div><div><strong>{active.sampled_size}</strong><span>{t('Sampled posts')}</span></div></div>}
-        {active && <section className="cluster-map-detail-section"><h4>{t('Source distribution')}</h4><dl className="cluster-map-sources">{Object.entries(active.sources ?? {}).map(([source, count]) => <div key={source}><dt>{source}</dt><dd>{postCount(count)}</dd></div>)}</dl></section>}
-        {selection?.kind === 'final' && children[0]?.coarse_labels?.length ? <section className="cluster-map-detail-section"><h4>{t('Macro origins')}</h4><p>{children[0].coarse_labels.map(originLabel).join(', ')}</p></section> : null}
-        {children.map(cluster => <section className="cluster-map-detail-section" key={cluster.label}>
-          {selection?.kind === 'macro' && <h4>{clusterTitle(cluster) || clusterLabel(cluster.label)} · {postCount(cluster.size)}</h4>}
-          <h4>{t('Cluster keywords')}</h4><ul className="cluster-map-keywords">{cluster.keywords?.map(k => <li key={k.term}>{k.term}</li>)}</ul>
-          {cluster.topics?.map(topic => <div className="cluster-map-topic" key={topic.topic_id}>
-            <span className="cluster-map-eyebrow">{t('Topic details')}</span>
-            <Link className="text-link" to={`/admin/topics/${topic.topic_id}`}>{topic.topic_name || topic.topic_id}</Link>
-            <p className="cluster-map-topic-count">{postCount(topic.size)}</p>
-            <div className="cluster-map-badges">{topic.coherence && <Badge value={topic.coherence}/>} {topic.scope && <Badge value={topic.scope}/>}</div>
-            {topic.trend_id && <div className="cluster-map-trend"><Link className="text-link" to={`/admin/trends/${topic.trend_id}`}>{t('Trend')}</Link><Badge value={topic.trend_state ?? ''}/></div>}
-            <p className="cluster-map-provenance">{t(topic.name_source === 'analysis' ? 'Analysis recorded by run' : 'No analysis history; showing cluster keywords')}{topic.analysis_run_id && <code>{topic.analysis_run_id.slice(-8)}</code>}</p>
-          </div>)}
-        </section>)}
-        {!selection && <p className="cluster-map-empty-hint">{t('Choose a point on the map or a cluster from the list to inspect its details.')}</p>}
+        {active && <section className="cluster-map-detail-section"><h4>{t('Source distribution')}</h4><dl className="cluster-map-sources">{Object.entries(active.sources ?? {}).map(([source, count]) => <div key={source}><dt>{sourceNames[source as Source] ?? source}</dt><dd>{postCount(count)}</dd></div>)}</dl></section>}
+        {active?.decision && <DecisionSection cluster={active} decision={active.decision}/>}
+        {selection === null && <p className="cluster-map-empty-hint">{t('Choose a point on the map or a cluster from the list to inspect its details.')}</p>}
       </aside>
     </div>
     {!data.points.length && <p>{t('No documents to display.')}</p>}
@@ -227,5 +201,28 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
 /** Normalize Vietnamese searches without requiring exact accents or capitalization. */
 function normalizeSearch(value: string): string { return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLocaleLowerCase('vi'); }
 
-/** Prefer run-scoped topic names, falling back to the cluster's own keywords. */
-function clusterTitle(cluster?: ClusterMapCluster): string { return cluster?.topics?.map(topic => topic.topic_name).filter(Boolean).join(' / ') || cluster?.keywords?.slice(0, 3).map(keyword => keyword.term).join(', ') || ''; }
+/** Name of the topic the cluster joined or created; empty for outliers and dropped clusters. */
+function clusterTitle(cluster?: ClusterMapCluster): string { return cluster?.topic_name ?? ''; }
+
+/** Why a cluster was dropped or skipped. */
+const decisionReasons: Record<string, string> = {
+  NOT_VIETNAMESE: 'Most posts are not in Vietnamese.', ADVERTISING: 'The LLM judged it advertising.', NOT_ONE_STORY: 'The LLM found more than one story in it.',
+  LLM_FAILED: 'The LLM did not answer and the code rules were not met; the posts are judged again in the next run.',
+};
+
+/** What MATCH_TOPICS decided about a cluster, with every topic it was compared with. */
+function DecisionSection({ cluster, decision }: { cluster: ClusterMapCluster; decision: ClusterDecision }) {
+  const t = useT(), percent = (value: number) => `${Math.round(value * 100)}%`;
+  return <section className="cluster-map-detail-section">
+    <h4>{t('Decision')}</h4>
+    <div className="cluster-map-badges"><Badge value={decision.action}/>{cluster.trend_id && <Link className="badge-link" to={`/admin/trends/${cluster.trend_id}`}><Badge value={cluster.trend_state}/></Link>}</div>
+    {decision.topic_id && <p><Link className="text-link" to={`/admin/topics/${decision.topic_id}`}>{cluster.topic_name || decision.topic_id}</Link></p>}
+    {decision.reason && <p>{t(decisionReasons[decision.reason] ?? decision.reason)}</p>}
+    {decision.one_story !== null && <div className="detail-pair"><span>{t('One story (LLM)')}</span><span>{percent(decision.one_story)}</span></div>}
+    {decision.advertising !== null && <div className="detail-pair"><span>{t('Advertising (LLM)')}</span><span>{percent(decision.advertising)}</span></div>}
+    {(decision.compared?.length ?? 0) > 0 && <><h4>{t('Compared topics')}</h4><ul className="cluster-map-compared">{decision.compared!.map(topic => <li key={topic.topic_id}>
+      <Link className="text-link" to={`/admin/topics/${topic.topic_id}`}>{topic.topic_name || topic.topic_id}</Link>
+      <small className="muted block">{t('similarity {similarity} · shared posts: {cluster} of the cluster, {topic} of the topic', { similarity: topic.similarity.toFixed(2), cluster: percent(topic.cluster_share), topic: percent(topic.topic_share) })}{topic.same !== null && ` · ${t('same story (LLM) {same}', { same: percent(topic.same) })}`}</small>
+    </li>)}</ul></>}
+  </section>;
+}

@@ -120,7 +120,7 @@ describe('keyword proposals page', () => {
     updateDemo(state => {
       state.proposals.push({
         id: '6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a99', topic_id: 't1', topic_name: 'Sự kiện cũ', query: 'sự kiện cũ',
-        status: 'EXPIRED', coherence: 'COHERENT', created_by_run_id: 'r1', namespace: null,
+        status: 'EXPIRED', created_by_run_id: 'r1', namespace: null,
         created_at: new Date(Date.now() - 48 * 3_600_000).toISOString(), revision: 1,
         decided_at: new Date(Date.now() - 24 * 3_600_000).toISOString(), keywords: [], expired_reason: 'TTL', review: null,
       });

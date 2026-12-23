@@ -81,7 +81,7 @@ function found<T>(value: T | undefined, code: string): T { if (value === undefin
  */
 function demoTopicName(topics: Topic[], id: string): string | null {
   const topic = topics.find(t => t.id === id);
-  return topic ? topic.name_override || topic.analysis?.name || topic.name : null;
+  return topic ? topic.name_override || topic.name : null;
 }
 
 const demo: ScraperApi = {

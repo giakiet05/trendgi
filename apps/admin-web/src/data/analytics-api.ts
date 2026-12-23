@@ -1,51 +1,18 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { usePreferences, useDemo } from '../app/context';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePreferences } from '../app/context';
 import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useBacktestEnabled } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCategory, TopicCategoryOverride, TopicDomain, TopicDomainOverride, Trend, TrendAnalysisRecord, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicDomain, TopicDomainOverride, Trend, TrendLabelValue } from './contracts';
 
-/** Topics, trend episodes and their evidence items in the UI contract shape. */
+/** Topics, their trends and the posts shown for them. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
-
-/**
- * Read the Backend snapshot written by the Processing stage (`GET /api/v1/admin/analytics/snapshot`).
- * @param signal Cancellation signal.
- * @param namespace Backtest series to read instead of live data (dev mode only).
- */
-export async function fetchAnalytics(signal?: AbortSignal, namespace?: string | null): Promise<AnalyticsData> {
-  const query = namespace ? `?namespace=${encodeURIComponent(namespace)}` : '';
-  return (await request<AnalyticsData>(`/api/v1/admin/analytics/snapshot${query}`, { signal })).data;
-}
 
 /** The namespace the user pages read: the selected backtest series when backtests are enabled, else null (live data). */
 export function useActiveNamespace(): string | null {
   const backtest = useBacktestEnabled(), namespace = useAnalyticsNamespace();
   return backtest ? namespace : null;
-}
-
-/**
- * Persist or clear a human review category override for one topic.
- * @param mode Active dashboard data mode (`demo` updates localStorage; `hybrid` calls the backend API).
- * @param topicId Topic identifier.
- * @param category Target bucket (`EVENT`, `GENERAL`, `NOISE`), or `null` to revert to the LLM decision.
- * @returns Stored override record, or `null` when cleared.
- */
-export async function setTopicCategory(mode: DataMode, topicId: string, category: TopicCategory | null): Promise<TopicCategoryOverride | null> {
-  if (mode === 'demo') {
-    const override = category ? { value: category, updated_at: new Date().toISOString() } : null;
-    updateDemo(state => {
-      const target = state.topics.find(topic => topic.id === topicId);
-      if (target) target.category_override = override;
-    });
-    return override;
-  }
-  const response = await request<{ topic_id: string; category_override: TopicCategoryOverride | null }>(
-    `/api/v1/admin/analytics/topics/${encodeURIComponent(topicId)}/category`,
-    { method: 'PATCH', body: JSON.stringify({ category }) },
-  );
-  return response.data.category_override;
 }
 
 /**
@@ -70,39 +37,6 @@ export async function setTopicDomain(mode: DataMode, topicId: string, domain: To
     { method: 'PATCH', body: JSON.stringify({ domain }) },
   );
   return response.data.domain_override;
-}
-
-/**
- * Analytics data for the user pages: synthetic demo data in demo mode, the live snapshot in hybrid mode.
- * `data` is undefined while the live snapshot loads or failed; render `query` with QueryState then.
- */
-export function useAnalytics(): { data: AnalyticsData | undefined; query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'>; live: boolean } {
-  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
-  const query = useQuery({ queryKey: ['analytics', 'snapshot', namespace], queryFn: ({ signal }) => fetchAnalytics(signal, namespace), enabled: mode === 'hybrid' });
-  if (mode === 'demo') {
-    return { data: { topics: demo.topics, trends: demo.trends, items: demo.items, updated_at: demo.updated_at }, query, live: false };
-  }
-  return { data: query.data, query, live: true };
-}
-
-/**
- * React Query mutation for human review overrides on a topic's category (`EVENT` / `GENERAL` / `NOISE` / reset).
- * Updates the cached live snapshot immediately on success so the topic moves tabs without waiting for polling.
- */
-export function useUpdateTopicCategory() {
-  const { mode } = usePreferences(), client = useQueryClient(), namespace = useActiveNamespace();
-  return useMutation({
-    onMutate: () => client.cancelQueries({ queryKey: ['analytics'] }),
-    mutationFn: ({ topicId, category }: { topicId: string; category: TopicCategory | null }) => setTopicCategory(mode, topicId, category),
-    onSuccess: (override, { topicId }) => {
-      if (mode === 'hybrid') {
-        client.setQueriesData<AnalyticsData>({ queryKey: ['analytics', 'detail'] }, current => current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, category_override: override } : topic) } : current);
-        void client.invalidateQueries({ queryKey: ['analytics'] });
-        client.setQueryData<AnalyticsData>(['analytics', 'snapshot', namespace], current =>
-          current ? { ...current, topics: current.topics.map(topic => topic.id === topicId ? { ...topic, category_override: override } : topic) } : current);
-      }
-    },
-  });
 }
 
 /** Mutation that sets or clears a topic's domain override and patches the cached snapshot in hybrid mode. */
@@ -172,7 +106,7 @@ export function applyActionPlan<T extends { topics: Topic[]; trends: Trend[] }>(
 const analyticsPath = (collection: 'topics' | 'trends', id: string, action: string) => `/api/v1/admin/analytics/${collection}/${encodeURIComponent(id)}/${action}`;
 
 /**
- * Hide a topic from the Event/General/Noise lists.
+ * Hide a topic from every list but the Hidden tab; its open trend ends at the next run.
  * @param topicId Topic identifier.
  * @param input Reason and optional free-text note.
  */
@@ -182,7 +116,7 @@ export function hideTopicAction(topicId: string, input: { reason: HideReason; no
     patch: topic => ({ ...topic, hidden: { reason: input.reason, note, at } }) };
 }
 
-/** Bring a hidden topic back to its category tab. @param topicId Topic identifier. */
+/** Bring a hidden topic back to the lists. @param topicId Topic identifier. */
 export function unhideTopicAction(topicId: string): ActionPlan {
   return { collection: 'topics', id: topicId, path: analyticsPath('topics', topicId, 'unhide'), method: 'POST', patch: topic => ({ ...topic, hidden: null }) };
 }
@@ -195,7 +129,7 @@ export function unhideTopicAction(topicId: string): ActionPlan {
 export function dismissTrendAction(trendId: string, input: { reason: DismissReason; note?: string }): ActionPlan {
   const note = input.note?.trim() || '', at = new Date().toISOString();
   return { collection: 'trends', id: trendId, path: analyticsPath('trends', trendId, 'dismiss'), method: 'POST', body: note ? { reason: input.reason, note } : { reason: input.reason },
-    patch: trend => ({ ...trend, status: 'DISMISSED', dismissed_by: 'USER', dismissal: { reason: input.reason, note, at, status_before: trend.status } }) };
+    patch: trend => ({ ...trend, status: 'DISMISSED', dismissed_by: 'USER', ended_at: trend.ended_at ?? at, dismissal: { reason: input.reason, note, at, status_before: trend.status } }) };
 }
 
 /** Undo a user dismissal, returning the trend to the status it had before. @param trendId Trend identifier. */
@@ -217,25 +151,19 @@ export function labelTrendAction(trendId: string, value: TrendLabelValue | null,
 }
 
 /**
- * Set (or clear with null) the user-written topic name or trend title; generated names stay stored.
- * @param collection Topics or trends.
- * @param id Record identifier.
+ * Set (or clear with null) the user-written topic name; the locked name stays stored. Trends show the same name.
+ * @param id Topic identifier.
  * @param value New name, or null to use the generated one again.
  */
-export function renameAction(collection: 'topics' | 'trends', id: string, value: string | null): ActionPlan {
+export function renameTopicAction(id: string, value: string | null): ActionPlan {
   const text = value?.trim() || null;
-  if (collection === 'topics') return { collection, id, path: analyticsPath('topics', id, 'name'), method: 'PUT', body: { name: text }, patch: topic => ({ ...topic, name_override: text }) };
-  return { collection, id, path: analyticsPath('trends', id, 'title'), method: 'PUT', body: { title: text }, patch: trend => ({ ...trend, title_override: text }) };
+  return { collection: 'topics', id, path: analyticsPath('topics', id, 'name'), method: 'PUT', body: { name: text }, patch: topic => ({ ...topic, name_override: text }) };
 }
 
-/**
- * Ask the next run to analyze the topic or trend again with the LLM, skipping the reuse check.
- * @param collection Topics or trends.
- * @param id Record identifier.
- */
-export function reanalyzeAction(collection: 'topics' | 'trends', id: string): ActionPlan {
+/** Ask the next run to analyze the topic again with the LLM; its name and identity stay locked. @param id Topic identifier. */
+export function reanalyzeTopicAction(id: string): ActionPlan {
   const at = new Date().toISOString();
-  return { collection, id, path: analyticsPath(collection, id, 'reanalyze'), method: 'POST', patch: (record: Topic & Trend) => ({ ...record, reanalyze_requested_at: at }) } as unknown as ActionPlan;
+  return { collection: 'topics', id, path: analyticsPath('topics', id, 'reanalyze'), method: 'POST', patch: topic => ({ ...topic, reanalyze_requested_at: at }) };
 }
 
 /**
@@ -293,21 +221,6 @@ export async function fetchTopicAnalyses(topicId: string, signal?: AbortSignal):
 export function useTopicAnalyses(topicId: string) {
   const { mode } = usePreferences();
   return useQuery({ queryKey: ['analytics', 'topic-analyses', topicId], queryFn: ({ signal }) => fetchTopicAnalyses(topicId, signal), enabled: mode === 'hybrid' });
-}
-
-/**
- * LLM analysis history of one trend, oldest first (`GET /api/v1/admin/analytics/trends/:id/analyses`).
- * @param trendId Trend identifier.
- * @param signal Cancellation signal.
- */
-export async function fetchTrendAnalyses(trendId: string, signal?: AbortSignal): Promise<TrendAnalysisRecord[]> {
-  return (await request<TrendAnalysisRecord[]>(`/api/v1/admin/analytics/trends/${encodeURIComponent(trendId)}/analyses`, { signal })).data;
-}
-
-/** Analysis history of a trend; hybrid mode only because demo data has no history. @param trendId Trend identifier. */
-export function useTrendAnalyses(trendId: string) {
-  const { mode } = usePreferences();
-  return useQuery({ queryKey: ['analytics', 'trend-analyses', trendId], queryFn: ({ signal }) => fetchTrendAnalyses(trendId, signal), enabled: mode === 'hybrid' });
 }
 
 /** Action history of a subject; only queried in hybrid mode because demo actions are not logged. @param subjectId Topic or trend identifier. */
