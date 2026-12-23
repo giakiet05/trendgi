@@ -64,13 +64,9 @@ func TestTopicUsesCuratedSelectedEvidenceAndDisplayTitle(t *testing.T) {
 		{DocumentID: "doc-news", ItemID: "i1", Source: "news", URL: "https://vnexpress.net/1", Title: strPtr("Bản tin gốc báo chí")},
 		{DocumentID: "doc-fb", ItemID: "i2", Source: "facebook", URL: "https://facebook.com/post/2", Title: nil, AnalysisText: "Caption gốc"},
 	}
-	for i := range store.trends {
-		if store.trends[i].TopicID == "bbbb2222-0000-5000-8000-000000000002" && store.trends[i].Status == "RISING" {
-			store.trends[i].SelectedEvidence = []CuratedEvidenceRecord{
-				{DocumentID: "doc-news", Source: "news", DisplayTitle: "Tiêu đề LLM cho báo"},
-				{DocumentID: "doc-fb", Source: "facebook", DisplayTitle: "Tiêu đề LLM cho bài Facebook"},
-			}
-		}
+	store.topics[1].SelectedPosts = []CuratedEvidenceRecord{
+		{DocumentID: "doc-news", Source: "news", DisplayTitle: "Tiêu đề LLM cho báo"},
+		{DocumentID: "doc-fb", Source: "facebook", DisplayTitle: "Tiêu đề LLM cho bài Facebook"},
 	}
 	service := newTestService(t, store)
 	page, err := service.Topic(ctx, "bbbb2222")

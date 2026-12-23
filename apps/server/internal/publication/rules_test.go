@@ -17,7 +17,7 @@ func TestVisible(t *testing.T) {
 	hideRules.HighRisk = HighRiskHide
 	noArchive := rules
 	noArchive.ArchiveEnabled = false
-	base := Facts{Category: "EVENT", Mode: ModeAuto, HasOpenTrend: true, HadTrend: true}
+	base := Facts{Written: true, Rated: true, Mode: ModeAuto, HasOpenTrend: true, HadTrend: true}
 	with := func(change func(*Facts)) Facts { facts := base; change(&facts); return facts }
 	cases := []struct {
 		name   string
@@ -27,13 +27,15 @@ func TestVisible(t *testing.T) {
 		reason string
 	}{
 		{"open trend is ranked", base, rules, PlacementRanked, "rules"},
-		{"general topic with an open trend ranks too", with(func(f *Facts) { f.Category = "GENERAL" }), rules, PlacementRanked, "rules"},
 		{"topic that never trended is hidden", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false }), rules, PlacementHidden, "no_trend"},
 		{"approval does not publish a topic that never trended", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false; f.Mode = ModeApproved }), rules, PlacementHidden, "no_trend"},
 		{"ended trend goes to the archive", with(func(f *Facts) { f.HasOpenTrend = false }), rules, PlacementArchiveOnly, "trend_ended"},
 		{"ended trend without archive", with(func(f *Facts) { f.HasOpenTrend = false }), noArchive, PlacementHidden, "trend_ended"},
-		{"noise never shows", with(func(f *Facts) { f.Category = "NOISE"; f.Mode = ModeApproved }), rules, PlacementHidden, "noise"},
-		{"unanalyzed never shows", with(func(f *Facts) { f.Category = "UNANALYZED" }), rules, PlacementHidden, "unanalyzed"},
+		{"unwritten topic waits while hot", with(func(f *Facts) { f.Written, f.Rated = false, false }), rules, PlacementPending, "unanalyzed"},
+		{"unrated topic waits while hot", with(func(f *Facts) { f.Rated = false }), rules, PlacementPending, "risk_unknown"},
+		{"approval publishes an unwritten topic", with(func(f *Facts) { f.Written, f.Rated, f.Mode = false, false, ModeApproved }), rules, PlacementRanked, "approved"},
+		{"unwritten topic never reaches the archive", with(func(f *Facts) { f.Written, f.Rated, f.HasOpenTrend = false, false, false }), rules, PlacementHidden, "unanalyzed"},
+		{"approved topic stays in the archive", with(func(f *Facts) { f.Written, f.Rated, f.HasOpenTrend, f.Mode = false, false, false, ModeApproved }), rules, PlacementArchiveOnly, "trend_ended"},
 		{"hidden in admin wins over approval", with(func(f *Facts) { f.Hidden = true; f.Mode = ModeApproved }), rules, PlacementHidden, "hidden_in_admin"},
 		{"absorbed topic is hidden", with(func(f *Facts) { f.Absorbed = true }), rules, PlacementHidden, "absorbed"},
 		{"admin hide", with(func(f *Facts) { f.Mode = ModeHidden }), rules, PlacementHidden, "hidden_by_admin"},
@@ -147,21 +149,17 @@ func TestRulesValidate(t *testing.T) {
 	}
 }
 
-func TestTopicRecordCategoryAndName(t *testing.T) {
-	topic := TopicRecord{Name: "vàng, giá"}
-	if topic.Category() != "UNANALYZED" || topic.DisplayName() != "vàng, giá" {
-		t.Fatalf("unanalyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+func TestTopicRecordName(t *testing.T) {
+	topic := TopicRecord{Name: "Giá vàng tăng"}
+	if topic.DisplayName() != "Giá vàng tăng" || topic.Written() {
+		t.Fatalf("topic = %q written %t", topic.DisplayName(), topic.Written())
 	}
-	topic.Scope, topic.AnalysisName = ptr("EVENT"), ptr("Giá vàng tăng")
-	if topic.Category() != "EVENT" || topic.DisplayName() != "Giá vàng tăng" {
-		t.Fatalf("analyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+	topic.NameOverride, topic.Summary = ptr(" "), ptr(" ")
+	if topic.DisplayName() != "Giá vàng tăng" || topic.Written() {
+		t.Fatalf("blank override = %q written %t", topic.DisplayName(), topic.Written())
 	}
-	topic.NameOverride, topic.CategoryOverride = ptr("Giá vàng nhẫn lập đỉnh"), ptr("GENERAL")
-	if topic.Category() != "GENERAL" || topic.DisplayName() != "Giá vàng nhẫn lập đỉnh" {
-		t.Fatalf("overridden topic = %s / %s", topic.Category(), topic.DisplayName())
-	}
-	topic.CategoryOverride, topic.Scope = nil, ptr("COMMERCIAL")
-	if topic.Category() != "NOISE" {
-		t.Fatalf("commercial scope = %s", topic.Category())
+	topic.NameOverride, topic.Summary = ptr("Giá vàng nhẫn lập đỉnh"), ptr("Tóm tắt")
+	if topic.DisplayName() != "Giá vàng nhẫn lập đỉnh" || !topic.Written() {
+		t.Fatalf("overridden topic = %q written %t", topic.DisplayName(), topic.Written())
 	}
 }

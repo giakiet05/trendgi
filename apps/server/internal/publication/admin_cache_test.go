@@ -72,7 +72,8 @@ func TestAdminReadsUseAPICache(t *testing.T) {
 			{
 				ID:         "topic-1",
 				Name:       "Topic One",
-				Scope:      ptr("EVENT"),
+				Summary:    ptr("Summary"),
+				Risk:       ptr("LOW"),
 				Domain:     ptr("NEWS"),
 				LastSeenAt: now,
 				Sources:    map[string]int64{"threads": 10},
@@ -83,7 +84,7 @@ func TestAdminReadsUseAPICache(t *testing.T) {
 				ID:        "trend-1",
 				TopicID:   "topic-1",
 				Status:    "RISING",
-				CreatedAt: now,
+				StartedAt: now,
 				UpdatedAt: now,
 			},
 		},

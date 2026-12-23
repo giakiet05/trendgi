@@ -28,13 +28,10 @@ type storedTopicName struct {
 	ID           string  `bson:"_id"`
 	Name         string  `bson:"name"`
 	NameOverride *string `bson:"name_override"`
-	Analysis     *struct {
-		Name *string `bson:"name"`
-	} `bson:"analysis"`
 }
 
 // TopicNames returns the display name of each live topic (no namespace) in topicIDs: the user's override,
-// else the LLM analysis name, else the keyword name. Missing topics are absent; database failures are
+// else the topic's own name. Missing topics are absent; database failures are
 // classified like other repository errors.
 func (t *TopicNames) TopicNames(ctx context.Context, topicIDs []string) (map[string]string, error) {
 	names := make(map[string]string, len(topicIDs))
@@ -42,7 +39,7 @@ func (t *TopicNames) TopicNames(ctx context.Context, topicIDs []string) (map[str
 		return names, nil
 	}
 	cursor, err := t.topics.Find(ctx, bson.M{"_id": bson.M{"$in": topicIDs}, "namespace": nil},
-		options.Find().SetProjection(bson.M{"name": 1, "name_override": 1, "analysis.name": 1}))
+		options.Find().SetProjection(bson.M{"name": 1, "name_override": 1}))
 	if err != nil {
 		return nil, classifyMongoError(ctx, "find topic names", err)
 	}
@@ -60,9 +57,6 @@ func (t *TopicNames) TopicNames(ctx context.Context, topicIDs []string) (map[str
 func topicDisplayName(row storedTopicName) string {
 	if row.NameOverride != nil && *row.NameOverride != "" {
 		return *row.NameOverride
-	}
-	if row.Analysis != nil && row.Analysis.Name != nil && *row.Analysis.Name != "" {
-		return *row.Analysis.Name
 	}
 	return row.Name
 }

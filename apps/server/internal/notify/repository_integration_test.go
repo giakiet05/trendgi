@@ -117,13 +117,14 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 	})
 	// Topics & Trends (live + backtest)
 	_, _ = db.Collection(topicsCollection).InsertMany(ctx, []any{
-		bson.M{"_id": "tp-1", "namespace": nil, "hidden": nil, "lifecycle_status": "ACTIVE"},
+		bson.M{"_id": "tp-1", "namespace": nil, "name": "Raw", "name_override": "Concert HN", "analysis": bson.M{"summary": "Hot"}, "hidden": nil, "lifecycle_status": "ACTIVE"},
 		bson.M{"_id": "tp-arch", "namespace": nil, "hidden": nil, "lifecycle_status": "ARCHIVED"},
 		bson.M{"_id": "tp-bt", "namespace": "backtest:s1", "hidden": nil, "lifecycle_status": "ACTIVE"},
 	})
 	_, _ = db.Collection(trendsCollection).InsertMany(ctx, []any{
-		bson.M{"_id": "tr-1", "topic_id": "tp-1", "namespace": nil, "dismissed_by": nil, "status": "PEAKED", "title": "Raw", "analysis": bson.M{"title": "Concert HN", "summary": "Hot"}, "latest_score": bson.M{"score": 0.91}, "updated_at": now},
-		bson.M{"_id": "tr-end", "topic_id": "tp-1", "namespace": nil, "dismissed_by": nil, "status": "ENDED", "title": "Old", "updated_at": now},
+		bson.M{"_id": "tr-1", "topic_id": "tp-1", "namespace": nil, "dismissed_by": nil, "status": "FALLING", "posts_24h": 41, "peak_posts": 90, "updated_at": now},
+		bson.M{"_id": "tr-end", "topic_id": "tp-1", "namespace": nil, "dismissed_by": nil, "status": "ENDED", "end_reason": "COOLED_DOWN", "peak_posts": 50, "updated_at": now},
+		bson.M{"_id": "tr-hidden", "topic_id": "tp-1", "namespace": nil, "dismissed_by": nil, "status": "ENDED", "end_reason": "TOPIC_HIDDEN", "updated_at": now},
 		bson.M{"_id": "tr-bt", "topic_id": "tp-bt", "namespace": "backtest:s1", "dismissed_by": nil, "status": "RISING", "title": "BT", "updated_at": now},
 	})
 	// Keywords & Proposals
@@ -150,7 +151,7 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest.LatestRunID != "live-fail" || digest.ActiveTopics != 1 || digest.OpenTrends != 1 || digest.StableTrends != 1 {
+	if digest.LatestRunID != "live-fail" || digest.ActiveTopics != 1 || digest.OpenTrends != 1 || digest.FallingTrends != 1 || digest.TopTrends[0].Posts24h != 41 {
 		t.Fatalf("unexpected digest summary: %+v", digest)
 	}
 	if digest.ActiveKeywords != 1 || digest.ActivatedKeywords24h != 1 || digest.ArchivedKeywords24h != 1 || digest.PendingProposals != 1 {
@@ -178,8 +179,12 @@ func TestRepositoryDigestAndAlerts(t *testing.T) {
 	if alert, err := repo.GetBackupFailure(ctx, "bk-1"); err != nil || alert == nil || alert.ErrorCode != "RCLONE" {
 		t.Fatalf("unexpected backup failure: alert=%+v err=%v", alert, err)
 	}
-	hot, err := repo.ListLiveHotTrends(ctx)
-	if err != nil || len(hot) != 1 || hot[0].Title != "Concert HN" {
-		t.Fatalf("unexpected hot trends: %+v, err=%v", hot, err)
+	open, err := repo.ListOpenTrends(ctx)
+	if err != nil || len(open) != 1 || open[0].Title != "Concert HN" || open[0].Summary != "Hot" {
+		t.Fatalf("unexpected open trends: %+v, err=%v", open, err)
+	}
+	cooled, err := repo.ListCooledTrends(ctx, []string{"tr-1", "tr-end", "tr-hidden", "tr-bt"})
+	if err != nil || len(cooled) != 1 || cooled[0].ID != "tr-end" || cooled[0].PeakPosts != 50 {
+		t.Fatalf("unexpected cooled trends: %+v, err=%v", cooled, err)
 	}
 }

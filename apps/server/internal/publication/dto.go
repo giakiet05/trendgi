@@ -6,7 +6,9 @@ package publication
 // PublicTrendBadge is the state of a topic's open trend.
 type PublicTrendBadge struct {
 	Status string `json:"status"`
-	Wave   int64  `json:"wave"`
+	// Number says how many times the topic has been hot, this time included.
+	Number    int    `json:"number"`
+	StartedAt string `json:"started_at"`
 }
 
 // PublicSourceEngagement aggregates observed engagement metrics for one platform on the public site (plan v0.9.8).
@@ -26,39 +28,11 @@ type PublicEngagement struct {
 	BySource          map[string]PublicSourceEngagement `json:"by_source" bson:"by_source"`
 }
 
-// PublicScoreWeights records the TrendScore component weights used during evaluation.
-type PublicScoreWeights struct {
-	Burst      *float64 `json:"burst" bson:"burst"`
-	Velocity   *float64 `json:"velocity" bson:"velocity"`
-	Spread     *float64 `json:"spread" bson:"spread"`
-	Coverage   *float64 `json:"coverage" bson:"coverage"`
-	Engagement *float64 `json:"engagement" bson:"engagement"`
-}
-
-// PublicTrendScore is the 0-100 TrendScore and its five 0-1 components (B, V, S, C, E).
-type PublicTrendScore struct {
-	Score      *float64            `json:"score" bson:"score"`
-	Burst      *float64            `json:"burst" bson:"burst"`
-	Velocity   *float64            `json:"velocity" bson:"velocity"`
-	Spread     *float64            `json:"spread" bson:"spread"`
-	Coverage   *float64            `json:"coverage" bson:"coverage"`
-	Engagement *float64            `json:"engagement" bson:"engagement"`
-	Weights    *PublicScoreWeights `json:"weights,omitempty" bson:"weights"`
-}
-
-// PublicSentiment holds the sentiment probability distribution across positive, neutral and negative classes.
-type PublicSentiment struct {
-	Positive float64 `json:"positive" bson:"positive"`
-	Neutral  float64 `json:"neutral" bson:"neutral"`
-	Negative float64 `json:"negative" bson:"negative"`
-}
-
-// PublicAudienceGuidance holds one audience's stance, probabilities, rationale and concrete actions.
+// PublicAudienceGuidance holds one audience's stance, rationale and concrete actions.
 type PublicAudienceGuidance struct {
-	Stance        *string            `json:"stance" bson:"stance"`
-	Probabilities map[string]float64 `json:"probabilities" bson:"probabilities"`
-	Rationale     *string            `json:"rationale" bson:"rationale"`
-	Actions       []string           `json:"actions" bson:"actions"`
+	Stance    *string  `json:"stance" bson:"stance"`
+	Rationale *string  `json:"rationale" bson:"rationale"`
+	Actions   []string `json:"actions" bson:"actions"`
 }
 
 // PublicGuidance separates Marketing and Social Management actionable guidance.
@@ -95,22 +69,16 @@ type PublicDailyCount struct {
 	Counts map[string]int64 `json:"counts"`
 }
 
-// PublicZPoint records the Poisson z-score and lifecycle status at one trend evaluation.
-type PublicZPoint struct {
-	At     string   `json:"at"`
-	Z      *float64 `json:"z"`
-	Status string   `json:"status"`
-}
-
-// PublicLifecyclePoint is one chronological point on a trend's lifecycle curve, including pre-trend buildup.
+// PublicLifecyclePoint is one run on the topic's activity curve.
 type PublicLifecyclePoint struct {
-	At               string   `json:"at"`
-	Share24h         *float64 `json:"share_24h"`
-	SmoothedShare24h *float64 `json:"smoothed_share_24h,omitempty"`
-	Status           string   `json:"status"`
+	At string `json:"at"`
+	// Posts counts the posts of the 24 hours before At.
+	Posts int64 `json:"posts"`
+	// Status is RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise.
+	Status string `json:"status"`
 }
 
-// PublicStoryEvent is one dated development of a trend's story, excluding internal run metadata.
+// PublicStoryEvent is one dated development of a topic's story, excluding internal run metadata.
 type PublicStoryEvent struct {
 	Date        *string `json:"date"`
 	Text        string  `json:"text"`
@@ -118,35 +86,35 @@ type PublicStoryEvent struct {
 	FirstSeenAt string  `json:"first_seen_at"`
 }
 
-// PublicTimelineStep is one chronological development snapshot of a trend, excluding internal model metadata.
+// PublicTimelineStep is one chronological content update of a topic, excluding internal model metadata.
 type PublicTimelineStep struct {
-	At          string   `json:"at"`
-	Status      string   `json:"status"`
-	Development *string  `json:"development"`
-	Summary     *string  `json:"summary"`
-	KeyEvents   []string `json:"key_events"`
+	At          string  `json:"at"`
+	Development *string `json:"development"`
+	Summary     *string `json:"summary"`
 }
 
 // PublicTopicCard is one topic in a ranking or list.
 type PublicTopicCard struct {
-	ShortID      string            `json:"short_id"`
-	Slug         string            `json:"slug"`
-	Name         string            `json:"name"`
-	Domain       *string           `json:"domain"`
-	Rank         *int              `json:"rank"`
-	PreviousRank *int              `json:"previous_rank"`
-	Pinned       bool              `json:"pinned"`
-	Items        int64             `json:"items"`
-	Items24h     *int64            `json:"items_24h"`
-	Score        *float64          `json:"score"`
-	Sentiment    *string           `json:"sentiment"`
-	Risk         *string           `json:"risk"`
-	Sources      map[string]int64  `json:"sources"`
-	Engagement   *PublicEngagement `json:"engagement"`
-	Trend        *PublicTrendBadge `json:"trend"`
-	Development  *string           `json:"development"`
-	Summary      *string           `json:"summary"`
-	LastSeenAt   string            `json:"last_seen_at"`
+	ShortID      string  `json:"short_id"`
+	Slug         string  `json:"slug"`
+	Name         string  `json:"name"`
+	Domain       *string `json:"domain"`
+	Rank         *int    `json:"rank"`
+	PreviousRank *int    `json:"previous_rank"`
+	Pinned       bool    `json:"pinned"`
+	// Items counts every post of the topic, Items24h those of the 24 hours before the latest evaluation.
+	Items      int64             `json:"items"`
+	Items24h   *int64            `json:"items_24h"`
+	Sentiment  *string           `json:"sentiment"`
+	Risk       *string           `json:"risk"`
+	Sources    map[string]int64  `json:"sources"`
+	Engagement *PublicEngagement `json:"engagement"`
+	Trend      *PublicTrendBadge `json:"trend"`
+	// EndedAt is when the last trend ended; null while one is open.
+	EndedAt     *string `json:"ended_at"`
+	Development *string `json:"development"`
+	Summary     *string `json:"summary"`
+	LastSeenAt  string  `json:"last_seen_at"`
 }
 
 // PublicRanking is the "Hot nhất" ranking.
@@ -157,19 +125,14 @@ type PublicRanking struct {
 	Entries             []PublicTopicCard `json:"entries"`
 }
 
-// PublicWave is one heating-up episode shown on a topic page.
-type PublicWave struct {
-	Number    int64   `json:"number"`
+// PublicTrendPeriod is one period in which the topic was hot.
+type PublicTrendPeriod struct {
+	Number    int     `json:"number"`
 	Status    string  `json:"status"`
 	StartedAt string  `json:"started_at"`
+	PeakPosts int64   `json:"peak_posts"`
 	PeakAt    *string `json:"peak_at"`
 	EndedAt   *string `json:"ended_at"`
-}
-
-// PublicPoint is the topic's item count at one evaluation.
-type PublicPoint struct {
-	At    string `json:"at"`
-	Items int64  `json:"items"`
 }
 
 // PublicEvidence is one source post: title, outlet or channel, date, interactions and the original link.
@@ -202,28 +165,20 @@ type PublicComment struct {
 // PublicTopic is the topic page.
 type PublicTopic struct {
 	PublicTopicCard
-	CreatedAt          string             `json:"created_at"`
-	Keywords           []string             `json:"keywords"`
-	KeyEvents          []string             `json:"key_events"`
-	Timeline           []PublicTimelineStep `json:"timeline"`
-	StoryEvents        []PublicStoryEvent   `json:"story_events"`
-	Entities           []string             `json:"entities"`
-	SentimentBreakdown *PublicSentiment   `json:"sentiment_breakdown"`
-	LatestScore        *PublicTrendScore  `json:"latest_score"`
-	Guidance           *PublicGuidance    `json:"guidance"`
-	Recommendations    []string           `json:"recommendations"`
-	Dynamics           *PublicDynamics    `json:"dynamics"`
-	Waves              []PublicWave       `json:"waves"`
-	Volume             []PublicPoint      `json:"volume"`
-	Daily              []PublicDailyCount     `json:"daily"`
-	ZSeries            []PublicZPoint         `json:"z_series"`
-	Lifecycle          []PublicLifecyclePoint `json:"lifecycle"`
-	PreTrendShare      *float64               `json:"pre_trend_share,omitempty"`
-	EndLevel           *float64               `json:"end_level,omitempty"`
-	Evidence           []PublicEvidence       `json:"evidence"`
-	Comments           []PublicComment    `json:"comments"`
-	Related            []PublicTopicLink  `json:"related"`
-	RedirectTo         *PublicTopicLink   `json:"redirect_to"`
+	CreatedAt   string                 `json:"created_at"`
+	KeyEvents   []string               `json:"key_events"`
+	Timeline    []PublicTimelineStep   `json:"timeline"`
+	StoryEvents []PublicStoryEvent     `json:"story_events"`
+	Entities    []string               `json:"entities"`
+	Guidance    *PublicGuidance        `json:"guidance"`
+	Dynamics    *PublicDynamics        `json:"dynamics"`
+	Trends      []PublicTrendPeriod    `json:"trends"`
+	Daily       []PublicDailyCount     `json:"daily"`
+	Lifecycle   []PublicLifecyclePoint `json:"lifecycle"`
+	Evidence    []PublicEvidence       `json:"evidence"`
+	Comments    []PublicComment        `json:"comments"`
+	Related     []PublicTopicLink      `json:"related"`
+	RedirectTo  *PublicTopicLink       `json:"redirect_to"`
 }
 
 // ArchiveFilter filters and sorts the public Explore / Archive listing.
@@ -272,7 +227,6 @@ type AdminTopicRow struct {
 	Slug         string            `json:"slug"`
 	Name         string            `json:"name"`
 	Domain       *string           `json:"domain"`
-	Category     string            `json:"category"`
 	Decision     Decision          `json:"decision"`
 	Publication  *Publication      `json:"publication"`
 	Rank         *int              `json:"rank"`

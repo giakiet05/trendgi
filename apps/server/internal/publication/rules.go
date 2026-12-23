@@ -10,7 +10,9 @@ import (
 
 // Facts are the inputs Visible needs about one topic.
 type Facts struct {
-	Category      string
+	// Written is false until the topic has a summary; Rated until it has a risk level.
+	Written       bool
+	Rated         bool
 	Hidden        bool
 	Absorbed      bool
 	Domain        *string
@@ -28,19 +30,16 @@ type Decision struct {
 
 // Visible applies ADR-0046 section 7 to one topic: only topics that became a trend are ever public.
 //
-// Order matters: topics that are never public (noise, not analyzed, hidden in admin, absorbed, hidden by an
-// admin, never a trend) come first; a topic whose trend ended goes to the archive; a topic with an open trend
-// is ranked unless it needs review (Drama, HIGH risk), which an admin approval skips.
+// Order matters: topics that are never public (hidden in admin, absorbed, hidden by an admin, never a trend)
+// come first. A topic without content or risk level (the LLM is off or failed) waits for an admin while it is
+// hot, because nothing has checked it. A topic whose trend ended goes to the archive; a topic with an open
+// trend is ranked unless it needs review (Drama, HIGH risk). An admin approval skips every review.
 //
-// @param facts the topic's category, admin state and trend state.
+// @param facts the topic's content, admin and trend state.
 // @param rules the current public site rules.
 // @returns the placement and the reason code.
 func Visible(facts Facts, rules Rules) Decision {
 	switch {
-	case facts.Category == "NOISE":
-		return Decision{PlacementHidden, "noise"}
-	case facts.Category == "UNANALYZED":
-		return Decision{PlacementHidden, "unanalyzed"}
 	case facts.Hidden:
 		return Decision{PlacementHidden, "hidden_in_admin"}
 	case facts.Absorbed:
@@ -49,12 +48,18 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementHidden, "hidden_by_admin"}
 	case !facts.HadTrend && !facts.HasOpenTrend:
 		return Decision{PlacementHidden, "no_trend"}
+	case !facts.HasOpenTrend && !facts.Written && facts.Mode != ModeApproved:
+		return Decision{PlacementHidden, "unanalyzed"}
 	case !facts.HasOpenTrend && rules.ArchiveEnabled:
 		return Decision{PlacementArchiveOnly, "trend_ended"}
 	case !facts.HasOpenTrend:
 		return Decision{PlacementHidden, "trend_ended"}
 	case facts.Mode == ModeApproved:
 		return Decision{PlacementRanked, "approved"}
+	case !facts.Written:
+		return Decision{PlacementPending, "unanalyzed"}
+	case !facts.Rated:
+		return Decision{PlacementPending, "risk_unknown"}
 	case facts.Domain != nil && *facts.Domain == DomainDrama:
 		return Decision{PlacementPending, "drama_review"}
 	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH" && rules.HighRisk == HighRiskHide:
@@ -73,13 +78,13 @@ type RankEntry struct {
 	Items        int64
 }
 
-// RankHot orders topics by item count at the latest evaluation and compares with the previous one.
+// RankHot orders topics by their posts of the last 24 hours and compares with the previous evaluation.
 //
 // Ties keep a stable order by topic ID. Every current topic is ranked, a trend with no posts in the latest
 // window included (last). A topic with no posts in the previous evaluation has no PreviousRank (shown as "new").
 //
-// @param current item counts per topic at the latest evaluation, already limited to eligible topics.
-// @param previous item counts per topic at the previous evaluation (may be empty).
+// @param current posts of the last 24 hours per topic at the latest evaluation, already limited to eligible topics.
+// @param previous the same counts at the previous evaluation (may be empty).
 // @returns the entries, best first.
 func RankHot(current, previous map[string]int64) []RankEntry {
 	order := func(counts map[string]int64, keepZero bool) []string {

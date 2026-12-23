@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -138,7 +139,8 @@ type stubReader struct {
 	scraperFailure  map[string]*FailureAlert
 	backupFailure   map[string]*FailureAlert
 	liveRuns        map[string]bool
-	hotTrends       []NewTrendAlert
+	openTrends      []TrendAlert
+	cooledTrends    []TrendAlert
 }
 
 func (r *stubReader) BuildDigest(context.Context, time.Time) (DigestSummary, error) {
@@ -156,9 +158,18 @@ func (r *stubReader) GetBackupFailure(_ context.Context, runID string) (*Failure
 func (r *stubReader) IsLivePipelineRun(_ context.Context, runID string) (bool, error) {
 	return r.liveRuns[runID], nil
 }
-func (r *stubReader) ListLiveHotTrends(context.Context) ([]NewTrendAlert, error) {
-	return r.hotTrends, nil
+func (r *stubReader) ListOpenTrends(context.Context) ([]TrendAlert, error) { return r.openTrends, nil }
+
+func (r *stubReader) ListCooledTrends(_ context.Context, ids []string) ([]TrendAlert, error) {
+	cooled := []TrendAlert{}
+	for _, trend := range r.cooledTrends {
+		if slices.Contains(ids, trend.ID) {
+			cooled = append(cooled, trend)
+		}
+	}
+	return cooled, nil
 }
+
 
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -327,15 +338,14 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 	settings.Digest = DigestSchedule{Enabled: true, AnchorTime: "08:00", IntervalMinutes: 1440, Timezone: "Asia/Ho_Chi_Minh"}
 	store := newMemoryStore(settings)
 	email := &fakeNotifier{channel: ChannelEmail, configured: true}
-	score := 0.87
 	reader := &stubReader{digest: DigestSummary{
 		PostsLast24h: 1042, PostsPrev24h: 900,
 		Scrapers: []DigestScraperActivity{
 			{Source: "facebook", Posts24h: 374, Runs24h: 2, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 			{Source: "threads", Posts24h: 0, Runs24h: 0, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 		},
-		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, StableTrends: 1,
-		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "STABLE", TrendScore: &score}},
+		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, FallingTrends: 1,
+		TopTrends: []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "FALLING", Posts24h: 1204}},
 		ActiveKeywords: 15, ActivatedKeywords24h: 4, ArchivedKeywords24h: 2, PendingProposals: 3,
 		LatestBackupStatus: "SUCCEEDED",
 	}}
@@ -383,8 +393,8 @@ func TestServiceFailureCooldownAndNewTrendDedup(t *testing.T) {
 			"s-auth-1": {Kind: "scraper", RunID: "s-auth-1", Source: "FACEBOOK", Status: "AUTH_REQUIRED", Message: "Cookie expired"},
 		},
 		liveRuns: map[string]bool{"p-ok-1": true, "p-ok-2": true},
-		hotTrends: []NewTrendAlert{
-			{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "RISING", Summary: "Growing fast"},
+		openTrends: []TrendAlert{
+			{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "RISING", Summary: "Growing fast", Posts24h: 52},
 		},
 	}
 
@@ -409,16 +419,34 @@ func TestServiceFailureCooldownAndNewTrendDedup(t *testing.T) {
 		t.Fatalf("expected alert after cooldown expiry, got %d", tg.count())
 	}
 
-	// New trend alert sends once for RISING, skips repeat RISING, sends again when promoted to STABLE.
-	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-1", Status: "COMPLETED"})
-	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-2", Status: "COMPLETED"})
-	if tg.count() != 4 {
-		t.Fatalf("expected single new-trend notification, got %d", tg.count())
+	// A trend is announced once when it opens and once when it ends; a change of direction stays silent.
+	complete := func(runID string) {
+		svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: runID, Status: "COMPLETED"})
 	}
-	reader.hotTrends = []NewTrendAlert{{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "STABLE"}}
-	svc.handleEvent(context.Background(), events.Event{Type: events.TypePipelineRun, ID: "p-ok-2", Status: "COMPLETED"})
-	if tg.count() != 5 {
-		t.Fatalf("expected notification on RISING -> STABLE promotion, got %d", tg.count())
+	complete("p-ok-1")
+	complete("p-ok-2")
+	if last := tg.sent[len(tg.sent)-1].msg; tg.count() != 4 || !strings.Contains(last.Subject, "New trend: Story 1") || !strings.Contains(last.Body, "[RISING, 52 posts in 24h] Story 1") {
+		t.Fatalf("expected single new-trend notification, got %d: %+v", tg.count(), last)
+	}
+	reader.openTrends[0].Status = "FALLING"
+	complete("p-ok-2")
+	if tg.count() != 4 {
+		t.Fatalf("a falling trend must not notify again, got %d", tg.count())
+	}
+	reader.openTrends = nil
+	reader.cooledTrends = []TrendAlert{{ID: "tr1", TopicID: "tp1", Title: "Story 1", Status: "ENDED", PeakPosts: 61}}
+	complete("p-ok-1")
+	complete("p-ok-2")
+	if last := tg.sent[len(tg.sent)-1].msg; tg.count() != 5 || !strings.Contains(last.Subject, "Trend ended: Story 1") || !strings.Contains(last.Body, "peak 61 posts") {
+		t.Fatalf("expected one ended-trend notification, got %d: %+v", tg.count(), last)
+	}
+	// A trend an admin dismissed leaves the dedup map without a message.
+	reader.openTrends = []TrendAlert{{ID: "tr2", Title: "Story 2", Status: "RISING"}}
+	complete("p-ok-1")
+	reader.openTrends = nil
+	complete("p-ok-2")
+	if tg.count() != 6 || len(store.settings.LastNotifiedTrends) != 0 {
+		t.Fatalf("dismissed trend: %d messages, map %v", tg.count(), store.settings.LastNotifiedTrends)
 	}
 }
 

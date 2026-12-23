@@ -94,13 +94,9 @@ func FormatDigestMessage(summary DigestSummary, timezone, publicURL string) Mess
 	fmt.Fprintf(&b, "- Active live topics: %d\n\n", summary.ActiveTopics)
 
 	b.WriteString("Trends\n")
-	fmt.Fprintf(&b, "- Open trends: %d (RISING: %d, STABLE: %d)\n", summary.OpenTrends, summary.RisingTrends, summary.StableTrends)
+	fmt.Fprintf(&b, "- Open trends: %d (RISING: %d, FALLING: %d)\n", summary.OpenTrends, summary.RisingTrends, summary.FallingTrends)
 	for i, trend := range summary.TopTrends {
-		scoreText := ""
-		if trend.TrendScore != nil {
-			scoreText = fmt.Sprintf(", score %.2f", *trend.TrendScore)
-		}
-		fmt.Fprintf(&b, "  %d. [%s%s] %s\n", i+1, trend.Status, scoreText, truncateRunes(trend.Title, 100))
+		fmt.Fprintf(&b, "  %d. [%s, %s posts in 24h] %s\n", i+1, trend.Status, formatInt(trend.Posts24h), truncateRunes(trend.Title, 100))
 	}
 	b.WriteString("\n")
 
@@ -156,26 +152,38 @@ func FormatFailureAlertMessage(alert FailureAlert, publicURL string) Message {
 	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
 }
 
-// FormatNewTrendMessage builds a grouped alert for live trends that entered RISING or STABLE.
-func FormatNewTrendMessage(trends []NewTrendAlert, publicURL string, occurredAt time.Time) Message {
-	subject := fmt.Sprintf("%s %d trend(s) RISING/STABLE", brandPrefix, len(trends))
-	if len(trends) == 1 {
-		subject = fmt.Sprintf("%s Trend %s: %s", brandPrefix, trends[0].Status, truncateRunes(trends[0].Title, 80))
+// FormatTrendMessage builds one grouped message for the live trends a run opened and ended.
+func FormatTrendMessage(opened, ended []TrendAlert, publicURL string, occurredAt time.Time) Message {
+	subject := fmt.Sprintf("%s %d new trend(s), %d ended", brandPrefix, len(opened), len(ended))
+	switch {
+	case len(opened) == 1 && len(ended) == 0:
+		subject = fmt.Sprintf("%s New trend: %s", brandPrefix, truncateRunes(opened[0].Title, 80))
+	case len(opened) == 0 && len(ended) == 1:
+		subject = fmt.Sprintf("%s Trend ended: %s", brandPrefix, truncateRunes(ended[0].Title, 80))
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Detected at: %s\n\n", formatTime(occurredAt, defaultDisplayLocation))
-	for i, trend := range trends {
-		scoreText := ""
-		if trend.TrendScore != nil {
-			scoreText = fmt.Sprintf(" (score %.2f)", *trend.TrendScore)
-		}
-		fmt.Fprintf(&b, "%d. [%s%s] %s\n", i+1, trend.Status, scoreText, trend.Title)
-		if summary := strings.TrimSpace(trend.Summary); summary != "" {
-			fmt.Fprintf(&b, "   %s\n", truncateRunes(summary, 220))
-		}
+	fmt.Fprintf(&b, "Detected at: %s\n", formatTime(occurredAt, defaultDisplayLocation))
+	link := func(trend TrendAlert) {
 		if link := dashboardURL(publicURL, "/admin/trends/"+trend.ID); link != "" {
 			fmt.Fprintf(&b, "   Link: %s\n", link)
 		}
+	}
+	if len(opened) > 0 {
+		b.WriteString("\nNew trends\n")
+	}
+	for i, trend := range opened {
+		fmt.Fprintf(&b, "%d. [%s, %s posts in 24h] %s\n", i+1, trend.Status, formatInt(trend.Posts24h), trend.Title)
+		if summary := strings.TrimSpace(trend.Summary); summary != "" {
+			fmt.Fprintf(&b, "   %s\n", truncateRunes(summary, 220))
+		}
+		link(trend)
+	}
+	if len(ended) > 0 {
+		b.WriteString("\nEnded trends\n")
+	}
+	for i, trend := range ended {
+		fmt.Fprintf(&b, "%d. [peak %s posts in 24h] %s\n", i+1, formatInt(trend.PeakPosts), trend.Title)
+		link(trend)
 	}
 	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
 }

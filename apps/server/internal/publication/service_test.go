@@ -20,7 +20,9 @@ type fakeStore struct {
 	trends   []TrendRecord
 	evals    Evaluations
 	evidence []EvidenceRecord
-	volume   []VolumePoint
+	daily    []PublicDailyCount
+	activity []PublicLifecyclePoint
+	timeline []PublicTimelineStep
 	counts   map[string]int64
 	actions  []string
 	failWith error
@@ -40,11 +42,20 @@ func (f *fakeStore) Trends(context.Context, []string) ([]TrendRecord, error) {
 func (f *fakeStore) Evaluations(context.Context, []string) (Evaluations, error) {
 	return f.evals, f.failWith
 }
-func (f *fakeStore) Volume(context.Context, string, time.Time) ([]VolumePoint, error) {
-	return f.volume, f.failWith
+func (f *fakeStore) DailyCounts(context.Context, string) ([]PublicDailyCount, error) {
+	return f.daily, f.failWith
 }
-func (f *fakeStore) Evidence(_ context.Context, _ []string, limit int) ([]EvidenceRecord, error) {
-	return f.evidence[:min(limit, len(f.evidence))], f.failWith
+func (f *fakeStore) LifecycleSeries(context.Context, string) ([]PublicLifecyclePoint, error) {
+	return f.activity, f.failWith
+}
+func (f *fakeStore) Timeline(context.Context, string) ([]PublicTimelineStep, error) {
+	return f.timeline, f.failWith
+}
+func (f *fakeStore) Evidence(_ context.Context, documentIDs []string, limit int) ([]EvidenceRecord, error) {
+	if len(documentIDs) == 0 {
+		return []EvidenceRecord{}, f.failWith
+	}
+	return slices.Clone(f.evidence[:min(limit, len(f.evidence))]), f.failWith
 }
 func (f *fakeStore) SourceCountsBetween(context.Context, time.Time, time.Time) (map[string]int64, error) {
 	return f.counts, f.failWith
@@ -66,34 +77,43 @@ func (f *fakeStore) SetPublication(_ context.Context, topicID string, next Publi
 
 var evaluatedAt = time.Date(2026, 12, 5, 7, 0, 0, 0, time.UTC)
 
-// topic builds an analyzed live topic.
-func topic(id, name string, keywords ...string) TopicRecord {
-	return TopicRecord{ID: id, Name: "kw", AnalysisName: ptr(name), Scope: ptr("EVENT"), Summary: ptr("Tóm tắt chủ đề " + name),
-		Keywords: keywords, Sources: map[string]int64{"news": 3, "tiktok": 2}, CreatedAt: evaluatedAt.Add(-72 * time.Hour),
+// topic builds a live topic the LLM has written and rated.
+func topic(id, name string) TopicRecord {
+	return TopicRecord{ID: id, Name: name, Summary: ptr("Tóm tắt chủ đề " + name), Risk: ptr("LOW"), Sentiment: ptr("NEUTRAL"),
+		Sources: map[string]int64{"news": 3, "tiktok": 2}, CreatedAt: evaluatedAt.Add(-72 * time.Hour),
 		LastSeenAt: evaluatedAt, DocumentIDs: []string{"doc-1"}}
 }
 
 // newFixture builds a store with five topics covering the main placements.
 func newFixture() *fakeStore {
-	vang := topic("aaaa1111-0000-5000-8000-000000000001", "Giá vàng nhẫn lập đỉnh", "vàng", "giá")
-	mua := topic("bbbb2222-0000-5000-8000-000000000002", "Mưa lớn gây ngập TP.HCM", "mưa", "ngập")
+	vang := topic("aaaa1111-0000-5000-8000-000000000001", "Giá vàng nhẫn lập đỉnh")
+	vang.Domain, vang.Subject = ptr("ECONOMY"), ptr("vàng nhẫn")
+	mua := topic("bbbb2222-0000-5000-8000-000000000002", "Mưa lớn gây ngập TP.HCM")
+	mua.Development, mua.KeyPoints, mua.Sentiment = ptr("Mưa trở lại giờ tan tầm"), []string{"Ngập ở Bình Thạnh"}, ptr("NEGATIVE")
+	mua.Entities = []string{"Bình Thạnh", "Nguyễn Văn A"}
+	mua.Events = []StoryEventRecord{{Date: ptr("2026-12-04"), Text: "Triều cường đạt đỉnh", Major: true, FirstSeenAt: evaluatedAt}}
+	mua.Guidance = &PublicGuidance{Marketing: &PublicAudienceGuidance{Stance: ptr("AVOID"), Actions: []string{"Tạm hoãn bài quảng cáo"}}}
+	mua.Dynamics = &PublicDynamics{Posts: 412, SourceShares: map[string]float64{"news": 1}, Windows: []PublicDynamicsWindow{}}
 	risky := topic("cccc3333-0000-5000-8000-000000000003", "Tai nạn liên hoàn trên cao tốc")
+	risky.Risk = ptr("HIGH")
 	drama := topic("dddd4444-0000-5000-8000-000000000004", "Phát ngôn trên livestream của một nghệ sĩ")
 	drama.Domain = ptr(DomainDrama)
-	quiet := topic("eeee5555-0000-5000-8000-000000000005", "Giá vàng miếng", "vàng")
+	quiet := topic("eeee5555-0000-5000-8000-000000000005", "Giá vàng miếng")
+	quiet.Domain = ptr("ECONOMY")
 	return &fakeStore{
 		rules:  DefaultRules(),
 		topics: []TopicRecord{vang, mua, risky, drama, quiet},
+		// Newest start first, as the store returns them.
 		trends: []TrendRecord{
-			{ID: "t-mua", TopicID: mua.ID, Status: "RISING", CreatedAt: evaluatedAt.Add(-30 * time.Hour), UpdatedAt: evaluatedAt,
-				Development: ptr("Đợt 2: mưa trở lại giờ tan tầm"), Summary: ptr("Mưa trái mùa gây ngập."), KeyEvents: []string{"Ngập ở Bình Thạnh"},
-				Entities: []string{"Bình Thạnh", "Nguyễn Văn A"}, SentimentChoice: ptr("NEGATIVE"), Risk: ptr("LOW"), EvidenceIDs: []string{"doc-9"},
-				Waves: []WaveRecord{{Wave: 1, StartedAt: evaluatedAt.Add(-30 * time.Hour), PeakAt: ptr(evaluatedAt.Add(-25 * time.Hour))}, {Wave: 2, StartedAt: evaluatedAt.Add(-10 * time.Hour)}}},
-			{ID: "t-risky", TopicID: risky.ID, Status: "STABLE", CreatedAt: evaluatedAt.Add(-5 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("HIGH")},
-			{ID: "t-quiet-old", TopicID: quiet.ID, Status: "ENDED", CreatedAt: evaluatedAt.Add(-200 * time.Hour), UpdatedAt: evaluatedAt.Add(-150 * time.Hour)},
-			{ID: "t-dismissed", TopicID: vang.ID, Status: "DISMISSED", Dismissed: true, CreatedAt: evaluatedAt.Add(-3 * time.Hour), UpdatedAt: evaluatedAt},
-			{ID: "t-vang", TopicID: vang.ID, Status: "STABLE", CreatedAt: evaluatedAt.Add(-8 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
-			{ID: "t-drama", TopicID: drama.ID, Status: "RISING", CreatedAt: evaluatedAt.Add(-4 * time.Hour), UpdatedAt: evaluatedAt, Risk: ptr("LOW")},
+			{ID: "t-dismissed", TopicID: vang.ID, Status: "DISMISSED", Dismissed: true, StartedAt: evaluatedAt.Add(-3 * time.Hour), UpdatedAt: evaluatedAt},
+			{ID: "t-drama", TopicID: drama.ID, Status: "RISING", StartedAt: evaluatedAt.Add(-4 * time.Hour), UpdatedAt: evaluatedAt},
+			{ID: "t-risky", TopicID: risky.ID, Status: "FALLING", StartedAt: evaluatedAt.Add(-5 * time.Hour), UpdatedAt: evaluatedAt},
+			{ID: "t-vang", TopicID: vang.ID, Status: "FALLING", StartedAt: evaluatedAt.Add(-8 * time.Hour), UpdatedAt: evaluatedAt},
+			{ID: "t-mua", TopicID: mua.ID, Status: "RISING", StartedAt: evaluatedAt.Add(-10 * time.Hour), UpdatedAt: evaluatedAt, PeakPosts: 300, PeakAt: ptr(evaluatedAt)},
+			{ID: "t-mua-1", TopicID: mua.ID, Status: "ENDED", StartedAt: evaluatedAt.Add(-120 * time.Hour), UpdatedAt: evaluatedAt.Add(-60 * time.Hour),
+				EndedAt: ptr(evaluatedAt.Add(-60 * time.Hour)), PeakPosts: 88, PeakAt: ptr(evaluatedAt.Add(-100 * time.Hour))},
+			{ID: "t-quiet-old", TopicID: quiet.ID, Status: "ENDED", StartedAt: evaluatedAt.Add(-200 * time.Hour), UpdatedAt: evaluatedAt.Add(-150 * time.Hour),
+				EndedAt: ptr(evaluatedAt.Add(-150 * time.Hour))},
 		},
 		evals: Evaluations{At: evaluatedAt, HasEvaluated: true, PreviousAt: ptr(evaluatedAt.Add(-6 * time.Hour)),
 			Current:  map[string]int64{vang.ID: 120, mua.ID: 300, risky.ID: 80, drama.ID: 60, quiet.ID: 4},
@@ -102,8 +122,10 @@ func newFixture() *fakeStore {
 			{Source: "news", URL: "https://vnexpress.net/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập"), Likes: ptr(int64(10))},
 			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường ngập"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
 		},
-		volume: []VolumePoint{{At: evaluatedAt.Add(-6 * time.Hour), Items: 90}, {At: evaluatedAt, Items: 300}},
-		counts: map[string]int64{"news": 10},
+		daily:    []PublicDailyCount{{Date: "2026-12-05", Counts: map[string]int64{"news": 12}}},
+		activity: []PublicLifecyclePoint{{At: timeText(evaluatedAt), Posts: 300, Status: "RISING"}},
+		timeline: []PublicTimelineStep{{At: timeText(evaluatedAt), Development: ptr("Mưa trở lại giờ tan tầm")}},
+		counts:   map[string]int64{"news": 10},
 	}
 }
 
@@ -131,14 +153,14 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 		t.Fatalf("ranking = %v; Drama must wait, the quiet topic stays off, HIGH risk publishes by default", names)
 	}
 	first := ranking.Entries[0]
-	if *first.Rank != 1 || *first.PreviousRank != 2 || first.Trend == nil || first.Trend.Status != "RISING" || first.Trend.Wave != 2 {
+	if *first.Rank != 1 || *first.PreviousRank != 2 || first.Trend == nil || first.Trend.Status != "RISING" || first.Trend.Number != 2 || *first.Items24h != 300 || first.Items != 412 || first.EndedAt != nil {
 		t.Fatalf("first entry = %+v", first)
 	}
-	if first.Development == nil || *first.Development != "Đợt 2: mưa trở lại giờ tan tầm" || first.Slug != "mua-lon-gay-ngap-tp-hcm" {
+	if first.Development == nil || *first.Development != "Mưa trở lại giờ tan tầm" || first.Slug != "mua-lon-gay-ngap-tp-hcm" {
 		t.Fatalf("first entry story = %+v", first)
 	}
-	if ranking.Entries[1].Trend == nil || ranking.Entries[1].Trend.Status != "STABLE" {
-		t.Fatalf("badge = %+v, want the open STABLE trend, never the dismissed one", ranking.Entries[1].Trend)
+	if ranking.Entries[1].Trend == nil || ranking.Entries[1].Trend.Status != "FALLING" || ranking.Entries[1].Trend.Number != 1 {
+		t.Fatalf("badge = %+v, want the open trend, never the dismissed one", ranking.Entries[1].Trend)
 	}
 	if ranking.EvaluatedAt == nil || *ranking.EvaluatedAt != "2026-12-05T07:00:00Z" {
 		t.Fatalf("evaluated at = %v", ranking.EvaluatedAt)
@@ -153,7 +175,6 @@ func TestTopicsThatNeverTrendedStayOff(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
 	busy := topic("12345678-0000-5000-8000-000000000009", "Bản tin thời sự tổng hợp")
-	busy.Scope = ptr("GENERAL")
 	store.topics = append(store.topics, busy)
 	store.evals.Current[busy.ID] = 5000
 	service := newTestService(t, store)
@@ -246,7 +267,7 @@ func TestPinLimit(t *testing.T) {
 	for i := range 4 {
 		extra := topic(strings.Repeat(string(rune('1'+i)), 8)+"-0000-5000-8000-000000000000", "Chủ đề phụ")
 		store.topics = append(store.topics, extra)
-		store.trends = append(store.trends, TrendRecord{ID: "t-extra-" + extra.ID, TopicID: extra.ID, Status: "RISING", CreatedAt: evaluatedAt, UpdatedAt: evaluatedAt})
+		store.trends = append(store.trends, TrendRecord{ID: "t-extra-" + extra.ID, TopicID: extra.ID, Status: "RISING", StartedAt: evaluatedAt, UpdatedAt: evaluatedAt})
 		store.evals.Current[extra.ID] = 50
 	}
 	service := newTestService(t, store)
@@ -268,8 +289,9 @@ func TestTopicPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Waves) != 2 || page.Waves[0].Status != "ENDED" || page.Waves[1].Status != "RISING" || page.Waves[0].PeakAt == nil {
-		t.Fatalf("waves = %+v", page.Waves)
+	if len(page.Trends) != 2 || page.Trends[0].Status != "ENDED" || page.Trends[0].PeakPosts != 88 || page.Trends[0].EndedAt == nil ||
+		page.Trends[1].Number != 2 || page.Trends[1].Status != "RISING" || page.Trends[1].EndedAt != nil {
+		t.Fatalf("trends = %+v", page.Trends)
 	}
 	if !slices.Equal(page.Entities, []string{"Bình Thạnh"}) || page.Sentiment == nil || *page.Sentiment != "NEGATIVE" {
 		t.Fatalf("story = %+v / %v", page.Entities, page.Sentiment)
@@ -280,11 +302,12 @@ func TestTopicPage(t *testing.T) {
 	if page.Evidence[0].Interactions == nil || *page.Evidence[0].Interactions != 10 || page.Evidence[1].Interactions != nil {
 		t.Fatalf("interactions = %v / %v", page.Evidence[0].Interactions, page.Evidence[1].Interactions)
 	}
-	if len(page.Volume) != 2 {
-		t.Fatalf("volume = %+v", page.Volume)
+	if len(page.Daily) != 1 || len(page.Lifecycle) != 1 || len(page.Timeline) != 1 || len(page.StoryEvents) != 1 || page.Guidance == nil || page.Dynamics == nil {
+		t.Fatalf("detail = %+v", page)
 	}
 	quietPage, err := service.Topic(ctx, "eeee5555")
-	if err != nil || len(quietPage.Waves) != 1 || quietPage.Waves[0].EndedAt == nil {
+	if err != nil || len(quietPage.Trends) != 1 || quietPage.Trends[0].EndedAt == nil || quietPage.Trend != nil || quietPage.EndedAt == nil ||
+		len(quietPage.Related) != 1 || quietPage.Related[0].ShortID != "aaaa1111" {
 		t.Fatalf("archived topic page = %+v, %v", quietPage, err)
 	}
 	for _, short := range []string{"dddd4444", "ffffffff", "../x"} {
@@ -328,6 +351,10 @@ func TestArchiveDaySitemapAndStats(t *testing.T) {
 	if err != nil || searched.Total != 1 || searched.Entries[0].Name != "Giá vàng nhẫn lập đỉnh" {
 		t.Fatalf("archive query = %+v, %v", searched, err)
 	}
+	bySubject, err := service.Archive(ctx, ArchiveFilter{Query: "bình thạnh"}, 1)
+	if err != nil || bySubject.Total != 1 || bySubject.Entries[0].ShortID != "bbbb2222" {
+		t.Fatalf("archive entity query = %+v, %v", bySubject, err)
+	}
 	day, err := service.Day(ctx, time.Date(2026, 12, 5, 0, 0, 0, 0, vietnam), 1)
 	if err != nil || day.Total != 3 {
 		t.Fatalf("day = %+v, %v", day, err)
@@ -357,17 +384,14 @@ func TestStorageErrorsPropagate(t *testing.T) {
 // allowedKeys is the ADR-0046 allowlist of JSON keys a public response may contain.
 var allowedKeys = map[string]bool{
 	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true, "items_24h": true,
-	"sources": true, "trend": true, "status": true, "wave": true, "development": true, "summary": true, "last_seen_at": true,
-	"created_at": true, "keywords": true, "key_events": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "waves": true, "number": true, "started_at": true,
-	"peak_at": true, "ended_at": true, "volume": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
+	"sources": true, "trend": true, "trends": true, "status": true, "development": true, "summary": true, "last_seen_at": true,
+	"created_at": true, "key_events": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "number": true, "started_at": true,
+	"peak_at": true, "peak_posts": true, "ended_at": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
-	"score": true, "latest_score": true, "burst": true, "velocity": true, "spread": true, "coverage": true, "weights": true,
-	"sentiment_breakdown": true, "positive": true, "neutral": true, "negative": true, "risk": true,
-	"guidance": true, "marketing": true, "social_management": true, "stance": true, "probabilities": true, "rationale": true, "actions": true, "recommendations": true,
+	"risk": true, "guidance": true, "marketing": true, "social_management": true, "stance": true, "rationale": true, "actions": true,
 	"dynamics": true, "window_hours": true, "first_post_at": true, "first_source": true, "channels": true, "outside_seed_share": true, "top_channels_share": true, "source_shares": true, "windows": true, "start": true, "new_channels": true,
-	"daily": true, "counts": true, "z_series": true, "z": true,
-	"lifecycle": true, "share_24h": true, "pre_trend_share": true, "end_level": true,
+	"daily": true, "counts": true, "lifecycle": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,
 	// Source keys appear as map keys under "sources".
 	"news": true, "tiktok": true, "youtube": true, "facebook": true, "threads": true,
@@ -392,7 +416,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
 	// Fill every sensitive field the store can carry; none of it may reach a public response.
-	store.trends[0].Risk = ptr("MEDIUM")
+	store.topics[1].Risk = ptr("MEDIUM")
 	store.evidence[1].Followers = ptr(int64(500_000))
 	store.topics[1].Publication = &Publication{Mode: ModeApproved, By: "admin@example.com", HiddenReason: ptr("internal note")}
 	service := newTestService(t, store)
@@ -406,7 +430,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range []string{"admin@example.com", "internal note", "publication", "on_story"} {
+		for _, secret := range []string{"admin@example.com", "internal note", "publication", "doc-1"} {
 			if strings.Contains(string(raw), secret) {
 				t.Errorf("%s response leaks %q", name, secret)
 			}
@@ -425,46 +449,23 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 	}
 }
 
-func TestArchivedRevertedGeneralTopicPreservesEndedTrendTitle(t *testing.T) {
+// TestTopicsWithoutLLMContentWaitForReview covers runs with the LLM off: hot topics queue, and an approval publishes them.
+func TestTopicsWithoutLLMContentWaitForReview(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
-	reverted := topic("ffff6666-0000-5000-8000-000000000006", "Âm nhạc", "sơn tùng", "mv")
-	reverted.Scope = ptr("GENERAL")
-	overridden := topic("ffff7777-0000-5000-8000-000000000007", "Thị trường ô tô", "outlander")
-	overridden.Scope = ptr("GENERAL")
-	overridden.NameOverride = ptr("Tiêu đề admin chốt")
-	store.topics = append(store.topics, reverted, overridden)
-	store.trends = append(store.trends,
-		TrendRecord{
-			ID: "t-mv", TopicID: reverted.ID, Title: "MV SUPERCAR của Sơn Tùng M-TP",
-			Status: "ENDED", CreatedAt: evaluatedAt.Add(-48 * time.Hour), UpdatedAt: evaluatedAt.Add(-12 * time.Hour),
-		},
-		TrendRecord{
-			ID: "t-car", TopicID: overridden.ID, Title: "Mitsubishi Outlander thế hệ mới",
-			Status: "ENDED", CreatedAt: evaluatedAt.Add(-48 * time.Hour), UpdatedAt: evaluatedAt.Add(-12 * time.Hour),
-		},
-	)
+	store.topics[1].Summary, store.topics[1].Risk, store.topics[1].Sentiment = nil, nil, nil
 	service := newTestService(t, store)
-
-	archive, err := service.Archive(ctx, ArchiveFilter{Status: "ENDED"}, 1)
-	if err != nil {
-		t.Fatal(err)
+	pending, err := service.AdminTopics(ctx, ViewPending)
+	if err != nil || len(pending) != 2 || !slices.ContainsFunc(pending, func(row AdminTopicRow) bool { return row.ShortID == "bbbb2222" && row.Decision.Reason == "unanalyzed" }) {
+		t.Fatalf("pending = %+v, %v", pending, err)
 	}
-	namesByShort := map[string]string{}
-	for _, entry := range archive.Entries {
-		namesByShort[entry.ShortID] = entry.Name
+	if _, err := service.Topic(ctx, "bbbb2222"); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("unreviewed topic page = %v", err)
 	}
-	if got := namesByShort["ffff6666"]; got != "MV SUPERCAR của Sơn Tùng M-TP" {
-		t.Fatalf("archived reverted GENERAL topic name = %q, want ended trend title", got)
+	if row, err := service.Apply(ctx, store.topics[1].ID, ActionApprove, "", ""); err != nil || row.Decision.Placement != PlacementRanked {
+		t.Fatalf("approve = %+v, %v", row, err)
 	}
-	if got := namesByShort["ffff7777"]; got != "Tiêu đề admin chốt" {
-		t.Fatalf("manual NameOverride must win, got %q", got)
-	}
-	page, err := service.Topic(ctx, "ffff6666")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if page.Name != "MV SUPERCAR của Sơn Tùng M-TP" || page.Slug != "mv-supercar-cua-son-tung-m-tp" {
-		t.Fatalf("detail page = %q / %q", page.Name, page.Slug)
+	if page, err := service.Topic(ctx, "bbbb2222"); err != nil || page.Name != "Mưa lớn gây ngập TP.HCM" {
+		t.Fatalf("approved topic page = %+v, %v", page, err)
 	}
 }

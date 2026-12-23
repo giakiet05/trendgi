@@ -133,8 +133,8 @@ func (r *DocumentRepository) topicNames(ctx context.Context, decisions map[int]m
 
 // runTrend is the trend of one topic as a run left it.
 type runTrend struct {
-	ID     string `bson:"trend_id"`
-	Status string `bson:"trend_status"`
+	ID     string
+	Status string
 }
 
 // runTrends returns the trend per topic a run recorded; empty while its trend steps have not completed.
@@ -149,14 +149,15 @@ func (r *DocumentRepository) runTrends(ctx context.Context, runID string, comple
 		return nil, classify(ctx, "read run trends", err)
 	}
 	var rows []struct {
-		TopicID  string `bson:"topic_id"`
-		runTrend `bson:",inline"`
+		TopicID string `bson:"topic_id"`
+		TrendID string `bson:"trend_id"`
+		Status  string `bson:"trend_status"`
 	}
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, classify(ctx, "decode run trends", err)
 	}
 	for _, row := range rows {
-		trends[row.TopicID] = row.runTrend
+		trends[row.TopicID] = runTrend{ID: row.TrendID, Status: row.Status}
 	}
 	return trends, nil
 }
