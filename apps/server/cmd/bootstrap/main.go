@@ -18,6 +18,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/publication"
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
+	"github.com/giakiet05/thesis/apps/server/internal/topicmigration"
 )
 
 // main exits after creating indexes or reporting a bootstrap failure.
@@ -27,7 +28,8 @@ func main() {
 
 // run loads server environment, ensures indexes and creates missing scraper configurations; it never
 // seeds seeds, keywords or runs, and never modifies an existing configuration.
-// Opt-in offline migrations: MIGRATE_RUN_CONTROL_INDEX=1 and MIGRATE_PIPELINE_STEP_NAMES=1.
+// Opt-in offline migrations: MIGRATE_RUN_CONTROL_INDEX=1, MIGRATE_PIPELINE_STEP_NAMES=1 and MIGRATE_TOPIC_MODEL, which
+// is `dry-run` to report only or `apply` to archive the topics and trends of the previous pipeline.
 func run() (exitCode int) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := config.Load()
@@ -123,6 +125,19 @@ func run() (exitCode int) {
 			return 1
 		}
 		logger.Info("pipeline step names migrated", "from", "INGEST", "to", "STORE_OBSERVATIONS", "runs_modified", renamed)
+	}
+	if mode := os.Getenv("MIGRATE_TOPIC_MODEL"); mode != "" {
+		if mode != "dry-run" && mode != "apply" {
+			logger.Error("MIGRATE_TOPIC_MODEL must be dry-run or apply", "value", mode)
+			return 1
+		}
+		// Rewriting millions of rows outlasts the per-operation timeout; the signal still stops it.
+		report, err := topicmigration.Run(signalCtx, client.Database(), mode == "dry-run")
+		if err != nil {
+			logger.Error("failed to migrate topics and trends", "error", err, "report", report)
+			return 1
+		}
+		logger.Info("topics and trends migrated", "report", report)
 	}
 	logger.Info("scraper control and pipeline indexes are ready")
 	return 0
