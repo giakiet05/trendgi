@@ -2,8 +2,9 @@ package service
 
 import (
 	"context"
-	"github.com/giakiet05/thesis/apps/server/internal/events"
+	"errors"
 
+	"github.com/giakiet05/thesis/apps/server/internal/events"
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	"github.com/google/uuid"
 )
@@ -34,63 +35,26 @@ func (s *Service) currentSnapshot(ctx context.Context) (*model.ProcessingParamet
 	return &config.Parameters, config.Revision, nil
 }
 
-// currentConfig reads the stored configuration and completes it from the environment (see withEnvironment).
+// currentConfig reads the stored configuration; one written before the pipeline overhaul is upgraded once.
 func (s *Service) currentConfig(ctx context.Context) (model.ProcessingConfig, error) {
 	config, err := s.options.Config.Current(ctx, *s.options.Processing, s.now())
+	if err != nil || !config.Parameters.IsRetired() {
+		return config, err
+	}
+	now := s.now()
+	note := "Pipeline overhaul: replaced the retired thresholds with the new rules."
+	next := model.ProcessingConfig{Revision: config.Revision + 1, Parameters: model.UpgradeRetiredParameters(config.Parameters, *s.options.Processing), UpdatedAt: now, Note: note}
+	entry := model.ConfigRevision{ID: uuid.Must(uuid.NewV7()).String(), Revision: next.Revision, Changes: []model.ConfigChange{}, Note: note, At: now}
+	err = s.options.Config.Update(ctx, config.Revision, next, entry)
+	if errors.Is(err, model.ErrConfigRevisionConflict) {
+		// Another request upgraded it first.
+		return s.options.Config.Current(ctx, *s.options.Processing, now)
+	}
 	if err != nil {
 		return model.ProcessingConfig{}, err
 	}
-	config.Parameters = withEnvironment(config.Parameters, *s.options.Processing)
-	return config, nil
-}
-
-// withEnvironment completes a stored configuration with environment values it cannot carry itself.
-//
-// The stored document is seeded once, so parameters added later (plan v0.8: compose recipe, keyword review,
-// reduction, burst) are empty in configurations created before them; empty means never set, because the form
-// only offers concrete choices, so they take the environment value. The TrendScore parameters are not in the
-// form at all and always come from the environment, so a deploy can change the weights (plan v0.8 3.5).
-func withEnvironment(stored, env model.ProcessingParameters) model.ProcessingParameters {
-	stored.Score = env.Score
-	if stored.ComposeRecipe == "" {
-		stored.ComposeRecipe = env.ComposeRecipe
-	}
-	if stored.KeywordReviewMode == "" {
-		stored.KeywordReviewMode = env.KeywordReviewMode
-	}
-	if stored.ClusteringMethod == "" {
-		stored.ClusteringMethod = env.ClusteringMethod
-	}
-	if stored.Reduction == "" {
-		stored.Reduction = env.Reduction
-	}
-	if stored.BurstMode == "" {
-		stored.BurstMode = env.BurstMode
-	}
-	if stored.BurstAlpha == nil {
-		stored.BurstAlpha = env.BurstAlpha
-	}
-	if stored.BurstWindowHours == nil {
-		stored.BurstWindowHours = env.BurstWindowHours
-	}
-	if stored.TopicMatchMinTopicShare == nil {
-		stored.TopicMatchMinTopicShare = env.TopicMatchMinTopicShare
-	}
-	if stored.TopicJoinMinLexCos == nil {
-		stored.TopicJoinMinLexCos = env.TopicJoinMinLexCos
-	}
-	if stored.TopicGuardDropRemnantBelow == nil {
-		stored.TopicGuardDropRemnantBelow = env.TopicGuardDropRemnantBelow
-	}
-	if stored.SourceMaxShare == nil {
-		stored.SourceMaxShare = env.SourceMaxShare
-	}
-	if stored.ValleyCarve == nil && env.ValleyCarve != nil {
-		// Configurations seeded before v0.9.7 have no valley_carve block (ADR-0048).
-		block := *env.ValleyCarve
-		stored.ValleyCarve = &block
-	}
-	return stored
+	s.logger.WarnContext(ctx, "retired processing configuration upgraded", "from_revision", config.Revision, "revision", next.Revision)
+	return next, nil
 }
 
 // GetConfig returns the current processing configuration (seeded from the environment on first read).

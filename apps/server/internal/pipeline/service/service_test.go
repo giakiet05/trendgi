@@ -91,7 +91,7 @@ func (m *memoryStore) LatestEvaluatedAt(_ context.Context, namespace string, sin
 				continue
 			}
 		}
-		if slices.ContainsFunc(run.Steps, func(step model.Step) bool { return step.Name == model.StepEvaluateTrends }) &&
+		if slices.ContainsFunc(run.Steps, func(step model.Step) bool { return step.Name == model.StepUpdateTrends }) &&
 			(latest == nil || run.Sealed.EvaluatedAt.After(*latest)) {
 			value := *run.Sealed.EvaluatedAt
 			latest = &value
@@ -141,6 +141,16 @@ type fakeWorker struct {
 	marksErr  error
 	offsets   []model.PartitionOffset
 	queries   []string
+	// models are the worker's language models; nil means it runs without the LLM.
+	models    *model.LanguageModels
+	modelsErr error
+}
+
+// lunaModels is what a worker with the production settings reports.
+var lunaModels = model.LanguageModels{DecisionProvider: "openai", DecisionModel: "gpt-6-luna", ResponseProvider: "openai", ResponseModel: "gpt-6-luna"}
+
+func (w *fakeWorker) Models(context.Context) (*model.LanguageModels, error) {
+	return w.models, w.modelsErr
 }
 
 func (w *fakeWorker) Watermarks(context.Context) ([]model.Watermark, error) {
@@ -153,7 +163,8 @@ func (w *fakeWorker) OffsetsAt(_ context.Context, target string) ([]model.Partit
 }
 
 func newWorker() *fakeWorker {
-	return &fakeWorker{jobs: map[string]model.JobSnapshot{}, lostJobs: map[string]bool{}}
+	models := lunaModels
+	return &fakeWorker{jobs: map[string]model.JobSnapshot{}, lostJobs: map[string]bool{}, models: &models}
 }
 
 func (w *fakeWorker) Submit(_ context.Context, command model.JobCommand) (model.JobSnapshot, error) {
@@ -612,10 +623,10 @@ func TestSummaryBacklogFollowsLastCompletedIngest(t *testing.T) {
 	}
 }
 
+// processingParameters returns the default rules; callers may change the copy.
 func processingParameters() *model.ProcessingParameters {
-	return &model.ProcessingParameters{MaxItemAgeHours: 720, ClusterWindowHours: 168, TrendWindowHours: 6, BaselineWindows: 12,
-		MinClusterSize: 30, MinSamples: 2, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42, TopicMatchThreshold: 0.75,
-		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: 10, MinChannelsSpread: 3, ChangeRatio: 1.5, StableObservations: 3, FallingWindowsToEnd: 2}}
+	parameters := model.DefaultProcessingParameters()
+	return &parameters
 }
 
 // drive completes every remaining step of a run in order and returns the submitted inputs per step.
@@ -638,7 +649,7 @@ func (h *harness) drive(id string) (model.PipelineRun, map[model.StepName]model.
 
 // processingStepNames is the expected Processing stage order.
 var processingStepNames = []model.StepName{model.StepSelectDocuments, model.StepEmbedDocuments, model.StepFilterOffQuery,
-	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepEvaluateTrends, model.StepAnalyzeTrends}
+	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepDetectTrends, model.StepUpdateTrends}
 
 func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	params := processingParameters()
@@ -691,11 +702,11 @@ func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	if finished.Status != model.RunCompleted || finished.Sealed.EvaluatedAt == nil {
 		t.Fatalf("run = %+v", finished)
 	}
-	if input := inputs[model.StepEvaluateTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
-		t.Fatalf("evaluate input = %+v", input)
+	if input := inputs[model.StepDetectTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
+		t.Fatalf("detect trends input = %+v", input)
 	}
-	if input := inputs[model.StepAnalyzeTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
-		t.Fatalf("analyze trends input = %+v", input)
+	if input := inputs[model.StepUpdateTrends]; input.EvaluatedAt == nil || *input.EvaluatedAt != "2026-11-12T08:00:00Z" {
+		t.Fatalf("update trends input = %+v", input)
 	}
 	if plain := newHarness(t).create(model.KindIngest, nil); len(plain.Steps) != 4 || plain.Parameters != nil {
 		t.Fatalf("disabled processing steps = %d", len(plain.Steps))
@@ -737,7 +748,7 @@ func TestRetryRejectsRetiredStep(t *testing.T) {
 		{Name: model.StepSealInput, Stage: model.StagePreprocessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
 		{Name: model.StepEmbedDocuments, Stage: model.StageProcessing, Status: model.StepCompleted, Attempts: []model.Attempt{}},
 		{Name: "DISCOVER_TOPICS", Stage: model.StageProcessing, Status: model.StepFailed, Attempts: []model.Attempt{{Number: 1, Status: model.StepFailed}}},
-		{Name: model.StepEvaluateTrends, Stage: model.StageProcessing, Status: model.StepPending, Attempts: []model.Attempt{}},
+		{Name: model.StepUpdateTrends, Stage: model.StageProcessing, Status: model.StepPending, Attempts: []model.Attempt{}},
 	}
 	run.Status, run.Error = model.RunFailed, &model.RunError{Code: "STEP_FAILED"}
 	h.store.runs[run.ID] = cloneRun(run)

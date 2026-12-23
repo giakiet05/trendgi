@@ -60,10 +60,10 @@ func (s *Service) ReclusterPreview(ctx context.Context, at *time.Time) (model.Re
 	return s.options.DevTools.ReclusterWindow(ctx, utcPointer(at), s.now())
 }
 
-// Recluster starts one EVALUATE run at T whose cluster window and item age cover every stored document
+// Recluster starts one EVALUATE run at T whose window covers the stored documents of up to 14 days
 // (v0.6 round 1, D2); EMBED_DOCUMENTS reuses stored vectors and only encodes the missing ones.
 //
-// Errors: ValidationError when no document is published in the 90 days before T; the errors of
+// Errors: ValidationError when no document is published in the 14 days before T; the errors of
 // CreateRunWithOverrides (ErrEvaluationOutOfOrder, ErrRunAlreadyActive, ErrProcessingNotConfigured…).
 func (s *Service) Recluster(ctx context.Context, commandID string, at *time.Time) (model.PipelineRun, bool, error) {
 	preview, err := s.ReclusterPreview(ctx, at)
@@ -72,7 +72,7 @@ func (s *Service) Recluster(ctx context.Context, commandID string, at *time.Time
 	}
 	if preview.WindowHours == 0 {
 		return model.PipelineRun{}, false, model.NewValidationError("evaluated_at",
-			fmt.Sprintf("has no %s document published in the 90 days before it; run Reprocess to build documents of that version", preview.PreprocessingVersion))
+			fmt.Sprintf("has no %s document published in the 14 days before it; run Reprocess to build documents of that version", preview.PreprocessingVersion))
 	}
 	parameters, err := s.currentParameters(ctx)
 	if err != nil {
@@ -81,8 +81,8 @@ func (s *Service) Recluster(ctx context.Context, commandID string, at *time.Time
 	if parameters == nil {
 		return model.PipelineRun{}, false, model.ErrProcessingNotConfigured
 	}
-	window := int64(preview.WindowHours)
-	overrides := map[string]any{"cluster_window_hours": float64(window), "max_item_age_hours": float64(max(window, parameters.MaxItemAgeHours))}
+	// The window never shrinks below the configured one: the trend rules need their baseline days.
+	overrides := map[string]any{"cluster_window_hours": float64(max(int64(preview.WindowHours), parameters.ClusterWindowHours))}
 	evaluatedAt := preview.EvaluatedAt
 	return s.CreateRunWithOverrides(ctx, commandID, model.KindEvaluate, nil, &evaluatedAt, overrides)
 }

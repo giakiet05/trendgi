@@ -25,6 +25,8 @@ type SealedResponse struct {
 	Offsets     []OffsetResponse  `json:"offsets"`
 	Criteria    *CriteriaResponse `json:"criteria"`
 	EvaluatedAt *string           `json:"evaluated_at"`
+	// SourceLastSuccess is the last successful crawl per source; null for evaluations of the past.
+	SourceLastSuccess map[string]time.Time `json:"source_last_success"`
 }
 
 // AttemptResponse is one worker job of a step.
@@ -77,6 +79,9 @@ type RunResponse struct {
 	RequestedAt          string                      `json:"requested_at"`
 	StartedAt            *string                     `json:"started_at"`
 	FinishedAt           *string                     `json:"finished_at"`
+	// Pinned and DetailsExpiredAt describe the run's documents, clusters and map, which live runs keep for 7 days.
+	Pinned           bool    `json:"pinned"`
+	DetailsExpiredAt *string `json:"details_expired_at"`
 }
 
 // NewRunResponse maps a run into stages from its stored steps, in stored order.
@@ -97,13 +102,18 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, ScheduledFor: optionalTime(run.ScheduledFor), Status: run.Status,
 		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, ConfigRevision: run.ConfigRevision, Overrides: overridesOrEmpty(run.Overrides), Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
-		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt)}
+		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt), Pinned: run.Pinned, DetailsExpiredAt: optionalTime(run.DetailsExpiredAt)}
+	if run.Parameters != nil && run.Parameters.IsRetired() {
+		// Runs from before the pipeline overhaul used rules that no longer exist.
+		response.Parameters = nil
+	}
 	if run.PreprocessingVersion != "" {
 		version := run.PreprocessingVersion
 		response.PreprocessingVersion = &version
 	}
 	if run.Sealed != nil {
-		response.Sealed = &SealedResponse{Offsets: append([]OffsetResponse{}, run.Sealed.Offsets...), Criteria: criteriaResponse(run.Sealed.Criteria), EvaluatedAt: optionalTime(run.Sealed.EvaluatedAt)}
+		response.Sealed = &SealedResponse{Offsets: append([]OffsetResponse{}, run.Sealed.Offsets...), Criteria: criteriaResponse(run.Sealed.Criteria), EvaluatedAt: optionalTime(run.Sealed.EvaluatedAt),
+			SourceLastSuccess: run.Sealed.SourceLastSuccess}
 	}
 	return response
 }
@@ -173,19 +183,17 @@ func (r CreateRunRequest) Domain() (model.Kind, *model.Criteria, *time.Time, err
 
 // DocumentResponse is the public shape of one item document.
 type DocumentResponse struct {
-	ID                   string             `json:"id"`
-	ContentItemID        string             `json:"content_item_id"`
-	PreprocessingVersion string             `json:"preprocessing_version"`
-	ObservationID        string             `json:"observation_id"`
-	Source               string             `json:"source"`
-	PublishedAt          *string            `json:"published_at"`
-	CollectedAt          string             `json:"collected_at"`
-	AnalysisText         string             `json:"analysis_text"`
-	TextParts            []TextPartResponse `json:"text_parts"`
+	ID                   string  `json:"id"`
+	ContentItemID        string  `json:"content_item_id"`
+	PreprocessingVersion string  `json:"preprocessing_version"`
+	ObservationID        string  `json:"observation_id"`
+	Source               string  `json:"source"`
+	PublishedAt          *string `json:"published_at"`
+	CollectedAt          string  `json:"collected_at"`
+	AnalysisText         string  `json:"analysis_text"`
 	// Parts are the cleaned, uncut content parts (ADR-0035); null for documents built before they existed.
 	Parts        *PartsResponse `json:"parts"`
 	CharLength   int64          `json:"char_length"`
-	Flags        FlagsResponse  `json:"flags"`
 	BuiltByRunID string         `json:"built_by_run_id"`
 	BuiltAt      string         `json:"built_at"`
 }
@@ -197,35 +205,16 @@ type PartsResponse struct {
 	Transcript *string  `json:"transcript"`
 	OCR        *string  `json:"ocr"`
 	Hashtags   []string `json:"hashtags"`
-}
-
-// TextPartResponse names one contributing part and its observation.
-type TextPartResponse struct {
-	Part          string `json:"part"`
-	ObservationID string `json:"observation_id"`
-	// Chars is the part's length in the analysis text; 0 for documents built before v3.
-	Chars int64 `json:"chars"`
-	// Truncated reports that the part was cut to fit its cap or the length budget.
-	Truncated bool `json:"truncated"`
-}
-
-// FlagsResponse exposes document attention flags.
-type FlagsResponse struct {
-	EmptyText bool `json:"empty_text"`
-	ShortText bool `json:"short_text"`
+	// Sources names the observation each part was taken from.
+	Sources map[string]string `json:"sources"`
 }
 
 // NewDocumentResponse maps one document.
 func NewDocumentResponse(d model.ItemDocument) DocumentResponse {
-	parts := make([]TextPartResponse, 0, len(d.TextParts))
-	for _, p := range d.TextParts {
-		parts = append(parts, TextPartResponse{Part: p.Part, ObservationID: p.ObservationID, Chars: p.Chars, Truncated: p.Truncated})
-	}
 	return DocumentResponse{ID: d.ID, ContentItemID: d.ContentItemID, PreprocessingVersion: d.PreprocessingVersion,
 		ObservationID: d.ObservationID, Source: d.Source, PublishedAt: optionalTime(d.PublishedAt),
-		CollectedAt: formatTime(d.CollectedAt), AnalysisText: d.AnalysisText, TextParts: parts, Parts: partsResponse(d.Parts),
+		CollectedAt: formatTime(d.CollectedAt), AnalysisText: d.AnalysisText, Parts: partsResponse(d.Parts),
 		CharLength:   d.CharLength,
-		Flags:        FlagsResponse{EmptyText: d.Flags.EmptyText, ShortText: d.Flags.ShortText},
 		BuiltByRunID: d.BuiltByRunID, BuiltAt: formatTime(d.BuiltAt)}
 }
 
@@ -238,7 +227,7 @@ func partsResponse(parts *model.DocumentParts) *PartsResponse {
 	if hashtags == nil {
 		hashtags = []string{}
 	}
-	return &PartsResponse{Title: parts.Title, Text: parts.Text, Transcript: parts.Transcript, OCR: parts.OCR, Hashtags: hashtags}
+	return &PartsResponse{Title: parts.Title, Text: parts.Text, Transcript: parts.Transcript, OCR: parts.OCR, Hashtags: hashtags, Sources: parts.Sources}
 }
 
 // ItemResponse is the public shape of one content item.
@@ -344,8 +333,6 @@ func NewDocumentDetailResponse(detail model.DocumentDetail) DocumentDetailRespon
 type VersionCountResponse struct {
 	Version   string `json:"version"`
 	Documents int64  `json:"documents"`
-	EmptyText int64  `json:"empty_text"`
-	ShortText int64  `json:"short_text"`
 }
 
 // SummaryResponse is the pipeline overview.
@@ -419,7 +406,6 @@ func ParseDocumentQuery(raw string) (model.DocumentListOptions, error) {
 	err := parseQuery(raw, map[string]func(string) error{
 		"filter[source]":  func(v string) error { query.Source = v; return nil },
 		"filter[version]": func(v string) error { query.Version = v; return nil },
-		"filter[flag]":    func(v string) error { query.Flag = v; return nil },
 		"filter[q]":       func(v string) error { query.Search = v; return nil },
 		"filter[run_id]": func(v string) error {
 			if !isCanonicalUUID(v) {

@@ -35,6 +35,9 @@ type Module struct {
 // scheduleCheckInterval is how often the INGEST schedule is checked for a due slot.
 const scheduleCheckInterval = 30 * time.Second
 
+// detailExpiryInterval is how often the detail of live runs older than the retention period is deleted.
+const detailExpiryInterval = time.Hour
+
 // logWatchInterval is how often active runs are checked for new log lines (the Processor batches lines every 2 s).
 const logWatchInterval = 2 * time.Second
 
@@ -74,6 +77,14 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	if err != nil {
 		return nil, fmt.Errorf("create dev tools repository: %w", err)
 	}
+	sources, err := pipelinemongo.NewSourceHealthRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create source health repository: %w", err)
+	}
+	details, err := pipelinemongo.NewRunDetailRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create run detail repository: %w", err)
+	}
 	logs, err := runlogs.NewRepository(database)
 	if err != nil {
 		return nil, fmt.Errorf("create run log repository: %w", err)
@@ -84,7 +95,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, processor config.P
 	}
 	svc, err := service.New(publishingRuns{RunRepository: runs, events: publisher}, documents, worker, logger, service.Options{PollInterval: tracker.PollInterval,
 		UnavailableTimeout: tracker.UnavailableTimeout, Processing: ProcessingParameters(processing), Resets: resets, Backtests: publishingBacktests{BacktestRepository: backtests, events: publisher}, Config: configs,
-		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule), DevTools: devTools, Events: publisher})
+		Schedule: schedules, IngestDefaults: IngestDefaults(processor.IngestSchedule), DevTools: devTools, Events: publisher, Sources: sources, Details: details})
 	if err != nil {
 		return nil, fmt.Errorf("create pipeline service: %w", err)
 	}
@@ -115,6 +126,7 @@ func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	loops.Go(func() { m.service.Run(ctx) })
 	loops.Go(func() { m.service.RunIngestSchedule(ctx, scheduleCheckInterval) })
+	loops.Go(func() { m.service.RunDetailExpiry(ctx, detailExpiryInterval) })
 	loops.Go(func() { watchRunLogs(ctx, m.runs, m.logs, m.events, m.logger, logWatchInterval) })
 	loops.Wait()
 }
@@ -124,59 +136,13 @@ func IngestDefaults(seed config.IngestScheduleSeed) model.IngestSchedule {
 	return model.IngestSchedule{Enabled: seed.Enabled, AnchorTime: seed.AnchorTime, IntervalMinutes: seed.IntervalMinutes, Timezone: seed.Timezone}
 }
 
-// ProcessingParameters converts configuration into the worker parameter snapshot; nil when Processing is disabled.
+// ProcessingParameters returns the parameters that seed the stored configuration; nil when Processing is disabled.
 func ProcessingParameters(cfg config.ProcessingConfig) *model.ProcessingParameters {
 	if !cfg.Enabled {
 		return nil
 	}
-	score := func(key string) *float64 {
-		if value, ok := cfg.Score[key]; ok {
-			return &value
-		}
-		return nil
-	}
-	hours := func(value time.Duration) int64 { return int64(value / time.Hour) }
-	valleyCarve := cfg.ValleyCarve
-	return &model.ProcessingParameters{
-		MaxItemAgeHours: hours(cfg.MaxItemAge), ClusterWindowHours: hours(cfg.ClusterWindow), TrendWindowHours: hours(cfg.TrendWindow),
-		BaselineWindows: cfg.BaselineWindows, CoverageStart: cfg.CoverageStart, MinClusterSize: cfg.MinClusterSize,
-		MinSamples: cfg.MinSamples, UMAPNeighbors: cfg.UMAPNeighbors, UMAPComponents: cfg.UMAPComponents, Seed: cfg.Seed,
-		TopicMatchThreshold: cfg.TopicMatchThreshold, TopicMatchMode: cfg.TopicMatchMode,
-		TopicMatchMinOverlap: cfg.TopicMatchMinOverlap, TopicMatchMinTopicShare: cfg.TopicMatchMinTopicShare,
-		TopicJoinMinOverlap: cfg.TopicJoinMinOverlap, TopicJoinMinCos: cfg.TopicJoinMinCos,
-		TopicJoinMinLexCos: cfg.TopicJoinMinLexCos, TopicGuardMinItems: cfg.TopicGuardMinItems,
-		TopicGuardMinShare: cfg.TopicGuardMinShare, TopicGuardTrendMinItems: cfg.TopicGuardTrendMinItems,
-		TopicGuardDropRemnantBelow: cfg.TopicGuardDropRemnantBelow, QueryRelevanceMin: cfg.QueryRelevanceMin,
-		EmbeddingProfile: cfg.EmbeddingProfile, KeywordReviewMode: cfg.KeywordReviewMode,
-		ComposeRecipe: cfg.ComposeRecipe, ClusteringMethod: cfg.ClusteringMethod, Reduction: cfg.Reduction,
-		BurstMode: cfg.BurstMode, BurstAlpha: cfg.BurstAlpha, BurstWindowHours: cfg.BurstWindowHours,
-		SourceMaxShare: cfg.SourceMaxShare, ValleyCarve: &valleyCarve,
-		Score: model.ScoreParameters{NStar: score("n_star"), KB: score("k_b"), KV: score("k_v"), Rho: score("rho"),
-			WB: score("w_b"), WV: score("w_v"), WS: score("w_s"), KE: score("k_e"), WC: score("w_c"), WE: score("w_e")},
-		Lifecycle: model.LifecycleParameters{MinItemsEnoughData: cfg.MinItemsEnoughData, MinChannelsSpread: cfg.MinChannelsSpread,
-			ChangeRatio: cfg.ChangeRatio, StableObservations: cfg.StableObservations, FallingWindowsToEnd: cfg.FallingWindowsToEnd,
-			Mode: cfg.LifecycleV2.Mode, DipRatio: cfg.LifecycleV2.DipRatio, RiseRatio: cfg.LifecycleV2.RiseRatio,
-			EndFactor: cfg.LifecycleV2.EndFactor, EndPeakFraction: cfg.LifecycleV2.EndPeakFraction,
-			EndConfirmRuns: cfg.LifecycleV2.EndConfirmRuns,
-			CandidateMaxHours: cfg.LifecycleV2.CandidateMaxHours, ReviveDays: cfg.LifecycleV2.ReviveDays,
-			ShareEMAAlpha: cfg.LifecycleV2.ShareEMAAlpha, MinActiveDwellHours: cfg.LifecycleV2.MinActiveDwellHours,
-			MinFallingHours: cfg.LifecycleV2.MinFallingHours, WaveCooldownHours: cfg.LifecycleV2.WaveCooldownHours,
-			WaveMinPeakFraction: cfg.LifecycleV2.WaveMinPeakFraction},
-		Detection: &model.DetectionParameters{ZThreshold: cfg.Detection.ZThreshold, MinItems: cfg.Detection.MinItems,
-			MinChannels: cfg.Detection.MinChannels, BaselineDays: cfg.Detection.BaselineDays,
-			MinBaselineTotal: cfg.Detection.MinBaselineTotal, BaselineMode: cfg.Detection.BaselineMode,
-			GeneralScope: cfg.Detection.GeneralScope, GeneralZThreshold: cfg.Detection.GeneralZThreshold,
-			GeneralEndAnalyses: cfg.Detection.GeneralEndAnalyses, ContainerRule: cfg.Detection.ContainerRule,
-			ContainerMinProbability: cfg.Detection.ContainerMinProbability, ContainerMinStreak: cfg.Detection.ContainerMinStreak,
-			SustainedEventMinItems24h: cfg.Detection.SustainedEventMinItems24h,
-			SustainedEventMinChannels24h: cfg.Detection.SustainedEventMinChannels24h,
-			SingleSourceDominance: cfg.Detection.SingleSourceDominance,
-			SingleSourceMinChannels: cfg.Detection.SingleSourceMinChannels,
-			SingleSourceZBonus: cfg.Detection.SingleSourceZBonus,
-			NewsDominantShare: cfg.Detection.NewsDominantShare,
-			NewsDominantMinSocialItems: cfg.Detection.NewsDominantMinSocialItems,
-			NewsDominantZBonus: cfg.Detection.NewsDominantZBonus},
-	}
+	defaults := cfg.Defaults
+	return &defaults
 }
 
 // SetAPICache migrates expensive API summary reads to the shared cache without changing worker execution.

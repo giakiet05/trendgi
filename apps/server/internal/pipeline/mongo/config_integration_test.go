@@ -34,15 +34,17 @@ func TestConfigRepositoryAgainstMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
-	defaults := model.ProcessingParameters{MinClusterSize: 100, Detection: &model.DetectionParameters{ZThreshold: 6}}
+	defaults := model.DefaultProcessingParameters()
 	first, err := repo.Current(ctx, defaults, now)
-	if err != nil || first.Revision != 1 || first.Parameters.MinClusterSize != 100 || first.Parameters.Detection.ZThreshold != 6 {
+	if err != nil || first.Revision != 1 || first.Parameters.MinClusterSize != 100 || first.Parameters.Trend.OpenMinPosts != 40 {
 		t.Fatalf("seed: %v %+v", err, first)
 	}
 	if again, err := repo.Current(ctx, model.ProcessingParameters{MinClusterSize: 5}, now.Add(time.Hour)); err != nil || again.Parameters.MinClusterSize != 100 || !again.UpdatedAt.Equal(now) {
 		t.Fatalf("a later read must not reseed: %v %+v", err, again)
 	}
-	next := model.ProcessingConfig{Revision: 2, Parameters: model.ProcessingParameters{MinClusterSize: 120, Detection: &model.DetectionParameters{ZThreshold: 7}}, UpdatedAt: now, Note: "tune"}
+	changed := defaults
+	changed.MinClusterSize = 120
+	next := model.ProcessingConfig{Revision: 2, Parameters: changed, UpdatedAt: now, Note: "tune"}
 	entry := model.ConfigRevision{ID: "r2", Revision: 2, Changes: []model.ConfigChange{{Key: "min_cluster_size", Before: 100.0, After: 120.0}}, Note: "tune", At: now}
 	if err := repo.Update(ctx, 1, next, entry); err != nil {
 		t.Fatal(err)

@@ -85,3 +85,32 @@ func TestWorkerClientOffsetsAt(t *testing.T) {
 		t.Fatalf("expected invalid offsets to be rejected, got %v", err)
 	}
 }
+
+// TestWorkerClientModels decodes the language models, a worker without one, and failures.
+func TestWorkerClientModels(t *testing.T) {
+	body, status := `{"llm":{"decision_provider":"openai_compat","decision_model":"qwen","response_provider":"openai","response_model":"luna"}}`, http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/models" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	client, err := NewWorkerClient(server.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := client.Models(context.Background())
+	if err != nil || models == nil || models.DecisionModel != "qwen" || models.ResponseProvider != "openai" {
+		t.Fatalf("models = %+v %v", models, err)
+	}
+	body = `{"llm":null}`
+	if models, err := client.Models(context.Background()); err != nil || models != nil {
+		t.Fatalf("no LLM = %+v %v", models, err)
+	}
+	status = http.StatusInternalServerError
+	if _, err := client.Models(context.Background()); !errors.Is(err, model.ErrWorkerUnavailable) {
+		t.Fatalf("failure = %v", err)
+	}
+}

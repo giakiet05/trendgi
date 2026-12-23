@@ -199,17 +199,17 @@ func load(lookup lookupFunc) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
-		Auth:        auth,
-		Backup:      backupConfig,
-		Notify:      notifyConfig,
-		Scrapers:    scrapers,
-		Processor:   processor,
-		Processing:  processing,
+		Auth:            auth,
+		Backup:          backupConfig,
+		Notify:          notifyConfig,
+		Scrapers:        scrapers,
+		Processor:       processor,
+		Processing:      processing,
 		Environment:     environment,
 		Mode:            mode,
 		BacktestEnabled: backtestEnabled,
 		Version:         valueOrDefault(lookup, envAppVersion, defaultAppVersion),
-		RedisURL:    valueOrDefault(lookup, "API_CACHE_REDIS_URL", ""),
+		RedisURL:        valueOrDefault(lookup, "API_CACHE_REDIS_URL", ""),
 		HTTP: HTTPConfig{
 			Port:              port,
 			ReadHeaderTimeout: readHeaderTimeout,

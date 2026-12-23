@@ -1,0 +1,136 @@
+package model
+
+import (
+	"fmt"
+	"slices"
+)
+
+// MatchingParameters are the rules of MATCH_TOPICS: which clusters are kept and which topic they continue.
+type MatchingParameters struct {
+	VietnameseMinShare  float64 `bson:"vietnamese_min_share" json:"vietnamese_min_share"`
+	LanguageSamplePosts int64   `bson:"language_sample_posts" json:"language_sample_posts"`
+	CandidateTopics     int64   `bson:"candidate_topics" json:"candidate_topics"`
+	LLMSamplePosts      int64   `bson:"llm_sample_posts" json:"llm_sample_posts"`
+	LLMMinProbability   float64 `bson:"llm_min_probability" json:"llm_min_probability"`
+	// MinClusterShare and MinTopicShare decide without the LLM, or when a call fails: both must hold.
+	MinClusterShare    float64 `bson:"min_cluster_share" json:"min_cluster_share"`
+	MinTopicShare      float64 `bson:"min_topic_share" json:"min_topic_share"`
+	LooseMinSimilarity float64 `bson:"loose_min_similarity" json:"loose_min_similarity"`
+	LooseMinMargin     float64 `bson:"loose_min_margin" json:"loose_min_margin"`
+}
+
+// TrendParameters are the rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers the 24 hours before T.
+type TrendParameters struct {
+	OpenMinPosts          int64   `bson:"open_min_posts" json:"open_min_posts"`
+	OpenMinChannels       int64   `bson:"open_min_channels" json:"open_min_channels"`
+	OpenMinSources        int64   `bson:"open_min_sources" json:"open_min_sources"`
+	UnconfirmedMinGrowth  float64 `bson:"unconfirmed_min_growth" json:"unconfirmed_min_growth"`
+	GrowthBaselineDays    int64   `bson:"growth_baseline_days" json:"growth_baseline_days"`
+	CloseBelowPosts       int64   `bson:"close_below_posts" json:"close_below_posts"`
+	CloseAfterRuns        int64   `bson:"close_after_runs" json:"close_after_runs"`
+	DirectionMinChange    float64 `bson:"direction_min_change" json:"direction_min_change"`
+	OutageAfterHours      int64   `bson:"outage_after_hours" json:"outage_after_hours"`
+	OutageMaxVolumeRatio  float64 `bson:"outage_max_volume_ratio" json:"outage_max_volume_ratio"`
+	OutageBaselineDays    int64   `bson:"outage_baseline_days" json:"outage_baseline_days"`
+	OutageIgnoreAfterDays int64   `bson:"outage_ignore_after_days" json:"outage_ignore_after_days"`
+	OutagePostsDiscount   int64   `bson:"outage_posts_discount" json:"outage_posts_discount"`
+	OutageMinOpenPosts    int64   `bson:"outage_min_open_posts" json:"outage_min_open_posts"`
+}
+
+// ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
+//
+// Its fields and defaults mirror `ProcessingParameters` in apps/processor/src/trend_processor/worker/schemas.py.
+type ProcessingParameters struct {
+	// ClusterWindowHours is the analysis window: older posts are not stored when crawled and leave the run later.
+	ClusterWindowHours int64 `bson:"cluster_window_hours" json:"cluster_window_hours"`
+	// AnalysisMode "none" turns every LLM call of a run off; the pipeline still completes.
+	AnalysisMode string `bson:"analysis_mode" json:"analysis_mode"`
+	// DataSources limits every analytical document population; nil includes all supported sources.
+	DataSources []string `bson:"data_sources,omitempty" json:"data_sources,omitempty"`
+	// DiscoveryScope selects all documents or seed discoveries only.
+	DiscoveryScope string `bson:"discovery_scope" json:"discovery_scope"`
+	// QueryRelevanceMin is the smallest centered cosine between a search result and its query; -1 keeps every result.
+	QueryRelevanceMin      float64            `bson:"query_relevance_min" json:"query_relevance_min"`
+	MinClusterSize         int64              `bson:"min_cluster_size" json:"min_cluster_size"`
+	MinSamples             int64              `bson:"min_samples" json:"min_samples"`
+	UMAPNeighbors          int64              `bson:"umap_neighbors" json:"umap_neighbors"`
+	UMAPComponents         int64              `bson:"umap_components" json:"umap_components"`
+	Seed                   int64              `bson:"seed" json:"seed"`
+	ClusterSelectionMethod string             `bson:"cluster_selection_method" json:"cluster_selection_method"`
+	Reduction              string             `bson:"reduction" json:"reduction"`
+	BurstMode              string             `bson:"burst_mode" json:"burst_mode"`
+	BurstAlpha             float64            `bson:"burst_alpha" json:"burst_alpha"`
+	BurstWindowHours       int64              `bson:"burst_window_hours" json:"burst_window_hours"`
+	Matching               MatchingParameters `bson:"matching" json:"matching"`
+	Trend                  TrendParameters    `bson:"trend" json:"trend"`
+	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
+	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
+	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
+	EmbeddingProfile string `bson:"embedding_profile,omitempty" json:"embedding_profile,omitempty"`
+	// ComposeRecipe names how the run composes its embedding text from document parts (ADR-0035); empty leaves the
+	// worker's default recipe.
+	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
+	// KeywordReviewMode is MANUAL or LLM_ASSISTED (ADR-0034).
+	KeywordReviewMode string `bson:"keyword_review_mode" json:"keyword_review_mode"`
+}
+
+// DefaultProcessingParameters returns the rules decided in docs/pipeline-overhaul-1; the first start stores them and
+// the dashboard edits them from there.
+func DefaultProcessingParameters() ProcessingParameters {
+	return ProcessingParameters{
+		ClusterWindowHours: 168, AnalysisMode: "full", DiscoveryScope: "all", QueryRelevanceMin: 0.21,
+		MinClusterSize: 100, MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42,
+		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
+		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
+			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05},
+		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
+			GrowthBaselineDays: 3, CloseBelowPosts: 20, CloseAfterRuns: 8, DirectionMinChange: 0.10, OutageAfterHours: 12,
+			OutageMaxVolumeRatio: 0.30, OutageBaselineDays: 6, OutageIgnoreAfterDays: 7, OutagePostsDiscount: 5, OutageMinOpenPosts: 30},
+		KeywordReviewMode: "MANUAL",
+	}
+}
+
+// IsRetired reports a snapshot written before the pipeline overhaul; its remaining values describe rules that no
+// longer exist, so it can neither run again nor be shown as current parameters.
+func (p ProcessingParameters) IsRetired() bool { return p.Matching.CandidateTopics == 0 }
+
+// UpgradeRetiredParameters replaces a pre-overhaul configuration with the current defaults, keeping the choices whose
+// meaning did not change: sources, discovery scope, encoder, compose recipe and keyword review.
+func UpgradeRetiredParameters(old, defaults ProcessingParameters) ProcessingParameters {
+	next := defaults
+	if len(old.DataSources) > 0 {
+		next.DataSources = slices.Clone(old.DataSources)
+	}
+	if old.DiscoveryScope != "" {
+		next.DiscoveryScope = old.DiscoveryScope
+	}
+	if old.EmbeddingProfile != "" {
+		next.EmbeddingProfile = old.EmbeddingProfile
+	}
+	if old.ComposeRecipe != "" {
+		next.ComposeRecipe = old.ComposeRecipe
+	}
+	if old.KeywordReviewMode != "" {
+		next.KeywordReviewMode = old.KeywordReviewMode
+	}
+	if old.AnalysisMode == "none" {
+		next.AnalysisMode = old.AnalysisMode
+	}
+	return next
+}
+
+// Validate checks the rules that span several fields, mirroring the worker, so a bad combination is refused when it
+// is saved and not when the next run starts. It returns a ValidationError naming the field to change.
+func (p ProcessingParameters) Validate() error {
+	days := max(p.Trend.GrowthBaselineDays, p.Trend.OutageBaselineDays, 1)
+	if (days+1)*24 > p.ClusterWindowHours {
+		return NewValidationError("cluster_window_hours", fmt.Sprintf("must be at least %d to cover the %d baseline days of the trend rules", (days+1)*24, days))
+	}
+	if p.Trend.CloseBelowPosts >= p.Trend.OutageMinOpenPosts {
+		return NewValidationError("trend.close_below_posts", "must be smaller than the lowest opening threshold during an outage")
+	}
+	if p.Trend.OutageMinOpenPosts > p.Trend.OpenMinPosts {
+		return NewValidationError("trend.outage_min_open_posts", "must not exceed the posts needed to open a trend")
+	}
+	return nil
+}

@@ -96,14 +96,15 @@ const (
 	StepClusterDocuments StepName = "CLUSTER_DOCUMENTS"
 	StepMatchTopics      StepName = "MATCH_TOPICS"
 	StepAnalyzeTopics    StepName = "ANALYZE_TOPICS"
-	StepEvaluateTrends   StepName = "EVALUATE_TRENDS"
-	StepAnalyzeTrends    StepName = "ANALYZE_TRENDS"
+	// StepDetectTrends opens trends; StepUpdateTrends follows and closes them and writes the numbers of every topic.
+	StepDetectTrends StepName = "DETECT_TRENDS"
+	StepUpdateTrends StepName = "UPDATE_TRENDS"
 )
 
 // processingSteps is the ordered Processing stage of every pipeline kind.
 var processingSteps = []StepName{
 	StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
-	StepMatchTopics, StepAnalyzeTopics, StepEvaluateTrends, StepAnalyzeTrends,
+	StepMatchTopics, StepAnalyzeTopics, StepDetectTrends, StepUpdateTrends,
 }
 
 // IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).
@@ -152,6 +153,9 @@ type Sealed struct {
 	Offsets     []Offset   `bson:"offsets"`
 	Criteria    *Criteria  `bson:"criteria"`
 	EvaluatedAt *time.Time `bson:"evaluated_at"`
+	// SourceLastSuccess is the last successful crawl per source when an INGEST run was sealed; nil (evaluations of
+	// the past, older runs) makes the worker treat every source as alive.
+	SourceLastSuccess map[string]time.Time `bson:"source_last_success,omitempty"`
 }
 
 // RunError summarizes why a step or run failed.
@@ -225,6 +229,10 @@ type PipelineRun struct {
 	FinishedAt           *time.Time     `bson:"finished_at"`
 	UpdatedAt            time.Time      `bson:"updated_at"`
 	Revision             int64          `bson:"revision"`
+	// Pinned keeps the run's documents, clusters and map past the retention period.
+	Pinned bool `bson:"pinned,omitempty"`
+	// DetailsExpiredAt is when that detail was deleted; the run itself, its counters and its topics' numbers stay.
+	DetailsExpiredAt *time.Time `bson:"details_expired_at,omitempty"`
 }
 
 // LockValue is the constant every run stores so a partial unique index admits one active run.
@@ -348,148 +356,4 @@ type RunSummary struct {
 	LatestRun *PipelineRun
 	ActiveRun *PipelineRun
 	Backlog   Backlog
-}
-
-// ScoreParameters are the optional TrendScore parameters; nil values make scores null on the worker.
-type ScoreParameters struct {
-	NStar *float64 `bson:"n_star" json:"n_star"`
-	KB    *float64 `bson:"k_b" json:"k_b"`
-	KV    *float64 `bson:"k_v" json:"k_v"`
-	Rho   *float64 `bson:"rho" json:"rho"`
-	WB    *float64 `bson:"w_b" json:"w_b"`
-	WV    *float64 `bson:"w_v" json:"w_v"`
-	WS    *float64 `bson:"w_s" json:"w_s"`
-	// KE, WC and WE add engagement and platform coverage to the score (plan v0.8 3.5); omitted when unset.
-	KE *float64 `bson:"k_e,omitempty" json:"k_e,omitempty"`
-	WC *float64 `bson:"w_c,omitempty" json:"w_c,omitempty"`
-	WE *float64 `bson:"w_e,omitempty" json:"w_e,omitempty"`
-}
-
-// LifecycleParameters are the condition and status-transition thresholds.
-type LifecycleParameters struct {
-	MinItemsEnoughData  int64   `bson:"min_items_enough_data" json:"min_items_enough_data"`
-	MinChannelsSpread   int64   `bson:"min_channels_spread" json:"min_channels_spread"`
-	ChangeRatio         float64 `bson:"change_ratio" json:"change_ratio"`
-	StableObservations  int64   `bson:"stable_observations" json:"stable_observations"`
-	FallingWindowsToEnd int64   `bson:"falling_windows_to_end" json:"falling_windows_to_end"`
-	// Mode and the share-based thresholds below are omitted on runs created before lifecycle v2
-	// (ADR-0019); the worker then runs the v1 lifecycle.
-	Mode              string  `bson:"mode,omitempty" json:"mode,omitempty"`
-	DipRatio          float64 `bson:"dip_ratio,omitempty" json:"dip_ratio,omitempty"`
-	RiseRatio         float64 `bson:"rise_ratio,omitempty" json:"rise_ratio,omitempty"`
-	EndFactor         float64 `bson:"end_factor,omitempty" json:"end_factor,omitempty"`
-	EndPeakFraction   float64 `bson:"end_peak_fraction,omitempty" json:"end_peak_fraction,omitempty"`
-	EndConfirmRuns      int64   `bson:"end_confirm_runs,omitempty" json:"end_confirm_runs,omitempty"`
-	CandidateMaxHours   int64   `bson:"candidate_max_hours,omitempty" json:"candidate_max_hours,omitempty"`
-	ReviveDays          int64   `bson:"revive_days,omitempty" json:"revive_days,omitempty"`
-	ShareEMAAlpha       float64 `bson:"share_ema_alpha,omitempty" json:"share_ema_alpha,omitempty"`
-	MinActiveDwellHours int64   `bson:"min_active_dwell_hours,omitempty" json:"min_active_dwell_hours"`
-	MinFallingHours     int64   `bson:"min_falling_hours,omitempty" json:"min_falling_hours"`
-	WaveCooldownHours   int64   `bson:"wave_cooldown_hours,omitempty" json:"wave_cooldown_hours"`
-	WaveMinPeakFraction float64 `bson:"wave_min_peak_fraction,omitempty" json:"wave_min_peak_fraction"`
-	MaxWaves            int64   `bson:"max_waves,omitempty" json:"max_waves"`
-}
-
-// DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).
-type DetectionParameters struct {
-	ZThreshold       float64 `bson:"z_threshold" json:"z_threshold"`
-	MinItems         int64   `bson:"min_items" json:"min_items"`
-	MinChannels      int64   `bson:"min_channels" json:"min_channels"`
-	BaselineDays     int64   `bson:"baseline_days" json:"baseline_days"`
-	MinBaselineTotal int64   `bson:"min_baseline_total" json:"min_baseline_total"`
-	BaselineMode     string  `bson:"baseline_mode" json:"baseline_mode"`
-	// GeneralScope and GeneralZThreshold are empty/zero on runs made before v0.4; the worker then applies its starting values.
-	GeneralScope      string  `bson:"general_scope,omitempty" json:"general_scope,omitempty"`
-	GeneralZThreshold float64 `bson:"general_z_threshold,omitempty" json:"general_z_threshold,omitempty"`
-	// GeneralEndAnalyses is how many GENERAL analyses in a row end an open trend under block; 0 leaves the worker default (1).
-	GeneralEndAnalyses int64 `bson:"general_end_analyses,omitempty" json:"general_end_analyses,omitempty"`
-	// ContainerRule decides when a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8):
-	// "latest" trusts the newest analysis, "confident" also needs ContainerMinProbability or ContainerMinStreak.
-	// Empty or zero values leave the worker defaults (latest, 0.7, 2).
-	ContainerRule           string  `bson:"container_rule,omitempty" json:"container_rule,omitempty"`
-	ContainerMinProbability float64 `bson:"container_min_probability,omitempty" json:"container_min_probability,omitempty"`
-	ContainerMinStreak      int64   `bson:"container_min_streak,omitempty" json:"container_min_streak,omitempty"`
-	// SustainedEventMinItems24h and SustainedEventMinChannels24h open large multi-day EVENT topics; 0 leaves worker defaults.
-	SustainedEventMinItems24h    int64   `bson:"sustained_event_min_items_24h,omitempty" json:"sustained_event_min_items_24h,omitempty"`
-	SustainedEventMinChannels24h int64   `bson:"sustained_event_min_channels_24h,omitempty" json:"sustained_event_min_channels_24h,omitempty"`
-	SingleSourceDominance        float64 `bson:"single_source_dominance,omitempty" json:"single_source_dominance,omitempty"`
-	SingleSourceMinChannels      int64   `bson:"single_source_min_channels,omitempty" json:"single_source_min_channels"`
-	SingleSourceZBonus           float64 `bson:"single_source_z_bonus,omitempty" json:"single_source_z_bonus"`
-	NewsDominantShare            float64 `bson:"news_dominant_share,omitempty" json:"news_dominant_share,omitempty"`
-	NewsDominantMinSocialItems   int64   `bson:"news_dominant_min_social_items,omitempty" json:"news_dominant_min_social_items"`
-	NewsDominantZBonus           float64 `bson:"news_dominant_z_bonus,omitempty" json:"news_dominant_z_bonus"`
-}
-
-// ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
-type ProcessingParameters struct {
-	// AnalysisMode selects none, topics_only or full LLM analysis; empty preserves full analysis.
-	AnalysisMode string `bson:"analysis_mode,omitempty" json:"analysis_mode,omitempty"`
-	// DataSources limits every analytical document population; nil includes all supported sources.
-	DataSources []string `bson:"data_sources,omitempty" json:"data_sources,omitempty"`
-	// DiscoveryScope selects all documents or seed discoveries only; empty includes all discoveries.
-	DiscoveryScope      string     `bson:"discovery_scope,omitempty" json:"discovery_scope,omitempty"`
-	MaxItemAgeHours     int64      `bson:"max_item_age_hours" json:"max_item_age_hours"`
-	ClusterWindowHours  int64      `bson:"cluster_window_hours" json:"cluster_window_hours"`
-	TrendWindowHours    int64      `bson:"trend_window_hours" json:"trend_window_hours"`
-	BaselineWindows     int64      `bson:"baseline_windows" json:"baseline_windows"`
-	CoverageStart       *time.Time `bson:"coverage_start" json:"coverage_start"`
-	MinClusterSize      int64      `bson:"min_cluster_size" json:"min_cluster_size"`
-	MinSamples          int64      `bson:"min_samples" json:"min_samples"`
-	UMAPNeighbors       int64      `bson:"umap_neighbors" json:"umap_neighbors"`
-	UMAPComponents      int64      `bson:"umap_components" json:"umap_components"`
-	Seed                int64      `bson:"seed" json:"seed"`
-	TopicMatchThreshold float64    `bson:"topic_match_threshold" json:"topic_match_threshold"`
-	// TopicMatchMode and TopicMatchMinOverlap are omitted on runs created before v0.4 round 0b;
-	// the worker then matches by centroid.
-	TopicMatchMode       string  `bson:"topic_match_mode,omitempty" json:"topic_match_mode,omitempty"`
-	TopicMatchMinOverlap float64 `bson:"topic_match_min_overlap,omitempty" json:"topic_match_min_overlap,omitempty"`
-	// TopicMatchMinTopicShare requires a continuing cluster to hold at least this share of the topic's previous
-	// items (ADR-0042); nil or 0 disables the two-sided continuation floor.
-	TopicMatchMinTopicShare *float64 `bson:"topic_match_min_topic_share,omitempty" json:"topic_match_min_topic_share,omitempty"`
-	// TopicJoinMinOverlap lets split parts of a topic join it (shared_items, v0.7 round 3); 0 or nil keeps
-	// matching one-to-one. TopicJoinMinCos is the join's cosine guard; nil leaves the worker default (0.5).
-	TopicJoinMinOverlap *float64 `bson:"topic_join_min_overlap,omitempty" json:"topic_join_min_overlap,omitempty"`
-	TopicJoinMinCos     *float64 `bson:"topic_join_min_cos,omitempty" json:"topic_join_min_cos,omitempty"`
-	// TopicJoinMinLexCos is the lexical top-term cosine guard of the split join (ADR-0042); nil disables it.
-	TopicJoinMinLexCos *float64 `bson:"topic_join_min_lex_cos,omitempty" json:"topic_join_min_lex_cos,omitempty"`
-	// TopicGuardMinItems and TopicGuardMinShare configure the merge guard (shared_items, v0.7 T5, ADR-0026);
-	// nil or 0 items leaves it off, nil share leaves the worker default (0.3).
-	TopicGuardMinItems *int64   `bson:"topic_guard_min_items,omitempty" json:"topic_guard_min_items,omitempty"`
-	TopicGuardMinShare *float64 `bson:"topic_guard_min_share,omitempty" json:"topic_guard_min_share,omitempty"`
-	// TopicGuardTrendMinItems lets a topic with an open trend reclaim its posts from a cluster another topic
-	// took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off.
-	TopicGuardTrendMinItems *int64 `bson:"topic_guard_trend_min_items,omitempty" json:"topic_guard_trend_min_items,omitempty"`
-	// TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042).
-	TopicGuardDropRemnantBelow *int64 `bson:"topic_guard_drop_remnant_below,omitempty" json:"topic_guard_drop_remnant_below,omitempty"`
-	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
-	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
-	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
-	EmbeddingProfile string `bson:"embedding_profile,omitempty" json:"embedding_profile,omitempty"`
-	// ComposeRecipe names how the run composes its embedding text from document parts (plan v0.8 3.19,
-	// ADR-0035); empty leaves the worker's default recipe.
-	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
-	// ClusteringMethod selects "hdbscan" (default) or "valley_carve" (ADR-0042); empty leaves HDBSCAN.
-	ClusteringMethod string `bson:"clustering_method,omitempty" json:"clustering_method,omitempty"`
-	// Reduction is umap, pca or none (plan v0.8 3.3); empty leaves UMAP.
-	Reduction string `bson:"reduction,omitempty" json:"reduction,omitempty"`
-	// BurstMode turns the second, small-cluster HDBSCAN on ("on") or off (plan v0.8 3.4, ADR-0036); empty leaves it off.
-	BurstMode string `bson:"burst_mode,omitempty" json:"burst_mode,omitempty"`
-	// BurstAlpha scales the burst pass min_cluster_size with the documents of its window; nil leaves the worker default.
-	BurstAlpha *float64 `bson:"burst_alpha,omitempty" json:"burst_alpha,omitempty"`
-	// BurstWindowHours is the recent window the burst pass looks at; nil leaves the worker default (48).
-	BurstWindowHours *int64 `bson:"burst_window_hours,omitempty" json:"burst_window_hours,omitempty"`
-	// ValleyCarve holds the valley_carve parameters (ADR-0048); nil on runs created before v0.9.7, which ran with
-	// DefaultValleyCarveParameters.
-	ValleyCarve *ValleyCarveParameters `bson:"valley_carve,omitempty" json:"valley_carve,omitempty"`
-	// KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL).
-	KeywordReviewMode string `bson:"keyword_review_mode,omitempty" json:"keyword_review_mode,omitempty"`
-	// SourceMaxShare caps one platform's share of a run's selected documents (ADR-0045); 1 keeps every document
-	// and nil leaves the worker default (no cap).
-	SourceMaxShare *float64 `bson:"source_max_share,omitempty" json:"source_max_share,omitempty"`
-	// QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape.
-	QueryRelevanceMin *float64            `bson:"query_relevance_min,omitempty" json:"query_relevance_min,omitempty"`
-	Score             ScoreParameters     `bson:"score" json:"score"`
-	Lifecycle         LifecycleParameters `bson:"lifecycle" json:"lifecycle"`
-	// Detection is nil on runs created before v0.3; the worker then applies its starting values.
-	Detection *DetectionParameters `bson:"detection,omitempty" json:"detection,omitempty"`
 }

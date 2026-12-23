@@ -48,6 +48,12 @@ type Worker interface {
 	Cancel(context.Context, string, int64) (model.JobSnapshot, error)
 	Watermarks(context.Context) ([]model.Watermark, error)
 	OffsetsAt(context.Context, string) ([]model.PartitionOffset, error)
+	Models(context.Context) (*model.LanguageModels, error)
+}
+
+// SourceHealth reads when each source was last crawled successfully.
+type SourceHealth interface {
+	LastSuccess(context.Context) (map[string]time.Time, error)
 }
 
 // Options bounds tracker timing.
@@ -72,6 +78,11 @@ type Options struct {
 	DevTools DevToolsStore
 	// Events announces schedule, configuration and analytics changes to dashboards (v0.6 round 2); nil sends nothing.
 	Events events.Publisher
+	// Sources supplies the last successful crawl of each source to INGEST runs; nil makes the worker treat every
+	// source as alive.
+	Sources SourceHealth
+	// Details pins runs and expires the detail of old live runs; nil keeps every detail forever.
+	Details RunDetailStore
 }
 
 // publish sends a change notice when an event publisher is configured.
@@ -696,6 +707,10 @@ func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step mod
 		}
 		evaluated := run.Sealed.EvaluatedAt.UTC().Format(time.RFC3339Nano)
 		input.EvaluatedAt, input.Parameters = &evaluated, run.Parameters
+		if step == model.StepDetectTrends || step == model.StepUpdateTrends {
+			// Both steps read the times sealed with the run, so a retry hours later decides the same.
+			input.SourceLastSuccess = crawlTimes(run.Sealed.SourceLastSuccess)
+		}
 	case step == model.StepSealInput && run.Kind == model.KindEvaluate:
 		evaluated := run.EvaluatedAt.UTC().Format(time.RFC3339Nano)
 		input.EvaluatedAt = &evaluated
@@ -705,6 +720,13 @@ func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step mod
 			return nil, err
 		}
 		input.PreviousOffsets = from
+		if s.options.Sources != nil {
+			success, err := s.options.Sources.LastSuccess(ctx)
+			if err != nil {
+				return nil, err
+			}
+			input.SourceLastSuccess = crawlTimes(success)
+		}
 	case run.Kind == model.KindReprocess:
 		input.Criteria = criteriaInput(run.Criteria)
 	default:
@@ -712,12 +734,32 @@ func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step mod
 			return nil, fmt.Errorf("run %s has no sealed input for %s", run.ID, step)
 		}
 		input.Offsets = append([]model.Offset{}, run.Sealed.Offsets...)
+		if step == model.StepStoreObservations {
+			// The analysis window bounds the age of stored posts, also while the Processing stage is off.
+			parameters := model.DefaultProcessingParameters()
+			if run.Parameters != nil {
+				parameters = *run.Parameters
+			}
+			input.Parameters = &parameters
+		}
 	}
 	data, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode job input: %w", err)
 	}
 	return data, nil
+}
+
+// crawlTimes renders crawl times for the worker; nil stays nil, so the worker treats every source as alive.
+func crawlTimes(times map[string]time.Time) map[string]string {
+	if times == nil {
+		return nil
+	}
+	formatted := make(map[string]string, len(times))
+	for source, at := range times {
+		formatted[source] = at.UTC().Format(time.RFC3339Nano)
+	}
+	return formatted
 }
 
 // finishRun sets a terminal run status.
@@ -778,7 +820,7 @@ func criteriaInput(criteria *model.Criteria) *model.CriteriaInput {
 
 // sealedFrom converts SEAL_INPUT output into stored sealed input.
 func sealedFrom(output model.JobOutput) *model.Sealed {
-	sealed := &model.Sealed{Offsets: append([]model.Offset{}, output.Offsets...)}
+	sealed := &model.Sealed{Offsets: append([]model.Offset{}, output.Offsets...), SourceLastSuccess: output.SourceLastSuccess}
 	if output.EvaluatedAt != nil {
 		if parsed, err := time.Parse(time.RFC3339Nano, *output.EvaluatedAt); err == nil {
 			parsed = parsed.UTC()

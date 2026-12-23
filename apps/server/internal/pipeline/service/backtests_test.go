@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,8 +23,6 @@ func TestBacktestFreezesConfigurationAcrossTicksAndRestart(t *testing.T) {
 	store := &memoryBacktests{series: map[string]model.BacktestSeries{}}
 	h.service.options.Backtests = store
 	ctx := context.Background()
-	weight := 0.25
-	h.service.options.Processing.Score.WE = &weight
 	sources := []string{"threads", "news"}
 	series, err := h.service.CreateBacktest(ctx, "frozen-series", h.now.Add(-12*time.Hour), h.now, 6,
 		map[string]any{"analysis_mode": "none", "data_sources": sources, "seed": 9.0})
@@ -32,13 +31,12 @@ func TestBacktestFreezesConfigurationAcrossTicksAndRestart(t *testing.T) {
 	}
 	sources[0] = "youtube"
 	if series.Parameters == nil || series.Parameters.AnalysisMode != "none" || series.ConfigRevision != 1 || len(series.Overrides) != 3 ||
-		series.Parameters.TopicNamespace != "" || config.config.Parameters.AnalysisMode != "" || config.config.Parameters.DataSources != nil {
+		series.Parameters.TopicNamespace != "" || config.config.Parameters.AnalysisMode != "full" || config.config.Parameters.DataSources != nil {
 		t.Fatalf("unexpected snapshot/provenance or changed live config: %+v %+v", series, config.config)
 	}
-	if _, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 250.0, "detection.z_threshold": 12.0, "analysis_mode": "topics_only"}, "live changed"); err != nil {
+	if _, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 250.0, "trend.open_min_posts": 120.0}, "live changed"); err != nil {
 		t.Fatal(err)
 	}
-	weight = 0.9
 	for tick := range 3 {
 		if tick == 1 {
 			// Recreate the service using the same durable stores, as after a server restart.
@@ -50,13 +48,13 @@ func TestBacktestFreezesConfigurationAcrossTicksAndRestart(t *testing.T) {
 			t.Fatalf("tick %d: %v", tick, err)
 		}
 		run := h.store.runs[store.series[series.ID].ActiveRunID]
-		if run.Parameters.MinClusterSize != 100 || run.Parameters.Detection.ZThreshold != 6 || run.Parameters.Seed != 9 ||
-			run.Parameters.AnalysisMode != "none" || *run.Parameters.Score.WE != 0.25 ||
+		if run.Parameters.MinClusterSize != 100 || run.Parameters.Trend.OpenMinPosts != 40 || run.Parameters.Seed != 9 ||
+			run.Parameters.AnalysisMode != "none" ||
 			!reflect.DeepEqual(run.Parameters.DataSources, []string{"news", "threads"}) || run.ConfigRevision != 1 || len(run.Overrides) != 3 {
 			t.Fatalf("tick %d changed parameters/provenance: %+v", tick, run)
 		}
 		// A caller mutating one returned run cannot affect the pinned parameters of future ticks.
-		run.Parameters.Detection.ZThreshold = 50
+		run.Parameters.Trend.OpenMinPosts = 50
 		run.Parameters.DataSources[0] = "facebook"
 		h.finish(run.ID, model.RunCompleted)
 	}
@@ -335,5 +333,73 @@ func TestBacktestSeriesWaitsFailsAndCancels(t *testing.T) {
 	var validation *model.ValidationError
 	if _, err := h.service.ControlBacktest(ctx, other.ID, "stop"); !errors.As(err, &validation) {
 		t.Fatalf("expected an invalid action error, got %v", err)
+	}
+}
+
+// TestBacktestKeepsItsLanguageModels pauses a series when the worker changes model and continues it once restored.
+func TestBacktestKeepsItsLanguageModels(t *testing.T) {
+	t.Parallel()
+	h, store := withBacktests(t)
+	ctx := context.Background()
+	series, err := h.service.CreateBacktest(ctx, "qwen-week", h.now.Add(-12*time.Hour), h.now, 6, nil)
+	if err != nil || series.Models == nil || *series.Models != lunaModels {
+		t.Fatalf("create: %+v %v", series.Models, err)
+	}
+	other := lunaModels
+	other.DecisionModel, other.ResponseModel = "qwen", "qwen"
+	h.worker.models = &other
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatal(err)
+	}
+	paused := store.series[series.ID]
+	if paused.Status != model.BacktestPaused || len(paused.RunIDs) != 0 || !strings.Contains(paused.Error, "qwen") || !strings.Contains(paused.Error, "gpt-6-luna") {
+		t.Fatalf("a changed model must pause the series: %+v", paused)
+	}
+	restored := lunaModels
+	h.worker.models = &restored
+	if _, err := h.service.ControlBacktest(ctx, series.ID, "resume"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.advanceBacktests(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if resumed := store.series[series.ID]; resumed.Status != model.BacktestRunning || len(resumed.RunIDs) != 1 || resumed.Error != "" {
+		t.Fatalf("resumed: %+v", resumed)
+	}
+}
+
+// TestBacktestNeedsALanguageModelUnlessTurnedOff refuses an LLM series on a worker without one, and never asks for
+// a model when the series runs without the LLM.
+func TestBacktestNeedsALanguageModelUnlessTurnedOff(t *testing.T) {
+	t.Parallel()
+	h, _ := withBacktests(t)
+	ctx := context.Background()
+	h.worker.models = nil
+	var validation *model.ValidationError
+	if _, err := h.service.CreateBacktest(ctx, "with-llm", h.now.Add(-6*time.Hour), h.now, 6, nil); !errors.As(err, &validation) || validation.Field != "analysis_mode" {
+		t.Fatalf("worker without an LLM: %v", err)
+	}
+	h.worker.modelsErr = model.ErrWorkerUnavailable
+	if _, err := h.service.CreateBacktest(ctx, "with-llm", h.now.Add(-6*time.Hour), h.now, 6, nil); !errors.Is(err, model.ErrWorkerUnavailable) {
+		t.Fatalf("unreachable worker: %v", err)
+	}
+	series, err := h.service.CreateBacktest(ctx, "without-llm", h.now.Add(-6*time.Hour), h.now, 6, map[string]any{"analysis_mode": "none"})
+	if err != nil || series.Models != nil {
+		t.Fatalf("series without the LLM: %+v %v", series.Models, err)
+	}
+}
+
+// TestRetiredBacktestCannotContinue fails a series frozen with the retired rules instead of sending them to the worker.
+func TestRetiredBacktestCannotContinue(t *testing.T) {
+	t.Parallel()
+	h, store := withBacktests(t)
+	from := h.now.Add(-6 * time.Hour)
+	store.series["old"] = model.BacktestSeries{ID: "old", Name: "old-series", From: from, To: h.now, StepHours: 6, Status: model.BacktestRunning,
+		NextAt: &from, Revision: 1, Parameters: &model.ProcessingParameters{MinClusterSize: 30}}
+	if err := h.service.advanceBacktests(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if series := store.series["old"]; series.Status != model.BacktestFailed || series.Error == "" || len(series.RunIDs) != 0 || len(h.worker.commands) != 0 {
+		t.Fatalf("retired series: %+v", series)
 	}
 }

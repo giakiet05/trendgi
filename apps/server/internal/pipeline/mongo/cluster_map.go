@@ -3,7 +3,6 @@ package pipelinemongo
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -11,8 +10,11 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// GetClusterMap reads the display artifact and joins every topic assigned to each cluster.
-// A cluster can split across topics during matching, so topics is an array rather than a guessed owner.
+// GetClusterMap reads the display artifact of a run and joins what MATCH_TOPICS decided about each cluster.
+//
+// Topic names are the topic's current ones: a name is written once and never changes afterwards. Trend states come
+// from the numbers this run stored, so an old map does not show a later state.
+// Errors: ErrClusterMapNotFound without a stored map (older runs, or detail that expired); database errors.
 func (r *DocumentRepository) GetClusterMap(ctx context.Context, id string) (model.ClusterMap, error) {
 	var result model.ClusterMap
 	err := r.database.Collection("run_cluster_maps").FindOne(ctx, bson.M{"_id": id}).Decode(&result)
@@ -22,127 +24,139 @@ func (r *DocumentRepository) GetClusterMap(ctx context.Context, id string) (mode
 	if err != nil {
 		return model.ClusterMap{}, classify(ctx, "read cluster map", err)
 	}
-
-	var run struct {
-		EvaluatedAt *time.Time `bson:"evaluated_at"`
-		FinishedAt  *time.Time `bson:"finished_at"`
-		Steps       []struct {
-			Name   string `bson:"name"`
-			Status string `bson:"status"`
-		} `bson:"steps"`
-	}
-	if err := r.database.Collection("pipeline_runs").FindOne(ctx, bson.M{"_id": id}).Decode(&run); err != nil {
+	var run model.PipelineRun
+	if err := r.database.Collection(runsCollection).FindOne(ctx, bson.M{"_id": id}).Decode(&run); err != nil {
 		return model.ClusterMap{}, classify(ctx, "read cluster map run", err)
 	}
-	result.EvaluatedAt, result.MetadataBasis = run.EvaluatedAt, "run"
-	result.MatchingStatus, result.AnalysisStatus, result.TrendsStatus = "PENDING", "PENDING", "PENDING"
+	if result.EvaluatedAt = run.EvaluatedAt; run.Sealed != nil && run.Sealed.EvaluatedAt != nil {
+		result.EvaluatedAt = run.Sealed.EvaluatedAt
+	}
+	result.MatchingStatus, result.AnalysisStatus, result.TrendsStatus = string(model.StepPending), string(model.StepPending), string(model.StepPending)
 	for _, step := range run.Steps {
 		switch step.Name {
-		case "MATCH_TOPICS":
-			result.MatchingStatus = step.Status
-		case "ANALYZE_TOPICS":
-			result.AnalysisStatus = step.Status
-		case "EVALUATE_TRENDS":
-			result.TrendsStatus = step.Status
+		case model.StepMatchTopics:
+			result.MatchingStatus = string(step.Status)
+		case model.StepAnalyzeTopics:
+			result.AnalysisStatus = string(step.Status)
+		case model.StepUpdateTrends:
+			result.TrendsStatus = string(step.Status)
 		}
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"run_id": id, "cluster_label": bson.M{"$gte": 0}}}},
-		{{Key: "$lookup", Value: bson.M{"from": "topic_assignments", "localField": "_id", "foreignField": "_id", "as": "assignment"}}},
-		{{Key: "$unwind", Value: "$assignment"}},
-		{{Key: "$group", Value: bson.M{"_id": bson.M{"label": "$cluster_label", "topic_id": "$assignment.topic_id"}, "size": bson.M{"$sum": 1}}}},
-		{{Key: "$sort", Value: bson.D{{Key: "_id.label", Value: 1}, {Key: "_id.topic_id", Value: 1}}}},
-
-		{{Key: "$project", Value: bson.M{"_id": 0, "label": "$_id.label", "topic_id": "$_id.topic_id", "size": 1}}},
+	if result.MatchingStatus != string(model.StepCompleted) {
+		return result, nil
 	}
-	cursor, err := r.database.Collection("run_documents").Aggregate(ctx, pipeline)
+	decisions, err := r.clusterDecisions(ctx, id)
 	if err != nil {
-		return model.ClusterMap{}, classify(ctx, "enrich cluster map", err)
+		return model.ClusterMap{}, err
 	}
-	var assignments []struct {
-		Label     int    `bson:"label"`
-		TopicID   string `bson:"topic_id"`
-		TopicName string `bson:"topic_name"`
-		Size      int    `bson:"size"`
+	names, err := r.topicNames(ctx, decisions)
+	if err != nil {
+		return model.ClusterMap{}, err
 	}
-	if err := cursor.All(ctx, &assignments); err != nil {
-		return model.ClusterMap{}, classify(ctx, "decode cluster map topics", err)
-	}
-
-	// Read historical analysis once per topic, including reused analyses from earlier runs.
-	// Never use topics.analysis/name_override: those can have changed after this run finished.
-	topicMetadata := make(map[string]model.MapTopic)
-	for _, row := range assignments {
-		if _, exists := topicMetadata[row.TopicID]; exists {
-			continue
-		}
-		topic := model.MapTopic{TopicID: row.TopicID, NameSource: "keywords"}
-		if result.AnalysisStatus == "COMPLETED" && run.EvaluatedAt != nil {
-			filter := bson.M{"topic_id": row.TopicID, "evaluated_at": bson.M{"$lte": *run.EvaluatedAt}}
-			if run.FinishedAt != nil {
-				filter["analyzed_at"] = bson.M{"$lte": *run.FinishedAt}
-			}
-			var analysis struct {
-				Name      string `bson:"name"`
-				RunID     string `bson:"run_id"`
-				Coherence string `bson:"coherence"`
-				Scope     string `bson:"scope"`
-			}
-			err := r.database.Collection("topic_analyses").FindOne(ctx, filter, options.FindOne().SetSort(bson.D{{Key: "evaluated_at", Value: -1}, {Key: "analyzed_at", Value: -1}, {Key: "_id", Value: 1}})).Decode(&analysis)
-			if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
-				return model.ClusterMap{}, classify(ctx, "read run topic analysis", err)
-			}
-			if err == nil {
-				topic.TopicName, topic.AnalysisRunID, topic.Coherence, topic.Scope = analysis.Name, analysis.RunID, analysis.Coherence, analysis.Scope
-				topic.NameSource = "analysis"
-			}
-		}
-		if result.TrendsStatus == "COMPLETED" {
-			var trend struct {
-				ID     string `bson:"trend_id"`
-				Status string `bson:"status"`
-			}
-			err := r.database.Collection("trend_observations").FindOne(ctx, bson.M{"run_id": id, "topic_id": row.TopicID, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "PEAKED", "FALLING"}}}, options.FindOne().SetSort(bson.D{{Key: "_id", Value: 1}})).Decode(&trend)
-			if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
-				return model.ClusterMap{}, classify(ctx, "read run trend observation", err)
-			}
-			if err == nil {
-				topic.TrendID, topic.TrendState = trend.ID, trend.Status
-			}
-		}
-		topicMetadata[row.TopicID] = topic
+	trends, err := r.runTrends(ctx, id, result.TrendsStatus == string(model.StepCompleted))
+	if err != nil {
+		return model.ClusterMap{}, err
 	}
 	for i := range result.Clusters {
 		cluster := &result.Clusters[i]
-		cluster.Topics = []model.MapTopic{}
-		if result.MatchingStatus != "COMPLETED" {
+		decision, ok := decisions[cluster.Label]
+		if !ok {
 			continue
 		}
-		for _, row := range assignments {
-			if row.Label != cluster.Label {
-				continue
-			}
-			topic := topicMetadata[row.TopicID]
-			topic.Size = row.Size
-			if topic.TopicName == "" {
-				for j, keyword := range cluster.Keywords {
-					if j >= 3 {
-						break
-					}
-					if j > 0 {
-						topic.TopicName += ", "
-					}
-					topic.TopicName += keyword.Term
-				}
-			}
-			cluster.Topics = append(cluster.Topics, topic)
+		for j := range decision.Compared {
+			decision.Compared[j].TopicName = names[decision.Compared[j].TopicID]
 		}
-		if len(cluster.Topics) == 1 {
-			topic := cluster.Topics[0]
-			cluster.TopicID, cluster.TopicName = topic.TopicID, topic.TopicName
-			cluster.TrendID, cluster.TrendState = topic.TrendID, topic.TrendState
+		cluster.Decision = &decision
+		if decision.TopicID != nil {
+			cluster.TopicName = names[*decision.TopicID]
+			cluster.TrendID, cluster.TrendState = trends[*decision.TopicID].ID, trends[*decision.TopicID].Status
 		}
 	}
-
 	return result, nil
+}
+
+// clusterDecisions returns the decision per cluster label of a run.
+func (r *DocumentRepository) clusterDecisions(ctx context.Context, runID string) (map[int]model.ClusterDecision, error) {
+	cursor, err := r.database.Collection("run_clusters").Find(ctx, bson.M{"run_id": runID, "decision": bson.M{"$type": "object"}},
+		options.Find().SetProjection(bson.M{"label": 1, "decision": 1}))
+	if err != nil {
+		return nil, classify(ctx, "read cluster decisions", err)
+	}
+	var rows []struct {
+		Label    int                   `bson:"label"`
+		Decision model.ClusterDecision `bson:"decision"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode cluster decisions", err)
+	}
+	decisions := make(map[int]model.ClusterDecision, len(rows))
+	for _, row := range rows {
+		if row.Decision.Compared == nil {
+			row.Decision.Compared = []model.ClusterCompared{}
+		}
+		decisions[row.Label] = row.Decision
+	}
+	return decisions, nil
+}
+
+// topicNames returns the display name of every topic the decisions mention.
+func (r *DocumentRepository) topicNames(ctx context.Context, decisions map[int]model.ClusterDecision) (map[string]string, error) {
+	ids := bson.A{}
+	for _, decision := range decisions {
+		if decision.TopicID != nil {
+			ids = append(ids, *decision.TopicID)
+		}
+		for _, entry := range decision.Compared {
+			ids = append(ids, entry.TopicID)
+		}
+	}
+	cursor, err := r.database.Collection("topics").Find(ctx, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{"name": 1, "name_override": 1}))
+	if err != nil {
+		return nil, classify(ctx, "read cluster topic names", err)
+	}
+	var rows []struct {
+		ID       string `bson:"_id"`
+		Name     string `bson:"name"`
+		Override string `bson:"name_override"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode cluster topic names", err)
+	}
+	names := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if names[row.ID] = row.Name; row.Override != "" {
+			names[row.ID] = row.Override
+		}
+	}
+	return names, nil
+}
+
+// runTrend is the trend of one topic as a run left it.
+type runTrend struct {
+	ID     string `bson:"trend_id"`
+	Status string `bson:"trend_status"`
+}
+
+// runTrends returns the trend per topic a run recorded; empty while its trend steps have not completed.
+func (r *DocumentRepository) runTrends(ctx context.Context, runID string, completed bool) (map[string]runTrend, error) {
+	trends := map[string]runTrend{}
+	if !completed {
+		return trends, nil
+	}
+	cursor, err := r.database.Collection("topic_observations").Find(ctx, bson.M{"run_id": runID, "trend_id": bson.M{"$type": "string"}},
+		options.Find().SetProjection(bson.M{"topic_id": 1, "trend_id": 1, "trend_status": 1}))
+	if err != nil {
+		return nil, classify(ctx, "read run trends", err)
+	}
+	var rows []struct {
+		TopicID  string `bson:"topic_id"`
+		runTrend `bson:",inline"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classify(ctx, "decode run trends", err)
+	}
+	for _, row := range rows {
+		trends[row.TopicID] = row.runTrend
+	}
+	return trends, nil
 }

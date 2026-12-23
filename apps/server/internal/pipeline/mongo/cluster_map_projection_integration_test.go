@@ -14,7 +14,7 @@ func TestClusterMapProjectionsAgainstMongo(t *testing.T) {
 	insert(t, db, "pipeline_runs", bson.M{"_id": "run"})
 	insert(t, db, "run_cluster_maps", bson.M{
 		"_id": "run", "run_id": "run", "projection": "umap_2d", "projections": bson.A{"pca_2d", "umap_2d"},
-		"points": bson.A{bson.M{"document_id": "d", "label": 7, "coarse_label": 3, "carved": true, "x": 0.2, "y": 0.4,
+		"points": bson.A{bson.M{"document_id": "d", "label": 7, "x": 0.2, "y": 0.4,
 			"positions": bson.M{"pca_2d": bson.M{"x": -0.3, "y": -0.6}, "umap_2d": bson.M{"x": 0.2, "y": 0.4}}}},
 	})
 	repo, err := NewDocumentRepository(db)
@@ -37,7 +37,7 @@ func TestClusterMapProjectionsAgainstMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	point := response["points"].([]any)[0].(map[string]any)
-	if point["label"] != float64(7) || point["coarse_label"] != float64(3) || point["carved"] != true || point["positions"] == nil {
+	if point["label"] != float64(7) || point["positions"] == nil {
 		t.Fatalf("point metadata changed: %s", encoded)
 	}
 }

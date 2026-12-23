@@ -91,25 +91,25 @@ func TestResetAnalyticsWaitsForIdleAndLiftsTheTimeRule(t *testing.T) {
 	}
 }
 
-// TestReclusterCoversEveryDocument sets the cluster window and item age to the measured window at T.
+// TestReclusterCoversEveryDocument sets the cluster window to the measured window at T.
 func TestReclusterCoversEveryDocument(t *testing.T) {
 	ctx := context.Background()
 	h, tools := newDevToolsHarness(t)
 	at := time.Date(2026, 11, 10, 4, 0, 0, 0, time.UTC)
-	tools.preview = model.ReclusterPreview{EvaluatedAt: at, WindowHours: 1500, Documents: 66000}
+	tools.preview = model.ReclusterPreview{EvaluatedAt: at, WindowHours: 300, Documents: 66000}
 	run, created, err := h.service.Recluster(ctx, key(), nil)
 	if err != nil || !created || run.Kind != model.KindEvaluate || run.EvaluatedAt == nil || !run.EvaluatedAt.Equal(at) {
 		t.Fatalf("recluster = %+v created=%v err=%v", run, created, err)
 	}
-	if run.Parameters.ClusterWindowHours != 1500 || run.Parameters.MaxItemAgeHours != 1500 {
-		t.Fatalf("window = %d, age = %d", run.Parameters.ClusterWindowHours, run.Parameters.MaxItemAgeHours)
+	if run.Parameters.ClusterWindowHours != 300 {
+		t.Fatalf("window = %d", run.Parameters.ClusterWindowHours)
 	}
 
 	h, tools = newDevToolsHarness(t)
 	tools.preview = model.ReclusterPreview{EvaluatedAt: at, WindowHours: 48}
 	run, _, err = h.service.Recluster(ctx, key(), &at)
-	if err != nil || run.Parameters.ClusterWindowHours != 48 || run.Parameters.MaxItemAgeHours != 720 || tools.asked == nil {
-		t.Fatalf("a short window keeps the longer item age: %+v %v", run.Parameters, err)
+	if err != nil || run.Parameters.ClusterWindowHours != 168 || tools.asked == nil {
+		t.Fatalf("a short window keeps the configured one: %+v %v", run.Parameters, err)
 	}
 
 	tools.preview = model.ReclusterPreview{EvaluatedAt: at}
