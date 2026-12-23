@@ -36,7 +36,8 @@ Làm theo thứ tự. Mỗi giai đoạn xong thì test xanh rồi commit local.
 
 ### 3.0. Chuẩn bị
 
-- Tạo worktree và nhánh `refactor/pipeline-overhaul-1` từ `origin/dev` mới nhất. Chép tài liệu và thí nghiệm chưa commit của đợt đại tu sang, commit ở nhánh mới. Không đụng thư mục đang làm việc của Kiệt.
+- Nhánh `refactor/pipeline-overhaul-1` đã tạo từ `origin/dev`, ở worktree `.worktrees/pipeline-overhaul-1`. Tài liệu nằm ở PR giakiet05/trendgi#237. Không đụng thư mục đang làm việc của Kiệt.
+- Phạm vi là **toàn hệ thống**: processor, server, trang admin, trang public, bản dịch, cấu hình, công cụ thí nghiệm và tài liệu. Cuối đợt, tìm lại toàn repo các tên đã bỏ (`trend_observations`, `trend_analyses`, `ANALYZE_TRENDS`, `waves`, tham số Valley Carve, giới hạn 35%); còn chỗ nào thì sửa hoặc ghi rõ vì sao giữ.
 - Tạo database local riêng `trend_overhaul`, chép dữ liệu gốc, văn bản, vector và cấu hình sang. **Không ghi vào `trend_detection`.** Nơi đó giữ các chuỗi cũ làm mốc so sánh.
 - Chạy toàn bộ test hiện có một lần để biết lỗi nào có từ trước.
 
@@ -67,11 +68,48 @@ Database theo [database.md](database.md), gồm cả bốn luật bắt buộc �
 
 ### 3.2. Server
 
-Danh sách bước mới, cấu hình và kiểm tra giá trị, API topic/trend, trang public, từ khóa đề xuất, thông báo, bản đồ cụm, xuất dữ liệu, xóa dữ liệu thử, dọn chi tiết run sau 7 ngày.
+| Phần | Phải đổi |
+|---|---|
+| `pipeline` | Danh sách bước mới; cấu hình và kiểm tra giá trị; số liệu từng bước (lý do bỏ bài, cụm bị loại, cụm nhiều chuyện, trend mở và đóng); bản đồ cụm; xóa dữ liệu thử; dọn chi tiết run thật sau 7 ngày, giữ run chạy thử và run ghim |
+| `pipeline`: Backtest | Tạo, dừng, chạy tiếp chuỗi với cấu hình mới; chuỗi ghim đúng cấu hình lúc tạo, gồm cả bật hay tắt LLM và tên model |
+| `analytics`: topic | Danh sách, chi tiết, xuất file: tên, danh tính, lĩnh vực, nội dung, cảm xúc, rủi ro, số liệu theo run, các trend của topic |
+| `analytics`: trend | Đọc từ `trends` gọn và `topic_observations`; bỏ `waves`, `z`, `score`. Giữ bỏ qua, khôi phục, gắn nhãn. Bỏ đổi tên trend, phân tích lại trend và lịch sử phân tích trend, vì trend không còn nội dung riêng; các thao tác đó làm trên topic |
+| `analytics`: tổng quan | `snapshot`, `insights` và cache Redis theo cấu trúc mới |
+| `publication` | Xếp hạng nóng và đang tăng, trang chủ đề, lưu trữ, theo ngày, sitemap, xuất file, duyệt bài, đường dẫn cũ |
+| `notify` | Tin nhắn trend mở, trend đóng, bản tin tổng hợp, theo số bài 24 giờ |
+| `proposal` | Đề xuất từ khóa đọc topic mới; chuỗi Backtest không được đổi từ khóa thật |
+| `scraper` | Tên topic hiện ở danh sách từ khóa; giờ cào thành công gần nhất của từng nguồn |
+| `overview`, `backupworker` | Trang tổng quan; sao lưu và khôi phục đúng danh sách bảng mới |
+
+Hợp đồng API (`04-api.md`, kiểu dữ liệu ở hai trang web) sửa cùng lúc với server.
 
 ### 3.3. Trang admin và trang public
 
-Sửa theo mặc định ở mục 2. Không thiết kế lại giao diện.
+Sửa theo mặc định ở mục 2. Không thiết kế lại giao diện, nhưng **mọi màn hình liên quan đều phải chạy đúng với dữ liệu mới**, không để ô trống hay số cũ.
+
+| Trang admin | Phải đổi |
+|---|---|
+| Overview, Insights | Số topic, trend, cảm xúc, tương tác theo dữ liệu mới |
+| Topics, chi tiết topic | Danh tính gốc, tên và lĩnh vực đã khóa, nội dung, diễn biến, cảm xúc, rủi ro; biểu đồ số bài 24 giờ có tô đoạn trend; danh sách trend của topic |
+| Trends, chi tiết trend | Trạng thái mở, tăng, giảm, đóng; số bài, kênh, nguồn; lý do mở và đóng; dấu nguồn sập; dẫn về topic. Bỏ các đợt sóng, điểm và nút không còn dùng |
+| Runs, chi tiết run | 11 bước mới, số liệu và lý do bỏ bài, bản đồ cụm, tham số của run |
+| Processing config | Form đủ ngưỡng mới, có giải thích; bỏ tham số Valley Carve và giới hạn 35% |
+| Backtests | Tạo, theo dõi, dừng, chạy tiếp; xem cấu hình của chuỗi; bấm vào để xem topic, trend, run của chuỗi đó |
+| Items, Documents, Keyword proposals, Public site, Notifications, Dev tools, Backup | Kiểm từng trang, sửa chỗ đọc dữ liệu cũ |
+| Ngôn ngữ, dữ liệu mẫu | Bản dịch Việt và Anh, dữ liệu mẫu, kiểu dữ liệu, test |
+
+| Trang public | Phải đổi |
+|---|---|
+| Trang chủ, lĩnh vực, chủ đề, theo ngày, lưu trữ | Đọc dữ liệu mới; topic có nhiều trend hiện đủ các lần nóng |
+| Phương pháp | Viết lại phần giải thích cách tìm trend theo luật mới |
+| Xuất file, sitemap | Theo dữ liệu mới, giữ đường dẫn cũ |
+
+**Backtest phải xem được trên trang admin:**
+
+- Mọi chuỗi đo ở mục 5.2 tạo qua API Backtest của hệ thống, giống bấm trên trang admin. Không chạy bằng script riêng rồi chỉ để lại file kết quả.
+- Tên chuỗi dễ nhận: `overhaul-a-openai`, `overhaul-a2-qwen`, `overhaul-b-nollm`, `overhaul-c-qwen`, `overhaul-d-qwen`.
+- Chọn chuỗi ở ô nguồn dữ liệu thì xem được topic, trend, run, bản đồ cụm và biểu đồ của chuỗi đó, không lẫn dữ liệu thật.
+- Stack local bật `BACKTEST_ENABLED` và trỏ vào `trend_overhaul`. Chuỗi được giữ lại sau khi goal xong. Các chuỗi cũ vẫn nằm ở `trend_detection`, theo cấu trúc cũ nên không mở bằng giao diện mới; báo cáo để bảng so sánh số liệu.
 
 ### 3.4. Chuyển dữ liệu
 
@@ -90,8 +128,8 @@ Cập nhật `00-pipeline.md`, `05-database.md`, trạng thái trong thư mục 
 | Ca thật | Hậu Hoàng không thành vụ đầu bếp; U17 không nhập vào bóng đá chung; topic nóng hai đợt ra hai trend; nguồn sập không đóng trend oan |
 | Dữ liệu | Topic đang có trend thì run nào cũng có một dòng số liệu; dọn 7 ngày không đụng run chạy thử |
 | Server | `go test ./...`, test tích hợp MongoDB, lint |
-| Giao diện | typecheck, lint, unit, e2e trang topic, trend, cấu hình, run; build trang public |
-| Toàn hệ thống | Dựng stack bằng Docker, chạy một run thật, mở trang admin và public, chụp màn hình |
+| Giao diện | typecheck, lint, unit cho mọi trang đã sửa; e2e trang topic, trend, cấu hình, run, **Backtest** (tạo chuỗi, chọn chuỗi, mở topic và trend của nó); build trang public |
+| Toàn hệ thống | Dựng stack bằng Docker, chạy một run thật, mở **từng trang** admin và public, không có lỗi console hay API lỗi, chụp màn hình; mở chuỗi C trên trang admin và đối chiếu số topic, trend với database |
 
 Test cũ chỉ được sửa hoặc xóa khi hành vi nó kiểm đã được chốt bỏ; ghi lại danh sách.
 
@@ -192,7 +230,7 @@ Prod gọi LLM ít và rải rác. Một run khoảng 0,5 triệu token vào, t�
 
 Chuỗi cũ 59 run mất 37 phút khi tắt LLM và 46 phút khi bật. Các chuỗi ước tính khoảng 3–4 giờ máy chạy. Cộng dựng và chọn model tự host, viết code, build và test, dự kiến **6–10 giờ**; phần viết code và sửa lỗi là ước đoán.
 
-Không kịp thì ưu tiên theo thứ tự: processor và test → LLM tự host và thử prompt → chuỗi C → server → trang admin → trang public → các phép đo thêm. Phần nào chưa xong phải ghi rõ, không để code nửa chừng.
+Không kịp thì ưu tiên theo thứ tự: processor và test → server → trang admin (gồm Backtest) → thử prompt → chuỗi A, A2, B, C → trang public → các phép đo thêm. Server và trang admin làm trước các chuỗi, vì chuỗi phải tạo và xem được trên đó. Phần nào chưa xong phải ghi rõ, không để code nửa chừng.
 
 ## 8. Luật an toàn
 
@@ -210,5 +248,6 @@ Không kịp thì ưu tiên theo thứ tự: processor và test → LLM tự hos
 1. Mọi mục ở phần 3 đã làm, hoặc ghi rõ vì sao chưa.
 2. Toàn bộ test ở phần 4 xanh.
 3. Chuỗi C chạy hết 59 run và có bảng so với hai mốc cũ, đạt hay không đều báo thật.
-4. Stack local mở được trang admin và trang public với dữ liệu mới.
-5. Có báo cáo `docs/pipeline-overhaul-1/goal-report.md`: làm gì, kết quả đo, chi phí thật, chỗ lệch thiết kế, việc Kiệt cần quyết, và lệnh để tự chạy thử.
+4. Processor, server, trang admin và trang public đều chạy với dữ liệu mới trên stack local; không còn chỗ nào đọc bảng hay trường đã bỏ.
+5. Các chuỗi A, A2, B, C hiện trong trang Backtests và mở xem được topic, trend, run trên trang admin; có ảnh chụp.
+6. Có báo cáo `docs/pipeline-overhaul-1/goal-report.md`: làm gì, kết quả đo, chi phí thật, chỗ lệch thiết kế, việc Kiệt cần quyết, và lệnh để tự chạy thử.
