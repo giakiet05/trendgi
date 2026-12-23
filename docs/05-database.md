@@ -1,6 +1,6 @@
 # Database schema
 
-> Source-reviewed on 2026-12-22 against the current checkout. This reference describes the implemented MongoDB write contracts: 44 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
+> Source-reviewed on 2026-12-24 against the current checkout. This reference describes the implemented MongoDB write contracts: 42 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
 
 ## 1. Storage conventions
 
@@ -23,18 +23,18 @@ MongoDB holds accepted observations, Backend control state and Processor analyti
 | Accepted source data | [content_items](#content_items), [item_observations](#item_observations), [item_documents](#item_documents), [item_comments](#item_comments) |
 | Enrichment and caches | [media_ocr](#media_ocr), [document_embeddings](#document_embeddings), [query_embeddings](#query_embeddings), [composed_texts](#composed_texts), [llm_analysis_cache](#llm_analysis_cache) |
 | Per-run analytical artifacts | [run_documents](#run_documents), [run_clusters](#run_clusters), [run_cluster_maps](#run_cluster_maps), [topic_assignments](#topic_assignments) |
-| Topics and trend episodes | [topics](#topics), [topic_observations](#topic_observations), [topic_analyses](#topic_analyses), [trends](#trends), [trend_observations](#trend_observations), [trend_analyses](#trend_analyses) |
+| Topics and trends | [topics](#topics), [topic_observations](#topic_observations), [topic_analyses](#topic_analyses), [trends](#trends) |
 | Discovery policy | [keyword_proposals](#keyword_proposals), [keyword_policy](#keyword_policy) |
 | Scraper control | [scraper_configs](#scraper_configs), [scraper_seed_channels](#scraper_seed_channels), [scraper_keywords](#scraper_keywords), [scraper_runs](#scraper_runs) |
 | Pipeline control | [pipeline_runs](#pipeline_runs), [processing_config](#processing_config), [processing_config_history](#processing_config_history), [pipeline_schedule](#pipeline_schedule), [backtest_series](#backtest_series), [analytics_resets](#analytics_resets), [kafka_offset_resets](#kafka_offset_resets) |
 | Authentication | [auth_users](#auth_users), [auth_sessions](#auth_sessions), [auth_login_states](#auth_login_states) |
 | Operations and public site | [backup_settings](#backup_settings), [backup_runs](#backup_runs), [storage_stats](#storage_stats), [notification_settings](#notification_settings), [manual_actions](#manual_actions), [public_site_config](#public_site_config), [public_feedback](#public_feedback), [public_traffic](#public_traffic), [run_logs](#run_logs) |
 
-Quick links: [relationships](#3-logical-relationships), [collection fields](#4-physical-collection-schema), [nested fields](#5-embedded-document-schema), [implemented indexes](#implemented-indexes), [topic/trend name rules](#62-names-locks-and-current-analysis).
+Quick links: [relationships](#3-logical-relationships), [collection fields](#4-physical-collection-schema), [nested fields](#5-embedded-document-schema), [implemented indexes](#implemented-indexes), [name rules](#62-names).
 
 ## 3. Logical relationships
 
-Each edge is an application reference, not an enforced foreign key. One item may have many observations, versions and assignments. A topic may have many trend episodes; absorption and current-member pointers can change independently of old assignments. Optional/no-longer-existing referenced records are possible after admin resets, retention sweeps or historical writes. Singleton settings, content-addressed caches and aggregate counters intentionally stand alone.
+Each edge is an application reference, not an enforced foreign key. One item may have many observations, versions and assignments. A topic may have many trends, one per hot period. Optional/no-longer-existing referenced records are possible after admin resets, retention sweeps or historical writes. Singleton settings, content-addressed caches and aggregate counters intentionally stand alone.
 
 ### Source data and analytical subjects
 
@@ -104,16 +104,6 @@ erDiagram
         string _id PK
         string topic_id FK
     }
-    TREND_OBSERVATIONS {
-        string _id PK
-        string trend_id FK
-        string topic_id FK
-    }
-    TREND_ANALYSES {
-        string _id PK
-        string trend_id FK
-        string topic_id FK
-    }
     PIPELINE_RUNS {
         string _id PK
     }
@@ -125,13 +115,13 @@ erDiagram
     PIPELINE_RUNS ||--o{ RUN_DOCUMENTS : selects
     PIPELINE_RUNS ||--o{ RUN_CLUSTERS : clusters
     PIPELINE_RUNS ||--o{ RUN_CLUSTER_MAPS : maps
-    ITEM_DOCUMENTS ||--o{ TOPIC_ASSIGNMENTS : assigned
-    TOPICS ||--o{ TOPIC_ASSIGNMENTS : members_at_run
+    ITEM_DOCUMENTS ||--o{ TOPIC_ASSIGNMENTS : current_topic
+    TOPICS ||--o{ TOPIC_ASSIGNMENTS : current_posts
+    TOPICS ||--o{ RUN_DOCUMENTS : posts_at_run
     TOPICS ||--o{ TOPIC_OBSERVATIONS : evaluated
     TOPICS ||--o{ TOPIC_ANALYSES : analyzed
-    TOPICS ||--o{ TRENDS : episodes
-    TRENDS ||--o{ TREND_OBSERVATIONS : evaluated
-    TRENDS ||--o{ TREND_ANALYSES : analyzed
+    TOPICS ||--o{ TRENDS : hot_periods
+    TRENDS ||--o{ TOPIC_OBSERVATIONS : numbers
 ```
 
 ### Discovery and orchestration
@@ -233,7 +223,7 @@ erDiagram
     BACKUP_RUNS ||--o| STORAGE_STATS : measures
 ```
 
-Additional references: observation/component provenance points back to `item_observations`; run arrays and producer-run fields point to `pipeline_runs`; `topics.absorbed_into.topic_id` is a self-reference; `content_items.topic_membership.topic_id` points to the latest topic; representative/sample/evidence/top-document arrays point to `item_documents`. Cache identities are configuration fingerprints, not MongoDB entity IDs. `manual_actions.subject_id` is polymorphic (topic or trend); `before`/`after` preserve action-specific changed values.
+Additional references: observation/component provenance points back to `item_observations`; run arrays and producer-run fields point to `pipeline_runs`; `content_items.topic_membership.topic_id` points to the latest topic; representative/sample/evidence/top-document arrays point to `item_documents`. Cache identities are configuration fingerprints, not MongoDB entity IDs. `manual_actions.subject_id` is polymorphic (topic or trend); `before`/`after` preserve action-specific changed values.
 
 ## 4. Physical collection schema
 
@@ -244,7 +234,7 @@ Additional references: observation/component provenance points back to `item_obs
 
 Current summary of a stable source item.
 
-**Identity:** UUIDv5(source, external_id); unique (source, external_id). **Writes/lifecycle:** Summary fields are recomputed from accepted history; topic_membership is preserved until matching updates it.
+**Identity:** UUIDv5(source, external_id); unique (source, external_id). **Writes/lifecycle:** Summary fields are recomputed from accepted history.
 
 **Source:** [apps/processor/src/trend_processor/preprocessing/selection.py](../apps/processor/src/trend_processor/preprocessing/selection.py).
 
@@ -261,7 +251,6 @@ Current summary of a stable source item.
 | `last_seen_at` | `date` | R | — | — | — | Latest collection timestamp among accepted observations. |
 | `observation_count` | `int32/int64` | R | — | — | — | Recomputed count of distinct accepted source events for this item. |
 | `latest_observation_id` | `string` | R | — | REF | Logical reference to `item_observations._id`; no DB FK. | Reference to item_observations._id selected by collection time and Kafka tie-break. |
-| `topic_membership` | [TopicMembership](#topicmembership) | R; null allowed | App insert: null | — | — | Initialized null; MATCH_TOPICS writes the latest analytical membership. |
 
 <a id="item_observations"></a>
 #### `item_observations`
@@ -320,11 +309,8 @@ Versioned cleaned analysis documents, including documents later excluded from an
 | `flags` | [DocumentFlags](#documentflags) | R | — | — | — | Explicit inclusion/exclusion diagnostics. |
 | `parts` | [DocumentParts](#documentparts) | R | — | — | — | Cleaned separated components for alternate composition recipes. |
 | `removed_hashtags` | `array<string>` | R | — | — | — | Generic/signature hashtags removed by cleaning. |
-| `removed_lines` | `int32/int64` | R | — | — | — | Number of boilerplate/signature lines removed. |
 | `built_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Ingest/preprocessing run that last built this versioned document. |
 | `built_at` | `date` | R | — | — | — | Wall-clock document build time. |
-| `keyword_tokens` | `string` | R; null allowed | — | — | — | Encoded segmented tokens with &#124; boundaries; null on excluded documents. |
-| `keyword_version` | `string` | R; null allowed | — | — | — | Version of the keyword tokenization rules. |
 
 <a id="item_comments"></a>
 #### `item_comments`
@@ -446,9 +432,9 @@ Content-addressed cache of complete LLM results.
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | SHA-256 of kind, identity_key and exact rendered evidence joined with U+001F. |
-| `kind` | `string` | R | — | — | — | topic, trend, or keyword_review. |
+| `kind` | `string` | R | — | — | — | `cluster`, `topic_writing` or `topic_review`. |
 | `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `result` | [CachedTopicResult](#cachedtopicresult)` / `[CachedTrendResult](#cachedtrendresult)` / `[CachedReviewResult](#cachedreviewresult) | R | — | — | — | Discriminated by kind; raw encoded model outcome, not the final subject analysis. |
+| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, or its sentiment, risk and keyword scores. |
 | `usage` | [Usage](#usage) | R | — | — | — | Usage of the original model call; cache reads report zero new token usage. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
 
@@ -457,32 +443,36 @@ Content-addressed cache of complete LLM results.
 <a id="run_documents"></a>
 #### `run_documents`
 
-Selected document and gate/cluster state for one pipeline run.
+Every post a pipeline run considered, with why it was left out or which topic took it.
 
-**Identity:** run_id:document_id. **Writes/lifecycle:** Run-scoped upserts; later stages update gates and labels.
+**Identity:** run_id:document_id. **Writes/lifecycle:** Replaced for the run by SELECT_DOCUMENTS; FILTER_OFF_QUERY, CLUSTER_DOCUMENTS and MATCH_TOPICS fill the later fields. Rows of live runs are deleted 7 days after the run finished unless the run is pinned; backtest rows stay until the series is deleted.
 
 **Source:** [apps/processor/src/trend_processor/storage/processing.py](../apps/processor/src/trend_processor/storage/processing.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | run_id:document_id. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `document_id` | `string` | R | — | REF | Logical reference to `item_documents._id`; no DB FK. | Reference to item_documents._id for the selected preprocessing version. |
-| `content_item_id` | `string` | R | — | REF | Logical reference to `content_items._id`; no DB FK. | Reference to the stable content_items._id, independent of document version. |
-| `source` | `string` | R | — | — | — | Origin platform: threads, tiktok, youtube, news, or facebook. |
-| `published_at` | `date` | R; null allowed | — | — | — | Observed source publication time; null means the source did not establish it. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
-| `excluded_reason` | `string` | R; null allowed | App selection: null | — | — | Selection/gate exclusion code; null means eligible at this stage. |
-| `query_relevance` | `double` | R; null allowed | App selection: null | — | — | Query relevance score when the optional gate evaluates it. |
-| `cluster_label` | `int32/int64` | R; null allowed | App selection: null | — | — | Cluster label after clustering; -1 denotes an outlier; null before labeling. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Owning run. |
+| `document_id` | `string` | R | — | REF | Logical reference to `item_documents._id`; no DB FK. | Selected document. |
+| `content_item_id` | `string` | R | — | REF | Logical reference to `content_items._id`; no DB FK. | Source post of the document. |
+| `source` | `string` | R | — | — | — | Origin platform. |
+| `channel` | `string` | R; null allowed | — | — | — | source:author key used to count channels. |
+| `published_at` | `date` | R; null allowed | — | — | — | Publication time. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run. |
+| `excluded_reason` | `string` | R; null allowed | — | — | — | Why the post was left out before clustering (`off_query`); null when it took part. |
+| `query_relevance` | `double` | R; null allowed | — | — | — | Centered cosine to the crawl query, for keyword-search posts only. |
+| `cluster_label` | `int32/int64` | R; null allowed | — | — | — | Cluster of the run; -1 is an outlier. |
+| `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic the post belongs to in this run. |
+| `assigned_by` | `string` | R; null allowed | — | — | App: CLUSTER, LOOSE | CLUSTER: the topic took the whole cluster. LOOSE: the post alone is close to the topic; it is counted but never defines the topic. |
 | `text_sha256` | `string` | O | — | — | — | Link to composed_texts._id when an alternate recipe is selected. |
 
 <a id="run_clusters"></a>
 #### `run_clusters`
 
-Run-local clustering output.
+Clusters of one run and what MATCH_TOPICS decided about each.
 
-**Identity:** run_id:label; labels have no identity across runs. **Writes/lifecycle:** Replaced for the run on cluster retries.
+**Identity:** run_id:label; labels have no identity across runs. **Writes/lifecycle:** Replaced for the run on cluster retries. Rows of live runs are deleted after 7 days like `run_documents`.
 
 **Source:** [apps/processor/src/trend_processor/storage/processing.py](../apps/processor/src/trend_processor/storage/processing.py).
 
@@ -491,21 +481,21 @@ The loader reconstructs members from run_documents.cluster_label; a members arra
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | run_id:label. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `label` | `int32/int64` | R | — | — | — | Run-local integer cluster label, or a human decision document where explicitly typed. |
-| `size` | `int32/int64` | R | — | — | — | Number of documents in the current cluster/topic population, not lifetime accumulated assignments. |
-| `centroid` | `binData (subtype 0)` | R | — | — | — | L2-normalized float32 centroid serialized as generic BSON binary. |
-| `keywords` | `array<`[Keyword](#keyword)`>` | R | — | — | — | Ranked term/weight pairs describing a cluster or topic; not crawler keyword records. |
-| `representative_document_ids` | `array<string>` | R | — | — | — | Ordered representative item_document IDs for analysis and split-anchor evidence. |
-| `sample_document_ids` | `array<string>` | R | — | — | — | Sampled item_document IDs retained alongside representatives for bounded analysis evidence. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-| `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `embedding_model` | `string` | R | — | — | — | Readable embedding model@revision label associated with the vector space. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Owning run. |
+| `label` | `int32/int64` | R | — | — | — | Run-local cluster label. |
+| `size` | `int32/int64` | R | — | — | — | Posts of the cluster. |
+| `centroid` | `binData (subtype 0)` | R | — | — | — | L2-normalized float32 mean vector. |
+| `representative_document_ids` | `array<string>` | R | — | — | — | Posts nearest the centre. |
+| `sample_document_ids` | `array<string>` | R | — | — | — | Random member posts. |
+| `sources` | `document<string, int32/int64>` | R | — | — | — | Posts per platform. |
+| `identity_key` | `string` | R | — | — | — | Fingerprint of the encoder; vectors of different keys are never compared. |
+| `embedding_model` | `string` | R | — | — | — | Readable model@revision label. |
+| `decision` | [ClusterDecision](#clusterdecision) | O | — | — | — | Set by MATCH_TOPICS; absent while the step has not run. |
 
 <a id="run_cluster_maps"></a>
 #### `run_cluster_maps`
 
-Bounded display projections and optional cluster lineage.
+Bounded display projections of the clusters of one run.
 
 **Identity:** _id = run_id; unique run_id index. **Writes/lifecycle:** Replaced per run; sampling does not alter cluster membership.
 
@@ -517,301 +507,181 @@ MapPoint positions stores pca_2d/umap_2d layouts. MapTopic names and trend links
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Same value as run_id. |
 | `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `clustering_method` | `string` | R | — | — | — | hdbscan or valley_carve algorithm recorded by this run. |
 | `projection` | `string` | R | — | — | — | Default map layout: pca_2d or umap_2d. |
 | `projections` | `array<string>` | R | — | — | — | Available map layouts recorded in this artifact. |
 | `total_documents` | `int32/int64` | R | — | — | — | Full document population represented by the cluster-map artifact. |
 | `sampled_documents` | `int32/int64` | R | — | — | — | Number of actual sampled points stored in the artifact. |
 | `max_points` | `int32/int64` | R | — | — | — | Hard cap applied to the sampled cluster-map artifact. |
-| `lineage_available` | `bool` | R | — | — | — | Whether real coarse_labels/carved stage arrays were supplied by clustering. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
-| `macro_clusters` | `array<`[pipeline_model_MapMacroCluster](#pipeline_model_mapmacrocluster)`>` | R | — | — | — | Full-population coarse groups represented by the map, with sampled counts. |
 | `clusters` | `array<`[pipeline_model_MapCluster](#pipeline_model_mapcluster)`>` | R | — | — | — | Final cluster summaries; excludes binary centroids and API topic/trend enrichment. |
 | `points` | `array<`[pipeline_model_MapPoint](#pipeline_model_mappoint)`>` | R | — | — | — | Bounded sample of document positions, previews and cluster labels. |
 
 <a id="topic_assignments"></a>
 #### `topic_assignments`
 
-Historical per-run document-to-topic membership.
+The current topic of every post: one row per post and namespace.
 
-**Identity:** One assignment per (run, document). **Writes/lifecycle:** Matching retries rebuild only that run's assignments; older memberships remain.
+**Identity:** Deterministic from namespace and document. **Writes/lifecycle:** MATCH_TOPICS replaces the rows of the posts in its window. `before` keeps the row as it was before the last run that changed it, so running that run again starts from the same state.
 
-**Source:** [apps/processor/src/trend_processor/steps/match_topics.py](../apps/processor/src/trend_processor/steps/match_topics.py).
+**Source:** [apps/processor/src/trend_processor/storage/assignments.py](../apps/processor/src/trend_processor/storage/assignments.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | run_id:document_id. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `document_id` | `string` | R | — | REF | Logical reference to `item_documents._id`; no DB FK. | Reference to item_documents._id for the selected preprocessing version. |
-| `content_item_id` | `string` | R | — | REF | Logical reference to `content_items._id`; no DB FK. | Reference to the stable content_items._id, independent of document version. |
-| `source` | `string` | R | — | — | — | Origin platform: threads, tiktok, youtube, news, or facebook. |
-| `published_at` | `date` | R; null allowed | — | — | — | Observed source publication time; null means the source did not establish it. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Namespace and document. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `document_id` | `string` | R | — | REF | Logical reference to `item_documents._id`; no DB FK. | Assigned document. |
+| `content_item_id` | `string` | R | — | REF | Logical reference to `content_items._id`; no DB FK. | Its source post. |
+| `source` | `string` | R | — | — | — | Origin platform. |
+| `published_at` | `date` | R; null allowed | — | — | — | Publication time. |
+| `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Current topic. |
+| `assigned_by` | `string` | R; null allowed | — | — | App: CLUSTER, LOOSE | As in `run_documents`. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote the row last. |
+| `evaluated_at` | `date` | R | — | — | — | Evaluation time of that run. |
+| `cluster_topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic that last held the post through a whole cluster; shared posts are counted on it. |
+| `cluster_run_id` | `string` | R; null allowed | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run of that cluster. |
+| `before` | `document` | R; null allowed | — | — | — | The same fields before the last change. |
 
-### Topics and trend episodes
+
+### Topics and trends
 
 <a id="topics"></a>
 #### `topics`
 
-Continued topic identity and latest mutable member/analysis state.
+One story: its permanent identity, its current posts and its current text.
 
-**Identity:** Created from run and cluster, then retained when matching continues it. **Writes/lifecycle:** MATCH_TOPICS updates the population; ANALYZE_TOPICS may replace analysis; EVALUATE_TRENDS updates evaluation/lifecycle; Backend owns manual overrides.
+**Identity:** UUID from the creating run and cluster. **Writes/lifecycle:** `subject`, `matter`, `anchor_document_ids`, `name` and `domain` are written once and never replaced by a run; everything else follows the current posts. Operator fields survive every run.
 
 **Source:** [apps/processor/src/trend_processor/steps/match_topics.py](../apps/processor/src/trend_processor/steps/match_topics.py).
 
-A topic is not an immutable event record in the current implementation. Name locks can retain an older title while membership and summary change; see the identity rules below.
-
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | UUIDv5 from creating run and primary cluster label; continued by matching. |
-| `name` | `string` | R | — | — | — | Keyword-derived fallback name, independent of analysis.name. |
-| `keywords` | `array<`[Keyword](#keyword)`>` | R | — | — | — | Ranked term/weight pairs describing a cluster or topic; not crawler keyword records. |
-| `size` | `int32/int64` | R | — | — | — | Number of documents in the current cluster/topic population, not lifetime accumulated assignments. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-| `representative_document_ids` | `array<string>` | R | — | — | — | Ordered representative item_document IDs for analysis and split-anchor evidence. |
-| `sample_document_ids` | `array<string>` | R | — | — | — | Sampled item_document IDs retained alongside representatives for bounded analysis evidence. |
-| `last_similarity` | `double` | R; null allowed | — | — | — | Shared-item overlap in shared_items mode, centroid cosine in centroid mode; null for a new/guard-only topic. |
-| `joined_clusters` | `int32/int64` | R | — | — | — | Number of extra run clusters joined to the primary cluster for this topic. |
-| `centroid` | `binData (subtype 0)` | R | — | — | — | L2-normalized float32 centroid serialized as generic BSON binary. |
-| `centroid_before` | `binData (subtype 0)` | R; null allowed | — | — | — | Centroid before last_run_id so a retried MATCH_TOPICS sees the same candidate state. |
-| `previous_run_id` | `string` | R; null allowed | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Member run immediately before last_run_id; used to reproduce matching on retries. |
-| `last_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Most recent run that wrote the current subject/member state. |
-| `last_seen_at` | `date` | R | — | — | — | Evaluation time of the latest run that continued the topic; source items use collection time. |
-| `updated_at` | `date` | R | — | — | — | Latest application update time; analytical records may use evaluation time rather than wall time. |
-| `absorbed_into` | [AbsorbedInto](#absorbedinto) | R; null allowed | — | — | — | Set when another topic absorbs this identity; null clears that marker. |
-| `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `embedding_model` | `string` | R; null allowed | — | — | — | Readable embedding model@revision label associated with the vector space. |
-| `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
-| `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that first created this topic identity. |
-| `namespace` | `string` | R; null allowed | — | — | — | Analytical space: null/missing for live data, a series name for isolated backtests. |
-| `analysis` | [TopicAnalysis](#topicanalysis) | R; null allowed | App insert: null | — | — | Latest subject analysis; null until analysis succeeds or runs in an analysis-enabled mode. |
-| `last_evaluated_at` | `date` | O | — | — | — | Latest trend evaluation time for this topic. |
-| `last_status` | `string` | O | — | — | — | Latest topic evaluation outcome, distinct from lifecycle_status. |
-| `engagement` | [Engagement](#engagement) | O; null allowed | — | — | — | Current topic-member engagement summary. |
-| `lifecycle_status` | `string` | O | — | — | App: ACTIVE, DORMANT, ARCHIVED | ACTIVE, DORMANT, or ARCHIVED. |
-| `category_override` | [Decision](#decision) | O | — | — | — | Manual EVENT/GENERAL/NOISE decision, taking precedence over raw analyzer scope. |
-| `domain_override` | [Decision](#decision) | O | — | — | — | Manual subject-area choice, taking precedence over raw analyzer domain. |
-| `hidden` | [HiddenDecision](#hiddendecision) | O | — | — | — | Manual topic visibility decision; does not remove stored items. |
-| `name_override` | `string` | O | — | — | — | Operator display-name override; independent of the model lock. |
-| `reanalyze_requested_at` | `date` | O | — | — | — | Pending request to bypass analysis reuse on a future eligible run; does not itself clear name_lock. |
-| `name_lock` | [NameLock](#namelock) | O | — | — | — | Applied by ANALYZE_TRENDS when a trend receives its topic-derived name. |
-| `publication` | [internal_publication_Publication](#internal_publication_publication) | O | — | — | — | Per-topic public visibility and pinning policy. |
-| `trend_blocked_until` | `date` | O | — | — | — | Temporary block on opening trends after a user dismissal; removed on restore. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Topic ID. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `subject` | `string` | R; null allowed | — | — | — | Permanent main subject; null until ANALYZE_TOPICS wrote it. |
+| `matter` | `string` | R; null allowed | — | — | — | Permanent main matter, written neutrally. |
+| `anchor_document_ids` | `array<string>` | R | — | — | — | Up to 10 posts that defined the topic when it was created. |
+| `name` | `string` | R | — | — | — | Locked display name; the text of a central post while the topic has no written name. |
+| `domain` | `string` | R; null allowed | — | — | App: NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER | Locked field of the topic. |
+| `identity_run_id` | `string` | O | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote the identity. |
+| `confirmed` | `bool` | R | — | — | — | The language model judged a cluster of the topic to be one story. Only confirmed topics get text and open a trend without growth. |
+| `analysis` | [TopicAnalysis](#topicanalysis) | R; null allowed | — | — | — | Current text and labels. |
+| `events` | `array<document>` | R | — | — | — | Developments found so far: date, text, posts and run. |
+| `size` | `int32/int64` | R | — | — | — | Posts held through clusters in the last run that had one. |
+| `sources` | `document<string, int32/int64>` | R | — | — | — | Those posts per platform. |
+| `clusters` | `int32/int64` | R | — | — | — | Clusters joined in that run. |
+| `centroid` | `binData (subtype 0)` | R | — | — | — | Mean vector of those posts. |
+| `identity_key` | `string` | R | — | — | — | Encoder fingerprint. |
+| `embedding_model` | `string` | R | — | — | — | Readable model@revision label. |
+| `representative_document_ids` | `array<string>` | R | — | — | — | Posts nearest the centre. |
+| `sample_document_ids` | `array<string>` | R | — | — | — | Random posts. |
+| `dropped_cluster` | `document` | R; null allowed | — | — | — | Last cluster that shared posts with the topic but was dropped or skipped, with the reason. |
+| `dynamics` | [TrendDynamics](#trenddynamics) | O | — | — | — | Posts, channels and platforms per 6-hour window. |
+| `engagement` | `document` | O | — | — | — | Views and interactions of the current posts. |
+| `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Creating run. |
+| `last_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Last run in which a cluster joined the topic. |
+| `changed_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Last run that changed the member fields. |
+| `before` | `document` | R; null allowed | — | — | — | Member fields before that run, used when it is run again. |
+| `created_at` | `date` | R | — | — | — | Evaluation time of the creating run. |
+| `last_seen_at` | `date` | R | — | — | — | Evaluation time of `last_run_id`. |
+| `updated_at` | `date` | R | — | — | — | Last write. |
+| `name_override` | `string` | O | — | — | — | Operator name; wins over `name`. |
+| `domain_override` | `string` | O | — | — | — | Operator domain. |
+| `hidden` | [HiddenDecision](#hiddendecision) | O | — | — | — | Operator hid the topic; its open trend ends in the next run. |
+| `trend_blocked_until` | `date` | O | — | — | — | Set when an operator dismissed a trend of the topic: no new trend opens before that time. |
+| `archived_model` | `bool` | O | — | — | — | Topic of the pipeline before the overhaul: shown, never matched. |
+| `publication` | [internal_publication_Publication](#internal_publication_publication) | O | — | — | — | Public-site decision. |
 
 <a id="topic_observations"></a>
 #### `topic_observations`
 
-Topic status, conditions and detection at evaluation time T.
+The numbers of one topic in one run; also the history of its trends.
 
-**Identity:** Deterministic (run, topic) ID. **Writes/lifecycle:** Replace same-run observation on retry; history across runs remains.
+**Identity:** Deterministic from run and topic. **Writes/lifecycle:** Replaced for the run on retries. A topic with an open trend has a row in every run, also with zero posts.
 
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
+**Source:** [apps/processor/src/trend_processor/steps/detect_trends.py](../apps/processor/src/trend_processor/steps/detect_trends.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | UUIDv5 of run and topic ID. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `observed_at` | `date` | R | — | — | — | Time the measurement or observation represents. |
-| `status` | `string` | R | — | — | — | INSUFFICIENT_DATA, LOW_POTENTIAL, STABLE_TOPIC, or POTENTIAL_TOPIC evaluation. |
-| `conditions` | [TopicConditions](#topicconditions) | R | — | — | — | Tri-state topic evaluation conditions. |
-| `reasons` | `array<string>` | R | — | — | — | Ordered condition/outcome explanation codes. |
-| `direction` | `string` | R | — | — | — | Current activity direction from TopicSignals. |
-| `items` | `int32/int64` | R | — | — | — | Items in the current trend window. |
-| `previous_items` | `int32/int64` | R; null allowed | — | — | — | Items in the immediately preceding comparison window. |
-| `baseline` | `double` | R; null allowed | — | — | — | Baseline item level used by activity signals. |
-| `channels` | `int32/int64` | R | — | — | — | Distinct known current-window channels. |
-| `outside_channels` | `int32/int64` | R | — | — | — | Known current-window channels outside the seed set. |
-| `unknown_channel_items` | `int32/int64` | R | — | — | — | Current-window items with no usable channel identity. |
-| `outside_seed_ratio` | `double` | R; null allowed | — | — | — | outside_channels/channels; null when channels is zero. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-| `platforms` | `int32/int64` | R | — | — | — | Number of represented platforms in sources. |
-| `window_counts` | `array<int32/int64 or null>` | R | — | — | — | Window counts with missing-coverage windows represented by null. |
-| `share_24h` | `double` | R; null allowed | — | — | — | Topic share of eligible global posts in the latest 24 hours. |
-| `coverage_start` | `date` | R; null allowed | — | — | — | Earliest coverage used to decide whether baseline windows are known. |
-| `trend_id` | `string` | R; null allowed | — | REF | Logical reference to `trends._id`; no DB FK. | Trend written/continued at this evaluation, if any. |
-| `detection` | [Detection](#detection) | R | — | — | — | Unusual-attention detector outcome with its own window, baseline and gate evidence. |
-| `evaluation` | [EvaluationBaselines](#evaluationbaselines) | R | — | — | — | Additional evaluation-only comparison baselines. |
-| `written_at` | `date` | R | — | — | — | Wall-clock write time, distinct from observed_at. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Run and topic. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Evaluating run. |
+| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `observed_at` | `date` | R | — | — | — | Evaluation time T. |
+| `posts_24h` | `int32/int64` | R | — | — | — | Posts published in the 24 hours before T, loose posts included. |
+| `previous_posts_24h` | `int32/int64` | R | — | — | — | The 24 hours before that. |
+| `channels_24h` | `int32/int64` | R | — | — | — | Different channels in the last 24 hours. |
+| `sources_24h` | `document<string, int32/int64>` | R | — | — | — | Posts per platform in the last 24 hours. |
+| `posts` | `int32/int64` | R | — | — | — | Posts of the 7-day window. |
+| `loose_posts` | `int32/int64` | R | — | — | — | Those attached one by one, without a cluster. |
+| `sources` | `document<string, int32/int64>` | R | — | — | — | Posts of the window per platform. |
+| `down_sources` | `document` | R | — | — | — | Platforms that collected far less than usual, with their share of the topic; they lower the opening threshold. |
+| `trend_id` | `string` | R; null allowed | — | REF | Logical reference to `trends._id`; no DB FK. | Trend open in this run. |
+| `trend_status` | `string` | R; null allowed | — | — | App: RISING, FALLING, ENDED | Its status after the run. |
+| `low_streak` | `int32/int64` | R; null allowed | — | — | — | Consecutive runs under 20 posts. |
+| `peak_posts` | `int32/int64` | R; null allowed | — | — | — | Highest `posts_24h` of the trend. |
+| `peak_at` | `date` | R; null allowed | — | — | — | Run of the peak. |
+| `end_reason` | `string` | R; null allowed | — | — | — | Set in the run that ended the trend. |
+| `opening` | `document` | R; null allowed | — | — | — | Outcome of the opening rules for a topic without an open trend: opens, reason, threshold, growth. |
 
 <a id="topic_analyses"></a>
 #### `topic_analyses`
 
-Retained subset of topic analysis at each analysis run.
+Append-only history of the text ANALYZE_TOPICS wrote.
 
-**Identity:** topic_id:run_id. **Writes/lifecycle:** Replace same-run history; no automatic expiry.
+**Identity:** Deterministic from run and topic. **Writes/lifecycle:** One row per run that wrote or updated the topic; not every run does.
 
 **Source:** [apps/processor/src/trend_processor/steps/analyze_topics.py](../apps/processor/src/trend_processor/steps/analyze_topics.py).
 
-Deliberately not a full TopicAnalysis snapshot: key_points, search_queries, confidence and reasoning_effort are not retained by this writer.
-
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | topic_id:run_id. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
-| `namespace` | `string` | R; null allowed | — | — | — | Analytical space: null/missing for live data, a series name for isolated backtests. |
-| `reason` | `string` | R | — | — | — | new, members changed, or requested. |
-| `member_count` | `int32/int64` | R | — | — | — | Topic member count when this analysis was requested. |
-| `name` | `string` | R; null allowed | — | — | — | Human-readable name of the subject at this write; see collection-specific identity rules. |
-| `model_name` | `string` | R; null allowed | — | — | — | Unconstrained name proposed by the model before a topic name lock was reapplied. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `scope` | `string` | R; null allowed | — | — | — | EVENT, GENERAL, or NOISE; older analyses can contain COMMERCIAL or CHITCHAT. |
-| `scope_probabilities` | `document<string, double>` | R; null allowed | — | — | — | Probabilities of EVENT/GENERAL/NOISE. |
-| `domain` | `string` | R; null allowed | — | — | — | Raw analyzer subject-area classification; readers suppress it for an effective NOISE category. |
-| `domain_probabilities` | `document<string, double>` | R; null allowed | — | — | — | Probability per subject-area label. |
-| `coherence` | `string` | R; null allowed | — | — | — | COHERENT, MIXED, or INCOHERENT decision; null when unjudged/refused. |
-| `coherence_probabilities` | `document<string, double>` | R; null allowed | — | — | — | Probabilities of coherence labels. |
-| `flagged` | `bool` | R; null allowed | — | — | — | Whether analyzer rules flag the topic; null when the judgement is unavailable. |
-| `description_status` | `string` | R; null allowed | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `judgement_status` | `document<string, string>` | R; null allowed | — | — | — | Status per decision question: OK or REFUSED; absent keys were not asked. |
-| `identity_key` | `string` | R; null allowed | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `model` | `string` | R; null allowed | — | — | — | Model identifier used to produce this result, not an API credential. |
-| `prompt_version` | `string` | R; null allowed | — | — | — | Version of the analyzer instructions and decision questions. |
-| `analyzed_at` | `date` | R; null allowed | — | — | — | Wall-clock time the topic analysis was written. |
-| `usage` | [Usage](#usage) | R; null allowed | — | — | — | Token accounting from the model calls that produced this result. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Run and topic. |
+| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run. |
+| `evaluated_at` | `date` | R | — | — | — | Evaluation time. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `reason` | `string` | R | — | — | — | Why the text was written again. |
+| `member_count` | `int32/int64` | R | — | — | — | Posts of the topic then. |
+| `name` | `string` | R | — | — | — | Name of the topic. |
+| `domain` | `string` | R | — | — | — | Domain of the topic. |
+| `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
+| `summary, key_points, development, entities, search_queries, selected_posts, marketing, social_management, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
 
 <a id="trends"></a>
 #### `trends`
 
-A trend episode associated with one topic, including lifecycle, evidence and latest narrative.
+One hot period of a topic. It holds numbers and a status only; name and text come from the topic.
 
-**Identity:** New deterministic episode ID at opening; later evaluations retain it. **Writes/lifecycle:** CANDIDATE, RISING, STABLE, FALLING, ENDED, DISMISSED, ARCHIVED. Legacy PEAKED is read as STABLE.
+**Identity:** Deterministic from the opening run and topic. **Writes/lifecycle:** Opened by DETECT_TRENDS, moved by UPDATE_TRENDS. An ended trend never reopens: when the topic heats up again it gets a new trend.
 
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-Lifecycle v2 fields are optional on older/v1 records. Analysis, story identity and display title have different write rules.
+**Source:** [apps/processor/src/trend_processor/steps/update_trends.py](../apps/processor/src/trend_processor/steps/update_trends.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | UUIDv5 of creating run and namespace/topic-derived episode key. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `title` | `string` | R | — | — | — | Trend/story display title; distinct from its locked initial identity and latest development. |
-| `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
-| `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run opening this episode. |
-| `analysis` | [TrendAnalysis](#trendanalysis) | R; null allowed | App insert: null | — | — | Latest subject analysis; null until analysis succeeds or runs in an analysis-enabled mode. |
-| `namespace` | `string` | R; null allowed | — | — | — | Analytical space: null/missing for live data, a series name for isolated backtests. |
-| `scope_before_open` | `string` | R; null allowed | — | — | — | Topic scope used by container/opening rules. |
-| `container_at_open` | `bool` | R | — | — | — | Whether topic was classified as a broad container when opened. |
-| `topic_at_open` | [TopicAtOpen](#topicatopen) | R | — | — | — | Topic name/summary/scope snapshot at opening; later topic edits do not rewrite it. |
-| `status` | `string` | R | — | — | — | Lifecycle status; also DISMISSED or ARCHIVED after manual/retention transitions. |
-| `inactive_streak` | `int32/int64` | R | — | — | — | Consecutive inactive evaluations retained for lifecycle compatibility. |
-| `latest_score` | [TrendScore](#trendscore) | R | — | — | — | Score of the whole episode, not only the latest window. |
-| `updated_at` | `date` | R | — | — | — | Latest application update time; analytical records may use evaluation time rather than wall time. |
-| `last_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Most recent run that wrote the current subject/member state. |
-| `last_observed_at` | `date` | R | — | — | — | Latest evaluation time for this episode. |
-| `z` | `double` | R; null allowed | — | — | — | Detection z-score at the latest evaluation. |
-| `written_at` | `date` | R | — | — | — | Wall-clock write time. |
-| `dynamics` | [TrendDynamics](#trenddynamics) | R | — | — | — | Spread and activity snapshot of the supplied topic members. |
-| `episode` | [TrendEpisode](#trendepisode) | O | — | — | — | Aggregate for the whole episode; retained when no current members exist. |
-| `engagement` | [Engagement](#engagement) | O; null allowed | — | — | — | Engagement summary object on subjects, normalized score component inside TrendScore. |
-| `evidence_document_ids` | `array<string>` | O | — | — | — | Bounded episode evidence chosen for analysis. |
-| `end_level` | `double` | O | — | — | — | Effective share threshold for ending after falling. |
-| `dip_threshold` | `double` | O | — | — | — | dip_ratio multiplied by current-wave peak_share. |
-| `lifecycle_before` | [LifecycleState](#lifecyclestate) | O; null allowed | — | — | — | State before last_run_id, for deterministic retry. |
-| `status_before` | `string` | R; null allowed | — | — | — | Status before this evaluation; null on creation. |
-| `inactive_streak_before` | `int32/int64` | R | — | — | — | Inactive streak before this evaluation. |
-| `archived_at` | `date` | O | — | — | — | Evaluation time moved to ARCHIVED. |
-| `ended_by` | [EndedBy](#endedby) | O | — | — | — | Explicit reason, run and step that ended the episode. |
-| `title_override` | `string` | O | — | — | — | Operator title override, used by display readers. |
-| `reanalyze_requested_at` | `date` | O | — | — | — | Pending request to bypass analysis reuse on a future eligible run; does not itself clear name_lock. |
-| `dismissed_by` | `string` | O | — | — | — | USER when an operator dismissal blocks processor updates. |
-| `dismissal` | [Dismissal](#dismissal) | O | — | — | — | Actor/time/reason metadata for a manual trend dismissal. |
-| `label` | [ManualLabel](#manuallabel) | O; null allowed | — | — | — | CONFIRMED or FALSE_ALARM ground-truth/operator label. |
-| `name_locked_run_id` | `string` | O | — | — | — | Run that first named this trend under the topic-based naming rules. |
-| `identity` | [TrendIdentity](#trendidentity) | O | — | — | — | Producer identity object for cached/OCR/vector results, or initial story snapshot on trends. |
-| `story_events` | `array<`[StoryEvent](#storyevent)`>` | O | — | — | — | Oldest first, capped at 40; same-run events replaced on retry. |
-| `wave` | `int32/int64` | O | — | — | — | One-based current wave. |
-| `pre_trend_share` | `double` | O | — | — | — | Frozen 24-hour share immediately before opening. |
-| `peak_share` | `double` | O | — | — | — | Highest share of the current wave. |
-| `dip_share` | `double` | O; null allowed | — | — | — | Lowest share since this wave began falling. |
-| `share_24h` | `double` | O | — | — | — | Raw current 24-hour share. |
-| `candidate_since` | `date` | O | — | — | — | Time the episode opened as CANDIDATE. |
-| `ended_at` | `date` | O; null allowed | — | — | — | Evaluation time this trend ended. |
-| `waves` | `array<`[Wave](#wave)`>` | O | — | — | — | Wave history. |
-| `below_end_streak` | `int32/int64` | O | — | — | — | Consecutive qualifying evaluations below the effective end level. |
-| `smoothed_share_24h` | `double` | O | — | — | — | EMA share when smoothing is applied. |
-| `status_since` | `date` | O | — | — | — | Evaluation time the current lifecycle status was entered. |
-| `falling_since` | `date` | O | — | — | — | Evaluation time this wave entered FALLING. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Trend ID. |
+| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `status` | `string` | R | — | — | App: RISING, FALLING, ENDED, DISMISSED | Direction of the last run, ended, or dismissed by an operator. |
+| `open_reason` | `string` | R | — | — | — | Rule that opened it, for example `confirmed` or `growing`. |
+| `open_threshold` | `int32/int64` | R | — | — | — | Post threshold that applied then. |
+| `started_at` | `date` | R | — | — | — | Evaluation time of the opening run. |
+| `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Opening run. |
+| `observed_at` | `date` | R | — | — | — | Evaluation time of the last update. |
+| `last_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run of the last update. |
+| `posts_24h` | `int32/int64` | R | — | — | — | As in `topic_observations`. |
+| `previous_posts_24h` | `int32/int64` | R | — | — | — | As above. |
+| `channels_24h` | `int32/int64` | R | — | — | — | As above. |
+| `sources_24h` | `document<string, int32/int64>` | R | — | — | — | As above. |
+| `peak_posts` | `int32/int64` | R | — | — | — | Highest `posts_24h`. |
+| `peak_at` | `date` | R | — | — | — | Run of the peak. |
+| `low_streak` | `int32/int64` | R | — | — | — | Consecutive runs under 20 posts; 8 end the trend. |
+| `end_reason` | `string` | R; null allowed | — | — | — | COOLED_DOWN, TOPIC_HIDDEN, or the reason stored by the migration. |
+| `ended_at` | `date` | R; null allowed | — | — | — | Evaluation time of the ending run. |
+| `ended_run_id` | `string` | R; null allowed | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Ending run. |
+| `dismissed_by` | `string` | O | — | — | — | USER when an operator dismissed the trend. |
+| `dismissal` | `document` | O | — | — | — | Reason, note, time and the status to restore. |
+| `label` | `document` | O | — | — | — | Operator review for evaluation: CONFIRMED or FALSE_ALARM, note and time. |
+| `updated_at` | `date` | R | — | — | — | Last write. |
 
-<a id="trend_observations"></a>
-#### `trend_observations`
-
-Per-evaluation trend lifecycle/detection/score history.
-
-**Identity:** Deterministic (run, trend) ID. **Writes/lifecycle:** Replace same-run observation on retry.
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | UUIDv5 of run and trend ID. |
-| `trend_id` | `string` | R | — | REF | Logical reference to `trends._id`; no DB FK. | Application reference to trends._id; MongoDB does not enforce a foreign key. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `observed_at` | `date` | R | — | — | — | Time the measurement or observation represents. |
-| `status` | `string` | R | — | — | — | Current state in the owning module; allowed states are listed in the lifecycle notes. |
-| `detection` | [Detection](#detection) | R | — | — | — | Unusual-attention detector outcome with its own window, baseline and gate evidence. |
-| `items` | `int32/int64` | R | — | — | — | Topic's current-window item count, distinct from episode score population. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-| `score` | `double` | R; null allowed | — | — | — | Composite trend score; null when score parameters are incomplete. |
-| `burst` | `double` | R; null allowed | — | — | — | Burst component. |
-| `velocity` | `double` | R; null allowed | — | — | — | Activity velocity component. |
-| `spread` | `double` | R; null allowed | — | — | — | Spread component. |
-| `coverage` | `double` | R; null allowed | — | — | — | Platform coverage component. |
-| `engagement` | `double` | R; null allowed | — | — | — | Engagement component. |
-| `weights` | [ScoreWeights](#scoreweights) | O | — | — | — | Stored only when the configured score parameters are complete. |
-| `window_score` | `double` | R; null allowed | — | — | — | Score for the latest window; top-level score is the episode score. |
-| `reasons` | `array<string>` | R | — | — | — | Combined lifecycle, current-signal and episode-score reasons. |
-| `wave` | `int32/int64` | R; null allowed | — | — | — | Current wave, null for a v1 episode. |
-| `share_24h` | `double` | R; null allowed | — | — | — | Raw lifecycle share, null for v1. |
-| `smoothed_share_24h` | `double` | R; null allowed | — | — | — | EMA lifecycle share when applicable. |
-| `written_at` | `date` | R | — | — | — | Wall-clock write time. |
-
-<a id="trend_analyses"></a>
-#### `trend_analyses`
-
-Retained subset of raw trend analysis per analysis run.
-
-**Identity:** trend_id:run_id. **Writes/lifecycle:** Replace same-run history; no automatic expiry.
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-History is written before display-content preservation: a drifted analysis can appear here while trends.analysis keeps prior on-story text. It does not retain every TrendAnalysis field, including guidance and off_story_content.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | trend_id:run_id. |
-| `trend_id` | `string` | R | — | REF | Logical reference to `trends._id`; no DB FK. | Application reference to trends._id; MongoDB does not enforce a foreign key. |
-| `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
-| `namespace` | `string` | R; null allowed | — | — | — | Analytical space: null/missing for live data, a series name for isolated backtests. |
-| `reason` | `string` | R | — | — | — | new or changed, or requested. |
-| `status` | `string` | R; null allowed | — | — | — | Episode status when analysis started. |
-| `title` | `string` | R; null allowed | — | — | — | Trend/story display title; distinct from its locked initial identity and latest development. |
-| `development` | `string` | R; null allowed | — | — | — | One-sentence latest development of the trend within its story. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `key_events` | `array<string>` | R; null allowed | — | — | — | Narrative event statements returned for this trend analysis. |
-| `new_events` | `array<`[NewEvent](#newevent)`>` | R; null allowed | — | — | — | Developments proposed by this analysis; later merged into the bounded story timeline. |
-| `selected_evidence` | `array<`[SelectedEvidence](#selectedevidence)`>` | R; null allowed | — | — | — | Evidence documents selected by this analysis; stored as document ID, platform and display title. |
-| `entities` | `array<string>` | R; null allowed | — | — | — | Named people, organizations, and locations extracted from evidence. |
-| `description_status` | `string` | R; null allowed | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `judgement_status` | `document<string, string>` | R; null allowed | — | — | — | Status per decision question: OK or REFUSED; absent keys were not asked. |
-| `sentiment_choice` | `string` | R; null allowed | — | — | — | POSITIVE, NEUTRAL, or NEGATIVE. |
-| `risk` | `string` | R; null allowed | — | — | — | Analyzer risk classification. |
-| `on_story` | `string` | R; null allowed | — | — | — | Calibrated ON_STORY, DRIFTED, or ABSORBED label; null when not judged. |
-| `on_story_probabilities` | `document<string, double>` | R; null allowed | — | — | — | Probabilities of ON_STORY, DRIFTED, ABSORBED. |
-| `identity_key` | `string` | R; null allowed | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `model` | `string` | R; null allowed | — | — | — | Model identifier used to produce this result, not an API credential. |
-| `prompt_version` | `string` | R; null allowed | — | — | — | Version of the analyzer instructions and decision questions. |
-| `identity_locked_run_id` | `string` | R; null allowed | — | — | — | Run that originally established the trend identity, not a topic-name lock. |
-| `generated_at` | `date` | R; null allowed | — | — | — | Wall-clock time the trend analysis was generated. |
-| `usage` | [Usage](#usage) | R; null allowed | — | — | — | Token accounting from the model calls that produced this result. |
 
 ### Discovery policy
 
@@ -831,7 +701,6 @@ Search phrases derived from topic analysis.
 | `query` | `string` | R | — | — | — | Normalized search phrase used for discovery, matching, or keyword review. |
 | `status` | `string` | R | App insert: PENDING | — | App: PENDING, APPROVED, REJECTED, EXPIRED | Current state in the owning module; allowed states are listed in the lifecycle notes. |
 | `topic_name` | `string` | R; null allowed | — | — | — | Topic name captured when creating the proposal or keyword; not automatically refreshed with every rename. |
-| `coherence` | `string` | R | — | — | — | COHERENT, MIXED, or INCOHERENT decision; null when unjudged/refused. |
 | `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Pipeline run that originally created this proposal or analytical subject. |
 | `namespace` | `string` | R; null allowed | — | — | — | Namespace is the topic namespace of the creating run: nil for live data, the series name for a backtest. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
@@ -974,7 +843,7 @@ Durable scraper command, input snapshot, controls and outcomes.
 | `health_status` | `string` | R; null allowed | — | — | — | Latest scraper source-health outcome associated with the run. |
 | `config_revision` | `int64` | R | — | — | — | Revision of the source configuration snapshotted for this run. |
 | `requested_at` | `date` | R | — | — | — | Wall-clock time this durable command or offset reset was created. |
-| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
+| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt or step actually began. |
 | `finished_at` | `date` | R; null allowed | — | — | — | Terminal execution time; null while unfinished. |
 | `paused_at` | `date` | O | — | — | — | Start of the current/last pause, when recorded. |
 | `paused_duration_ms` | `int64` | O | — | — | — | Accumulated paused execution time in milliseconds. |
@@ -1017,7 +886,7 @@ Durable INGEST, REPROCESS or EVALUATE execution.
 | `control_requested_at` | `date` | R; null allowed | — | — | — | Wall-clock time the current control action was requested. |
 | `error` | [pipeline_model_RunError](#pipeline_model_runerror) | R; null allowed | — | — | — | Structured execution failure or null when no failure was recorded. |
 | `requested_at` | `date` | R | — | — | — | Wall-clock time this durable command or offset reset was created. |
-| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
+| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt or step actually began. |
 | `finished_at` | `date` | R; null allowed | — | — | — | Terminal execution time; null while unfinished. |
 | `updated_at` | `date` | R | — | — | — | Latest application update time; analytical records may use evaluation time rather than wall time. |
 | `revision` | `int64` | R | — | — | — | Optimistic concurrency revision; updates compare the prior revision before advancing it. |
@@ -1240,7 +1109,7 @@ Ordered backup/restore/measurement command and step state.
 | `cancel_delivered` | `bool` | R | — | — | — | Whether cancellation was delivered to the worker. |
 | `error` | [internal_backup_RunError](#internal_backup_runerror) | R; null allowed | — | — | — | Structured execution failure or null when no failure was recorded. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
-| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
+| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt or step actually began. |
 | `finished_at` | `date` | R; null allowed | — | — | — | Terminal execution time; null while unfinished. |
 | `last_contact_at` | `date` | R; null allowed | — | — | — | LastContactAt is the last time the backup worker answered about this run. |
 | `updated_at` | `date` | R | — | — | — | Latest application update time; analytical records may use evaluation time rather than wall time. |
@@ -1394,30 +1263,6 @@ Structured worker/server run log entries.
 
 These are embedded objects, not additional collections. Types shared by several collections are defined once here. The package prefix distinguishes similarly named Go structs; the BSON field names remain exactly as shown.
 
-<a id="absorbedinto"></a>
-### `AbsorbedInto`
-
-**Source:** [apps/processor/src/trend_processor/steps/match_topics.py](../apps/processor/src/trend_processor/steps/match_topics.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Application reference to topics._id; MongoDB does not enforce a foreign key. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `share` | `double` | R | — | — | — | Fraction of the absorbed topic population entering the continuing topic. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
-
-<a id="audienceguidance"></a>
-### `AudienceGuidance`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `stance` | `string` | R; null allowed | — | — | — | Decision label for this audience. |
-| `probabilities` | `document<string, double>` | R | — | — | — | Calibrated distribution of stance choices. |
-| `rationale` | `string` | R; null allowed | — | — | — | Evidence-grounded explanation for the stance. |
-| `actions` | `array<string>` | R | — | — | — | Suggested actions for this audience. |
-
 <a id="author"></a>
 ### `Author`
 
@@ -1465,77 +1310,19 @@ Optional keys depend on the step type. Result values pass through map[string]any
 | `to` | `string (RFC3339)` | O | — | — | — | RESTORE_MEDIA: optional upper modification-time filter serialized through JSON. |
 | `collections` | `double` | O | — | — | — | MEASURE: number of measured MongoDB collections. |
 
-<a id="bertrendbaseline"></a>
-### `BERTrendBaseline`
+<a id="clusterdecision"></a>
+### `ClusterDecision`
 
-**Source:** [apps/processor/src/trend_processor/processing/baseline_bertrend.py](../apps/processor/src/trend_processor/processing/baseline_bertrend.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `popularity` | `double` | R | — | — | — | Decayed/accumulated popularity of the latest window. |
-| `signal` | `string` | R | — | — | — | noise, weak, or strong comparison label; does not drive trend lifecycle. |
-
-<a id="cachedreviewresult"></a>
-### `CachedReviewResult`
-
-**Source:** [apps/processor/src/trend_processor/processing/llm_cache.py](../apps/processor/src/trend_processor/processing/llm_cache.py).
+What MATCH_TOPICS decided about a cluster.
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `status` | `string` | R | — | — | — | Review execution result: OK, REFUSED, or INCOMPLETE. |
-| `decision` | `string` | R; null allowed | — | — | — | APPROVE or REJECT recommendation, not an approval side effect. |
-| `score` | `int32/int64` | R; null allowed | — | — | — | Review score from 0 to 100. |
-| `reason` | `string` | R; null allowed | — | — | — | Explanation for the recommendation. |
-| `flags` | `document<string, bool>` | R | — | — | — | Named review issue flags. |
-| `approve_probability` | `double` | R; null allowed | — | — | — | Calibrated APPROVE probability. |
-| `flag_probabilities` | `document<string, double>` | R | — | — | — | Probability for each review issue flag. |
-| `judgement_status` | `document<string, string>` | R | — | — | — | Per-question judgement status. |
-| `reason_status` | `string` | R; null allowed | — | — | — | Status of the explanation generation call. |
-
-<a id="cachedtopicresult"></a>
-### `CachedTopicResult`
-
-**Source:** [apps/processor/src/trend_processor/processing/llm_cache.py](../apps/processor/src/trend_processor/processing/llm_cache.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `description_status` | `string` | R | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `name` | `string` | R; null allowed | — | — | — | Human-readable name of the subject at this write; see collection-specific identity rules. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `coherence` | [Judgement](#judgement) | R | — | — | — | Complete coherence answer. |
-| `scope` | [Judgement](#judgement) | R | — | — | — | Complete scope answer. |
-| `usage` | [Usage](#usage) | R | — | — | — | Token accounting from the model calls that produced this result. |
-| `search_queries` | `array<string>` | R | — | — | — | Normalized suggested search phrases; not yet approved crawler keywords. |
-| `key_points` | `array<string>` | R | — | — | — | Short topic-level evidence points; emptied when the analyzer flags the topic. |
-| `domain` | [Judgement](#judgement) | R | — | — | — | Complete domain answer. |
-
-<a id="cachedtrendresult"></a>
-### `CachedTrendResult`
-
-**Source:** [apps/processor/src/trend_processor/processing/llm_cache.py](../apps/processor/src/trend_processor/processing/llm_cache.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `description_status` | `string` | R | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `development` | `string` | R; null allowed | — | — | — | One-sentence latest development of the trend within its story. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `key_events` | `array<string>` | R | — | — | — | Narrative event statements returned for this trend analysis. |
-| `entities` | `array<string>` | R | — | — | — | Named people, organizations, and locations extracted from evidence. |
-| `recommendations` | `array<string>` | R | — | — | — | Legacy/combined audience recommendations retained with the analysis. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `sentiment` | [Judgement](#judgement) | R | — | — | — | Complete sentiment answer. |
-| `risk` | [Judgement](#judgement) | R | — | — | — | Complete risk answer. |
-| `usage` | [Usage](#usage) | R | — | — | — | Token accounting from the model calls that produced this result. |
-| `on_story` | [Judgement](#judgement) | R; null allowed | — | — | — | Optional complete story-consistency answer. |
-| `marketing_stance` | [Judgement](#judgement) | R; null allowed | — | — | — | Optional complete marketing judgement. |
-| `social_management_stance` | [Judgement](#judgement) | R; null allowed | — | — | — | Optional complete social-management judgement. |
-| `marketing_rationale` | `string` | R; null allowed | — | — | — | Marketing explanation. |
-| `marketing_actions` | `array<string>` | R | — | — | — | Marketing action suggestions. |
-| `social_management_rationale` | `string` | R; null allowed | — | — | — | Social-management explanation. |
-| `social_management_actions` | `array<string>` | R | — | — | — | Social-management action suggestions. |
-| `new_events` | `array<`[NewEvent](#newevent)`>` | R | — | — | — | Developments proposed by this analysis; later merged into the bounded story timeline. |
-| `selected_evidence` | `array<`[SelectedEvidence](#selectedevidence)`>` | R | — | — | — | Evidence documents selected by this analysis; stored as document ID, platform and display title. |
+| `action` | `string` | R | — | — | App: CREATED, JOINED, DROPPED, SKIPPED | Outcome. |
+| `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic created or joined. |
+| `reason` | `string` | R; null allowed | — | — | — | Why it was dropped or skipped: NOT_ONE_STORY, ADVERTISING, NOT_VIETNAMESE, LLM_FAILED. |
+| `one_story` | `double` | R; null allowed | — | — | — | Probability that the cluster is one story; null without the model. |
+| `advertising` | `double` | R; null allowed | — | — | — | Probability that most posts sell something. |
+| `compared` | `array<document>` | R | — | — | — | Up to 3 existing topics: shared posts, share of the cluster, share of the topic, similarity and the probability `same`. |
 
 <a id="commentitem"></a>
 ### `CommentItem`
@@ -1564,36 +1351,6 @@ Optional keys depend on the step type. Result values pass through map[string]any
 | `items` | `array<`[CommentItem](#commentitem)`>` | R | — | — | App: at most 200; unique external_id; empty unless SUCCESS | Bounded public comment sample; empty when none retained. |
 | `error_code` | `string` | R; null allowed | — | — | — | Collection failure/skip reason. |
 
-<a id="decision"></a>
-### `Decision`
-
-**Source:** [apps/server/internal/analytics/repository.go](../apps/server/internal/analytics/repository.go).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `value` | `string` | R | — | — | — | Manual category/domain value; field cleared with $unset when removed. |
-| `updated_at` | `date` | R | — | — | — | Time the operator changed this override. |
-
-<a id="detection"></a>
-### `Detection`
-
-**Source:** [apps/processor/src/trend_processor/processing/detection.py](../apps/processor/src/trend_processor/processing/detection.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `decision` | `string` | R | — | — | — | TRUE, FALSE, or UNKNOWN unusual-attention judgement. |
-| `z` | `double` | R; null allowed | — | — | — | Seasonal Poisson z-score; null without adequate baseline. |
-| `items` | `int32/int64` | R | — | — | — | Document count in the selected detection window. |
-| `expected` | `double` | R; null allowed | — | — | — | Expected count from the seasonal baseline. |
-| `baseline_windows` | `array<int32/int64 or null>` | R | — | — | — | Counts for comparable previous-day slots, newest day first. |
-| `channels` | `int32/int64` | R | — | — | — | Distinct known channels in the current window. |
-| `spread` | `double` | R; null allowed | — | — | — | Gini-Simpson channel diversity. |
-| `gates` | `document<string, string>` | R | — | — | — | Named gate decisions: TRUE, FALSE, UNKNOWN. |
-| `reasons` | `array<string>` | R | — | — | — | Detection reason codes. |
-| `window_hours` | `int32/int64` | R | — | — | — | Length of selected count window. |
-| `sources_count` | `int32/int64` | R | — | — | — | Number of represented platforms. |
-| `dominant_source_share` | `double` | R; null allowed | — | — | — | Largest platform's share of detected items. |
-
 <a id="discovery"></a>
 ### `Discovery`
 
@@ -1605,18 +1362,6 @@ Optional keys depend on the step type. Result values pass through map[string]any
 | `scope` | `string` | R | — | — | — | seed or expanded provenance, not analytical EVENT/GENERAL scope. |
 | `target` | `string` | R; null allowed | — | — | — | Account/profile/feed used for discovery. |
 | `query` | `string` | R; null allowed | — | — | — | Normalized search phrase used for discovery, matching, or keyword review. |
-
-<a id="dismissal"></a>
-### `Dismissal`
-
-**Source:** [apps/server/internal/analytics/repository.go](../apps/server/internal/analytics/repository.go).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `reason` | `string` | R | — | — | — | Trend-dismissal reason code. |
-| `note` | `string` | R | — | — | — | Optional operator annotation recorded with the change. |
-| `at` | `date` | R | — | — | — | UTC time of this recorded action or measurement. |
-| `status_before` | `string` | R | — | — | — | Trend state before dismissal. |
 
 <a id="documentflags"></a>
 ### `DocumentFlags`
@@ -1670,40 +1415,6 @@ Optional keys depend on the step type. Result values pass through map[string]any
 | `max_seq_length` | `int32/int64` | R | — | — | — | Token truncation limit for this encoder. |
 | `normalize` | `bool` | R | — | — | — | Whether output vectors are normalized; current default true. |
 | `dtype` | `string` | R | — | — | — | Serialized numeric dtype; current encoder uses float32. |
-
-<a id="endedby"></a>
-### `EndedBy`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `reason` | `string` | R | — | — | — | Explicit end reason, for example STORY_DRIFTED. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `step` | `string` | R | — | — | — | Pipeline step that ended the episode. |
-
-<a id="engagement"></a>
-### `Engagement`
-
-**Source:** [apps/processor/src/trend_processor/processing/dynamics.py](../apps/processor/src/trend_processor/processing/dynamics.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `views_total` | `int32/int64` | R; null allowed | — | — | — | Sum of observed views; unknown is not zero. |
-| `interactions_total` | `int32/int64` | R; null allowed | — | — | — | Rounded sum of likes/comments/shares/reposts/quotes/saves. |
-| `posts_total` | `int32/int64` | R | — | — | — | Number of member posts. |
-| `posts_with_metrics` | `int32/int64` | R | — | — | — | Posts exposing views or interactions. |
-| `by_source` | `document<string, `[SourceEngagement](#sourceengagement)`>` | R | — | — | — | Metrics grouped by source platform. |
-| `top_document_ids` | `array<string>` | R | — | — | — | Ranked document IDs; API item-ID enrichment is not stored here. |
-
-<a id="evaluationbaselines"></a>
-### `EvaluationBaselines`
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `bertrend` | [BERTrendBaseline](#bertrendbaseline) | R; null allowed | — | — | — | Optional comparison baseline for the topic at T. |
 
 <a id="facebookgroup"></a>
 ### `FacebookGroup`
@@ -1830,7 +1541,7 @@ StepState is the progress of one step of a job.
 | --- | --- | --- | --- | --- | --- | --- |
 | `type` | `string` | R | — | — | App: MEASURE, BACKUP_MONGO, BACKUP_MEDIA, CLEANUP_MEDIA, RESTORE_MONGO, RESTORE_MEDIA | Origin kind USER/TOPIC, or backup step type in the backup step schema. |
 | `status` | `string` | R | — | — | App: PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED | Current state in the owning module; allowed states are listed in the lifecycle notes. |
-| `started_at` | `date` | O | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
+| `started_at` | `date` | O | — | — | — | Time execution of this run, attempt or step actually began. |
 | `finished_at` | `date` | O | — | — | — | Terminal execution time; null while unfinished. |
 | `error` | `string` | O | — | — | — | Structured execution failure or null when no failure was recorded. |
 | `result` | [BackupStepResult](#backupstepresult) | O | — | — | — | Step-specific result keys; see the complete discriminated map below. |
@@ -1864,18 +1575,6 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `by` | `string` | R | — | — | — | Actor that made the manual decision. |
 | `at` | `date` | R | — | — | — | UTC time of this recorded action or measurement. |
 
-<a id="judgement"></a>
-### `Judgement`
-
-**Source:** [apps/processor/src/trend_processor/processing/topic_analysis.py](../apps/processor/src/trend_processor/processing/topic_analysis.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `status` | `string` | R | — | — | — | OK or REFUSED. |
-| `choice` | `string` | R; null allowed | — | — | — | Chosen label for this decision question. |
-| `confidence` | `double` | R; null allowed | — | — | — | Confidence for the selected choice when available. |
-| `probabilities` | `document<string, double>` | R | — | — | — | Probability per allowed label. |
-
 <a id="kafkaposition"></a>
 ### `KafkaPosition`
 
@@ -1887,20 +1586,10 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `partition` | `int32/int64` | R | — | — | — | Kafka partition number. |
 | `offset` | `int32/int64` | R | — | — | — | Offset of this immutable event within its source partition. |
 
-<a id="keyword"></a>
-### `Keyword`
-
-**Source:** [apps/processor/src/trend_processor/steps/cluster_documents.py](../apps/processor/src/trend_processor/steps/cluster_documents.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `term` | `string` | R | — | — | — | One normalized descriptive token or term. |
-| `weight` | `double` | R | — | — | — | Term importance or component weight, as defined by the containing calculation. |
-
 <a id="keywordreview"></a>
 ### `KeywordReview`
 
-**Source:** [apps/processor/src/trend_processor/processing/keyword_review.py](../apps/processor/src/trend_processor/processing/keyword_review.py).
+**Source:** [apps/processor/src/trend_processor/processing/topic_review.py](../apps/processor/src/trend_processor/processing/topic_review.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1919,38 +1608,6 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `prompt_version` | `string` | R | — | — | — | Version of the analyzer instructions and decision questions. |
 | `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
 | `reviewed_at` | `date` | R | — | — | — | Wall-clock time this review was produced. |
-
-<a id="lifecyclestate"></a>
-### `LifecycleState`
-
-**Source:** [apps/processor/src/trend_processor/processing/lifecycle.py](../apps/processor/src/trend_processor/processing/lifecycle.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `status` | `string` | R | — | — | — | CANDIDATE, RISING, STABLE, FALLING, or ENDED state. |
-| `wave` | `int32/int64` | R | — | — | — | One-based current wave. |
-| `pre_trend_share` | `double` | R | — | — | — | Frozen 24-hour share immediately before opening. |
-| `peak_share` | `double` | R | — | — | — | Highest share of the current wave. |
-| `dip_share` | `double` | R; null allowed | — | — | — | Lowest share since this wave began falling. |
-| `share_24h` | `double` | R | — | — | — | Raw current 24-hour share. |
-| `candidate_since` | `date` | R | — | — | — | Time the episode opened as CANDIDATE. |
-| `ended_at` | `date` | R; null allowed | — | — | — | Evaluation time this trend ended. |
-| `waves` | `array<`[Wave](#wave)`>` | R | — | — | — | Wave history. |
-| `below_end_streak` | `int32/int64` | R | — | — | — | Consecutive qualifying evaluations below the effective end level. |
-| `smoothed_share_24h` | `double` | O | — | — | — | EMA share when smoothing is applied. |
-| `status_since` | `date` | O | — | — | — | Evaluation time the current lifecycle status was entered. |
-| `falling_since` | `date` | O | — | — | — | Evaluation time this wave entered FALLING. |
-
-<a id="manuallabel"></a>
-### `ManualLabel`
-
-**Source:** [apps/server/internal/analytics/repository.go](../apps/server/internal/analytics/repository.go).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `value` | `string` | R | — | — | — | Human trend label. |
-| `note` | `string` | R | — | — | — | Optional operator annotation recorded with the change. |
-| `at` | `date` | R | — | — | — | UTC time of this recorded action or measurement. |
 
 <a id="mediareference"></a>
 ### `MediaReference`
@@ -1997,28 +1654,6 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `quotes` | `int32/int64` | R; null allowed | — | — | — | Observed quote posts. |
 | `saves` | `int32/int64` | R; null allowed | — | — | — | Observed saves/bookmarks. |
 
-<a id="namelock"></a>
-### `NameLock`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `name` | `string` | R | — | — | — | Topic name frozen when a trend is named. |
-| `run_id` | `string` | R | — | — | — | Run that applied this lock. |
-| `trend_id` | `string` | R | — | REF | Logical reference to `trends._id`; no DB FK. | Application reference to trends._id; MongoDB does not enforce a foreign key. |
-
-<a id="newevent"></a>
-### `NewEvent`
-
-**Source:** [apps/processor/src/trend_processor/processing/trend_analysis.py](../apps/processor/src/trend_processor/processing/trend_analysis.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `date` | `string (YYYY-MM-DD)` | R; null allowed | — | — | — | Date returned by the model, when known. |
-| `text` | `string` | R | — | — | — | One event development. |
-| `major` | `bool` | O | — | — | — | Optional model-returned importance marker; readers coerce missing values to false. |
-
 <a id="ocridentity"></a>
 ### `OCRIdentity`
 
@@ -2028,21 +1663,6 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | --- | --- | --- | --- | --- | --- | --- |
 | `provider` | `string` | R | — | — | — | OCR provider implementation identifier. |
 | `model` | `string` | R | — | — | — | Model identifier used to produce this result, not an API credential. |
-
-<a id="offstorycontent"></a>
-### `OffStoryContent`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-Diagnostic off-story output; current displayed content can remain from an older run.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `development` | `string` | R; null allowed | — | — | — | One-sentence latest development of the trend within its story. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `key_events` | `array<string>` | R | — | — | — | Narrative event statements returned for this trend analysis. |
-| `new_events` | `array<`[NewEvent](#newevent)`>` | R | — | — | — | Developments proposed by this analysis; later merged into the bounded story timeline. |
-| `entities` | `array<string>` | R | — | — | — | Named people, organizations, and locations extracted from evidence. |
 
 <a id="pipeline_model_attempt"></a>
 ### `pipeline_model_Attempt`
@@ -2059,7 +1679,7 @@ Attempt is one dispatched worker job for one step.
 | `input` | `binData (subtype 0)` | R; null allowed | — | — | — | Immutable dispatched job/poll input; pipeline attempts serialize JSON bytes as BSON binary. |
 | `dispatched_at` | `date` | R | — | — | — | Time the server durably recorded/sent this attempt. |
 | `accepted_at` | `date` | R; null allowed | — | — | — | Time the worker acknowledged accepting the attempt. |
-| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
+| `started_at` | `date` | R; null allowed | — | — | — | Time execution of this run, attempt or step actually began. |
 | `finished_at` | `date` | R; null allowed | — | — | — | Terminal execution time; null while unfinished. |
 | `progress` | `document<string, int64>` | R; null allowed | — | — | — | Monotonic named progress counters from the latest accepted worker snapshot. |
 | `counts` | `document<string, int64>` | R; null allowed | — | — | — | Final named counters reported by the worker; keys depend on the executed step. |
@@ -2094,65 +1714,6 @@ Criteria selects items last seen in `[LastSeenFrom, LastSeenUntil)` for reproces
 | `last_seen_from` | `date` | R | — | — | — | Inclusive lower bound on content_items.last_seen_at. |
 | `last_seen_until` | `date` | R | — | — | — | Upper time boundary on content_items.last_seen_at. |
 
-<a id="pipeline_model_detectionparameters"></a>
-### `pipeline_model_DetectionParameters`
-
-**Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
-
-DetectionParameters are the trend detection parameters (seasonal baseline and Poisson z-score).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `z_threshold` | `double` | R | Worker fallback: 6.0 | — | App (worker): gt=0 | Minimum seasonal z-score for unusual attention. |
-| `min_items` | `int64` | R | Worker fallback: 10 | — | App (worker): ge=1 | Minimum current-window items required for detection. |
-| `min_channels` | `int64` | R | Worker fallback: 3 | — | App (worker): ge=1 | Minimum current-window known channels required for detection. |
-| `baseline_days` | `int64` | R | Worker fallback: 3 | — | App (worker): ge=1 | Number of earlier daily slots used for seasonal comparison. |
-| `min_baseline_total` | `int64` | R | Worker fallback: 50 | — | App (worker): ge=1 | Minimum global baseline population for a usable comparison. |
-| `baseline_mode` | `string` | R | Worker fallback: 'share' | — | App (worker): allowed 'count', 'share' | count or share seasonal expected-count calculation. |
-| `general_scope` | `string` | O | Worker fallback: 'block' | — | App (worker): allowed 'allow', 'block', 'raise' | GeneralScope and GeneralZThreshold are empty/zero on runs made before v0.4; the worker then applies its starting values. |
-| `general_z_threshold` | `double` | O | Worker fallback: 10.0 | — | App (worker): gt=0 | Raised z-score requirement for GENERAL topics when configured. |
-| `general_end_analyses` | `int64` | O | Worker fallback: 1 | — | App (worker): ge=1 | GeneralEndAnalyses is how many GENERAL analyses in a row end an open trend under block; 0 leaves the worker default (1). |
-| `container_rule` | `string` | O | Worker fallback: 'latest' | — | App (worker): allowed 'latest', 'confident' | ContainerRule decides when a topic counts as a container before its trend opens (ADR-0027, plan v0.8 V8): "latest" trusts the newest analysis, "confident" also needs ContainerMinProbability or ContainerMinStreak. Empty or zero values leave the worker defaults (latest, 0.7, 2). |
-| `container_min_probability` | `double` | O | Worker fallback: 0.7 | — | App (worker): gt=0, le=1 | Minimum GENERAL probability for confident container classification. |
-| `container_min_streak` | `int64` | O | Worker fallback: 2 | — | App (worker): ge=1 | Consecutive prior GENERAL analyses needed for confident container classification. |
-| `sustained_event_min_items_24h` | `int64` | O | Worker fallback: 40 | — | App (worker): ge=1 | SustainedEventMinItems24h and SustainedEventMinChannels24h open large multi-day EVENT topics; 0 leaves worker defaults. |
-| `sustained_event_min_channels_24h` | `int64` | O | Worker fallback: 10 | — | App (worker): ge=1 | Known-channel floor for the sustained-event 24-hour rule. |
-| `single_source_dominance` | `double` | O | Worker fallback: 0.9 | — | App (worker): gt=0.5, le=1.0 | Largest-platform share boundary for the optional dominant-source gate. |
-| `single_source_min_channels` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Additional channel requirement under dominant-source gating. |
-| `single_source_z_bonus` | `double` | O | Worker fallback: 0.0 | — | App (worker): ge=0.0 | Extra z-score requirement under dominant-source gating. |
-| `news_dominant_share` | `double` | O | Worker fallback: 0.7 | — | App (worker): gt=0.5, le=1.0 | News share boundary for the optional News-dominance gate. |
-| `news_dominant_min_social_items` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Social-post floor when News dominates. |
-| `news_dominant_z_bonus` | `double` | O | Worker fallback: 0.0 | — | App (worker): ge=0.0 | Extra z-score required when News dominates. |
-
-<a id="pipeline_model_lifecycleparameters"></a>
-### `pipeline_model_LifecycleParameters`
-
-**Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
-
-LifecycleParameters are the condition and status-transition thresholds.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `min_items_enough_data` | `int64` | R | — | — | App (worker): ge=1 | Minimum item count needed to evaluate topic activity. |
-| `min_channels_spread` | `int64` | R | — | — | App (worker): ge=1 | Minimum known channels for independent-spread evaluation. |
-| `change_ratio` | `double` | R | — | — | App (worker): gt=1 | Multiplicative activity-change boundary for increasing/falling decisions. |
-| `stable_observations` | `int64` | R | — | — | App (worker): ge=2 | Required comparable observations for stable-activity classification. |
-| `falling_windows_to_end` | `int64` | R | — | — | App (worker): ge=1 | Inactive/falling evaluation count needed to end a v1 episode. |
-| `mode` | `string` | O | Worker fallback: 'v1' | — | App: v1 or v2 | Lifecycle implementation version. |
-| `dip_ratio` | `double` | O | Worker fallback: 0.67 | — | App (worker): gt=0, lt=1 | Fraction of peak share used to detect a lifecycle dip. |
-| `rise_ratio` | `double` | O | Worker fallback: 1.5 | — | App (worker): gt=1 | Multiplicative share rise needed for wave revival. |
-| `end_factor` | `double` | O | Worker fallback: 1.25 | — | App (worker): gt=0 | Multiplier of the frozen pre-trend share used in the end boundary. |
-| `end_peak_fraction` | `double` | O | Worker fallback: 0.08 | — | App (worker): gt=0, lt=1 | Fraction of historical peak share used in the end boundary. |
-| `end_confirm_runs` | `int64` | O | Worker fallback: 2 | — | App (worker): ge=1 | Required consecutive below-boundary evaluations before ending. |
-| `candidate_max_hours` | `int64` | O | Worker fallback: 24 | — | App (worker): ge=1 | Maximum candidate age before the candidate timeout rule applies. |
-| `revive_days` | `int64` | O | Worker fallback: 7 | — | App (worker): ge=1 | Maximum interval after ending in which revival rules can apply. |
-| `share_ema_alpha` | `double` | O | Worker fallback: 1.0 | — | App (worker): gt=0, le=1 | EMA coefficient; 1 uses unsmoothed current share. |
-| `min_active_dwell_hours` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Minimum time in an active lifecycle state before a falling transition. |
-| `min_falling_hours` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Minimum duration of FALLING before qualifying end transitions. |
-| `wave_cooldown_hours` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Minimum interval before another wave is admitted. |
-| `wave_min_peak_fraction` | `double` | O | Worker fallback: 0.0 | — | App (worker): ge=0, lt=1 | Minimum revived-wave strength relative to prior peak. |
-| `max_waves` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | Maximum admitted waves; 0 disables this cap. |
-
 <a id="pipeline_model_mapcluster"></a>
 ### `pipeline_model_MapCluster`
 
@@ -2164,37 +1725,8 @@ MapCluster keeps full-population statistics separate from sampled display counts
 | --- | --- | --- | --- | --- | --- | --- |
 | `label` | `int32/int64` | R | — | — | — | Run-local integer cluster label, or a human decision document where explicitly typed. |
 | `size` | `int32/int64` | R | — | — | — | Number of documents in the current cluster/topic population, not lifetime accumulated assignments. |
-| `sampled_size` | `int32/int64` | R | — | — | — | Number of sampled map points assigned to this cluster/macro cluster. |
-| `coarse_label` | `int32/int64` | O; null allowed | — | — | — | Run-local macro group label, when stage lineage is available. |
+| `sampled_size` | `int32/int64` | R | — | — | — | Number of sampled map points assigned to this cluster. |
 | `coarse_labels` | `array<int32/int64>` | R; null allowed | — | — | — | Macro labels represented by the final cluster. |
-| `carved` | `bool` | R | — | — | — | Whether the clustering stage marked this point/cluster as carved from a macro group. |
-| `keywords` | `array<`[pipeline_model_MapKeyword](#pipeline_model_mapkeyword)`>` | R | — | — | — | Ranked term/weight pairs describing a cluster or topic; not crawler keyword records. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-
-<a id="pipeline_model_mapkeyword"></a>
-### `pipeline_model_MapKeyword`
-
-**Source:** [apps/server/internal/pipeline/model/cluster_map.go](../apps/server/internal/pipeline/model/cluster_map.go).
-
-MapKeyword is a c-TF-IDF term with its stored weight.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `term` | `string` | R | — | — | — | One normalized descriptive token or term. |
-| `weight` | `double` | R | — | — | — | Term importance or component weight, as defined by the containing calculation. |
-
-<a id="pipeline_model_mapmacrocluster"></a>
-### `pipeline_model_MapMacroCluster`
-
-**Source:** [apps/server/internal/pipeline/model/cluster_map.go](../apps/server/internal/pipeline/model/cluster_map.go).
-
-MapMacroCluster summarizes the full macro population before carving.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `label` | `int32/int64` | R | — | — | — | Run-local integer cluster label, or a human decision document where explicitly typed. |
-| `size` | `int32/int64` | R | — | — | — | Number of documents in the current cluster/topic population, not lifetime accumulated assignments. |
-| `sampled_size` | `int32/int64` | R | — | — | — | Number of sampled map points assigned to this cluster/macro cluster. |
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
 
 <a id="pipeline_model_mappoint"></a>
@@ -2202,7 +1734,7 @@ MapMacroCluster summarizes the full macro population before carving.
 
 **Source:** [apps/server/internal/pipeline/model/cluster_map.go](../apps/server/internal/pipeline/model/cluster_map.go).
 
-MapPoint identifies a sampled document and its original macro membership.
+MapPoint identifies a sampled document and its cluster.
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2211,8 +1743,6 @@ MapPoint identifies a sampled document and its original macro membership.
 | `x` | `double` | R | — | — | — | Horizontal coordinate of the selected 2D projection. |
 | `y` | `double` | R | — | — | — | Vertical coordinate of the selected 2D projection. |
 | `label` | `int32/int64` | R | — | — | — | Run-local integer cluster label, or a human decision document where explicitly typed. |
-| `coarse_label` | `int32/int64` | R; null allowed | — | — | — | Run-local macro group label, when stage lineage is available. |
-| `carved` | `bool` | R | — | — | — | Whether the clustering stage marked this point/cluster as carved from a macro group. |
 | `source` | `string` | R | — | — | — | Origin platform: threads, tiktok, youtube, news, or facebook. |
 | `preview` | `string` | R | — | — | — | Bounded analysis-text prefix for the sampled point. |
 
@@ -2242,54 +1772,79 @@ Offset is one sealed half-open Kafka range.
 | `start_offset` | `int64` | R | — | — | — | Inclusive Kafka cursor at the beginning of a sealed range. |
 | `end_offset` | `int64` | R | — | — | — | Exclusive Kafka cursor at the end of a sealed range. |
 
+<a id="pipeline_model_matchingparameters"></a>
+### `pipeline_model_MatchingParameters`
+
+**Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
+
+Rules of MATCH_TOPICS (ADR-0056).
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `vietnamese_min_share` | `double` | R | 0.3 | — | App: 0..1 | A cluster is dropped as foreign when fewer of its sampled posts contain Vietnamese letters. |
+| `language_sample_posts` | `int64` | R | 100 | — | App: 1..1000 | Posts read per cluster for the language check. |
+| `candidate_topics` | `int64` | R | 3 | — | App: 1..5 | Existing topics compared with each cluster. |
+| `llm_sample_posts` | `int64` | R | 30 | — | App: 5..100 | Posts of a cluster the LLM reads. |
+| `llm_min_probability` | `double` | R | 0.7 | — | App: 0.51..1 | Probability needed to call a cluster one story, an advertisement, or the same story as a topic. |
+| `min_cluster_share` | `double` | R | 0.7 | — | App: 0.01..1 | Without the LLM: share of the cluster that must already belong to the topic. |
+| `min_topic_share` | `double` | R | 0.25 | — | App: 0..1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
+| `loose_min_similarity` | `double` | R | 0.7 | — | App: 0.01..1 | A post outside every cluster is counted for a topic at this similarity. |
+| `loose_min_margin` | `double` | R | 0.05 | — | App: 0..1 | How much closer that topic must be than the second one. |
+
 <a id="pipeline_model_processingparameters"></a>
 ### `pipeline_model_ProcessingParameters`
 
 **Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
 
-ProcessingParameters is the worker's closed `parameters` input (durations in whole hours).
+The parameters a run is given (ADR-0056). Every field except `topic_namespace` is edited on the configuration page; Default is the value the form starts from.
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `analysis_mode` | `string` | O | Worker fallback: 'full' | — | App (worker): allowed 'none', 'topics_only', 'full' | AnalysisMode selects none, topics_only or full LLM analysis; empty preserves full analysis. |
-| `data_sources` | `array<string>` | O | Worker fallback: None | — | App (worker): allowed 'threads', 'tiktok', 'youtube', 'news', 'facebook' | DataSources limits every analytical document population; nil includes all supported sources. |
-| `discovery_scope` | `string` | O | Worker fallback: 'all' | — | App (worker): allowed 'all', 'seed_only' | DiscoveryScope selects all documents or seed discoveries only; empty includes all discoveries. |
-| `max_item_age_hours` | `int64` | R | — | — | App (worker): ge=1 | Maximum age of items eligible for analytical selection, in hours. |
-| `cluster_window_hours` | `int64` | R | — | — | App (worker): ge=1 | Publication-time span supplied to clustering and its historical windows. |
-| `trend_window_hours` | `int64` | R | — | — | App (worker): ge=1 | Current/comparison activity window width in hours. |
-| `baseline_windows` | `int64` | R | — | — | App (worker): ge=1 | Number of prior windows used for activity comparisons. |
-| `coverage_start` | `date` | R; null allowed | Worker fallback: None | — | — | Known beginning of collected coverage used to distinguish missing history from zero activity. |
-| `min_cluster_size` | `int64` | R | — | — | App (worker): ge=2 | Minimum HDBSCAN cluster size. |
-| `min_samples` | `int64` | R | — | — | App (worker): ge=1 | HDBSCAN core-density sample requirement. |
-| `umap_neighbors` | `int64` | R | — | — | App (worker): ge=2 | Neighborhood size for UMAP reduction. |
-| `umap_components` | `int64` | R | — | — | App (worker): ge=2 | Target number of reduced dimensions for UMAP/PCA. |
-| `seed` | `int64` | R | — | — | App (worker): ge=0 | Reproducible random seed for supported reduction/clustering/sampling operations. |
-| `topic_match_threshold` | `double` | R | — | — | App (worker): gt=0, le=1 | Minimum centroid cosine for continuation in centroid matching mode. |
-| `topic_match_mode` | `string` | O | Worker fallback: 'centroid' | — | App (worker): allowed 'centroid', 'shared_items' | TopicMatchMode and TopicMatchMinOverlap are omitted on runs created before v0.4 round 0b; the worker then matches by centroid. |
-| `topic_match_min_overlap` | `double` | O | Worker fallback: 0.2 | — | App (worker): gt=0, le=1 | Minimum cluster-side shared-item fraction for continuation in shared_items mode. |
-| `topic_match_min_topic_share` | `double` | O | Worker fallback: 0.0 | — | App (worker): ge=0, le=1 | TopicMatchMinTopicShare requires a continuing cluster to hold at least this share of the topic's previous items (ADR-0042); nil or 0 disables the two-sided continuation floor. |
-| `topic_join_min_overlap` | `double` | O | Worker fallback: 0.0 | — | App (worker): ge=0, le=1 | TopicJoinMinOverlap lets split parts of a topic join it (shared_items, v0.7 round 3); 0 or nil keeps matching one-to-one. TopicJoinMinCos is the join's cosine guard; nil leaves the worker default (0.5). |
-| `topic_join_min_cos` | `double` | O | Worker fallback: 0.5 | — | App (worker): ge=-1, le=1 | Minimum centered embedding cosine between a joining cluster and the kept cluster; null disables the gate. |
-| `topic_join_min_lex_cos` | `double` | O | Worker fallback: None | — | App (worker): ge=0, le=1 | TopicJoinMinLexCos is the lexical top-term cosine guard of the split join (ADR-0042); nil disables it. |
-| `topic_guard_min_items` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | TopicGuardMinItems and TopicGuardMinShare configure the merge guard (shared_items, v0.7 T5, ADR-0026); nil or 0 items leaves it off, nil share leaves the worker default (0.3). |
-| `topic_guard_min_share` | `double` | O | Worker fallback: 0.3 | — | App (worker): gt=0, le=1 | Cluster-side member share required by the multi-topic merge guard. |
-| `topic_guard_trend_min_items` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | TopicGuardTrendMinItems lets a topic with an open trend reclaim its posts from a cluster another topic took, whatever their share (plan v0.9 3.5); nil or 0 leaves the rule off. |
-| `topic_guard_drop_remnant_below` | `int64` | O | Worker fallback: 0 | — | App (worker): ge=0 | TopicGuardDropRemnantBelow drops unmoved remnants of a guarded cluster below this count to outliers (ADR-0042). |
-| `topic_namespace` | `string` | O | Worker fallback: None | — | App (worker): min_length=1 | TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones. |
-| `embedding_profile` | `string` | O | Worker fallback: None | — | App (worker): min_length=1 | EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile. |
-| `compose_recipe` | `string` | O | Worker fallback: None | — | App (worker): min_length=1 | ComposeRecipe names how the run composes its embedding text from document parts (plan v0.8 3.19, ADR-0035); empty leaves the worker's default recipe. |
-| `clustering_method` | `string` | O | Worker fallback: 'hdbscan' | — | App (worker): allowed 'hdbscan', 'valley_carve' | ClusteringMethod selects "hdbscan" (default) or "valley_carve" (ADR-0042); empty leaves HDBSCAN. |
-| `reduction` | `string` | O | Worker fallback: None | — | App (worker): allowed 'umap', 'pca', 'none' | Reduction is umap, pca or none (plan v0.8 3.3); empty leaves UMAP. |
-| `burst_mode` | `string` | O | Worker fallback: 'off' | — | App (worker): allowed 'off', 'on' | BurstMode turns the second, small-cluster HDBSCAN on ("on") or off (plan v0.8 3.4, ADR-0036); empty leaves it off. |
-| `burst_alpha` | `double` | O | Worker fallback: 0.01 | — | App (worker): gt=0, le=1 | BurstAlpha scales the burst pass min_cluster_size with the documents of its window; nil leaves the worker default. |
-| `burst_window_hours` | `int64` | O | Worker fallback: 48 | — | App (worker): ge=1, le=168 | BurstWindowHours is the recent window the burst pass looks at; nil leaves the worker default (48). |
-| `valley_carve` | [pipeline_model_ValleyCarveParameters](#pipeline_model_valleycarveparameters) | O | Worker fallback: ValleyCarveParameters() | — | — | ValleyCarve holds the valley_carve parameters (ADR-0048); nil on runs created before v0.9.7, which ran with DefaultValleyCarveParameters. |
-| `keyword_review_mode` | `string` | O | Worker fallback: 'MANUAL' | — | App (worker): allowed 'MANUAL', 'LLM_ASSISTED' | KeywordReviewMode is MANUAL or LLM_ASSISTED (plan v0.8 3.7, ADR-0034); empty leaves the worker default (MANUAL). |
-| `source_max_share` | `double` | O | Worker fallback: None | — | App (worker): gt=0, le=1 | SourceMaxShare caps one platform's share of a run's selected documents (ADR-0045); 1 keeps every document and nil leaves the worker default (no cap). |
-| `query_relevance_min` | `double` | O | Worker fallback: None | — | App (worker): ge=-1, le=1 | QueryRelevanceMin is omitted when unset, so runs without the gate keep the earlier snapshot shape. |
-| `score` | [pipeline_model_ScoreParameters](#pipeline_model_scoreparameters) | R | — | — | — | Experimental aggregate trend score, or keyword approval score in the review object. |
-| `lifecycle` | [pipeline_model_LifecycleParameters](#pipeline_model_lifecycleparameters) | R | — | — | — | Parameters governing topic evaluation and trend episode transitions. |
-| `detection` | [pipeline_model_DetectionParameters](#pipeline_model_detectionparameters) | O | Worker fallback: DetectionParameters() | — | — | Detection is nil on runs created before v0.3; the worker then applies its starting values. |
+| `analysis_mode` | `string` | R | "full" | — | App: full, none | full: the LLM filters clusters, recognises topics and writes them. none: no LLM call at all; topics continue by shared posts and keep a provisional name. |
+| `data_sources` | `array<string>` | R | ["threads", "tiktok", "youtube", "news", "facebook"] | — | App: threads, tiktok, youtube, news, facebook | Sources a run analyses. Select at least one. |
+| `discovery_scope` | `string` | R | "all" | — | App: all, seed_only | all includes every discovery; seed_only leaves out posts found only through keyword search. |
+| `cluster_window_hours` | `int64` | R | 168 | — | App: 48..336 | Posts published within this many hours are analysed; older ones are not stored when crawled. |
+| `query_relevance_min` | `double` | R | 0.21 | — | App: -1..1 | Smallest similarity between a search result and its keyword, after removing what all posts share. -1 keeps every result. |
+| `keyword_review_mode` | `string` | R | "MANUAL" | — | App: MANUAL, LLM_ASSISTED | MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal and admins still decide (ADR-0034). |
+| `compose_recipe` | `string` | R | "v3" | — | App: title, title-text, v3, v3-gated-p90, v3-gated-p95, v3-noocr, v3-notx | Which document parts are joined into the embedded text and how long each may be (ADR-0035). A new recipe encodes the window again under its own vectors. |
+| `embedding_profile` | `string` | R | "e5-large" | — | App: e5-large | Encoder of the run. A new profile encodes the window again; existing topics are not continued unless rekey-topics moves them. |
+| `min_cluster_size` | `int64` | R | 100 | — | App: 2..5000 | Smaller groups of posts become outliers. |
+| `min_samples` | `int64` | R | 5 | — | App: 1..500 | HDBSCAN min_samples: higher leaves more posts out. |
+| `cluster_selection_method` | `string` | R | "eom" | — | App: eom, leaf | eom keeps large stable clusters; leaf splits them into the smallest ones. |
+| `reduction` | `string` | R | "umap" | — | App: umap, pca, none | Space HDBSCAN clusters in: UMAP, PCA to the same number of dimensions, or the centered vectors themselves. |
+| `umap_neighbors` | `int64` | R | 10 | — | App: 2..200 | Local neighbourhood size of the projection. |
+| `umap_components` | `int64` | R | 5 | — | App: 2..100 | Dimensions after UMAP or PCA. |
+| `seed` | `int64` | R | 42 | — | App: 0..2147483647 | Keeps clustering reproducible between runs. |
+| `burst_mode` | `string` | R | "off" | — | App: off, on | A second HDBSCAN over outliers and recent posts with a small minimum size (ADR-0036). |
+| `burst_alpha` | `double` | R | 0.01 | — | App: 0.001..0.2 | Burst minimum size = this x posts in the burst window, kept between 15 and 40. |
+| `burst_window_hours` | `int64` | R | 48 | — | App: 6..168 | Recent posts the burst pass adds to the outliers. |
+| `matching` | [pipeline_model_MatchingParameters](#pipeline_model_matchingparameters) | R | — | — | — | Rules of MATCH_TOPICS. |
+| `trend` | [pipeline_model_TrendParameters](#pipeline_model_trendparameters) | R | — | — | — | Rules of DETECT_TRENDS and UPDATE_TRENDS. |
+| `topic_namespace` | `string` | O | — | — | — | Set only on runs of a backtest series. |
+
+<a id="pipeline_model_trendparameters"></a>
+### `pipeline_model_TrendParameters`
+
+**Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
+
+Rules of DETECT_TRENDS and UPDATE_TRENDS (ADR-0056).
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `open_min_posts` | `int64` | R | 40 | — | App: 1..100000 | Posts in 24 hours a topic needs to open a trend. |
+| `open_min_channels` | `int64` | R | 10 | — | App: 1..1000 | Different channels in the same 24 hours. |
+| `open_min_sources` | `int64` | R | 3 | — | App: 1..5 | Different platforms in the same 24 hours. |
+| `unconfirmed_min_growth` | `double` | R | 1.5 | — | App: 1..100 | Topics the LLM has not confirmed must also grow this many times over their recent daily mean. |
+| `growth_baseline_days` | `int64` | R | 3 | — | App: 1..6 | Days before today the growth is compared with. |
+| `close_below_posts` | `int64` | R | 20 | — | App: 1..100000 | A run is quiet when the topic has fewer posts than this in 24 hours. |
+| `close_after_runs` | `int64` | R | 8 | — | App: 1..100 | Quiet runs in a row that end a trend. |
+| `direction_min_change` | `double` | R | 0.1 | — | App: 0..0.99 | Change against the 24 hours before that switches the label; a smaller one keeps it. |
+| `outage_after_hours` | `int64` | R | 12 | — | App: 1..168 | A source without a successful crawl for this long counts as down. |
+| `outage_max_volume_ratio` | `double` | R | 0.3 | — | App: 0..0.99 | A source also counts as down when its 24-hour volume is below this share of its usual volume. |
+| `outage_baseline_days` | `int64` | R | 6 | — | App: 1..6 | Days before today that define the usual volume. |
+| `outage_ignore_after_days` | `int64` | R | 7 | — | App: 1..90 | A source silent for longer is no longer waited for. |
+| `outage_posts_discount` | `int64` | R | 5 | — | App: 0..1000 | Posts taken off the opening threshold per source that is down. |
+| `outage_min_open_posts` | `int64` | R | 30 | — | App: 1..100000 | The opening threshold never goes below this during an outage. |
 
 <a id="pipeline_model_resetpartition"></a>
 ### `pipeline_model_ResetPartition`
@@ -2319,26 +1874,6 @@ RunError summarizes why a step or run failed.
 | `code` | `string` | R | — | — | — | Stable application error code; consumers must not parse free-form messages. |
 | `message` | `string` | R | — | — | — | Diagnostic or user-submitted text, according to the containing document. |
 
-<a id="pipeline_model_scoreparameters"></a>
-### `pipeline_model_ScoreParameters`
-
-**Source:** [apps/server/internal/pipeline/model/run.go](../apps/server/internal/pipeline/model/run.go).
-
-ScoreParameters are the optional TrendScore parameters; nil values make scores null on the worker.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `n_star` | `double` | R; null allowed | Worker fallback: None | — | App (worker): gt=0 | Saturation/reference item count for score normalization. |
-| `k_b` | `double` | R; null allowed | Worker fallback: None | — | App (worker): gt=0 | Burst component normalization scale. |
-| `k_v` | `double` | R; null allowed | Worker fallback: None | — | App (worker): gt=0 | Velocity component normalization scale. |
-| `rho` | `double` | R; null allowed | Worker fallback: None | — | App (worker): ge=0, le=1 | Mixing parameter used by the score calculation. |
-| `w_b` | `double` | R; null allowed | Worker fallback: None | — | App (worker): ge=0 | Weight of burst in the base/extended composite score. |
-| `w_v` | `double` | R; null allowed | Worker fallback: None | — | App (worker): ge=0 | Weight of velocity in the composite score. |
-| `w_s` | `double` | R; null allowed | Worker fallback: None | — | App (worker): ge=0 | Weight of channel spread in the composite score. |
-| `k_e` | `double` | O | Worker fallback: None | — | App (worker): gt=0 | KE, WC and WE add engagement and platform coverage to the score (plan v0.8 3.5); omitted when unset. |
-| `w_c` | `double` | O | Worker fallback: None | — | App (worker): ge=0 | Optional weight of cross-platform coverage in the extended score. |
-| `w_e` | `double` | O | Worker fallback: None | — | App (worker): ge=0 | Optional weight of engagement in the extended score. |
-
 <a id="pipeline_model_sealed"></a>
 ### `pipeline_model_Sealed`
 
@@ -2365,52 +1900,6 @@ Step is the state and attempt history of one pipeline step.
 | `stage` | `string` | R | — | — | — | Coarse orchestration stage grouping this processing step. |
 | `status` | `string` | R | — | — | App: PENDING, QUEUED, RUNNING, CANCEL_REQUESTED, COMPLETED, FAILED, CANCELLED, UNKNOWN | Current state in the owning module; allowed states are listed in the lifecycle notes. |
 | `attempts` | `array<`[pipeline_model_Attempt](#pipeline_model_attempt)`>` | R; null allowed | — | — | — | Ordered dispatch/retry attempts of this step. |
-
-<a id="pipeline_model_valleycarveparameters"></a>
-### `pipeline_model_ValleyCarveParameters`
-
-**Source:** [apps/server/internal/pipeline/model/valley_carve.go](../apps/server/internal/pipeline/model/valley_carve.go).
-
-ValleyCarveParameters are the valley_carve clustering parameters (ADR-0042, ADR-0048) of the worker's
-`parameters.valley_carve` block. The first 28 mirror the worker's ValleyCarveConfig, the fragment_* fields are
-the same-story fragment merge thresholds, and MinTopicSize turns smaller final clusters into outliers.
-
-Runs created before v0.9.7 carry no block; the worker then applies DefaultValleyCarveParameters.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `k` | `int64` | R | Worker fallback: 20 | — | App (worker): ge=2, le=200 | Number of neighbors used to build the valley-carve graph. |
-| `lexical_weight` | `double` | R | Worker fallback: 0.35 | — | App (worker): ge=0, le=1 | Lexical contribution to hybrid semantic/lexical similarity. |
-| `sim_min` | `double` | R | Worker fallback: 0.35 | — | App (worker): ge=0, le=1 | Minimum hybrid similarity admitted to the graph. |
-| `graph_mode` | `string` | R | Worker fallback: 'snn' | — | App (worker): allowed 'snn', 'mutual_snn', 'symmetric', 'mutual' | Graph construction mode: snn, mutual_snn, symmetric, or mutual. |
-| `snn_power` | `double` | R | Worker fallback: 1.0 | — | App (worker): gt=0, le=4 | Exponent applied to shared-nearest-neighbor weights. |
-| `block_size` | `int64` | R | Worker fallback: 512 | — | App (worker): ge=16, le=8192 | Document block size for bounded graph similarity computation. |
-| `min_df` | `int64` | R | Worker fallback: 3 | — | App (worker): ge=1, le=1000 | Minimum document frequency for lexical vocabulary terms. |
-| `max_df` | `double` | R | Worker fallback: 0.35 | — | App (worker): gt=0, le=1 | Maximum document-frequency proportion for lexical vocabulary terms. |
-| `max_features` | `int64` | R | Worker fallback: 30000 | — | App (worker): ge=100, le=1000000 | Maximum lexical vocabulary size. |
-| `coarse_res` | `double` | R | Worker fallback: 0.8 | — | App (worker): gt=0, le=10 | Resolution used for coarse graph community detection. |
-| `coarse_merge_emb` | `double` | R | Worker fallback: 0.82 | — | App (worker): ge=0, le=1 | Embedding cosine boundary used to merge coarse groups. |
-| `coarse_merge_lex` | `double` | R | Worker fallback: 0.48 | — | App (worker): ge=0, le=1 | Lexical cosine boundary used to merge coarse groups. |
-| `coarse_merge_cond` | `double` | R | Worker fallback: 0.01 | — | App (worker): ge=0, le=1 | Conductance boundary used to merge coarse groups. |
-| `sub_gamma_cpm` | `double` | R | Worker fallback: 0.02 | — | App (worker): gt=0, le=1 | CPM resolution used to find micro-communities within coarse groups. |
-| `sub_min_micro` | `int64` | R | Worker fallback: 8 | — | App (worker): ge=1, le=1000 | Minimum size of a subcommunity admitted to micro-community merging. |
-| `sub_merge_cond` | `double` | R | Worker fallback: 0.1 | — | App (worker): ge=0, le=1 | Conductance threshold for merging subcommunities. |
-| `sub_merge_emb` | `double` | R | Worker fallback: 0.62 | — | App (worker): ge=0, le=1 | Embedding similarity threshold for merging subcommunities. |
-| `sub_merge_lex` | `double` | R | Worker fallback: 0.22 | — | App (worker): ge=0, le=1 | Lexical similarity threshold for merging subcommunities. |
-| `min_sub_size` | `int64` | R | Worker fallback: 18 | — | App (worker): ge=2, le=5000 | Minimum candidate subtopic size before carve acceptance. |
-| `max_carve_share` | `double` | R | Worker fallback: 0.8 | — | App (worker): gt=0, le=1 | Largest allowed fraction of a coarse group removed as one carved subtopic. |
-| `min_sub_cohesion` | `double` | R | Worker fallback: 0.81 | — | App (worker): ge=0, le=1 | Minimum cohesion of an accepted carved subtopic. |
-| `max_cond_r` | `double` | R | Worker fallback: 0.07 | — | App (worker): ge=0, le=1 | Maximum subtopic-to-remainder conductance for accepting a carve. |
-| `max_emb_r` | `double` | R | Worker fallback: 0.88 | — | App (worker): ge=0, le=1 | Maximum embedding similarity between candidate and remainder for accepting a carve. |
-| `max_lex_r` | `double` | R | Worker fallback: 0.48 | — | App (worker): ge=0, le=1 | Maximum lexical similarity between candidate and remainder for accepting a carve. |
-| `min_coarse_keep` | `int64` | R | Worker fallback: 75 | — | App (worker): ge=2, le=100000 | Minimum size required to keep a coarse group under the coarse-group rule. |
-| `min_coarse_cohesion` | `double` | R | Worker fallback: 0.58 | — | App (worker): ge=0, le=1 | Minimum cohesion required to keep a coarse group. |
-| `keep_remainder_min_size` | `int64` | R | Worker fallback: 60 | — | App (worker): ge=2, le=100000 | Minimum size required to retain a coarse-group remainder. |
-| `min_remainder_cohesion` | `double` | R | Worker fallback: 0.45 | — | App (worker): ge=0, le=1 | Minimum cohesion required to retain a remainder. |
-| `min_topic_size` | `int64` | R | Worker fallback: 18 | — | App (worker): ge=2, le=5000 | Minimum accepted final valley-carve topic size. |
-| `fragment_min_emb` | `double` | R | Worker fallback: 0.79 | — | App (worker): ge=0, le=1 | Embedding similarity required when attaching small fragments. |
-| `fragment_min_lex` | `double` | R | Worker fallback: 0.25 | — | App (worker): ge=0, le=1 | Lexical similarity required when attaching small fragments. |
-| `fragment_min_duplicate_share` | `double` | R | Worker fallback: 0.5 | — | App (worker): gt=0, le=1 | Duplicate-item share boundary used by fragment attachment. |
 
 <a id="proposal_model_linkedkeyword"></a>
 ### `proposal_model_LinkedKeyword`
@@ -2471,19 +1960,6 @@ LinkedKeyword records the scraper keyword an approval created or found for one s
 | `pub_date_raw` | `string` | R; null allowed | — | — | — | Original RSS/Atom publication timestamp. |
 | `byline` | `string` | R; null allowed | — | — | — | Author/byline as reported by the feed. |
 | `published_at_source` | `string` | R; null allowed | — | — | — | Parser-selected provenance for the publication timestamp. |
-
-<a id="scoreweights"></a>
-### `ScoreWeights`
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `burst` | `double` | R; null allowed | — | — | — | Weight of burst component. |
-| `velocity` | `double` | R; null allowed | — | — | — | Weight of velocity component. |
-| `spread` | `double` | R; null allowed | — | — | — | Weight of channel spread component. |
-| `coverage` | `double` | R; null allowed | — | — | — | Extended-score coverage weight, null for base score. |
-| `engagement` | `double` | R; null allowed | — | — | — | Extended-score engagement weight, null for base score. |
 
 <a id="scraper_model_keywordorigin"></a>
 ### `scraper_model_KeywordOrigin`
@@ -2618,40 +2094,6 @@ Service validation allows only the fields belonging to the source.
 | `default_timezone` | `string` | O | — | — | — | Timezone assumed for source timestamps that omit one. |
 | `feed_path_prefixes` | `array<string>` | O | — | — | — | Allowed feed URL path prefixes when discovering a publisher's feeds. |
 
-<a id="selectedevidence"></a>
-### `SelectedEvidence`
-
-**Source:** [apps/processor/src/trend_processor/processing/trend_analysis.py](../apps/processor/src/trend_processor/processing/trend_analysis.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `document_id` | `string` | R | — | REF | Logical reference to `item_documents._id`; no DB FK. | Reference to item_documents._id for the selected preprocessing version. |
-| `source` | `string` | R | — | — | — | Origin platform: threads, tiktok, youtube, news, or facebook. |
-| `display_title` | `string` | R | — | — | — | Evidence title selected for this analysis. |
-
-<a id="sentiment"></a>
-### `Sentiment`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `positive` | `double` | R | — | — | — | Probability of positive sentiment. |
-| `neutral` | `double` | R | — | — | — | Probability of neutral sentiment. |
-| `negative` | `double` | R | — | — | — | Probability of negative sentiment. |
-
-<a id="sourceengagement"></a>
-### `SourceEngagement`
-
-**Source:** [apps/processor/src/trend_processor/processing/dynamics.py](../apps/processor/src/trend_processor/processing/dynamics.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `posts` | `int32/int64` | R | — | — | — | Number of posts from this source. |
-| `posts_with_metrics` | `int32/int64` | R | — | — | — | Posts exposing at least one engagement metric. |
-| `views` | `int32/int64` | R; null allowed | — | — | — | Sum of observed views; null if unobserved. |
-| `interactions` | `int32/int64` | R; null allowed | — | — | — | Rounded sum of observed non-view interactions; null if unobserved. |
-
 <a id="sourcespecific"></a>
 ### `SourceSpecific`
 
@@ -2665,19 +2107,6 @@ Service validation allows only the fields belonging to the source.
 | `rss` | [RSSMetadata](#rssmetadata) | O | — | — | — | Publisher RSS occurrences collapsed into one item event. |
 | `facebook` | [FacebookMetadata](#facebookmetadata) | O | — | — | — | Public page/group/search provenance. |
 | `<additional key>` | `BSON value` | O | — | — | — | Explicitly open extension map in RawPostEvent; no closed cross-source schema is imposed. |
-
-<a id="storyevent"></a>
-### `StoryEvent`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `date` | `string (YYYY-MM-DD)` | R; null allowed | — | — | — | Date returned by the model, when known. |
-| `text` | `string` | R | — | — | — | One event development. |
-| `major` | `bool` | O | — | — | — | Optional model-returned importance marker; readers coerce missing values to false. |
-| `first_seen_run_id` | `string` | R | — | — | — | Run that first appended this event. |
-| `first_seen_at` | `date` | R | — | — | — | Evaluation time the event was first appended. |
 
 <a id="textpart"></a>
 ### `TextPart`
@@ -2726,73 +2155,29 @@ Service validation allows only the fields belonging to the source.
 <a id="topicanalysis"></a>
 ### `TopicAnalysis`
 
-**Source:** [apps/processor/src/trend_processor/steps/analyze_topics.py](../apps/processor/src/trend_processor/steps/analyze_topics.py).
+Current text and labels of a topic.
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `name` | `string` | R; null allowed | — | — | — | Human-readable name of the subject at this write; see collection-specific identity rules. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `key_points` | `array<string>` | R | — | — | — | Short topic-level evidence points; emptied when the analyzer flags the topic. |
-| `description_status` | `string` | R | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `coherence` | `string` | R; null allowed | — | — | — | COHERENT, MIXED, or INCOHERENT decision; null when unjudged/refused. |
-| `coherence_probabilities` | `document<string, double>` | R | — | — | — | Probabilities of coherence labels. |
-| `coherence_confidence` | `double` | R; null allowed | — | — | — | Confidence of the coherence judgement. |
-| `scope` | `string` | R; null allowed | — | — | — | EVENT, GENERAL, or NOISE; older analyses can contain COMMERCIAL or CHITCHAT. |
-| `scope_probabilities` | `document<string, double>` | R | — | — | — | Probabilities of EVENT/GENERAL/NOISE. |
-| `domain` | `string` | R; null allowed | — | — | App: NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER, or null | Raw subject-area classification; readers suppress it for effective NOISE category. |
-| `domain_probabilities` | `document<string, double>` | R | — | — | — | Probability per subject-area label. |
-| `judgement_status` | `document<string, string>` | R | — | — | — | Status per decision question: OK or REFUSED; absent keys were not asked. |
-| `flagged` | `bool` | R; null allowed | — | — | — | Whether analyzer rules flag the topic; null when the judgement is unavailable. |
-| `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `model` | `string` | R | — | — | — | Model identifier used to produce this result, not an API credential. |
-| `reasoning_effort` | `string` | R | — | — | — | Configured model reasoning effort recorded for reproducibility. |
-| `prompt_version` | `string` | R | — | — | — | Version of the analyzer instructions and decision questions. |
-| `analyzed_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Pipeline run that most recently produced this analysis, which may precede last_run_id. |
-| `analyzed_at` | `date` | R | — | — | — | Wall-clock time the topic analysis was written. |
-| `usage` | [Usage](#usage) | R | — | — | — | Token accounting from the model calls that produced this result. |
-| `search_queries` | `array<string>` | R | — | — | — | Normalized suggested search phrases; not yet approved crawler keywords. |
-| `model_name` | `string` | O; null allowed | — | — | — | Unconstrained name proposed by the model before a topic name lock was reapplied. |
-| `non_vietnamese` | `bool` | O | — | — | — | Deterministic language-filter marker. |
-| `vietnamese_char_ratio` | `double` | O | — | — | — | Fraction of sampled posts containing Vietnamese-distinctive characters. |
-
-<a id="topicatopen"></a>
-### `TopicAtOpen`
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `name` | `string` | R; null allowed | — | — | — | Effective topic name when this trend opened. |
-| `summary` | `string` | R; null allowed | — | — | — | Topic summary at opening. |
-| `scope` | `string` | R; null allowed | — | — | — | Effective category/scope at opening. |
-
-<a id="topicconditions"></a>
-### `TopicConditions`
-
-**Source:** [apps/processor/src/trend_processor/processing/lifecycle.py](../apps/processor/src/trend_processor/processing/lifecycle.py).
-
-Every value is TRUE, FALSE, or UNKNOWN; unknown is not false.
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `enough_data` | `string` | R | — | — | — | Whether enough posts exist for evaluation. |
-| `relevant_posts_found` | `string` | R | — | — | — | Whether relevant posts exist in the current window. |
-| `outside_seed_interest` | `string` | R | — | — | — | Whether outside-seed interest satisfies the rule. |
-| `independent_spread` | `string` | R | — | — | — | Whether spread is sufficiently independent. |
-| `activity_increasing` | `string` | R | — | — | — | Whether current activity increases over the comparison. |
-| `activity_falling` | `string` | R | — | — | — | Whether current activity falls over the comparison. |
-
-<a id="topicmembership"></a>
-### `TopicMembership`
-
-**Source:** [apps/processor/src/trend_processor/steps/match_topics.py](../apps/processor/src/trend_processor/steps/match_topics.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Current topic assignment; null for an outlier or excluded member. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `evaluated_at` | `date` | R | — | — | — | Sealed evaluation time T of the run, not the wall-clock time a worker completed. |
+| `summary` | `string` | R | — | — | — | Vietnamese summary. |
+| `key_points` | `array<string>` | R | — | — | — | Main points. |
+| `development` | `string` | R | — | — | — | How the story moved so far. |
+| `entities` | `array<string>` | R | — | — | — | People, places and organizations. |
+| `search_queries` | `array<string>` | R | — | — | — | Phrases proposed as crawl keywords. |
+| `selected_posts` | `array<document>` | R | — | — | — | Posts picked as evidence. |
+| `marketing` | `document` | R | — | — | App: stance RIDE, CAUTIOUS, AVOID | Stance, rationale and actions. |
+| `social_management` | `document` | R | — | — | App: stance MONITOR, WATCH, INTERVENE | Stance, rationale and actions. |
+| `sentiment` | `string` | R; null allowed | — | — | App: POSITIVE, NEUTRAL, NEGATIVE | Label of the review call. |
+| `risk` | `string` | R; null allowed | — | — | App: LOW, MEDIUM, HIGH | Label of the review call. |
+| `review_status` | `string` | R | — | — | — | PENDING, OK, REFUSED or FAILED; a failed review is asked again in the next run. |
+| `identity_key` | `string` | R | — | — | — | Fingerprint of the writer. |
+| `review_identity_key` | `string` | R | — | — | — | Fingerprint of the reviewer. |
+| `model` | `string` | R | — | — | — | Model of the writer. |
+| `reasoning_effort` | `string` | R | — | — | — | Its effort. |
+| `prompt_version` | `string` | R | — | — | — | Its prompt version. |
+| `analyzed_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote it. |
+| `analyzed_at` | `date` | R | — | — | — | Evaluation time of that run. |
+| `usage` | [Usage](#usage) | R | — | — | — | Tokens of both calls. |
 
 <a id="transcript"></a>
 ### `Transcript`
@@ -2821,43 +2206,6 @@ Every value is TRUE, FALSE, or UNKNOWN; unknown is not false.
 | `start` | `double/int32/int64` | R; null allowed | — | — | — | Nonnegative finite start offset in seconds. |
 | `duration` | `double/int32/int64` | R; null allowed | — | — | — | Nonnegative finite cue duration in seconds. |
 
-<a id="trendanalysis"></a>
-### `TrendAnalysis`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `title` | `string` | R; null allowed | — | — | — | Trend/story display title; distinct from its locked initial identity and latest development. |
-| `development` | `string` | R; null allowed | — | — | — | One-sentence latest development of the trend within its story. |
-| `summary` | `string` | R; null allowed | — | — | — | Narrative describing the evidence used for this analysis; not an independently verified fact store. |
-| `key_events` | `array<string>` | R | — | — | — | Narrative event statements returned for this trend analysis. |
-| `new_events` | `array<`[NewEvent](#newevent)`>` | R | — | — | — | Developments proposed by this analysis; later merged into the bounded story timeline. |
-| `selected_evidence` | `array<`[SelectedEvidence](#selectedevidence)`>` | R | — | — | — | Evidence documents selected by this analysis; stored as document ID, platform and display title. |
-| `entities` | `array<string>` | R | — | — | — | Named people, organizations, and locations extracted from evidence. |
-| `recommendations` | `array<string>` | R | — | — | — | Legacy/combined audience recommendations retained with the analysis. |
-| `guidance` | [TrendGuidance](#trendguidance) | R | — | — | — | Separate evidence-grounded recommendations for marketing and social-management audiences. |
-| `description_status` | `string` | R | — | — | — | OK, REFUSED, or INCOMPLETE; topics also use SKIPPED_NON_VIETNAMESE. |
-| `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
-| `sentiment` | [Sentiment](#sentiment) | R; null allowed | — | — | — | Probability distribution; null on refused sentiment judgement. |
-| `sentiment_choice` | `string` | R; null allowed | — | — | — | POSITIVE, NEUTRAL, or NEGATIVE. |
-| `risk` | `string` | R; null allowed | — | — | App: LOW, MEDIUM, HIGH or null | Analyzer risk classification. |
-| `risk_probabilities` | `document<string, double>` | R | — | — | — | Probability per risk label. |
-| `on_story` | `string` | R; null allowed | — | — | — | Calibrated ON_STORY, DRIFTED, or ABSORBED label; null when not judged. |
-| `on_story_probabilities` | `document<string, double>` | R | — | — | — | Probabilities of ON_STORY, DRIFTED, ABSORBED. |
-| `judgement_status` | `document<string, string>` | R | — | — | — | Status per decision question: OK or REFUSED; absent keys were not asked. |
-| `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `model` | `string` | R | — | — | — | Model identifier used to produce this result, not an API credential. |
-| `reasoning_effort` | `string` | R | — | — | — | Configured model reasoning effort recorded for reproducibility. |
-| `prompt_version` | `string` | R | — | — | — | Version of the analyzer instructions and decision questions. |
-| `schema_version` | `int32/int64` | R | — | — | — | Version of the event or analysis serialization contract. |
-| `analyzed_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Pipeline run that most recently produced this analysis, which may precede last_run_id. |
-| `generated_at` | `date` | R | — | — | — | Wall-clock time the trend analysis was generated. |
-| `usage` | [Usage](#usage) | R | — | — | — | Token accounting from the model calls that produced this result. |
-| `identity_locked_run_id` | `string` | R; null allowed | — | — | — | Run that originally established the trend identity, not a topic-name lock. |
-| `content_run_id` | `string` | R | — | — | — | Run whose last valid on-story narrative is currently displayed. |
-| `off_story_content` | [OffStoryContent](#offstorycontent) | R; null allowed | — | — | — | Diagnostic model output from a newer off-story analysis, while displayed content stays on the previous story. |
-
 <a id="trenddynamics"></a>
 ### `TrendDynamics`
 
@@ -2878,58 +2226,10 @@ Every value is TRUE, FALSE, or UNKNOWN; unknown is not false.
 | `top_channels_share` | `double` | R; null allowed | — | — | — | Share of posts from these top channels. |
 | `engagement_change` | `double` | R; null allowed | — | — | — | Currently always null; reserved by the existing writer. |
 
-<a id="trendepisode"></a>
-### `TrendEpisode`
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `items` | `int32/int64` | R | — | — | — | Posts from the opening window through this evaluation. |
-| `sources` | `document<string, int32/int64>` | R | — | — | — | Per-platform document counts for the containing population. |
-| `channels` | `int32/int64` | R | — | — | — | Known channels over the whole episode. |
-
-<a id="trendguidance"></a>
-### `TrendGuidance`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `marketing` | [AudienceGuidance](#audienceguidance) | R | — | — | — | Guidance for marketing readers. |
-| `social_management` | [AudienceGuidance](#audienceguidance) | R | — | — | — | Guidance for social-management readers. |
-
-<a id="trendidentity"></a>
-### `TrendIdentity`
-
-**Source:** [apps/processor/src/trend_processor/steps/analyze_trends.py](../apps/processor/src/trend_processor/steps/analyze_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `title` | `string` | R | — | — | — | Initial locked story title. |
-| `summary` | `string` | R | — | — | — | Initial successful on-story summary anchoring subsequent drift checks. |
-| `run_id` | `string` | R | — | — | — | Owning or producing pipeline run; a logical reference, not a database-enforced foreign key. |
-| `locked_at` | `date` | R | — | — | — | Evaluation time when the story identity was established. |
-
-<a id="trendscore"></a>
-### `TrendScore`
-
-**Source:** [apps/processor/src/trend_processor/steps/evaluate_trends.py](../apps/processor/src/trend_processor/steps/evaluate_trends.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `score` | `double` | R; null allowed | — | — | — | Composite trend score; null when score parameters are incomplete. |
-| `burst` | `double` | R; null allowed | — | — | — | Burst component. |
-| `velocity` | `double` | R; null allowed | — | — | — | Activity velocity component. |
-| `spread` | `double` | R; null allowed | — | — | — | Spread component. |
-| `coverage` | `double` | R; null allowed | — | — | — | Platform coverage component. |
-| `engagement` | `double` | R; null allowed | — | — | — | Engagement component. |
-| `weights` | [ScoreWeights](#scoreweights) | O | — | — | — | Stored only when the configured score parameters are complete. |
-
 <a id="usage"></a>
 ### `Usage`
 
-**Source:** [apps/processor/src/trend_processor/processing/topic_analysis.py](../apps/processor/src/trend_processor/processing/topic_analysis.py).
+**Source:** [apps/processor/src/trend_processor/processing/llm_common.py](../apps/processor/src/trend_processor/processing/llm_common.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2937,18 +2237,6 @@ Every value is TRUE, FALSE, or UNKNOWN; unknown is not false.
 | `cached_tokens` | `int32/int64` | R | — | — | — | Provider-reported cached input tokens, included in input token totals. |
 | `output_tokens` | `int32/int64` | R | — | — | — | Total output tokens reported for the producing model calls. |
 | `reasoning_tokens` | `int32/int64` | R | — | — | — | Provider-reported reasoning tokens, included in output token accounting. |
-
-<a id="wave"></a>
-### `Wave`
-
-**Source:** [apps/processor/src/trend_processor/processing/lifecycle.py](../apps/processor/src/trend_processor/processing/lifecycle.py).
-
-| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
-| --- | --- | --- | --- | --- | --- | --- |
-| `wave` | `int32/int64` | R | — | — | — | One-based wave number. |
-| `started_at` | `date` | R | — | — | — | Time execution of this run, attempt, step, or wave actually began. |
-| `peak_at` | `date` | R; null allowed | — | — | — | Time the wave reached its stored peak. |
-| `peak_share` | `double` | R | — | — | — | Highest 24-hour share reached by this wave. |
 
 <a id="youtubemetadata"></a>
 ### `YouTubeMetadata`
@@ -2981,18 +2269,18 @@ Every collection has MongoDB's unique `_id_` index. The following are all additi
 | [item_comments](#item_comments) | `status_observed_desc` | `status:1, observed_at:-1` | Non-unique | Inspect recent samples by collection outcome. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
 | [run_cluster_maps](#run_cluster_maps) | `run` | `run_id:1` | Unique | Enforce one display artifact per run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topics](#topics) | `identity_recent` | `identity_key:1, last_seen_at:1` | Non-unique | Load recent compatible matching candidates. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [topics](#topics) | `last_evaluated` | `last_evaluated_at:1` | Non-unique | Find topics needing evaluation/lifecycle processing. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [topic_assignments](#topic_assignments) | `run_topic` | `run_id:1, topic_id:1` | Non-unique | Load members of a topic in a specific run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [topic_assignments](#topic_assignments) | `topic_time` | `topic_id:1, evaluated_at:1` | Non-unique | Read membership history over evaluation time. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_assignments](#topic_assignments) | `run` | `run_id:1` | Non-unique | Rows a run wrote, for running it again. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_assignments](#topic_assignments) | `topic_published` | `topic_id:1, published_at:1` | Non-unique | Posts of a topic by day. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_assignments](#topic_assignments) | `cluster_topic_run` | `cluster_topic_id:1, cluster_run_id:1` | Non-unique | Posts a topic held through a cluster, for shared-post matching. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_assignments](#topic_assignments) | `item_namespace` | `content_item_id:1, namespace:1` | Non-unique | Current topic of a post. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [trends](#trends) | `namespace_status` | `namespace:1, status:1` | Non-unique | Open trends of a namespace. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [run_documents](#run_documents) | `run_topic` | `run_id:1, topic_id:1` | Non-unique | Posts of a topic in one run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_observations](#topic_observations) | `topic_time` | `topic_id:1, observed_at:1` | Non-unique | Read chronological topic evaluations. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_observations](#topic_observations) | `run` | `run_id:1` | Non-unique | Read or replace topic evaluations for one run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_analyses](#topic_analyses) | `topic_time` | `topic_id:1, evaluated_at:1` | Non-unique | Read topic analysis history/container decisions. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_analyses](#topic_analyses) | `run` | `run_id:1` | Non-unique | Read topic analyses generated by a run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [trends](#trends) | `topic_status` | `topic_id:1, status:1` | Non-unique | Find an open/closed episode of one topic. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [trends](#trends) | `status_updated` | `status:1, updated_at:1` | Non-unique | Find episodes by lifecycle status and age. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [trend_observations](#trend_observations) | `trend_time` | `trend_id:1, observed_at:1` | Non-unique | Read chronological trend evaluations. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [trend_analyses](#trend_analyses) | `trend_time` | `trend_id:1, evaluated_at:1` | Non-unique | Read trend analysis/drift history. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
-| [trend_analyses](#trend_analyses) | `run` | `run_id:1` | Non-unique | Read trend analyses generated by a run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [run_documents](#run_documents) | `run_excluded` | `run_id:1, excluded_reason:1` | Non-unique | Load eligible/excluded documents within a run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [run_clusters](#run_clusters) | `run_label` | `run_id:1, label:1` | Non-unique; _id provides deterministic pair identity | Load cluster metadata in run/label order. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [keyword_proposals](#keyword_proposals) | `query_unique` | `query:1` | Unique | Prevent the same query being proposed twice across all statuses/namespaces. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
@@ -3027,8 +2315,6 @@ Every collection has MongoDB's unique `_id_` index. The following are all additi
 | [topics](#topics) | `api_topics_namespace_recent` | `namespace:1, last_seen_at:-1, _id:1` | Non-unique; collation {locale: vi, strength: 2} | Namespace-filtered topic list and pagination. | [source](../apps/server/internal/analytics/repository.go) |
 | [trends](#trends) | `api_trends_topic_open` | `topic_id:1, namespace:1, status:1, updated_at:-1, _id:1` | Non-unique; collation {locale: vi, strength: 2} | Latest eligible trend per topic in API lists. | [source](../apps/server/internal/analytics/repository.go) |
 | [topic_observations](#topic_observations) | `api_topic_latest` | `topic_id:1, observed_at:-1, _id:-1` | Non-unique; collation {locale: vi, strength: 2} | Deterministic latest topic evaluation. | [source](../apps/server/internal/analytics/repository.go) |
-| [trend_observations](#trend_observations) | `api_trend_latest` | `trend_id:1, observed_at:-1, _id:-1` | Non-unique; collation {locale: vi, strength: 2} | Deterministic latest trend evaluation. | [source](../apps/server/internal/analytics/repository.go) |
-| [topic_assignments](#topic_assignments) | `api_current_membership_days` | `topic_id:1, run_id:1, published_at:1, source:1` | Non-unique; collation {locale: vi, strength: 2} | Current topic member/day/source aggregates. | [source](../apps/server/internal/analytics/repository.go) |
 
 **Only `_id_` declared:** `analytics_resets`, `auth_users`, `backup_settings`, `composed_texts`, `document_embeddings`, `keyword_policy`, `llm_analysis_cache`, `media_ocr`, `notification_settings`, `pipeline_schedule`, `processing_config`, `public_feedback`, `public_site_config`, `public_traffic`, `query_embeddings`, `scraper_configs`. No additional full-text, geospatial, vector-search or TTL indexes are declared for these collections.
 
@@ -3036,38 +2322,28 @@ Every collection has MongoDB's unique `_id_` index. The following are all additi
 
 ### 6.1 Item, document, cluster, topic and trend are different identities
 
-`content_items` identifies a source post. `item_observations` records repeated collection events for that post. `item_documents` is one cleaned preprocessing version, whose text can still be rebuilt under the same version ID. `run_clusters` is an algorithm result valid only within its run. `topic_assignments` records which topic a document belonged to in each run. `content_items.topic_membership` is only the latest matching result, not membership history.
+`content_items` identifies a source post. `item_observations` records repeated collection events for that post. `item_documents` is one cleaned preprocessing version, whose text can still be rebuilt under the same version ID. `run_clusters` is valid only within its run. `run_documents.topic_id` says which topic a post had in one run; `topic_assignments` holds only the current topic of each post.
 
-`topics` stores the latest continued identity. Matching can replace its current member-derived name, keywords, centroid, size and representatives while retaining `_id`. It can also join clusters, hand items back under merge guards, or mark absorption. The current schema does **not** enforce “one immutable real-world issue for the entire lifetime of a topic.” That is a proposed behavioral change, not a property of these collections.
+`topics` is one story for its whole life. `subject`, `matter`, the anchor posts, `name` and `domain` are written once. A cluster about another story makes a new topic instead of changing an old one.
 
-`trends` is an episode linked by `topic_id`; the same topic can have multiple episodes over time. No unique index on `trends.topic_id` or on an “open topic” predicate exists. Lifecycle guards in application code choose continuation/opening.
+`trends` is one hot period of a topic. A topic has at most one open trend; after a trend ends, the next hot period is a new row. No unique index enforces this: DETECT_TRENDS only opens a trend on a topic without an open one, and one run executes at a time.
 
-### 6.2 Names, locks and current analysis
+### 6.2 Names
 
-| Stored field | Writer / meaning | Can change? |
+| Stored field | Writer | Can change? |
 | --- | --- | --- |
-| `topics.name` | MATCH_TOPICS keyword fallback | Yes, as current matching population changes |
-| `topics.analysis.name` | ANALYZE_TOPICS model description, then name-lock handling | Yes when not locked; normally replaced with `name_lock.name` when locked |
-| `topics.analysis.model_name` | Model's proposed name before a lock was reapplied | Yes; diagnostic, not the effective locked name |
-| `topics.name_override` | Backend operator rename | Yes, independently of the model lock |
-| `topics.name_lock` | ANALYZE_TRENDS locks the topic name when a trend is first named; legacy named trends can backfill a lock | Normally retained; drift-ending paths remove it and request topic reanalysis |
-| `topics.analysis.summary` / `key_points` | Latest topic evidence description | Can change after reanalysis even while the name stays locked |
-| `trends.title` / `analysis.title` | Topic-derived episode display name | Naming code preserves the topic lock and honors supported overrides; not the same as initial story identity |
-| `trends.identity` | First successful story title/summary, run and lock time | Story anchor retained for later on-story checks |
-| `trends.topic_at_open` | Topic name/summary/scope at episode opening | Opening snapshot retained |
-| `trends.analysis.content_run_id` | Run whose on-story displayed content is retained | Can lag behind `analyzed_run_id` after drift |
-| `trends.analysis.off_story_content` | Limited diagnostic narrative from the new drifted output | Replaced by later analyses |
-| `trends.story_events` | On-story new events with provenance | Same-run additions replaced on retry; oldest events dropped beyond 40 |
+| `topics.name` | MATCH_TOPICS stores the text of a central post; ANALYZE_TOPICS replaces it once with the written name | No, once `subject` is set |
+| `topics.domain` | ANALYZE_TOPICS, once | No |
+| `topics.name_override`, `topics.domain_override` | Operator | Yes; they win over the stored value |
+| `topics.analysis` | ANALYZE_TOPICS | Yes, when enough posts of the topic changed |
 
-The relevant implementations are [topic analysis/name locking](../apps/processor/src/trend_processor/steps/analyze_topics.py), [trend naming/content preservation/drift ending](../apps/processor/src/trend_processor/steps/analyze_trends.py) and [trend evaluation/unlock on drift](../apps/processor/src/trend_processor/steps/evaluate_trends.py). A reanalysis request alone is not an unconditional unlock. The non-Vietnamese skip branch also has its own empty analysis behavior.
-
-For a rumor followed by a confirmed report, this schema does not by itself guarantee two topics. That outcome depends on clustering/matching and future identity rules. Inspect the two analysis histories, per-run assignments, name lock, `topic_at_open` and `identity` rather than treating a latest display title as historical evidence.
+Trends have no name of their own. The API and the public site read name, summary and domain from the topic.
 
 ### 6.3 Histories are selected records, not full event sourcing
 
-`topic_analyses` and `trend_analyses` explicitly retain the fields in their tables; they do not contain every nested field in `topics.analysis` or `trends.analysis`. Analyses can be reused, so there need not be an analysis row for every evaluation run. Observation histories are separate from analysis histories. Same-run retries replace their own deterministic history row rather than adding a new version.
+`topic_observations` has one row per topic and run that has numbers, and always one while a trend is open. `topic_analyses` has a row only for runs that wrote text. Same-run retries replace their own row.
 
-Live analytical records have null/missing namespace; backtests use the series namespace. Most subject IDs are isolated by their creating runs, but keyword proposal identity and `query_unique` are global across namespaces. A namespace is an application filter, not a database partition or authorization boundary.
+Live analytical records have null/missing namespace; backtests use the series namespace. Keyword proposal identity and `query_unique` are global across namespaces. A namespace is an application filter, not a database partition or authorization boundary.
 
 ## 7. Writes, concurrency and recovery
 
@@ -3080,10 +2356,10 @@ Live analytical records have null/missing namespace; backtests use the series na
 
 ## 8. Retention, compatibility and verification
 
-Auth session/state expiry uses absolute TTL indexes; deletion is asynchronous, so authorization also checks expiry. `run_logs` expires 14 days after `at`. Other collections have no automatic MongoDB TTL in the checked-in index builders. Keyword/proposal expiry and archive deletion are explicit policy sweeps; analytical selection windows do not delete raw observations.
+Auth session/state expiry uses absolute TTL indexes; deletion is asynchronous, so authorization also checks expiry. `run_logs` expires 14 days after `at`. The server deletes `run_documents`, `run_clusters` and `run_cluster_maps` of live runs 7 days after they finished, except pinned runs and backtest runs. Other collections have no automatic deletion. Keyword/proposal expiry and archive deletion are explicit policy sweeps; analytical selection windows do not delete raw observations.
 
 Backups retain Mongo archives by configured days/weeks. Media cleanup additionally requires its enable switch, age threshold, remote-copy checks and protected-reference checks. Neither analytical `max_item_age_hours` nor Kafka retention is a MongoDB deletion policy. See the [backup runbook](backup-runbook.md). Auth flow values, session digests, recipient destinations and feedback IP hashes are operationally sensitive; schema documentation is not authorization to expose their stored values.
 
-Older documents can omit newer optional fields. Compatibility readers normalize legacy values such as trend `PEAKED`, topic scopes `COMMERCIAL`/`CHITCHAT`, or missing v2 lifecycle fields. The historical names `processing_runs` and `processor_configs` are not the current orchestration collections. No migration, index mutation, backfill or database write is part of this documentation update.
+Older documents can omit newer optional fields. Topics and trends of the pipeline before ADR-0056 are converted once with `MIGRATE_TOPIC_MODEL=apply` and marked `archived_model`; `trend_observations` and `trend_analyses` are no longer read or written and can be dropped after a backup. The historical names `processing_runs` and `processor_configs` are not the current orchestration collections.
 
 This reference was checked against BSON-tagged Go persistence types, Python write payloads, raw-event validation and the index builders linked above. Checks cover collection inventory, nested-field references, source links, history-selected keys, duplicate fields and Markdown structure. Runtime schema/index changes still require the owning Docker unit/integration checks against disposable infrastructure; this source review does not prove production data quality or migration success.

@@ -259,7 +259,7 @@ Verified on 2026-11-12 in Docker: typecheck, lint, 74 unit/component tests, and 
 
 ## Topic-centric user pages (2026-11-13)
 
-- Topics are the centre of the user workspace: the list shows keywords, size, source mix and a daily sparkline (largest first); the detail page shows posts per day by source, keyword weights, representative posts and a random sample for judging coherence. Overview ranks the largest topics and explains an empty trend list instead of showing zeros.
+- Topics are the centre of the user workspace: the list shows size, source mix and a daily sparkline (largest first); the detail page shows the text of the topic, posts per day by source, its trends, representative posts and a random sample. Overview ranks the largest topics and explains an empty trend list instead of showing zeros.
 - Live data is the default and carries no badge; demo mode is flagged once in the top bar (hidden on phones, where the page heading flags it) and the data mode is changed in System. The context bar and top-bar mode selector were removed.
 - Posts without a title (TikTok, Threads) show the opening of their text; metrics that were never observed are hidden rather than shown as "Not available".
 - Admin fixes: Evaluate runs are labelled as such (overview card and run input panel), the document list defaults to the current preprocessing version, and the overview counts only current-version documents.

@@ -63,7 +63,6 @@ def ensure_processing_indexes(db: Database) -> None:
     db[RUN_CLUSTER_MAPS].create_indexes([IndexModel([("run_id", ASCENDING)], name="run", unique=True)])
     db[TOPICS].create_indexes([
         IndexModel([("identity_key", ASCENDING), ("last_seen_at", ASCENDING)], name="identity_recent"),
-        IndexModel([("last_evaluated_at", ASCENDING)], name="last_evaluated"),
     ])
     db[ASSIGNMENTS].create_indexes([
         IndexModel([("run_id", ASCENDING)], name="run"),

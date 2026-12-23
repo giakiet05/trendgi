@@ -1,6 +1,6 @@
 # ADR-0036: Burst pass và lựa chọn giảm chiều (thử nghiệm, mặc định tắt)
 
-> Status: Accepted (thử nghiệm, mặc định giữ hành vi cũ)<br>
+> Status: Accepted (thử nghiệm, mặc định giữ hành vi cũ), sửa bởi [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-12-01<br>
 > Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (split-join khi MATCH), [ADR-0035](0035-content-parts-and-compose-recipes.md), v0.8.0-plan.md (local reference: `docs/plans/v0.8.0-plan.md`) mục 3.3, 3.4, V8, báo cáo [v08-content](../../experiments/lab/reports/v08-content/REPORT.md)
 

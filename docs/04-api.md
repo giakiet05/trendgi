@@ -84,15 +84,17 @@ Prefix routes with `/api/v1/admin/pipeline`.
 
 [The handler](../apps/server/internal/pipeline/http/handler.go) also registers development tools and offset-reset routes. Those operations have additional mode, revision, confirmation and active-work restrictions; they are not routine read endpoints.
 
-The Backend snapshots Processing parameters from stored configuration plus validated run overrides. This includes source/discovery filters, composition recipe, encoder profile, clustering strategy/method parameters, matching, detection, lifecycle and `analysis_mode` (`none`, `topics_only`, `full`). A series snapshot does not freeze the corpus or provider environment. Evaluation must be chronological within a namespace.
+The Backend snapshots Processing parameters from stored configuration plus validated run overrides. This includes source/discovery filters, composition recipe, encoder profile, HDBSCAN parameters, the rules of matching and trends, and `analysis_mode` (`none`, `full`). A series snapshot does not freeze the corpus or provider environment. Evaluation must be chronological within a namespace.
 
 Pause is a step-boundary operation. A resend reuses the attempt's job ID; a user retry creates a new attempt over sealed input. See [the pipeline guide](pipeline-walkthrough.md) and [Backend models](../apps/server/internal/pipeline/model).
+
+The server deletes the documents, clusters and map of a live run 7 days after it finished. `POST /runs/{run_id}/pin` keeps them and `/unpin` releases them; backtest runs are never expired.
 
 ## 5. Analytics, publication and operations
 
 | Family | Prefix | Implementation |
 | --- | --- | --- |
-| Internal analytics | `/api/v1/admin/analytics` | [Handler](../apps/server/internal/analytics/handler.go): snapshot, insights, paginated topics/trends, detail, analyses and manual decisions |
+| Internal analytics | `/api/v1/admin/analytics` | [Handler](../apps/server/internal/analytics/handler.go): snapshot, insights, paginated topics/trends, detail, analyses and manual decisions. Trends carry `topic_id` and read name, summary and domain from the topic; `waves`, `z` and `score` are gone |
 | Public publication | `/api/public/v1` | [Handler](../apps/server/internal/publication/handler.go): hot/rising rankings, topic detail, archive/day views, sitemap and stats; feedback/traffic submissions have separate handlers |
 | Admin publication | Backend publication group under the admin API | Same handler's admin routes: rules, per-topic publication decisions, feedback moderation and traffic |
 | Backup/restore | `/api/v1/admin/backup` | [Handler](../apps/server/internal/backup/handler.go); restore requires explicit confirmation |
