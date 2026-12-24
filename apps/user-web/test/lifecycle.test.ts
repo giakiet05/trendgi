@@ -56,7 +56,7 @@ describe('trend badge', () => {
   });
 });
 
-test('the status steps only count what the latest hot period went through', () => {
+it('the status steps only count what the latest hot period went through', () => {
   const points = [
     { at: '2026-10-01T00:00:00Z', status: 'RISING' }, { at: '2026-10-02T00:00:00Z', status: 'ENDED' }, { at: '2026-10-10T00:00:00Z', status: 'NONE' },
     { at: '2026-10-20T00:00:00Z', status: 'EMERGING' }, { at: '2026-10-21T00:00:00Z', status: 'FALLING' },
