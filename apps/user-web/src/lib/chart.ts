@@ -45,6 +45,7 @@ export interface LifecycleGeometry {
  * @returns Set of statuses, empty when the topic never was a trend.
  */
 export function phasesOfLatestPeriod(points: readonly { at: string; status: string }[], periods: readonly { started_at: string }[]): Set<string> {
+  if (periods.length === 0) return new Set();
   const start = Math.max(...periods.map(period => Date.parse(period.started_at)));
   return new Set(points.filter(point => Date.parse(point.at) >= start && point.status !== 'NONE').map(point => point.status));
 }
