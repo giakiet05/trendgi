@@ -273,6 +273,9 @@ Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPO
 | `overhaul-e-prod` | 10/28 | `gpt-6-luna` | – | – | – | Dữ liệu prod, đọc tay: 26 trend đều thật, 4 bản trùng |
 | **`overhaul2-c-gemma`** | 59 | Gemma 4 31B | **53/70** | 3/15 | **0,813** | Đạt mục tiêu; 11/12 sự kiện lớn, sót Halloween. Đổi cả model lẫn luật (`REVIEW_TOPICS`). [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md) |
 | **`overhaul2-d-occasion`** | 55/59 | Gemma 4 31B | 52/69 | 0/14 | 0,859 | Thêm luật "dịp có tên", giữ luật. Halloween 6/6; cùng 54 run thì chuỗi cũ 50/68. Dừng sớm vì chạm trần tiền. Binance bị gỡ và tạo lại 3 lần, Harry Kane lẫn tin bóng đá mở trend. [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md#bổ-sung-luật-dịp-có-tên) |
+| **`overhaul3-gemma`** | 59 | Gemma 4 31B | **55/70** | 2/13 | 0,849 | Soát mọi topic mỗi run, đạt mới mở trend, nhớ topic đã gỡ 7 ngày. 11/12 sự kiện lớn, một trend Binance, sót trốn trại A2. [Kết quả](../docs/pipeline-overhaul-1/goal-3-report.md) |
+
+**Gom lại phần bị bỏ** (25/12/2026): gom thêm một lần bài lẻ và cụm bị bỏ, cụm từ 40 bài. Ổn định 59/59 run; Gemma nhận 18/155 cụm nóng, thêm 12 chuyện thật ở 4 run data prod. Đã code, đang tắt, chưa chạy trọn chuỗi. [Báo cáo](pipeline-overhaul/REPORT-leftovers.md)
 
 **Thử prompt ngày 24/12** ([báo cáo](pipeline-overhaul/prompts/REPORT-goal-2.md)): câu "một chuyện" hiện tại nhận 0/6 cụm Halloween khi chưa có topic; thêm đáp án "có tên, có hạn, tuần thường không có" nhận 8/8, nhận nhầm 15/248 (mốc 12). Chưa đưa vào mã.
 

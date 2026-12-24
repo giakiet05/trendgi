@@ -1,0 +1,119 @@
+# Toàn bộ luật của hệ thống
+
+> 24/12/2026, theo mã trên nhánh `refactor/pipeline-overhaul-1`. Mỗi luật một câu. Lý do và số đo nằm ở file của từng bước. Số nào có dấu ⚙ thì chỉnh được trên trang cấu hình.
+
+## Bảy con số cần nhớ
+
+| Số | Là gì |
+|---|---|
+| **7 ngày** ⚙ | Cửa sổ phân tích: bài cũ hơn không được dùng |
+| **100 bài** ⚙ | Cụm nhỏ nhất |
+| **30 bài** ⚙ | Số bài LLM đọc mỗi khi chấm |
+| **70%** ⚙ | LLM phải chắc từ mức này mới tính là "có" |
+| **40 bài, 10 kênh, 3 nguồn** ⚙ | Mở trend, đếm trong 24 giờ |
+| **Dưới 20 bài, 8 run liền** ⚙ | Đóng trend |
+| **Hơn một nửa / dưới một phần ba** | Topic đạt / topic sai, tính trên số bài đúng chuyện gốc |
+
+## Một câu cho mỗi khái niệm
+
+- **Cụm**: nhóm bài giống nhau trong một run. Run sau gom lại từ đầu.
+- **Topic**: một chuyện, sống qua nhiều run, danh tính không bao giờ đổi.
+- **Trend**: khoảng thời gian topic đang nóng. Một topic có thể có nhiều trend.
+
+## 1. Lấy bài vào
+
+| Bước | Luật |
+|---|---|
+| `SEAL_INPUT` | Chốt danh sách bài và mốc giờ của run, để chạy lại ra cùng kết quả |
+| `STORE_OBSERVATIONS` | Bỏ bài thiếu giờ đăng, bài đã quá 7 ngày lúc cào, bài của bot, bài trả lời trên Threads |
+| `EXTRACT_OCR` | Đang tắt |
+| `BUILD_DOCUMENTS` | Bỏ bài dưới 6 từ hoặc dưới 24 ký tự |
+
+## 2. Gom cụm
+
+| Bước | Luật |
+|---|---|
+| `SELECT_DOCUMENTS` | Lấy mọi bài đăng trong 7 ngày, không giới hạn mỗi nguồn |
+| `EMBED_DOCUMENTS` | Đổi bài thành vector bằng e5-large; bài không đổi thì dùng lại |
+| `FILTER_OFF_QUERY` | Bài chỉ tìm thấy nhờ từ khóa mà giống từ khóa dưới 0,21 ⚙ thì bỏ |
+| `CLUSTER_DOCUMENTS` | Trừ tâm, UMAP 5 chiều ⚙, HDBSCAN cụm từ 100 bài ⚙ |
+
+## 3. Nối cụm vào topic: `MATCH_TOPICS`
+
+Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
+
+| # | Nếu | Thì |
+|---|---|---|
+| 1 | Dưới 30% ⚙ bài có chữ tiếng Việt | Bỏ qua cụm |
+| 2 | Cùng chuyện với một trong 3 topic ⚙ gần nhất | Nối vào topic đó |
+| 3 | Không phải một chuyện, cũng không phải dịp có tên | Bỏ qua cụm |
+| 4 | Phần lớn là quảng cáo | Bỏ qua cụm |
+| 5 | Cùng chuyện với topic bị gỡ trong 7 ngày qua, và chung từ 30% ⚙ số bài | Đưa topic đó ra soát lại, không tạo topic mới |
+| 6 | Còn lại | Tạo topic mới |
+
+- **Dịp có tên**: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. "Halloween 2026" được, "tin bóng đá" không.
+- **Bài lẻ**: giống topic từ 0,70 ⚙ và hơn topic đứng nhì 0,05 ⚙ thì được đếm cho topic. Chỉ để đếm, không ảnh hưởng nội dung hay việc nối.
+- **Gom lại phần bị bỏ** ⚙ (mặc định tắt): gom thêm một lần bài lẻ và cụm không phải một chuyện, cụm từ 40 bài ⚙. Chỉ hỏi LLM về cụm đủ nóng để mở trend hoặc giữ 25% ⚙ số bài của topic cũ.
+- **LLM lỗi**: chỉ nối khi 70% ⚙ bài của cụm từng thuộc topic và cụm giữ 25% ⚙ bài của topic. Không đạt thì để run sau.
+
+## 4. Soát topic: `REVIEW_TOPICS`
+
+**Mọi topic, mọi run**, kể cả topic vừa tạo. Hỏi: bao nhiêu trong 30 bài mẫu đúng chuyện gốc?
+
+| Trả lời | Topic chưa từng đạt | Topic đã từng đạt |
+|---|---|---|
+| Hơn một nửa | Đạt | Đạt |
+| Một phần ba tới một nửa, hoặc không chắc | Theo dõi | Theo dõi |
+| Dưới một phần ba | Gỡ ngay | Gỡ nếu hai run liền |
+
+- **Đạt** mới được mở trend.
+- **Theo dõi** thì ngừng nhận bài lẻ và chưa mở trend mới. Trend đang mở vẫn chạy.
+- **Bị gỡ** thì đóng trend. Trong 7 ngày, cụm cùng chuyện mà đạt thì topic quay lại với ID và tên cũ.
+- **Gộp**: hai topic giống nhau từ 0,85 ⚙ hoặc chung từ 30% ⚙ số bài thì hỏi LLM; chắc là cùng một chuyện thì gộp vào topic ra đời trước.
+- **Không đụng** topic người dùng đã sửa tay, và topic dưới 10 bài trong run.
+
+## 5. Viết nội dung: `ANALYZE_TOPICS`
+
+| Phần | Luật |
+|---|---|
+| Danh tính gốc, tên, lĩnh vực | Viết một lần, khóa cứng. Chỉ người dùng đổi được tên và lĩnh vực |
+| Tên | Viết như người ta kể: "Binance bị hack" |
+| Tóm tắt | 3 câu, khoảng 70 từ |
+| Diễn biến | Chỉ nối thêm, không sửa cái đã ghi |
+| Khi nào viết lại | Bài chung với lần viết trước dưới 70%, hoặc có người yêu cầu, hoặc đổi model |
+
+## 6. Mở trend: `DETECT_TRENDS`
+
+Topic chưa có trend mở thì phải qua **cả hai**:
+
+1. **Đủ nóng**: 40 bài, 10 kênh, 3 nguồn trong 24 giờ.
+2. **Đủ sạch**: đạt ở lần soát gần nhất.
+
+Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
+
+## 7. Theo dõi trend: `UPDATE_TRENDS`
+
+| Nhãn | Khi nào |
+|---|---|
+| Mới nổi | 4 run đầu ⚙ |
+| Đang tăng / đang giảm | Số bài 24 giờ đổi từ 10% ⚙ so với 24 giờ trước; ít hơn thì giữ nhãn cũ |
+| Kết thúc | Dưới 20 bài ở 8 run liền, hoặc topic bị ẩn, bị gỡ, bị gộp |
+
+## 8. Khi có thứ hỏng
+
+| Chuyện gì | Hệ thống làm gì |
+|---|---|
+| Nguồn 12 giờ ⚙ không cào được, hoặc còn dưới 30% ⚙ lượng thường ngày | Coi là sập: không đếm run nguội, ngưỡng 40 bài giảm 5 ⚙ mỗi nguồn, thấp nhất 30 ⚙ |
+| Nguồn im quá 7 ngày ⚙ | Coi như đã bỏ, không chờ nữa |
+| Một lời gọi LLM lỗi | Giữ nguyên hiện trạng, run sau hỏi lại. Topic chưa được soát thì chưa mở trend |
+| Tắt hẳn LLM | Nối bằng bài trùng, không gỡ, không gộp. Mở trend phải thêm điều kiện tăng 1,5 lần ⚙ so với 3 ngày trước |
+
+## 9. Quyền của người dùng
+
+- Ẩn, đổi tên, đổi lĩnh vực, khôi phục hoặc bỏ trend: máy không gỡ và không gộp topic đó nữa.
+- Bỏ một trend thì topic không mở trend mới trong 7 ngày.
+- Trang công khai: topic lĩnh vực **Drama luôn chờ duyệt**. Trend rủi ro cao thì theo quy tắc đang chọn.
+
+## Topic nghỉ
+
+24 giờ không có cụm thì `DORMANT`, thêm 7 ngày thì `ARCHIVED`. Chỉ để hiển thị; chuyện quay lại thì topic hoạt động tiếp.

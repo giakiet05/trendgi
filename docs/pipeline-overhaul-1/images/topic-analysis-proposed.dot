@@ -13,12 +13,13 @@ digraph {
 
   node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#e2e8f0", color="#64748b"]
   skip [label="BỎ QUA"]
-  nollm [label="TÊN TẠM TỪ TỪ KHÓA\nKhông có nội dung khác"]
+  nollm [label="TÊN TẠM TỪ BÀI GẦN TÂM CỤM\nKhông có nội dung khác"]
   reuse [label="DÙNG LẠI KẾT QUẢ CŨ"]
 
   node [fillcolor="#fed7aa", color="#ea580c"]
   full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API, 1 lời gọi)\l- Danh tính gốc, tên, lĩnh vực: viết một lần, khóa cứng\l- Mọi nội dung của ô 5B\l"]
   update [label="5B. LLM CẬP NHẬT (RESPONSES API, 1 lời gọi)\l- Tóm tắt 3 câu, từ khóa tìm kiếm\l- Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu\l- Gợi ý cho marketing và quản lý dư luận\l"]
+  check [label="5C. LLM SOÁT TOPIC MỚI (DECISIONS API, 1 lời gọi)\lBao nhiêu trong 30 bài mẫu đúng chuyện gốc?\lChắc là dưới 1/3 thì gỡ ngay\l"]
   review [label="6. LLM CHẤM (DECISIONS API, 1 lời gọi)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
 
   node [fillcolor="#bfdbfe", color="#2563eb"]
@@ -34,7 +35,9 @@ digraph {
   isnew -> need [label="  Không"]
   need -> update [label="  Có"]
   need -> reuse [label="  Không"]
-  full -> review
+  full -> check
+  check -> skip [label="  Bị gỡ"]
+  check -> review [label="  Còn lại"]
   update -> review
   review -> save -> done
 }

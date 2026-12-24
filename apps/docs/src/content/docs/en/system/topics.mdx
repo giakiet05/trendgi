@@ -36,12 +36,14 @@ A **confirmed** topic is one the LLM judged to be one story. A topic made while 
 
 ## Review, takedown and merge
 
-`REVIEW_TOPICS` runs in every run, after clusters are matched to topics. The LLM is only asked when there is a reason.
+`REVIEW_TOPICS` runs in every run, after clusters are matched to topics. The first question is asked for **every topic in every run**; a new topic is asked about in the run that creates it, once the LLM has written its founding identity.
 
 | Question | When it is asked | Result |
 |---|---|---|
-| Are the current posts still about the founding story? | In the second run, then every 8 runs; or when the main cluster of the topic was not used | Under a third: the topic is taken down. Between a third and a half: it stops taking loose posts for now |
+| Are the current posts still about the founding story? | In every run, when the topic has at least 10 posts | More than half: the topic **passes** and may open a trend. Between a third and a half: it stops taking loose posts and opens no new trend for now. Under a third: it is taken down, at once if it never passed, after two such runs in a row if it did |
 | Are two topics the same story? | The two are very similar, or shared many posts | The same story: merged into the earlier topic |
+
+A topic that was taken down is remembered for 7 days. When a similar group of posts about the same story appears, the old topic is checked again instead of making a new one: it is restored with its name and ID if it passes, and stays down if not.
 
 Nothing is deleted. The topic page in the admin console lists every check, and an administrator can restore a topic that was taken down or merged. A closed trend does not reopen by itself. On the public site, the link of a merged topic leads to the topic that stays.
 

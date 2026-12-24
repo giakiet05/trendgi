@@ -1,0 +1,24 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="Mọi cụm chính của run đã xét xong.\nTopic vừa có không bị đụng tới", fillcolor="#f1f5f9", color="#64748b"]
+  pool [label="1. CODE: LẤY PHẦN CÒN LẠI\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l- Bớt bài lẻ mà topic có cụm ở run này sẽ nhận\l"]
+  group [label="2. CODE: GOM LẠI TỪ ĐẦU\lTrừ tâm, UMAP, HDBSCAN trên vector gốc,\lcụm từ 40 bài\l"]
+  llm [label="4. LLM CHẤM (DECISIONS API, 1 lời gọi)\nCùng câu hỏi và cùng luật như cụm chính,\nso thêm với topic vừa tạo ở run này", fillcolor="#fed7aa", color="#ea580c"]
+
+  worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02",
+         label="3. Đủ 40 bài, 10 kênh, 3 nguồn\ntrong 24 giờ, HOẶC giữ ít nhất\n25% số bài của một topic cũ?"]
+  ok [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="5. Là một chuyện hoặc\ndịp có tên?"]
+
+  skip [label="ĐỂ NGOÀI\nKhông tạo topic", fillcolor="#e2e8f0", color="#64748b"]
+  topic [label="TẠO HOẶC NỐI TOPIC\nRồi soát và mở trend như mọi topic khác", fillcolor="#bbf7d0", color="#16a34a"]
+
+  start -> pool -> group -> worth
+  worth -> llm [label="  Có"]
+  worth -> skip [label="  Không"]
+  llm -> ok
+  ok -> topic [label="  Có"]
+  ok -> skip [label="  Không"]
+}

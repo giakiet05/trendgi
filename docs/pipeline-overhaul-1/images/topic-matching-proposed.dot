@@ -14,10 +14,12 @@ digraph {
   one [label="A3. LLM chắc ít nhất 70%\nđây là một chuyện?"]
   ad [label="A4. LLM chắc ít nhất 70%\nđây là quảng cáo?"]
   same [label="A2. LLM chắc ít nhất 70%\nlà cùng chuyện với\nmột topic cũ?"]
+  gone [label="A5. Chung từ 30% số bài với topic\nbị gỡ trong 7 ngày qua, và LLM\nchắc ít nhất 70% là cùng chuyện?"]
   off1 [label="B1. Ít nhất 70% bài của cụm\ntừng thuộc topic cũ đó?", ordering=out]
   off2 [label="B2. Cụm giữ ít nhất 25%\nsố bài của topic cũ đó?"]
 
   node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
+  back [label="ĐƯA TOPIC ĐÃ GỠ RA SOÁT LẠI\nREVIEW_TOPICS thấy đạt thì khôi phục,\nchưa đạt thì gỡ tiếp, không tạo topic mới"]
   new [label="TẠO TOPIC MỚI\nGán bài, bắt đầu đếm"]
   join [label="NỐI VÀO TOPIC CŨ\nGiữ ID và danh tính gốc.\nGán bài, cập nhật số đếm"]
 
@@ -33,7 +35,9 @@ digraph {
   one -> drop [label="  Không"]
   one -> ad [label="  Có"]
   ad -> drop [label="  Có"]
-  ad -> new [label="  Không"]
+  ad -> gone [label="  Không"]
+  gone -> back [label="  Có"]
+  gone -> new [label="  Không"]
   off1 -> new [label="  Không"]
   off1 -> off2 [label="  Có"]
   off2 -> join [label="  Có"]
@@ -49,6 +53,7 @@ digraph {
   drop -> all
   new -> all
   join -> all
+  back -> all
   all -> loose -> near -> sure
   sure -> add [label="  Có"]
   sure -> out [label="  Không"]

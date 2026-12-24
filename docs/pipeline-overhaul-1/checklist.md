@@ -16,6 +16,7 @@
 - [x] 7. `FILTER_OFF_QUERY`: loại bài lạc từ khóa tìm kiếm; giữ nguyên, ngưỡng 0,21 ([chi tiết](filter-off-query.md))
 - [x] 8. `CLUSTER_DOCUMENTS`: gom cụm ([chi tiết](clustering.md))
 - [x] 9. `MATCH_TOPICS`: nối cụm vào topic ([chi tiết](topic-matching.md))
+- [ ] 9a. Gom lại phần bị bỏ: đã code, đang tắt, chờ chạy trọn một chuỗi ([chi tiết](topic-matching.md#gom-lại-phần-bị-bỏ))
 - [x] 9b. `REVIEW_TOPICS`: gỡ topic sai, gộp topic trùng ([chi tiết](review-topics.md))
 - [x] 10. `ANALYZE_TOPICS`: đặt tên và viết toàn bộ nội dung topic ([chi tiết](topic-analysis.md))
 - [x] 11. `EVALUATE_TRENDS`: tách thành 2 bước

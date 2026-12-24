@@ -9,12 +9,16 @@ A cluster lives for one run; the next run starts from scratch. A topic lives lon
 
 Each cluster costs exactly **one call**. The LLM reads 30 posts of the cluster and the identities of up to 3 nearest topics, then answers questions with fixed choices.
 
-| Order | Question | Otherwise |
+Read from the top and stop at the first row that is true:
+
+| Order | If the cluster | Then |
 |---|---|---|
-| 1 | Are the posts Vietnamese? (counted, no LLM) | Drop the cluster |
-| 2 | Is it one story, or one named occasion? | Drop the cluster |
-| 3 | Is it advertising? | Drop the cluster if it is |
-| 4 | Is it the same story as an existing topic? | Join the best match; with no match, create a new topic |
+| 1 | Is mostly not Vietnamese (counted, no LLM) | Drop the cluster |
+| 2 | Is the same story as an existing topic | Join the best match |
+| 3 | Is neither one story nor a named occasion | Drop the cluster |
+| 4 | Is mostly advertising | Drop the cluster |
+| 5 | Is the same story as a topic [taken down](/en/system/topics/) in the last 7 days | Check that topic again instead of making a new one (one more call) |
+| 6 | Is anything else | Create a new topic |
 
 Each answer needs a probability of **at least 0.7**.
 

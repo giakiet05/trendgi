@@ -9,12 +9,16 @@ Nhóm chỉ sống trong một lượt; lượt sau gom lại từ đầu. Chủ
 
 Mỗi nhóm tốn đúng **một lời gọi**. LLM đọc 30 bài của nhóm cùng danh tính của tối đa 3 chủ đề gần nhất, rồi trả lời các câu hỏi có sẵn lựa chọn.
 
-| Thứ tự | Câu hỏi | Nếu không đạt |
+Xét từ trên xuống, dừng ở dòng đầu tiên đúng:
+
+| Thứ tự | Nếu nhóm | Thì |
 |---|---|---|
-| 1 | Bài có phải tiếng Việt không? (đếm chữ, không cần LLM) | Bỏ nhóm |
-| 2 | Có phải một chuyện, hoặc một dịp có tên không? | Bỏ nhóm |
-| 3 | Có phải quảng cáo không? | Bỏ nhóm nếu đúng là quảng cáo |
-| 4 | Có phải cùng chuyện với chủ đề cũ nào không? | Nối vào chủ đề khớp nhất; không khớp chủ đề nào thì tạo chủ đề mới |
+| 1 | Phần lớn không phải tiếng Việt (đếm chữ, không cần LLM) | Bỏ nhóm |
+| 2 | Cùng chuyện với một chủ đề cũ | Nối vào chủ đề khớp nhất |
+| 3 | Không phải một chuyện, cũng không phải dịp có tên | Bỏ nhóm |
+| 4 | Phần lớn là quảng cáo | Bỏ nhóm |
+| 5 | Cùng chuyện với chủ đề [bị gỡ](/vi/system/topics/) trong 7 ngày qua | Đưa chủ đề đó ra kiểm tra lại, không tạo chủ đề mới (thêm một lời gọi) |
+| 6 | Còn lại | Tạo chủ đề mới |
 
 Mỗi câu cần xác suất **từ 0,7** mới tính là "có".
 

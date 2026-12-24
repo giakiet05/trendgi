@@ -36,12 +36,14 @@ Chủ đề **đã xác nhận** là chủ đề LLM chấm đúng là một chu
 
 ## Kiểm tra lại, gỡ và gộp
 
-Bước `REVIEW_TOPICS` chạy ở mỗi lượt, sau khi nối nhóm vào chủ đề. LLM chỉ được hỏi khi có lý do.
+Bước `REVIEW_TOPICS` chạy ở mỗi lượt, sau khi nối nhóm vào chủ đề. Câu thứ nhất được hỏi cho **mọi chủ đề ở mọi lượt**; chủ đề vừa tạo thì hỏi ngay trong lượt đó, sau khi LLM viết xong danh tính gốc.
 
 | Câu hỏi | Khi nào hỏi | Kết quả |
 |---|---|---|
-| Bài hiện tại còn đúng chuyện gốc không? | Lượt thứ hai, rồi mỗi 8 lượt; hoặc khi nhóm chính của chủ đề không được dùng | Dưới một phần ba đúng chuyện thì gỡ; từ một phần ba tới một nửa thì tạm ngừng nhận bài lẻ |
+| Bài hiện tại còn đúng chuyện gốc không? | Mọi lượt, khi chủ đề có từ 10 bài | Hơn một nửa đúng chuyện là **đạt**, được mở trend. Từ một phần ba tới một nửa thì tạm ngừng nhận bài lẻ và chưa mở trend mới. Dưới một phần ba thì gỡ: chủ đề chưa từng đạt bị gỡ ngay, chủ đề đã từng đạt phải trượt hai lượt liền |
 | Hai chủ đề có cùng một chuyện không? | Hai chủ đề rất giống nhau, hoặc từng chung nhiều bài | Cùng chuyện thì gộp vào chủ đề có trước |
+
+Hệ thống nhớ chủ đề bị gỡ trong 7 ngày. Gặp lại nhóm bài gần giống và cùng chuyện thì nó soát lại chủ đề cũ thay vì tạo chủ đề mới: đạt thì khôi phục với tên và ID cũ, chưa đạt thì vẫn gỡ.
 
 Không có gì bị xoá. Trang chủ đề trên trang quản trị ghi lại mọi lần kiểm tra, và quản trị viên có thể khôi phục chủ đề đã bị gỡ hoặc gộp. Trend đã đóng thì không tự mở lại. Trên trang công khai, link của chủ đề đã gộp tự chuyển sang chủ đề còn lại.
 

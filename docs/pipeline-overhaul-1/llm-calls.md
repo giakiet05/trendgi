@@ -8,7 +8,7 @@
 | 2 | 10. Viết lần đầu (ô 5A) | Responses | Topic mới | Đã thử, đang chạy |
 | 3 | 10. Cập nhật (ô 5B) | Responses | Bài đổi nhiều hoặc có yêu cầu | Đã thử, đang chạy |
 | 4 | 10. Chấm từ khóa, cảm xúc, rủi ro (ô 6) | Decisions | Ngay sau lời gọi 2 hoặc 3 | Đã thử, đang chạy |
-| 5 | 9b. Topic còn đúng chuyện gốc không (ô A3) | Decisions | Topic có lý do cần hỏi | Đã thử, đang chạy |
+| 5 | 9b. Topic còn đúng chuyện gốc không (ô A3) | Decisions | Mọi topic từ 10 bài, mỗi run | Đã thử, đang chạy |
 | 6 | 9b. Hai topic có cùng chuyện không (ô B3) | Decisions | Cặp topic giống nhau hoặc chung nhiều bài | Đã thử, đang chạy |
 
 - **Decisions API** nhận câu hỏi có sẵn lựa chọn, trả xác suất cho từng lựa chọn, không viết chữ tự do.

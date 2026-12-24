@@ -92,6 +92,10 @@ Giảm chiều một cửa sổ 19.400 bài mất khoảng 15 giây trên máy l
 
 **Đạt khi:** báo sai trên `full` không cao hơn Valley Carve (10,3), và số sự kiện lớn đạt mọi tiêu chí không thấp hơn mức đo được ở đây (4,7).
 
+## Dùng lại cụm trong lab
+
+Chỉ khi chạy thử, bật bằng biến `PROCESSOR_CLUSTER_CACHE`. Cùng danh sách bài, cùng vector và cùng tham số thì lấy cụm đã gom ở chuỗi trước. Mỗi run của bộ 66k còn khoảng 60 giây thay vì 133, và hai chuỗi so được với nhau vì cùng cụm. Prod để tắt.
+
 ## Khi dữ liệu quá sức một máy
 
 > Hướng mở rộng, **chưa nghiên cứu sâu, chưa thử**. Làm sau khi refactor xong đường chạy một máy.

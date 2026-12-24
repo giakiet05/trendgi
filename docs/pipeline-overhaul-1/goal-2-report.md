@@ -167,4 +167,4 @@ Topic Binance bị gỡ rồi tạo lại ba lần, ra **bốn trend cùng tên 
 - Khác nhau ở câu mô tả chuyện của topic. Chuỗi cũ ghi "...và ảnh hưởng đến giá Bitcoin" nên tin giá Bitcoin được tính là đúng chuyện; chuỗi mới chỉ ghi vụ tấn công.
 - Đếm từ khóa thì 36–47% bài có chữ Binance, tức sát ngay mốc một phần ba.
 
-Gốc rễ là hệ thống không nhớ topic vừa bị gỡ, nên run sau tạo lại từ gần đúng những bài đó. Chưa sửa.
+Gốc rễ là hệ thống không nhớ topic vừa bị gỡ, nên run sau tạo lại từ gần đúng những bài đó. Đã sửa ở [đợt ba](goal-3-report.md).
