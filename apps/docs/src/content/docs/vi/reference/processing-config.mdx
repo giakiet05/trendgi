@@ -77,6 +77,8 @@ Giải thích ý tưởng: [Nối chủ đề](/vi/concepts/topic-matching/)
 | `matching.min_topic_share` | Bài chung tính trên chủ đề | 0.25 | 0 – 1 | Khi không có LLM: tỷ lệ bài của chủ đề mà cụm phải chứa. |
 | `matching.loose_min_similarity` | Độ giống của bài lẻ | 0.7 | 0.01 – 1 | Bài nằm ngoài mọi cụm được tính cho chủ đề khi đạt độ giống này. |
 | `matching.loose_min_margin` | Khoảng cách của bài lẻ | 0.05 | 0 – 1 | Chủ đề đó phải gần hơn chủ đề thứ nhì bao nhiêu. |
+| `matching.regroup_leftovers` | Gom lại phần bị bỏ | off | off, on | Gom thêm một lần các bài lẻ và cụm bị bỏ, rồi hỏi LLM về những cụm đủ nóng để mở trend. Cần có LLM. |
+| `matching.regroup_min_cluster_size` | Cỡ cụm khi gom lại | 40 | 10 – 1000 | Số bài tối thiểu của một cụm ở lần gom thứ hai. |
 
 ## Mở trend
 

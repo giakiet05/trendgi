@@ -463,6 +463,7 @@ Every post a pipeline run considered, with why it was left out or which topic to
 | `excluded_reason` | `string` | R; null allowed | — | — | — | Why the post was left out before clustering (`off_query`); null when it took part. |
 | `query_relevance` | `double` | R; null allowed | — | — | — | Centered cosine to the crawl query, for keyword-search posts only. |
 | `cluster_label` | `int32/int64` | R; null allowed | — | — | — | Cluster of the run; -1 is an outlier. |
+| `regroup_label` | `int32/int64` | O | — | — | — | Label of the cluster made from leftover posts; `cluster_label` keeps the first clustering. |
 | `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic the post belongs to in this run. |
 | `assigned_by` | `string` | R; null allowed | — | — | App: CLUSTER, LOOSE | CLUSTER: the topic took the whole cluster. LOOSE: the post alone is close to the topic; it is counted but never defines the topic. |
 | `text_sha256` | `string` | O | — | — | — | Link to composed_texts._id when an alternate recipe is selected. |
@@ -490,6 +491,7 @@ The loader reconstructs members from run_documents.cluster_label; a members arra
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Posts per platform. |
 | `identity_key` | `string` | R | — | — | — | Fingerprint of the encoder; vectors of different keys are never compared. |
 | `embedding_model` | `string` | R | — | — | — | Readable model@revision label. |
+| `regrouped` | `bool` | O | — | — | — | True for a cluster MATCH_TOPICS made from leftover posts; its members carry `regroup_label`. |
 | `decision` | [ClusterDecision](#clusterdecision) | O | — | — | — | Set by MATCH_TOPICS; absent while the step has not run. |
 
 <a id="run_cluster_maps"></a>
@@ -1820,6 +1822,8 @@ Rules of MATCH_TOPICS (ADR-0056).
 | `min_topic_share` | `double` | R | 0.25 | — | App: 0..1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
 | `loose_min_similarity` | `double` | R | 0.7 | — | App: 0.01..1 | A post outside every cluster is counted for a topic at this similarity. |
 | `loose_min_margin` | `double` | R | 0.05 | — | App: 0..1 | How much closer that topic must be than the second one. |
+| `regroup_leftovers` | `string` | O | `"off"` | — | App: `off`, `on` | Cluster leftover posts once more and judge the hot clusters. |
+| `regroup_min_cluster_size` | `int64` | O | 40 | — | App: 10..1000 | Minimum cluster size of that second pass. |
 
 <a id="pipeline_model_processingparameters"></a>
 ### `pipeline_model_ProcessingParameters`

@@ -428,8 +428,8 @@ func TestConfigRoutes(t *testing.T) {
 			visible[f["key"].(string)] = when
 		}
 	}
-	if len(visible) != 3 || visible["umap_neighbors"]["reduction"] != "umap" || visible["burst_alpha"]["burst_mode"] != "on" || visible["burst_window_hours"]["burst_mode"] != "on" {
-		t.Fatalf("visible_when must scope only the UMAP and burst fields: %v", visible)
+	if len(visible) != 4 || visible["matching.regroup_min_cluster_size"]["matching.regroup_leftovers"] != "on" || visible["umap_neighbors"]["reduction"] != "umap" || visible["burst_alpha"]["burst_mode"] != "on" || visible["burst_window_hours"]["burst_mode"] != "on" {
+		t.Fatalf("visible_when must scope only the UMAP, burst and regroup fields: %v", visible)
 	}
 	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
 	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {

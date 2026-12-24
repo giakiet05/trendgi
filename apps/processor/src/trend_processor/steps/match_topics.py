@@ -22,7 +22,12 @@ from trend_processor.processing.cluster_judge import (
     LLMClusterJudge,
     render_cluster,
 )
-from trend_processor.processing.embedding import from_binary, identity_of, to_binary
+from trend_processor.processing.embedding import (
+    EmbedderIdentity,
+    from_binary,
+    identity_of,
+    to_binary,
+)
 from trend_processor.processing.language import is_foreign
 from trend_processor.processing.llm_cache import (
     CLUSTER_KIND,
@@ -57,10 +62,12 @@ from trend_processor.processing.matching import (
     propose_removed,
 )
 from trend_processor.processing.parallel import ordered_map
+from trend_processor.processing.regroup import cluster_leftovers, worth_asking
 from trend_processor.processing.review_rules import OFF_MATTER, REMOVED, WATCH
 from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.cluster_documents import cluster_row
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.steps.matter_check import add_usage
 from trend_processor.storage.assignments import (
@@ -77,6 +84,8 @@ from trend_processor.storage.processing import (
     RUN_CLUSTERS,
     TOPICS,
     EligibleDocument,
+    add_regrouped,
+    clear_regrouped,
     run_clusters,
     selected_documents,
     vector_key,
@@ -192,7 +201,8 @@ class MatchTopicsStep:
         llm = self._settings.llm if params.analysis_mode == "full" else None
         counts: Counter[str] = Counter(dict.fromkeys((
             "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "topics_created", "topics_matched", "topics_returned",
-            "candidate_topics", "loose_posts", "loose_posts_assigned", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "candidate_topics", "regroup_clusters", "regroup_asked", "loose_posts", "loose_posts_assigned", "llm_input_tokens",
+            "llm_output_tokens", "llm_cache_hits"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -200,6 +210,7 @@ class MatchTopicsStep:
             restore_checks(db, run_id)
             restore_assignments(db, run_id)
             restore_topics(db, run_id)
+            clear_regrouped(db, run_id)
             clusters = run_clusters(db, run_id)
             documents = selected_documents(db, run_id, kept_only=True)
             stored = self._stored_topics(db, encoder.key, evaluated_at, run_id, params)
@@ -214,14 +225,14 @@ class MatchTopicsStep:
             if llm is not None and params.review.check_matter == "on":
                 cases, returned = self._recall_removed(db, cases, texts, encoder.key, evaluated_at, params, llm, context, counts)
                 stored |= returned
+            if llm is not None and params.matching.regroup_leftovers == "on":
+                found, returned = self._regroup(db, cases, documents, texts, stored, candidates, encoder, evaluated_at, params, llm, context, counts)
+                cases, stored = [*cases, *found], stored | returned
             context.checkpoint()
             topics = self._write_topics(db, cases, stored, candidates, run_id=run_id, evaluated_at=evaluated_at,
                                         namespace=params.topic_namespace, identity_key=encoder.key, embedding_model=encoder.label)
             centroids = {**{entry.id: entry.centroid for entry in candidates}, **topics}
-            # A topic in doubt, or one that just came back, keeps its clusters but collects no single posts until a check clears it.
-            open_to_posts = {topic_id: centroid for topic_id, centroid in centroids.items()
-                             if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") not in (WATCH, REMOVED)}
-            placed = self._place(db, cases, documents, open_to_posts,
+            placed = self._place(db, cases, documents, self._open_to_posts(centroids, stored),
                                  vector_key(encoder.key, params.compose_recipe), params, counts)
             write_assignments(db, documents, placed, run_id=run_id, evaluated_at=evaluated_at, namespace=params.topic_namespace)
             self._write_reasons(db, run_id, cases)
@@ -376,6 +387,72 @@ class MatchTopicsStep:
                 "run_id": context.run_id, "step": "MATCH_TOPICS", "cluster": label, "action": decision.action, "topic_id": decision.topic_id})
         returned = {case.decision.topic_id for case in changed.values() if case.decision.action == JOINED}
         return [changed.get(case.row["label"], case) for case in cases], {topic_id: rows[topic_id] for topic_id in returned}
+
+    @staticmethod
+    def _open_to_posts(centroids: dict[str, np.ndarray], stored: dict[str, dict]) -> dict[str, np.ndarray]:
+        """Return the topics that may collect single posts.
+
+        A topic in doubt, or one that just came back, keeps its clusters but gets no single posts until a check clears it.
+        """
+
+        return {topic_id: centroid for topic_id, centroid in centroids.items()
+                if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") not in (WATCH, REMOVED)}
+
+    def _regroup(self, db: Database, cases: list[ClusterCase], documents: list[EligibleDocument], texts: dict[str, str], stored: dict[str, dict],
+                 candidates: list[CandidateTopic], encoder: EmbedderIdentity, evaluated_at: datetime, params: ProcessingParameters,
+                 llm: LLMSettings, context: StepContext, counts: Counter[str]) -> tuple[list[ClusterCase], dict[str, dict]]:
+        """Look for stories in the posts no topic got, and decide the clusters found there like any other cluster.
+
+        Topics created a moment ago take part in the comparison, so a story cannot be created twice in one run. Posts that
+        a topic with a cluster would collect one by one are left to it.
+
+        Returns:
+            Cases of the clusters that were judged, and the topics taken down earlier that got a cluster back.
+        """
+
+        run_id, by_topic = context.run_id, {}
+        for case in cases:
+            if case.decision.topic_id:
+                by_topic.setdefault(case.decision.topic_id, []).append(case)
+        now = {topic_id: topic_fields([case.row for case in own]) for topic_id, own in by_topic.items()}
+        centroids = {**{entry.id: entry.centroid for entry in candidates},
+                     **{topic_id: from_binary(bytes(fields["centroid"])) for topic_id, fields in now.items()}}
+        settled = {document_id for case in cases if case.decision.topic_id or case.decision.reason != NOT_ONE_STORY for document_id in case.row["members"]}
+        left = [index for index, document in enumerate(documents) if document.id not in settled]
+        if not left:
+            return [], {}
+        vectors = load_matrix(db, documents, vector_key(encoder.key, params.compose_recipe))
+        if open_topics := self._open_to_posts(centroids, stored):
+            ids = sorted(open_topics)
+            claimed = assign_loose_posts(vectors[left], ids, np.stack([open_topics[topic_id] for topic_id in ids]), vectors.mean(axis=0), params.matching)
+            # A known topic without a cluster in this run may find it here, so its posts stay in the pool.
+            left = [index for index, topic_id in zip(left, claimed, strict=True) if topic_id not in now]
+        pool = [documents[index] for index in left]
+        result = cluster_leftovers(vectors[left], params)
+        context.checkpoint()
+        counts["regroup_clusters"] = len(result.clusters)
+        born = {topic_id: own for topic_id, own in by_topic.items() if topic_id not in stored}
+        known = {**stored, **{topic_id: {"name": provisional_name({"analysis_text": texts.get(now[topic_id]["representative_document_ids"][0], "")}, topic_id),
+                                         "representative_document_ids": now[topic_id]["representative_document_ids"]} for topic_id in born}}
+        topics = [*candidates, *(CandidateTopic(topic_id, centroids[topic_id], frozenset(doc for case in own for doc in case.row["members"]))
+                                 for topic_id, own in born.items())]
+        first = max((case.row["label"] for case in cases), default=-1) + 1
+        rows = []
+        for found in result.clusters:
+            members = [pool[index] for index in found.members]
+            near = propose(found.centroid, {document.id for document in members}, topics, params.matching.candidate_topics)
+            if worth_asking(members, near, evaluated_at, params.matching, params.trend):
+                label = first + len(rows)
+                rows.append({**cluster_row(found, pool), "_id": f"{run_id}:{label}", "run_id": run_id, "label": label, "identity_key": encoder.key,
+                             "embedding_model": encoder.label, "members": [document.id for document in members]})
+        counts["regroup_asked"] = len(rows)
+        add_regrouped(db, run_id, rows)
+        decided = self._decide(db, rows, texts, known, topics, params, llm, context, counts)
+        logger.info("leftover posts clustered again", extra={"run_id": run_id, "step": "MATCH_TOPICS", "documents": len(pool),
+                                                             "clusters": len(result.clusters), "asked": len(rows)})
+        if params.review.check_matter != "on":
+            return decided, {}
+        return self._recall_removed(db, decided, texts, encoder.key, evaluated_at, params, llm, context, counts)
 
     @staticmethod
     def _anchor_texts(db: Database, stored: dict[str, dict], cases: list[ClusterCase]) -> dict[str, list[str]]:

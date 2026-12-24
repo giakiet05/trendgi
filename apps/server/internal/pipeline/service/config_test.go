@@ -125,10 +125,11 @@ func TestConfigGetsRulesAddedLater(t *testing.T) {
 	h, store := configHarness(t)
 	parameters := model.DefaultProcessingParameters()
 	parameters.Review, parameters.Trend.EmergingRuns, parameters.MinClusterSize = model.ReviewParameters{}, 0, 50
+	parameters.Matching.RegroupLeftovers, parameters.Matching.RegroupMinClusterSize = "", 0
 	store.config = &model.ProcessingConfig{Revision: 3, Parameters: parameters}
 	current, err := h.service.GetConfig(context.Background())
 	if err != nil || current.Revision != 3 || current.Parameters.MinClusterSize != 50 || current.Parameters.Trend.EmergingRuns != 4 ||
-		current.Parameters.Review != model.DefaultProcessingParameters().Review {
+		current.Parameters.Review != model.DefaultProcessingParameters().Review || current.Parameters.Matching != model.DefaultProcessingParameters().Matching {
 		t.Fatalf("config = %+v, %v", current, err)
 	}
 	current, err = h.service.UpdateConfig(context.Background(), 3, map[string]any{"review.check_matter": "off"}, "")

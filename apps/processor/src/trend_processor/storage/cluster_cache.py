@@ -58,7 +58,8 @@ def copy_clusters(db: Database, key: str, run_id: str) -> dict[str, int] | None:
     known = db[CLUSTER_CACHE].find_one({"_id": key})
     if not known or known["run_id"] == run_id:
         return None
-    rows = [{field: row.get(field) for field in ROW_FIELDS} for row in db[RUN_CLUSTERS].find({"run_id": known["run_id"]}).sort("label", 1)]
+    rows = [{field: row.get(field) for field in ROW_FIELDS} for row in db[RUN_CLUSTERS].find(
+        {"run_id": known["run_id"], "regrouped": {"$ne": True}}).sort("label", 1)]
     labels = {row["document_id"]: row["cluster_label"] for row in db[RUN_DOCUMENTS].find(
         {"run_id": known["run_id"], "cluster_label": {"$ne": None}}, projection={"document_id": 1, "cluster_label": 1})}
     if len(labels) != known["counts"]["documents_clustered"] or len(rows) != known["counts"]["clusters"]:

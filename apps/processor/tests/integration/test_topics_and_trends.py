@@ -337,6 +337,49 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.run(T + RUN)
         self.assertEqual([trend["started_at"] for trend in world.trends(topic["_id"])], [T + RUN])
 
+    def test_small_stories_are_found_in_the_leftovers(self) -> None:
+        """Two stories under the cluster size become topics with trends, keep them in the next run, and leave the large topic as it was."""
+
+        world = self.world
+        world.posts("vang", 70)
+        world.posts("bao", 45)
+        world.posts("vleague", 45)
+        # Same size, but spread over days: it could not open a trend, so nobody is asked about it.
+        world.posts("u17", 45, spread_hours=150)
+        settings = {"min_cluster_size": 60, "matching": {"regroup_leftovers": "on", "regroup_min_cluster_size": 40}}
+        self.assertEqual(world.run(min_cluster_size=60, topic_namespace="off").counts("MATCH_TOPICS")["topics_created"], 1)
+        outcome = world.run(**settings)
+        counts = outcome.counts("MATCH_TOPICS")
+        self.assertEqual((counts["regroup_clusters"], counts["regroup_asked"], counts["topics_created"]), (3, 2, 3))
+        for story in ("vang", "bao", "vleague"):
+            self.assertEqual(len(world.trends(world.topic(story)["_id"])), 1, story)
+        off = self.db["topics"].find_one({"namespace": "off"})
+        self.assertEqual((world.topic("vang")["size"], world.topic("vang")["centroid"]), (off["size"], off["centroid"]))
+        self.assertEqual(self.db["run_documents"].count_documents({"run_id": outcome.run_id, "regroup_label": {"$exists": True}}), 90)
+        later = world.run(T + RUN, **settings).counts("MATCH_TOPICS")
+        self.assertEqual((later["topics_created"], later["topics_matched"]), (0, 3))
+
+    def test_regrouping_can_be_repeated(self) -> None:
+        """A second attempt of the run, and a series copying its clusters, start again from the first clustering only."""
+
+        world = self.world
+        world.settings = replace(world.settings, cluster_cache=True)
+        world.posts("vang", 70)
+        world.posts("bao", 45)
+        world.posts("vleague", 45)
+        world.posts("u17", 45, spread_hours=150)
+        settings = {"min_cluster_size": 60, "matching": {"regroup_leftovers": "on", "regroup_min_cluster_size": 40}}
+        run_id = world.run(**settings).run_id
+        before = world.snapshot()
+        world.run(run_id=run_id, **settings)
+        self.assertEqual(world.snapshot(), before)
+        world.handlers()["MATCH_TOPICS"](world.job(min_cluster_size=60), world.context(run_id))
+        self.assertEqual(self.db["run_clusters"].count_documents({"run_id": run_id, "regrouped": True}), 0)
+        self.assertEqual(self.db["run_documents"].count_documents({"run_id": run_id, "regroup_label": {"$exists": True}}), 0)
+        copied = world.run(topic_namespace="b", **settings)
+        self.assertEqual(copied.steps["CLUSTER_DOCUMENTS"].output, {"clusters_reused": True})
+        self.assertEqual(copied.counts("MATCH_TOPICS")["topics_created"], 3)
+
     def test_a_series_reuses_the_clusters_of_another(self) -> None:
         """With the lab switch on, equal input copies clusters and labels; other parameters cluster again."""
 

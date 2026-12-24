@@ -468,6 +468,34 @@ def run_clusters(db: Database, run_id: str) -> list[dict]:
     return [{**row, "members": members.get(row["label"], [])} for row in clusters]
 
 
+def clear_regrouped(db: Database, run_id: str) -> None:
+    """Remove the clusters MATCH_TOPICS added in an earlier attempt, leaving those of CLUSTER_DOCUMENTS."""
+
+    db[RUN_CLUSTERS].delete_many({"run_id": run_id, "regrouped": True})
+    db[RUN_DOCUMENTS].update_many({"run_id": run_id, "regroup_label": {"$exists": True}}, {"$unset": {"regroup_label": ""}})
+
+
+def add_regrouped(db: Database, run_id: str, rows: Sequence[dict]) -> None:
+    """Store clusters made from leftover posts beside the clusters of the run.
+
+    Members keep their `cluster_label`, because the first clustering must stay readable and repeatable.
+
+    Args:
+        db: Processor database.
+        run_id: Run.
+        rows: Cluster documents with `_id`, `run_id`, an unused `label` and `members`.
+    """
+
+    if not rows:
+        return
+    db[RUN_CLUSTERS].insert_many([{**{key: value for key, value in row.items() if key != "members"}, "regrouped": True} for row in rows],
+                                 ordered=False)
+    operations = [UpdateOne({"_id": f"{run_id}:{document_id}"}, {"$set": {"regroup_label": row["label"]}})
+                  for row in rows for document_id in row["members"]]
+    for chunk in chunked(operations, LOOKUP_BATCH):
+        db[RUN_DOCUMENTS].bulk_write(chunk, ordered=False)
+
+
 def vector_key(identity_key: str, recipe: str | None) -> str:
     """Return the key document vectors are stored under for an encoder and a compose recipe.
 

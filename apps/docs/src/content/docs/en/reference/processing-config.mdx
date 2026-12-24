@@ -77,6 +77,8 @@ The idea behind it: [Topic matching](/en/concepts/topic-matching/)
 | `matching.min_topic_share` | Shared posts of the topic | 0.25 | 0 – 1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
 | `matching.loose_min_similarity` | Loose post similarity | 0.7 | 0.01 – 1 | A post outside every cluster is counted for a topic at this similarity. |
 | `matching.loose_min_margin` | Loose post margin | 0.05 | 0 – 1 | How much closer that topic must be than the second one. |
+| `matching.regroup_leftovers` | Regroup leftovers | off | off, on | Cluster outliers and dropped clusters once more and ask the LLM about those hot enough to open a trend. Needs the LLM. |
+| `matching.regroup_min_cluster_size` | Regroup cluster size | 40 | 10 – 1000 | Minimum cluster size of that second pass. |
 
 ## Opening a trend
 

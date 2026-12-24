@@ -17,6 +17,9 @@ type MatchingParameters struct {
 	MinTopicShare      float64 `bson:"min_topic_share" json:"min_topic_share"`
 	LooseMinSimilarity float64 `bson:"loose_min_similarity" json:"loose_min_similarity"`
 	LooseMinMargin     float64 `bson:"loose_min_margin" json:"loose_min_margin"`
+	// RegroupLeftovers is "on" or "off"; the worker default applies when an older snapshot has none.
+	RegroupLeftovers      string `bson:"regroup_leftovers,omitempty" json:"regroup_leftovers,omitempty"`
+	RegroupMinClusterSize int64  `bson:"regroup_min_cluster_size,omitempty" json:"regroup_min_cluster_size,omitempty"`
 }
 
 // ReviewParameters are the rules of REVIEW_TOPICS: which topics and pairs the LLM checks again after matching.
@@ -101,7 +104,8 @@ func DefaultProcessingParameters() ProcessingParameters {
 		MinClusterSize: 100, MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42,
 		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
 		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
-			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05},
+			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05,
+			RegroupLeftovers: "off", RegroupMinClusterSize: 40},
 		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 1, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, PairMinSimilarity: 0.85, PairMinShared: 0.30},
 		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
@@ -119,6 +123,12 @@ func (p ProcessingParameters) IsRetired() bool { return p.Matching.CandidateTopi
 func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) ProcessingParameters {
 	if p.Review == (ReviewParameters{}) {
 		p.Review = defaults.Review
+	}
+	if p.Matching.RegroupLeftovers == "" {
+		p.Matching.RegroupLeftovers = defaults.Matching.RegroupLeftovers
+	}
+	if p.Matching.RegroupMinClusterSize == 0 {
+		p.Matching.RegroupMinClusterSize = defaults.Matching.RegroupMinClusterSize
 	}
 	if p.Trend.EmergingRuns == 0 {
 		p.Trend.EmergingRuns = defaults.Trend.EmergingRuns
