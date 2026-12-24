@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildLifecycleGeometry } from '../src/lib/chart.ts';
+import { buildLifecycleGeometry, sharedSpan } from '../src/lib/chart.ts';
 import { trendBadge } from '../src/lib/text.ts';
 
 describe('activity curve geometry', () => {
@@ -29,6 +29,16 @@ describe('activity curve geometry', () => {
     assert.equal(geometry.points[0].y, geometry.yOf(0));
   });
 
+  it('covers the same days as the daily bars, empty days included', () => {
+    // 18:00 UTC on the 13th is already the 14th in Vietnam.
+    const span = sharedSpan([{ at: '2026-12-13T18:00:00Z' }], [{ date: '2026-12-11' }, { date: '2026-12-15' }])!;
+    assert.deepEqual(span.days, ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
+    const box = { W: 560, H: 195, padL: 42, padR: 14, padT: 14, padB: 26 }, slot = (560 - 42 - 14) / 5;
+    const [point] = buildLifecycleGeometry([{ at: '2026-12-13T18:00:00Z', posts: 5, status: 'EMERGING' }], box, span).points;
+    assert.ok(Math.abs(point.x - (42 + slot * (3 + 1 / 24))) < 0.01);
+    assert.equal(sharedSpan([], []), null);
+  });
+
   it('handles one point and none', () => {
     assert.equal(buildLifecycleGeometry([{ at: '2026-12-14T04:00:00Z', posts: 5, status: 'NONE' }]).segments.length, 1);
     assert.deepEqual(buildLifecycleGeometry([]).segments, []);
@@ -39,6 +49,7 @@ describe('trend badge', () => {
   const now = Date.parse('2026-12-14T00:00:00Z');
   it('says a trend just ended for three days', () => {
     assert.equal(trendBadge({ trend: { status: 'RISING' }, ended_at: null }, now).text, 'Đang lên');
+    assert.deepEqual(trendBadge({ trend: { status: 'EMERGING' }, ended_at: null }, now), { text: 'Mới nổi', tone: 'blue' });
     assert.equal(trendBadge({ trend: null, ended_at: '2026-12-11T00:00:00Z' }, now).text, 'Vừa kết thúc');
     assert.equal(trendBadge({ trend: null, ended_at: '2026-12-10T23:59:59Z' }, now).text, 'Đã kết thúc');
     assert.equal(trendBadge({ trend: null }, now).text, 'Đã kết thúc');

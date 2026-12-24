@@ -1,10 +1,10 @@
 /** Vietnamese labels and formatting for the public site. Times are shown in Vietnam time (UTC+7, no DST). */
 
 /** Vietnamese names of trend statuses; NONE marks runs in which a topic was not trending. */
-export const statusLabels: Readonly<Record<string, string>> = { RISING: 'Đang lên', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc', NONE: 'Chưa thành xu hướng' };
+export const statusLabels: Readonly<Record<string, string>> = { EMERGING: 'Mới nổi', RISING: 'Đang lên', FALLING: 'Hạ nhiệt', ENDED: 'Đã kết thúc', NONE: 'Chưa thành xu hướng' };
 
 /** CSS tone of a status badge. */
-export const statusTones: Readonly<Record<string, string>> = { RISING: 'green', FALLING: 'amber', ENDED: 'neutral', NONE: 'neutral' };
+export const statusTones: Readonly<Record<string, string>> = { EMERGING: 'blue', RISING: 'green', FALLING: 'amber', ENDED: 'neutral', NONE: 'neutral' };
 
 /** Dominant sentiment as a sentence fragment (plan v0.9.1 section 3.16: a model judgement, never a share). */
 export const sentimentLabels: Readonly<Record<string, string>> = {

@@ -38,6 +38,27 @@ export interface LifecycleGeometry {
   yOf: (posts: number) => number;
 }
 
+/** Days both charts of a topic cover, as YYYY-MM-DD in Vietnam time, and the same span in milliseconds. */
+export interface ChartSpan { days: string[]; start: number; end: number }
+
+const DAY_MS = 24 * 3600 * 1000;
+const VN_OFFSET_MS = 7 * 3600 * 1000;
+
+/**
+ * Span shared by the activity curve and the daily bars, from the first to the last day either of them has data for,
+ * so that a day sits at the same place in both.
+ * @param runs Points of the activity curve.
+ * @param daily Days with posts.
+ * @returns Every day in between; null when there is no data at all.
+ */
+export function sharedSpan(runs: readonly { at: string }[], daily: readonly { date: string }[]): ChartSpan | null {
+  const days = [...runs.map(run => new Date(Date.parse(run.at) + VN_OFFSET_MS).toISOString().slice(0, 10)), ...daily.map(entry => entry.date)].sort();
+  if (days.length === 0) return null;
+  const first = Date.parse(days[0]), last = Date.parse(days[days.length - 1]);
+  const all = Array.from({ length: Math.round((last - first) / DAY_MS) + 1 }, (_, i) => new Date(first + i * DAY_MS).toISOString().slice(0, 10));
+  return { days: all, start: first - VN_OFFSET_MS, end: last + DAY_MS - VN_OFFSET_MS };
+}
+
 const RUN_STEP_MS = 6 * 3600 * 1000;
 /** Runs further apart than this missed at least one evaluation, so the line is not drawn through. */
 const GAP_BREAK_MS = 12 * 3600 * 1000;
@@ -46,15 +67,16 @@ const GAP_BREAK_MS = 12 * 3600 * 1000;
  * Compute coordinates, status bands and gap-aware line segments of the activity curve.
  * @param input Chronological points.
  * @param box Chart size and paddings.
+ * @param range Time span of the X axis in milliseconds; the span of the points when left out.
  * @returns Geometry for SVG rendering.
  */
-export function buildLifecycleGeometry(input: readonly LifecycleInputPoint[], box = { W: 560, H: 195, padL: 42, padR: 14, padT: 14, padB: 26 }): LifecycleGeometry {
+export function buildLifecycleGeometry(input: readonly LifecycleInputPoint[], box = { W: 560, H: 195, padL: 42, padR: 14, padT: 14, padB: 26 }, range?: { start: number; end: number }): LifecycleGeometry {
   const plotW = box.W - box.padL - box.padR, plotH = box.H - box.padT - box.padB;
   // An even maximum keeps the middle tick a whole number of posts.
   const highest = Math.max(2, ...input.map(point => point.posts)), max = highest + highest % 2;
   const yOf = (posts: number) => box.padT + plotH - (posts / max) * plotH;
   const times = input.map(point => Date.parse(point.at));
-  const start = times[0] ?? 0, span = (times.at(-1) ?? 0) - start;
+  const start = range?.start ?? times[0] ?? 0, span = (range?.end ?? times.at(-1) ?? 0) - start;
   const points = input.map((point, i) => ({
     ...point, ts: times[i], x: span > 0 ? box.padL + ((times[i] - start) / span) * plotW : box.padL + plotW / 2, y: yOf(point.posts),
   }));

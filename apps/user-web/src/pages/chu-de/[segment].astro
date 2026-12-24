@@ -10,6 +10,7 @@ import LifecycleChart from '../../components/LifecycleChart.astro';
 import WindowBars from '../../components/WindowBars.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { TopicPage } from '../../lib/api.ts';
+import { sharedSpan } from '../../lib/chart.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
@@ -60,10 +61,12 @@ const pct = (v: number | null | undefined) => v == null ? '—' : `${Math.round(
 const dynamics = topic?.dynamics ?? null;
 const firstSourceKey = dynamics ? asSourceKey(dynamics.first_source) : null;
 
-const lifecycleSteps = ['RISING', 'FALLING', 'ENDED'];
+const lifecycleSteps = ['EMERGING', 'RISING', 'FALLING', 'ENDED'];
 const periods = topic?.trends ?? [];
 // The last period is the open trend when there is one; earlier ones are always closed.
 const latest = periods.at(-1) ?? null;
+/** Both charts cover the same days. */
+const span = topic ? sharedSpan(topic.lifecycle ?? [], topic.daily ?? []) : null;
 const badge = topic && (topic.trend || latest) ? trendBadge(topic) : null;
 const activeStep = lifecycleSteps.indexOf(topic?.trend?.status ?? 'ENDED');
 type DayEventItem = { text: string; major: boolean };
@@ -112,12 +115,13 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
         items: [...g.items.filter(i => i.major), ...g.items.filter(i => !i.major)],
       }));
   }
-  // Archived topics of the previous pipeline have content updates but no dated developments.
+  // Archived topics of the previous pipeline have content updates but no dated developments. A summary is not a
+  // development: showing it here would only repeat the text above.
   const steps = topic?.timeline ?? [];
   const orderedSteps = [...steps].sort((a, b) => a.at.localeCompare(b.at));
   const entries: MergedTimelineEntry[] = [];
   for (const step of orderedSteps) {
-    const text = (step.development || step.summary || '').trim();
+    const text = (step.development ?? '').trim();
     if (!text) continue;
     entries.push({
       kind: 'milestone',
@@ -201,11 +205,6 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             <p class="prose">{topic.summary}</p>
           </section>}
 
-          {topic.key_events.length > 0 && <section class="card panel">
-            <h2>Điểm chính</h2>
-            <ul class="events">{topic.key_events.map(event => <li>{event}</li>)}</ul>
-          </section>}
-
           {timelineNewest.length > 0 && <section class="card panel">
             <div class="section-head" style="margin:0 0 14px">
               <h2 style="margin:0">Diễn biến</h2>
@@ -240,7 +239,7 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
 
           {latest && badge && <section class="card panel">
             <div class="section-head" style="margin:0 0 14px">
-              <h2 style="margin:0">Trạng thái & vòng đời xu hướng</h2>
+              <h2 style="margin:0">Trạng thái xu hướng</h2>
               <span class:list={['badge', badge.tone]}>{badge.text}</span>
             </div>
             <ol class="lifecycle-stepper" aria-label="Tiến trình vòng đời xu hướng">
@@ -285,14 +284,14 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
           </section>}
 
           {topic.lifecycle && topic.lifecycle.length > 1 && <section class="card panel">
-            <h2>Mức độ thảo luận</h2>
-            <LifecycleChart points={topic.lifecycle}/>
-            <p class="note">Số bài đăng trong 24 giờ trước mỗi lần cập nhật. Phần tô màu là lúc chủ đề đang là xu hướng.</p>
+            <h2>Vòng đời xu hướng</h2>
+            <LifecycleChart points={topic.lifecycle} span={span}/>
+            <p class="note">Số bài đăng trong 24 giờ trước mỗi lần cập nhật. Phần tô màu là lúc chủ đề đang là xu hướng, đoạn không tô là lúc chưa thành xu hướng.</p>
           </section>}
 
           {topic.daily && topic.daily.length > 0 && <section class="card panel">
-            <h2>Bài viết theo ngày & nền tảng</h2>
-            <DailyBars days={topic.daily}/>
+            <h2>Bài viết theo ngày và nền tảng</h2>
+            <DailyBars days={topic.daily} span={span}/>
           </section>}
 
           {dynamics && <section class="card panel">

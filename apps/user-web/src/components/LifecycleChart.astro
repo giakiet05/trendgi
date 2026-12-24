@@ -1,17 +1,20 @@
 ---
 /** Server-rendered SVG curve of a topic's posts in 24 hours at every run; shaded where a trend was open. */
 import type { PublicLifecyclePoint } from '../lib/api.ts';
-import { buildLifecycleGeometry } from '../lib/chart.ts';
+import { buildLifecycleGeometry, type ChartSpan } from '../lib/chart.ts';
 import { formatNumber, formatShort, statusLabels } from '../lib/text.ts';
 
-interface Props { points: PublicLifecyclePoint[] }
+interface Props { points: PublicLifecyclePoint[]; span?: ChartSpan | null }
 
 const W = 560, H = 195, padL = 42, padR = 14, padT = 14, padB = 26;
-const { points, bands, segments, gapBridges, ticks, seenPhases, yOf } = buildLifecycleGeometry(Astro.props.points, { W, H, padL, padR, padT, padB });
+const { points, bands, segments, gapBridges, ticks, seenPhases, yOf } = buildLifecycleGeometry(Astro.props.points, { W, H, padL, padR, padT, padB }, Astro.props.span ?? undefined);
+const span = Astro.props.span;
+/** "24/12" of a YYYY-MM-DD day. */
+const dayLabel = (iso: string) => iso.split('-').slice(1).reverse().join('/');
 const first = points[0], last = points[points.length - 1];
 
-const bandFill: Record<string, string> = { RISING: 'rgba(22, 163, 74, 0.14)', FALLING: 'rgba(234, 88, 12, 0.12)' };
-const dotColor: Record<string, string> = { RISING: '#16a34a', FALLING: '#ea580c', ENDED: '#475569', NONE: '#94a3b8' };
+const bandFill: Record<string, string> = { EMERGING: 'rgba(37, 99, 235, 0.14)', RISING: 'rgba(22, 163, 74, 0.14)', FALLING: 'rgba(234, 88, 12, 0.12)' };
+const dotColor: Record<string, string> = { EMERGING: '#2563eb', RISING: '#16a34a', FALLING: '#ea580c', ENDED: '#475569', NONE: '#94a3b8' };
 ---
 {points.length === 0 ? <p class="muted">Chưa đủ số liệu để vẽ biểu đồ.</p> : (
   <div class="svg-chart-wrap">
@@ -24,8 +27,8 @@ const dotColor: Record<string, string> = { RISING: '#16a34a', FALLING: '#ea580c'
       {gapBridges.map(g => <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3 4" opacity="0.7"/>)}
       {segments.map(line => <polyline points={line} fill="none" stroke="var(--primary, #2563eb)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>)}
       {points.map(p => <circle cx={p.x} cy={p.y} r="3" fill={dotColor[p.status] ?? '#94a3b8'}><title>{`${formatShort(p.at)} · ${formatNumber(p.posts)} bài · ${statusLabels[p.status] ?? p.status}`}</title></circle>)}
-      <text x={padL} y={H - 6} text-anchor="start" class="chart-tick">{formatShort(first.at)}</text>
-      {points.length > 1 && <text x={W - padR} y={H - 6} text-anchor="end" class="chart-tick">{formatShort(last.at)}</text>}
+      <text x={padL} y={H - 6} text-anchor="start" class="chart-tick">{span ? dayLabel(span.days[0]) : formatShort(first.at)}</text>
+      {points.length > 1 && <text x={W - padR} y={H - 6} text-anchor="end" class="chart-tick">{span ? dayLabel(span.days[span.days.length - 1]) : formatShort(last.at)}</text>}
     </svg>
     <div class="chart-legend">
       {seenPhases.map(phase => <span><i style={`display:inline-block;width:9px;height:9px;border-radius:999px;background:${dotColor[phase] ?? '#94a3b8'};margin-right:4px;vertical-align:middle`}></i>{statusLabels[phase] ?? phase}</span>)}

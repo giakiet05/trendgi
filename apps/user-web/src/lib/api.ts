@@ -55,7 +55,7 @@ export interface PublicDailyCount { date: string; counts: Record<string, number>
 export interface PublicLifecyclePoint {
   at: string;
   posts: number;
-  /** RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise. */
+  /** EMERGING, RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise. */
   status: string;
 }
 
@@ -106,7 +106,6 @@ export interface PublicComment { text: string; source: string; likes: number | n
 /** A topic page. */
 export interface TopicPage extends TopicCard {
   created_at: string;
-  key_events: string[];
   timeline?: PublicTimelineStep[];
   story_events?: PublicStoryEvent[];
   entities: string[];

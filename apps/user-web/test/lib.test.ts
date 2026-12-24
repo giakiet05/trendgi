@@ -11,7 +11,7 @@ function topic(overrides: Partial<TopicPage> = {}): TopicPage {
   return {
     short_id: 'bbbb2222', slug: 'mua-lon-gay-ngap-tp-hcm', name: 'Mưa lớn gây ngập TP.HCM', domain: 'NEWS', rank: 1, previous_rank: 3, pinned: false,
     items: 300, sources: { news: 3, tiktok: 5 }, trend: { status: 'RISING', number: 2, started_at: '2026-12-04T07:00:00Z' }, development: 'Đợt 2: mưa trở lại giờ tan tầm',
-    summary: 'Mưa trái mùa gây ngập.', last_seen_at: '2026-12-05T07:00:00Z', created_at: '2026-12-03T10:00:00Z', key_events: [], entities: [],
+    summary: 'Mưa trái mùa gây ngập.', last_seen_at: '2026-12-05T07:00:00Z', created_at: '2026-12-03T10:00:00Z', entities: [],
     sentiment: 'NEGATIVE', trends: [], evidence: [], related: [], redirect_to: null, ...overrides,
   };
 }
