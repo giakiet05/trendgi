@@ -132,7 +132,7 @@ class SchemaTests(unittest.TestCase):
 
         review = ReviewParameters()
         self.assertEqual((review.check_matter, review.merge_duplicates, review.new_topic_runs, review.dropped_runs, review.recheck_runs,
-                          review.llm_sample_posts, review.llm_min_probability, trend.emerging_runs), ("on", "on", 4, 4, 8, 30, 0.70, 4))
+                          review.llm_sample_posts, review.llm_min_probability, trend.emerging_runs), ("on", "on", 4, 4, 1, 30, 0.70, 4))
 
     def test_invalid_parameters(self) -> None:
         """Windows must cover the baselines, closing must stay below opening, subsets must be distinct."""

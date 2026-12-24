@@ -15,6 +15,8 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 
 USER = "USER"
+# Topic fields only a user sets.
+EDIT_FIELDS = ("hidden", "name_override", "domain_override", "review_locked", "trend_blocked_until")
 
 
 def may_open(topic: Mapping, evaluated_at: datetime) -> bool:
@@ -37,7 +39,7 @@ def may_open(topic: Mapping, evaluated_at: datetime) -> bool:
 def edited_by_user(topic: Mapping) -> bool:
     """Return whether a user decided anything about the topic, which keeps REVIEW_TOPICS away from it."""
 
-    return any(topic.get(field) for field in ("hidden", "name_override", "domain_override", "review_locked", "trend_blocked_until"))
+    return any(topic.get(field) for field in EDIT_FIELDS)
 
 
 def dismissed_by_user(trend: Mapping | None) -> bool:

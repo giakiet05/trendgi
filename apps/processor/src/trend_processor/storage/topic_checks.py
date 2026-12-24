@@ -41,7 +41,7 @@ def check_id(run_id: str, kind: str, topic_id: str, other_id: str | None = None)
     return ":".join(part for part in (run_id, kind, topic_id, other_id) if part)
 
 
-def restore_checks(db: Database, run_id: str) -> int:
+def restore_checks(db: Database, run_id: str, topic_ids: Sequence[str] | None = None) -> int:
     """Undo what an earlier attempt of a run did after matching, so the retry sees the state before it.
 
     A row an admin already undid is left alone: its effects are gone and the admin's decision must stay.
@@ -49,12 +49,14 @@ def restore_checks(db: Database, run_id: str) -> int:
     Args:
         db: Processor database.
         run_id: Run being repeated.
+        topic_ids: Only take back checks of these topics; None for every check of the run.
 
     Returns:
         Number of checks taken back.
     """
 
-    rows = list(db[TOPIC_CHECKS].find({"run_id": run_id, "undone_at": None}).sort("order", -1))
+    scope = {} if topic_ids is None else {"topic_id": {"$in": list(topic_ids)}}
+    rows = list(db[TOPIC_CHECKS].find({"run_id": run_id, "undone_at": None, **scope}).sort("order", -1))
     for row in rows:
         before = row.get("before") or {}
         if row["outcome"] == MERGED:
@@ -89,18 +91,21 @@ def move_back(db: Database, row: Mapping) -> None:
     db[TOPICS].update_one({"_id": keep}, {"$pull": {"events": {"moved_by": moved_by}}})
 
 
-def record_matter(db: Database, topic: Mapping, row: dict) -> None:
+def record_matter(db: Database, topic: Mapping, row: dict, *, passed: bool, low_runs: int) -> None:
     """Store a matter check and its effect on the topic.
 
     Args:
         db: Processor database.
         topic: Topic as read before the check.
         row: Row of `topic_checks`, without `before`.
+        passed: Whether the topic has passed a check, kept for the next one.
+        low_runs: Checks in a row that found it off its matter, kept for the next one.
     """
 
     db[TOPIC_CHECKS].replace_one({"_id": row["_id"]}, {
         **row, "before": {"check": topic.get("check"), "lifecycle_status": topic.get("lifecycle_status")}}, upsert=True)
-    change: dict = {"check": {"check_id": row["_id"], "outcome": row["outcome"], "run_id": row["run_id"], "at": row["evaluated_at"]}}
+    change: dict = {"check": {"check_id": row["_id"], "outcome": row["outcome"], "run_id": row["run_id"], "at": row["evaluated_at"],
+                              "passed": passed, "low_runs": low_runs}}
     if row["outcome"] == REMOVED:
         change |= {"removed": {"reason": row["reason"], "into": None, "check_id": row["_id"], "run_id": row["run_id"], "at": row["evaluated_at"]},
                    "lifecycle_status": ARCHIVED}

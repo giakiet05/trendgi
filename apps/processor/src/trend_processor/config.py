@@ -401,6 +401,7 @@ class Settings:
         llm: Topic analysis model; None makes ANALYZE_TOPICS skip.
         ocr: OCR engine; None makes EXTRACT_OCR skip.
         media: Image storage access; required with `ocr`.
+        cluster_cache: Copy the clusters of an earlier run with the same input (`PROCESSOR_CLUSTER_CACHE`, lab only).
     """
 
     mongo: MongoTarget
@@ -416,6 +417,7 @@ class Settings:
     llm: LLMSettings | None = None
     ocr: OcrSettings | None = None
     media: MediaSettings | None = None
+    cluster_cache: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -458,6 +460,7 @@ class Settings:
             llm=LLMSettings.from_env(env),
             ocr=OcrSettings.from_env(env),
             media=MediaSettings.from_env(env),
+            cluster_cache=_flag(env.get("PROCESSOR_CLUSTER_CACHE", "false"), "PROCESSOR_CLUSTER_CACHE"),
         )
 
 

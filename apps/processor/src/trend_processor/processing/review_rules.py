@@ -20,10 +20,14 @@ KEPT, REMOVED, WATCH, FAILED = "KEPT", "REMOVED", "WATCH", "FAILED"
 MERGED, DIFFERENT, UNSURE = "MERGED", "DIFFERENT", "UNSURE"
 # Why a topic was checked.
 CLUSTER_DROPPED, PENDING, SCHEDULED = "CLUSTER_DROPPED", "PENDING", "SCHEDULED"
+# The topic was created in this run, or taken down before and matched again in this run.
+NEW_TOPIC, RETURNED = "NEW_TOPIC", "RETURNED"
 # Why a topic left the active list; stored in `topics.removed.reason`.
 OFF_MATTER, DUPLICATE = "OFF_MATTER", "DUPLICATE"
 # Fewer posts say nothing about a topic, and it cannot open a trend anyway.
 MIN_POSTS = 10
+# A topic that passed a check before goes only after this many runs in a row found it off its matter.
+LOW_RUNS_TO_REMOVE = 2
 
 
 @dataclass(frozen=True)
@@ -86,6 +90,56 @@ def judge_matter(more_than_half: float, under_third: float, min_probability: flo
     if under_third >= min_probability:
         return REMOVED
     return KEPT if more_than_half >= min_probability else WATCH
+
+
+@dataclass(frozen=True)
+class MatterVerdict:
+    """What a matter check does to a topic.
+
+    Attributes:
+        outcome: `KEPT`, `REMOVED`, `WATCH` or `FAILED`.
+        passed: Whether the topic has passed a check since it was created or came back.
+        low_runs: Checks in a row that found it off its matter.
+    """
+
+    outcome: str
+    passed: bool
+    low_runs: int
+
+
+def settle_matter(answer: str, before: Mapping | None, *, returned: bool = False) -> MatterVerdict:
+    """Weigh the answer of one check against the earlier ones.
+
+    Every topic is asked in every run, so one odd answer must not take down a story that has been sound: a topic that
+    passed before goes only after two such answers in a row. A topic that never passed has nothing in its favour and
+    goes at once. One that was taken down and is matched again must pass right away, otherwise it stays down.
+
+    Args:
+        answer: `KEPT`, `REMOVED`, `WATCH` or `FAILED` of this check alone.
+        before: `topics.check` left by the previous check, or None.
+        returned: The topic was taken down earlier and matched again in this run.
+
+    Returns:
+        What happens to the topic.
+    """
+
+    if returned:
+        return MatterVerdict(KEPT, True, 0) if answer == KEPT else MatterVerdict(REMOVED, False, 0)
+    known = before or {}
+    passed = bool(known.get("passed", known.get("outcome") == KEPT))
+    low_runs = int(known.get("low_runs") or 0)
+    if answer == FAILED:
+        return MatterVerdict(FAILED, passed, low_runs)
+    if answer != REMOVED:
+        return MatterVerdict(answer, passed or answer == KEPT, 0)
+    low_runs += 1
+    return MatterVerdict(WATCH if passed and low_runs < LOW_RUNS_TO_REMOVE else REMOVED, passed, low_runs)
+
+
+def cleared(topic: Mapping) -> bool:
+    """Return whether the latest check found the topic about its matter, which it needs to open a trend."""
+
+    return (topic.get("check") or {}).get("outcome") == KEPT
 
 
 def judge_pair(same: float, min_probability: float) -> str:

@@ -17,8 +17,13 @@ from trend_processor.processing.dynamics import (
     engagement_summary,
     topic_dynamics,
 )
-from trend_processor.processing.manual import may_open
+from trend_processor.processing.manual import (
+    EDIT_FIELDS,
+    edited_by_user,
+    may_open,
+)
 from trend_processor.processing.matching import BY_POST
+from trend_processor.processing.review_rules import cleared
 from trend_processor.processing.trend_rules import (
     EMERGING,
     OpenDecision,
@@ -76,7 +81,7 @@ class DetectTrendsStep:
         namespace, now = params.topic_namespace, datetime.now(timezone.utc)
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_observed", "trends_opened", "topics_few_posts", "topics_few_channels", "topics_few_sources", "topics_not_growing",
-            "topics_blocked", "topics_with_open_trend", "sources_down"), 0))
+            "topics_not_passed", "topics_blocked", "topics_with_open_trend", "sources_down"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -86,7 +91,9 @@ class DetectTrendsStep:
             open_trends = trends_open_before(db, run_id, namespace, evaluated_at)
             topic_ids = sorted({*posts.topics, *open_trends})
             topics = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}}, projection={
-                "confirmed": 1, "hidden": 1, "trend_blocked_until": 1, "removed": 1})}
+                "confirmed": 1, "removed": 1, "check": 1, **dict.fromkeys(EDIT_FIELDS, 1)})}
+            # Without the language model nobody checks topics, and it never checks those a user decided on.
+            checking = params.review.check_matter == "on" and params.analysis_mode == "full" and self._settings.llm is not None
             context.checkpoint()
             observations, trends, opened_ids = [], [], set()
             for topic_id in topic_ids:
@@ -100,7 +107,7 @@ class DetectTrendsStep:
                     counts["topics_blocked"] += 1
                 else:
                     decision = decide_open(own, posts.everything, evaluated_at, confirmed=bool(topic.get("confirmed")), down=down,
-                                           params=params.trend)
+                                           params=params.trend, passed=not checking or edited_by_user(topic) or cleared(topic))
                     counts["trends_opened" if decision.opens else f"topics_{decision.reason}"] += 1
                 opened = decision is not None and decision.opens
                 trend_id = trend["_id"] if trend else new_trend_id(run_id, topic_id) if opened else None

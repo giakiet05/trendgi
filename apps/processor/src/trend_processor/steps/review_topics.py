@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -14,7 +14,6 @@ from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.centering import center
 from trend_processor.processing.embedding import from_binary, identity_of
 from trend_processor.processing.llm_cache import (
-    MATTER_KIND,
     PAIR_KIND,
     ZERO_USAGE,
     AnalysisCache,
@@ -27,39 +26,36 @@ from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.review_rules import (
     DUPLICATE,
     FAILED,
-    MATTER,
     MERGED,
-    MIN_POSTS,
-    OFF_MATTER,
     PAIR,
-    REMOVED,
+    RETURNED,
     WATCH,
     Pair,
     find_pairs,
-    judge_matter,
     judge_pair,
     reasons_to_check,
 )
 from trend_processor.processing.topic_inspector import (
-    MORE_THAN_HALF,
     PAIR_POSTS,
     SAME,
-    UNDER_THIRD,
     Inspection,
     LLMTopicInspector,
     TopicInspector,
     TopicView,
-    render_matter,
     render_pair,
 )
-from trend_processor.steps.analyze_topics import add_usage
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
-from trend_processor.steps.match_topics import pick
-from trend_processor.storage.mongo import DOCUMENTS, connect
+from trend_processor.steps.matter_check import (
+    CHECK_COUNTERS,
+    add_usage,
+    check_matters,
+    in_doubt,
+    load_texts,
+)
+from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     LLM_ANALYSIS_CACHE,
-    RUN_DOCUMENTS,
     TOPICS,
     selected_documents,
     vector_key,
@@ -69,7 +65,6 @@ from trend_processor.storage.topic_checks import (
     different_pairs,
     documents_held,
     merge_topics,
-    record_matter,
     record_pair,
     restore_checks,
     runs_seen,
@@ -110,7 +105,7 @@ class ReviewTopicsStep:
 
         params, evaluated_at, run_id = job_input.parameters, job_input.evaluated_at, context.run_id
         counts: Counter[str] = Counter(dict.fromkeys((
-            "topics_checked", "topics_kept", "topics_removed", "topics_watch", "topics_check_failed", "pairs_compared", "pairs_merged",
+            *CHECK_COUNTERS, "pairs_compared", "pairs_merged",
             "pairs_different", "pairs_unsure", "pairs_failed", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         llm, target = self._settings.llm, self._settings.mongo
         with connect(target) as client:
@@ -122,7 +117,10 @@ class ReviewTopicsStep:
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
             topics = self._topics(db, evaluated_at, run_id, params)
             context.checkpoint()
-            doubtful = self._check_matter(db, topics, params, evaluated_at, llm, cache, context, counts) if params.review.check_matter == "on" else set()
+            doubtful: set[str] = set()
+            if params.review.check_matter == "on":
+                doubtful = in_doubt(check_matters(db, self._to_check(db, topics, evaluated_at, run_id, params), params, evaluated_at, llm,
+                                                  self._inspector, cache, context, counts, step="REVIEW_TOPICS"))
             context.checkpoint()
             if params.review.merge_duplicates == "on":
                 sound = [topic for topic in topics if topic["_id"] not in doubtful and (topic.get("check") or {}).get("outcome") != WATCH]
@@ -134,8 +132,8 @@ class ReviewTopicsStep:
     def _topics(db: Database, evaluated_at: datetime, run_id: str, params: ProcessingParameters) -> list[dict]:
         """Load the topics that may be reviewed, oldest first.
 
-        Topics of this run have no identity yet, a topic nobody edited is the only kind a machine may change, and a
-        topic without a cluster for a whole window has no recent posts to judge.
+        Topics of this run have no identity yet and are checked by ANALYZE_TOPICS, a topic nobody edited is the only
+        kind a machine may change, and a topic without a cluster for a whole window has no recent posts to judge.
         """
 
         rows = db[TOPICS].find({"namespace": params.topic_namespace, "archived_model": {"$ne": True}, "matter": {"$ne": None}, "removed": None,
@@ -153,52 +151,20 @@ class ReviewTopicsStep:
             logger.warning("topic review call failed", exc_info=error, extra={"step": "REVIEW_TOPICS", "kind": kind, **extra})
             return Inspection({}, dict(ZERO_USAGE)), False
 
-    def _check_matter(self, db: Database, topics: list[dict], params: ProcessingParameters, evaluated_at: datetime, llm: LLMSettings,
-                      cache: AnalysisCache, context: StepContext, counts: Counter[str]) -> set[str]:
-        """Ask which topics left their matter; return those taken down or in doubt."""
+    @staticmethod
+    def _to_check(db: Database, topics: list[dict], evaluated_at: datetime, run_id: str, params: ProcessingParameters) -> list[tuple[dict, list[str]]]:
+        """Return the topics to ask about in this run with the reasons."""
 
-        rules, run_id = params.review, context.run_id
-        posts: dict[str, list[str]] = defaultdict(list)
-        for row in db[RUN_DOCUMENTS].find({"run_id": run_id, "topic_id": {"$in": [topic["_id"] for topic in topics]}},
-                                          projection={"_id": 0, "topic_id": 1, "document_id": 1}).sort("document_id", 1):
-            posts[row["topic_id"]].append(row["document_id"])
-        seen = runs_seen(db, list(posts), evaluated_at)
-        work = []
-        for index, topic in enumerate(topics):
+        seen, chosen = runs_seen(db, [topic["_id"] for topic in topics], evaluated_at), []
+        for topic in topics:
             dropped = topic.get("dropped_cluster") or {}
-            reasons = reasons_to_check(runs_before=seen.get(topic["_id"], 0), dropped_streak=dropped.get("streak") or 0,
-                                       dropped_now=dropped.get("run_id") == run_id and dropped.get("reason") == NOT_ONE_STORY,
-                                       last_outcome=(topic.get("check") or {}).get("outcome"), params=rules)
-            if reasons and len(posts[topic["_id"]]) >= MIN_POSTS:
-                work.append((topic, reasons, pick(posts[topic["_id"]], rules.llm_sample_posts, params.seed + index)))
-        texts = load_texts(db, [document_id for _topic, _reasons, sample in work for document_id in sample])
-
-        def check(entry: tuple[dict, list[str], list[str]]) -> tuple[Inspection, bool]:
-            """Check one topic."""
-
-            topic, _reasons, sample = entry
-            view = TopicView(topic["subject"], topic["matter"], [texts.get(document_id, "") for document_id in sample])
-            return self._inspect(cache, MATTER_KIND, render_matter(view), lambda: self._inspector.matter(view),
-                                 {"run_id": run_id, "topic_id": topic["_id"]})
-
-        doubtful = set()
-        answers = ordered_map(work, check, concurrency=llm.concurrency, before_submit=context.checkpoint)
-        for order, ((topic, reasons, sample), (result, hit)) in enumerate(answers):
-            add_usage(counts, result.usage, hit)
-            found = result.probabilities
-            outcome = judge_matter(found[MORE_THAN_HALF], found[UNDER_THIRD], rules.llm_min_probability) if found else FAILED
-            record_matter(db, topic, {
-                "_id": check_id(run_id, MATTER, topic["_id"]), "kind": MATTER, "run_id": run_id, "order": order, "namespace": params.topic_namespace,
-                "evaluated_at": evaluated_at, "topic_id": topic["_id"], "other_topic_id": None, "signals": reasons, "outcome": outcome,
-                "reason": OFF_MATTER if outcome == REMOVED else None, "probabilities": found, "sampled": len(sample),
-                "posts": len(posts[topic["_id"]]), "similarity": None, "shared": None, "model": self._inspector.identity.model, "undone_at": None})
-            counts["topics_checked"] += 1
-            counts["topics_check_failed" if outcome == FAILED else f"topics_{outcome.lower()}"] += 1
-            if outcome in (REMOVED, WATCH):
-                doubtful.add(topic["_id"])
-            logger.info("topic checked", extra={"run_id": run_id, "step": "REVIEW_TOPICS", "topic_id": topic["_id"], "outcome": outcome,
-                                                "signals": reasons})
-        return doubtful
+            reasons = [RETURNED] if topic.get("returned_run_id") == run_id else reasons_to_check(
+                runs_before=seen.get(topic["_id"], 0), dropped_streak=dropped.get("streak") or 0,
+                dropped_now=dropped.get("run_id") == run_id and dropped.get("reason") == NOT_ONE_STORY,
+                last_outcome=(topic.get("check") or {}).get("outcome"), params=params.review)
+            if reasons:
+                chosen.append((topic, reasons))
+        return chosen
 
     def _merge(self, db: Database, topics: list[dict], params: ProcessingParameters, evaluated_at: datetime, llm: LLMSettings,
                cache: AnalysisCache, context: StepContext, counts: Counter[str]) -> None:
@@ -259,9 +225,3 @@ class ReviewTopicsStep:
             logger.info("pair compared", extra={"run_id": run_id, "step": "REVIEW_TOPICS", "topic_id": pair.keep, "other_topic_id": pair.drop,
                                                 "outcome": outcome})
 
-
-def load_texts(db: Database, document_ids: list[str]) -> dict[str, str]:
-    """Return the analysis text per document ID."""
-
-    ids = sorted(set(document_ids))
-    return {row["_id"]: row["analysis_text"] for row in db[DOCUMENTS].find({"_id": {"$in": ids}}, projection={"analysis_text": 1})}

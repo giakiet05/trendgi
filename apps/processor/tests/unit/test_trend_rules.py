@@ -14,6 +14,7 @@ from trend_processor.processing.trend_rules import (
     FEW_POSTS,
     FEW_SOURCES,
     NOT_GROWING,
+    NOT_PASSED,
     RISING,
     TOPIC_HIDDEN,
     TOPIC_REMOVED,
@@ -72,6 +73,14 @@ class OpenTests(unittest.TestCase):
         self.assertEqual(self.decide(posts(39)).reason, FEW_POSTS)
         self.assertEqual(self.decide(posts(40, channels=9)).reason, FEW_CHANNELS)
         self.assertEqual(self.decide(posts(40, sources=2)).reason, FEW_SOURCES)
+
+    def test_a_topic_that_did_not_pass_its_check(self) -> None:
+        """Size is told first, so the reason says what is really missing."""
+
+        def reason(own: list[Post]) -> str:
+            return decide_open(own, own, T, confirmed=True, down={}, params=RULES, passed=False).reason
+
+        self.assertEqual((reason(posts(40)), reason(posts(39))), (NOT_PASSED, FEW_POSTS))
 
     def test_posts_of_the_day_before_do_not_help(self) -> None:
         """39 posts today and 100 yesterday stay closed."""

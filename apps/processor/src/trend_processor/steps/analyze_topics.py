@@ -21,9 +21,18 @@ from trend_processor.processing.llm_cache import (
     encode_writing,
 )
 from trend_processor.processing.llm_common import OK, REFUSED
-from trend_processor.processing.manual import clear_reanalysis, reanalysis_requested
+from trend_processor.processing.manual import (
+    clear_reanalysis,
+    edited_by_user,
+    reanalysis_requested,
+)
 from trend_processor.processing.matching import BY_CLUSTER
 from trend_processor.processing.parallel import ordered_map
+from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
+from trend_processor.processing.topic_inspector import (
+    LLMTopicInspector,
+    TopicInspector,
+)
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
     PastKeyword,
@@ -48,6 +57,7 @@ from trend_processor.processing.topic_writer import (
 )
 from trend_processor.processing.trend_rules import OPEN_STATUSES
 from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.matter_check import CHECK_COUNTERS, add_usage, check_matters
 from trend_processor.storage.comments import comments_for_items
 from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, connect
 from trend_processor.storage.processing import (
@@ -62,6 +72,7 @@ from trend_processor.storage.processing import (
     propose_keywords,
     renewal_min_natural_items,
 )
+from trend_processor.storage.topic_checks import restore_checks
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
@@ -197,19 +208,21 @@ def display(topic: Mapping) -> tuple[str, str | None]:
 
 
 class AnalyzeTopicsStep:
-    """Write new and changed topics, then score sentiment, risk and proposed keywords.
+    """Write new and changed topics, check the new ones, then score sentiment, risk and proposed keywords.
 
     Only topics the language model confirmed as one story are written: an identity can never be changed afterwards.
     """
 
     def __init__(self, settings: Settings, writer_factory: Callable[[LLMSettings], TopicWriter] = LLMTopicWriter,
-                 reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer) -> None:
+                 reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer,
+                 inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
             writer_factory: Builds the writer; tests inject a fake.
             reviewer_factory: Builds the reviewer; tests inject a fake.
+            inspector_factory: Builds the inspector of new topics; tests inject a fake.
         """
 
         self._settings = settings
@@ -217,6 +230,8 @@ class AnalyzeTopicsStep:
         self._reviewer_factory = reviewer_factory
         self._writer: TopicWriter | None = None
         self._reviewer: TopicReviewer | None = None
+        self._inspector_factory = inspector_factory
+        self._inspector: TopicInspector | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics that got a cluster in this run.
@@ -235,7 +250,7 @@ class AnalyzeTopicsStep:
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
             "topics_incomplete", "topics_failed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
-            "keyword_proposals_reviewed", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "keyword_proposals_reviewed", *CHECK_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
@@ -244,6 +259,8 @@ class AnalyzeTopicsStep:
         run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
+            # A repeated attempt checks the topics it named again, starting from the state before their check.
+            restore_checks(db, run_id, [row["_id"] for row in db[TOPICS].find({"identity_run_id": run_id}, projection={"_id": 1})])
             topics = []
             for topic in db[TOPICS].find({"last_run_id": run_id, "removed": None}, projection={"centroid": 0, "before": 0}).sort("_id", 1):
                 if topic.get("hidden"):
@@ -253,18 +270,29 @@ class AnalyzeTopicsStep:
                 else:
                     topics.append(topic)
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
-            self._write(db, topics, job_input, llm, cache, context, counts)
-            self._review(db, [topic["_id"] for topic in topics], params, llm, cache, context, counts)
+            current = self._write(db, topics, job_input, llm, cache, context, counts)
+            context.checkpoint()
+            gone = self._check_new(db, job_input, llm, cache, context, counts)
+            for topic, analysis, written in current:
+                # A retry, or a live topic whose expired keyword may be due for renewal.
+                if topic["_id"] not in gone and (written or params.topic_namespace is None or analysis.get("analyzed_run_id") == run_id):
+                    counts["keyword_proposals_created"] += self._propose(db, topic, analysis, run_id, params.topic_namespace)
+            self._review(db, [topic["_id"] for topic in topics if topic["_id"] not in gone], params, llm, cache, context, counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": dict(counts)})
         return StepResult(dict(counts), {"model": self._writer.identity.model, "decision_model": self._reviewer.identity.model,
                                          "identity_key": self._writer.identity.key})
 
     def _write(self, db: Database, topics: list[dict], job_input: JobInput, llm: LLMSettings, cache: AnalysisCache,
-               context: StepContext, counts: Counter[str]) -> None:
-        """Write every topic that needs it, saving results in topic order so a retry only does what is left."""
+               context: StepContext, counts: Counter[str]) -> list[tuple[dict, dict, bool]]:
+        """Write every topic that needs it, saving results in topic order so a retry only does what is left.
+
+        Returns:
+            Topic, its current analysis and whether this call wrote it; topics that failed are left out.
+        """
 
         writer, run_id, params = self._writer, context.run_id, job_input.parameters
         work: list[tuple[dict, str]] = []
+        current: list[tuple[dict, dict, bool]] = []
         for topic in topics:
             context.checkpoint()
             reason = writing_reason(topic, writer.identity.key, run_id,
@@ -274,9 +302,7 @@ class AnalyzeTopicsStep:
                 work.append((topic, reason))
                 continue
             counts["topics_reused"] += 1
-            if params.topic_namespace is None or topic["analysis"].get("analyzed_run_id") == run_id:
-                # A retry, or a live topic whose expired keyword may be due for renewal.
-                counts["keyword_proposals_created"] += self._propose(db, topic, topic["analysis"], run_id, params.topic_namespace)
+            current.append((topic, topic["analysis"], False))
 
         def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Writing, bool] | None:
             """Write one topic; a failed call returns None so the other topics still finish."""
@@ -306,11 +332,32 @@ class AnalyzeTopicsStep:
             stored = self._save(db, topic, evidence, result, reason, job_input.evaluated_at, run_id, params.topic_namespace)
             counts["topics_analyzed"] += 1
             counts["topics_created_identity"] += result.identity is not None
-            counts["keyword_proposals_created"] += self._propose(db, topic, stored, run_id, params.topic_namespace)
+            current.append((topic, stored, True))
             logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"], "reason": reason,
                                                  "cache_hit": hit, "input_tokens": result.usage["input_tokens"],
                                                  "output_tokens": result.usage["output_tokens"]})
             context.report_progress(dict(counts))
+        return current
+
+    def _check_new(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext,
+                   counts: Counter[str]) -> set[str]:
+        """Check the topics that got their identity in this run, so a mixed cluster never opens a trend.
+
+        REVIEW_TOPICS runs before this step and has nothing to compare a new topic with.
+
+        Returns:
+            Topics that were taken down.
+        """
+
+        run_id, params = context.run_id, job_input.parameters
+        if params.review.check_matter != "on":
+            return set()
+        self._inspector = self._inspector or self._inspector_factory(llm)
+        rows = db[TOPICS].find({"identity_run_id": run_id, "matter": {"$ne": None}, "removed": None}, projection={
+            "before": 0, "analysis": 0, "centroid": 0}).sort("_id", 1)
+        outcomes = check_matters(db, [(row, [NEW_TOPIC]) for row in rows if not edited_by_user(row)], params, job_input.evaluated_at, llm,
+                                 self._inspector, cache, context, counts, step="ANALYZE_TOPICS")
+        return {topic_id for topic_id, outcome in outcomes.items() if outcome == REMOVED}
 
     def _save(self, db: Database, topic: dict, evidence: TopicEvidence, result: Writing, reason: str, evaluated_at: datetime,
               run_id: str, namespace: str | None) -> dict:
@@ -436,14 +483,6 @@ class AnalyzeTopicsStep:
             logger.info("keyword proposals created", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                            "proposals": created, "natural_items": natural})
         return created
-
-
-def add_usage(counts: Counter[str], usage: Mapping[str, int], hit: bool) -> None:
-    """Add the tokens of one answer to the step counters."""
-
-    counts["llm_input_tokens"] += usage["input_tokens"]
-    counts["llm_output_tokens"] += usage["output_tokens"]
-    counts["llm_cache_hits"] += hit
 
 
 def cluster_members(db: Database, run_id: str | None, topic_id: str) -> list[dict]:

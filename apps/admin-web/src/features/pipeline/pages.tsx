@@ -63,14 +63,14 @@ const counterNames: Record<string, string> = {
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
   candidate_topics: 'Known topics compared', clusters_joined: 'Clusters joined to a topic', clusters_dropped: 'Clusters dropped', clusters_skipped: 'Clusters skipped (LLM failed)', clusters_not_vietnamese: 'Dropped · not Vietnamese',
   clusters_advertising: 'Dropped · advertising', clusters_not_one_story: 'Dropped · not one story', clusters_two_stories: 'Clusters holding two known topics', clusters_judge_failed: 'Clusters the LLM could not judge',
-  topics_created: 'New topics', topics_matched: 'Matched topics', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
+  topics_created: 'New topics', topics_matched: 'Matched topics', topics_returned: 'Topics restored', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
   topics_checked: 'Topics checked', topics_kept: 'Topics kept', topics_removed: 'Topics taken down', topics_watch: 'Topics to check again next run', topics_check_failed: 'Topic checks the LLM failed on',
   pairs_compared: 'Topic pairs compared', pairs_merged: 'Topics merged', pairs_different: 'Pairs that are different stories', pairs_unsure: 'Pairs left undecided', pairs_failed: 'Pairs the LLM failed on',
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_reviewed: 'Topics graded', topics_created_identity: 'Topics named', topics_unconfirmed: 'New topics not written yet', topics_failed: 'Topics the LLM failed on',
   topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed',
   keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
   topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened · too few posts', topics_few_channels: 'Not opened · too few channels', topics_few_sources: 'Not opened · too few sources',
-  topics_not_growing: 'Not opened · not growing', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
+  topics_not_growing: 'Not opened · not growing', topics_not_passed: 'Not opened · did not pass its check', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
   trends_updated: 'Trends updated', trends_emerging: 'Trends emerging', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended · cooled down', trends_ended_topic_hidden: 'Ended · topic hidden', trends_ended_topic_removed: 'Ended · topic taken down',
 };
 /** Display a counter; `*_milli` counters are scores sent as integers times 1000. */

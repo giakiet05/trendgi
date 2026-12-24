@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
+from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_writer import clean_name
 from trend_processor.steps.analyze_topics import (
     MAX_EVENTS,
@@ -15,7 +16,7 @@ from trend_processor.steps.analyze_topics import (
     merge_events,
     writing_reason,
 )
-from trend_processor.steps.match_topics import pick, provisional_name
+from trend_processor.steps.match_topics import provisional_name
 
 T = datetime(2026, 12, 10, tzinfo=timezone.utc)
 
@@ -140,6 +141,14 @@ class NameTests(unittest.TestCase):
         self.assertEqual(pick(members, 30, 7), pick(members, 30, 7))
         self.assertEqual(pick(members, 30, 7), sorted(pick(members, 30, 7), key=int))
         self.assertEqual(pick(members[:5], 30, 7), members[:5])
+
+    def test_sample_barely_moves_with_the_cluster(self) -> None:
+        """Each post keeps its place in the draw, so a cluster that changed a little shows the model almost the same posts."""
+
+        members = [str(number) for number in range(200)]
+        before, after = set(pick(members, 20, 7)), set(pick([*members[10:], *(f"new-{number}" for number in range(10))], 20, 7))
+        self.assertGreaterEqual(len(before & after), 16)
+        self.assertNotEqual(before, set(pick(members, 20, 8)))
 
 
 class CleanNameTest(unittest.TestCase):

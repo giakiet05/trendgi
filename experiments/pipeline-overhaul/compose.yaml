@@ -87,6 +87,8 @@ services:
       SPARK_MASTER: ${OVERHAUL_SPARK_MASTER:-local[4]}
       PROCESSOR_SPARK_CONF: ""
       PROCESSOR_LOG_LEVEL: INFO
+      # Series over the same history cluster the same documents; see remember_clusters.py for series run before this switch.
+      PROCESSOR_CLUSTER_CACHE: "true"
       LLM_DECISION_API_KEY: ${OVERHAUL_LLM_API_KEY-}
       LLM_RESPONSE_API_KEY: ${OVERHAUL_LLM_API_KEY-}
     mem_limit: 6g

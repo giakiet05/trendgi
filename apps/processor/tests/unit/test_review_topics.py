@@ -21,11 +21,13 @@ from trend_processor.processing.review_rules import (
     SCHEDULED,
     UNSURE,
     WATCH,
+    cleared,
     find_pairs,
     judge_matter,
     judge_pair,
     merge_events,
     reasons_to_check,
+    settle_matter,
 )
 from trend_processor.processing.topic_inspector import (
     LLMTopicInspector,
@@ -36,6 +38,8 @@ from trend_processor.processing.topic_inspector import (
 from trend_processor.worker.schemas import ReviewParameters
 
 RULES = ReviewParameters()
+# Rules of a deployment that asks less often.
+RARE = ReviewParameters(recheck_runs=8)
 SETTINGS = LLMSettings.from_env({"LLM_PROVIDER": "openai", "LLM_MODEL": "m", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "1000",
                                  "LLM_TIMEOUT_SECONDS": "10", "LLM_REANALYZE_JACCARD": "0.7"})
 
@@ -44,9 +48,9 @@ class WhenToAskTests(unittest.TestCase):
     """New topics are asked at the first sign, older ones only after a run of signs."""
 
     def reasons(self, runs: int, *, dropped: bool = False, streak: int = 0, last: str | None = None) -> list[str]:
-        """Return the reasons under the default rules."""
+        """Return the reasons when the schedule is every eight runs."""
 
-        return reasons_to_check(runs_before=runs, dropped_now=dropped, dropped_streak=streak, last_outcome=last, params=RULES)
+        return reasons_to_check(runs_before=runs, dropped_now=dropped, dropped_streak=streak, last_outcome=last, params=RARE)
 
     def test_dropped_cluster(self) -> None:
         """Seen in three runs: one drop is enough. Seen in four: every fourth drop in a row."""
@@ -57,9 +61,11 @@ class WhenToAskTests(unittest.TestCase):
         self.assertEqual(self.reasons(5, dropped=False, streak=4), [])
 
     def test_second_run_and_then_every_eighth(self) -> None:
-        """A topic nobody doubts is still checked on a schedule."""
+        """A topic nobody doubts is still checked on a schedule; by default in every run."""
 
         self.assertEqual([runs for runs in range(20) if self.reasons(runs) == [SCHEDULED]], [1, 9, 17])
+        self.assertTrue(all(reasons_to_check(runs_before=runs, dropped_now=False, dropped_streak=0, last_outcome=KEPT, params=RULES) == [SCHEDULED]
+                            for runs in range(1, 20)))
 
     def test_open_questions_are_asked_again(self) -> None:
         """An unsure or failed check is repeated; a clear one is not."""
@@ -82,6 +88,50 @@ class AnswerTests(unittest.TestCase):
         """A pair is merged, remembered or left open."""
 
         self.assertEqual([judge_pair(same, 0.70) for same in (0.70, 0.69, 0.31, 0.30)], [MERGED, UNSURE, UNSURE, DIFFERENT])
+
+
+class SettleTests(unittest.TestCase):
+    """One odd answer does not take down a topic that has been sound."""
+
+    def walk(self, *answers: str) -> list[str]:
+        """Return the outcome of each check of one topic."""
+
+        check, outcomes = None, []
+        for answer in answers:
+            verdict = settle_matter(answer, check)
+            check = {"outcome": verdict.outcome, "passed": verdict.passed, "low_runs": verdict.low_runs}
+            outcomes.append(verdict.outcome)
+        return outcomes
+
+    def test_a_topic_that_never_passed_goes_at_once(self) -> None:
+        """Also after unsure or failed checks."""
+
+        self.assertEqual(self.walk(REMOVED), [REMOVED])
+        self.assertEqual(self.walk(WATCH, FAILED, REMOVED), [WATCH, FAILED, REMOVED])
+
+    def test_a_topic_that_passed_goes_after_two_in_a_row(self) -> None:
+        """A better answer starts the count again; a failed call says nothing either way."""
+
+        self.assertEqual(self.walk(KEPT, REMOVED, REMOVED), [KEPT, WATCH, REMOVED])
+        self.assertEqual(self.walk(KEPT, REMOVED, KEPT, REMOVED, WATCH, REMOVED, FAILED, REMOVED),
+                         [KEPT, WATCH, KEPT, WATCH, WATCH, WATCH, FAILED, REMOVED])
+
+    def test_checks_stored_before_this_rule(self) -> None:
+        """A stored KEPT without the new fields counts as passed."""
+
+        self.assertEqual(settle_matter(REMOVED, {"outcome": KEPT}).outcome, WATCH)
+
+    def test_a_returned_topic_must_pass(self) -> None:
+        """Anything but a pass takes it down again, whatever it did before."""
+
+        check = {"outcome": REMOVED, "passed": True, "low_runs": 2}
+        self.assertEqual([settle_matter(answer, check, returned=True).outcome for answer in (KEPT, WATCH, REMOVED, FAILED)],
+                         [KEPT, REMOVED, REMOVED, REMOVED])
+
+    def test_cleared(self) -> None:
+        """Only a pass lets a trend open."""
+
+        self.assertEqual([cleared({"check": {"outcome": outcome}}) for outcome in (KEPT, WATCH, FAILED)] + [cleared({})], [True, False, False, False])
 
 
 class PairTests(unittest.TestCase):

@@ -34,8 +34,10 @@ from trend_processor.processing.llm_common import clip_text
 from trend_processor.processing.matching import (
     BY_CLUSTER,
     BY_POST,
+    CREATED,
     DROPPED,
     JOINED,
+    LLM_FAILED,
     LOOSE_REASONS,
     NOT_ONE_STORY,
     NOT_VIETNAMESE,
@@ -52,12 +54,15 @@ from trend_processor.processing.matching import (
     main_clusters,
     new_topic_id,
     propose,
+    propose_removed,
 )
 from trend_processor.processing.parallel import ordered_map
-from trend_processor.processing.review_rules import WATCH
+from trend_processor.processing.review_rules import OFF_MATTER, REMOVED, WATCH
+from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
+from trend_processor.steps.matter_check import add_usage
 from trend_processor.storage.assignments import (
     RUN_FIELDS,
     Placement,
@@ -76,11 +81,16 @@ from trend_processor.storage.processing import (
     selected_documents,
     vector_key,
 )
-from trend_processor.storage.topic_checks import restore_checks
+from trend_processor.storage.topic_checks import documents_held, restore_checks
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")
 NAME_MAX_CHARS = 120
+# How long a topic that was taken down keeps its cluster from becoming a new topic.
+REMOVED_MEMORY = timedelta(days=7)
+TOPIC_FIELDS = (*RUN_FIELDS, "name", "name_override", "subject", "matter", "anchor_document_ids", "hidden", "check")
+# Extra fields a returning topic changes, kept so a retry finds it taken down again.
+RETURN_FIELDS = ("removed", "lifecycle_status", "returned_run_id")
 
 
 @dataclass(frozen=True)
@@ -98,14 +108,6 @@ class ClusterCase:
     proposals: list[Proposal]
     decision: Decision | None = None
     verdict: ClusterVerdict | None = None
-
-
-def pick(members: list[str], limit: int, seed: int) -> list[str]:
-    """Return a reproducible random sample of members, in member order."""
-
-    if len(members) <= limit:
-        return list(members)
-    return [members[index] for index in sorted(np.random.default_rng(seed).choice(len(members), size=limit, replace=False))]
 
 
 def topic_centroid(clusters: list[dict]) -> bytes:
@@ -189,7 +191,7 @@ class MatchTopicsStep:
         encoder = identity_of(require_embedding(self._settings, params))
         llm = self._settings.llm if params.analysis_mode == "full" else None
         counts: Counter[str] = Counter(dict.fromkeys((
-            "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "topics_created", "topics_matched",
+            "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "topics_created", "topics_matched", "topics_returned",
             "candidate_topics", "loose_posts", "loose_posts_assigned", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         target = self._settings.mongo
         with connect(target) as client:
@@ -207,15 +209,18 @@ class MatchTopicsStep:
                           for topic_id, row in stored.items()]
             counts["candidate_topics"] = len(candidates)
             context.checkpoint()
-            cases = self._decide(db, clusters, {document.id: document.text for document in documents}, stored, candidates,
-                                 params, llm, context, counts)
+            texts = {document.id: document.text for document in documents}
+            cases = self._decide(db, clusters, texts, stored, candidates, params, llm, context, counts)
+            if llm is not None and params.review.check_matter == "on":
+                cases, returned = self._recall_removed(db, cases, texts, encoder.key, evaluated_at, params, llm, context, counts)
+                stored |= returned
             context.checkpoint()
             topics = self._write_topics(db, cases, stored, candidates, run_id=run_id, evaluated_at=evaluated_at,
                                         namespace=params.topic_namespace, identity_key=encoder.key, embedding_model=encoder.label)
             centroids = {**{entry.id: entry.centroid for entry in candidates}, **topics}
-            # A topic in doubt keeps its clusters but collects no single posts until a check clears it.
+            # A topic in doubt, or one that just came back, keeps its clusters but collects no single posts until a check clears it.
             open_to_posts = {topic_id: centroid for topic_id, centroid in centroids.items()
-                             if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") != WATCH}
+                             if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") not in (WATCH, REMOVED)}
             placed = self._place(db, cases, documents, open_to_posts,
                                  vector_key(encoder.key, params.compose_recipe), params, counts)
             write_assignments(db, documents, placed, run_id=run_id, evaluated_at=evaluated_at, namespace=params.topic_namespace)
@@ -232,6 +237,8 @@ class MatchTopicsStep:
             if decision.reason:
                 counts[f"clusters_{decision.reason.lower()}"] += 1
         counts["topics_matched"] = len({case.decision.topic_id for case in cases if case.decision.action == JOINED})
+        counts["topics_returned"] = sum(bool(stored[topic_id].get("removed")) for topic_id in
+                                        {case.decision.topic_id for case in cases if case.decision.action == JOINED})
         logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": dict(counts), "llm": llm is not None})
         return StepResult(dict(counts), {"llm": llm.effective_model if llm else None})
 
@@ -239,14 +246,14 @@ class MatchTopicsStep:
     def _stored_topics(db: Database, identity_key: str, evaluated_at: datetime, run_id: str, params: ProcessingParameters) -> dict[str, dict]:
         """Load every topic a cluster may continue, however long ago it was last seen.
 
-        Topics REVIEW_TOPICS took down or merged are gone for good. Topics this run created in an earlier attempt are left out, and so are topics born after T: replaying a past T
-        must not see its own future. Vectors of another encoder cannot be compared.
+        Topics that were merged are gone for good, and those taken down are only recalled by `_recall_removed`. Topics
+        this run created in an earlier attempt are left out, and so are topics born after T: replaying a past T must not
+        see its own future. Vectors of another encoder cannot be compared.
         """
 
-        fields = (*RUN_FIELDS, "name", "name_override", "subject", "matter", "anchor_document_ids", "hidden", "check")
         rows = db[TOPICS].find({"namespace": params.topic_namespace, "identity_key": identity_key, "archived_model": {"$ne": True}, "removed": None,
                                 "created_at": {"$lte": evaluated_at}, "created_by_run_id": {"$ne": run_id}},
-                               projection=dict.fromkeys(fields, 1)).sort("_id", 1)
+                               projection=dict.fromkeys(TOPIC_FIELDS, 1)).sort("_id", 1)
         return {row["_id"]: row for row in rows}
 
     def _decide(self, db: Database, clusters: list[dict], texts: dict[str, str], stored: dict[str, dict],
@@ -258,7 +265,7 @@ class MatchTopicsStep:
         cases: dict[int, ClusterCase] = {}
         for row in clusters:
             case = ClusterCase(row, propose(from_binary(bytes(row["centroid"])), set(row["members"]), candidates, rules.candidate_topics))
-            sample = pick(row["members"], rules.language_sample_posts, params.seed + row["label"])
+            sample = pick(row["members"], rules.language_sample_posts, params.seed)
             if is_foreign([texts.get(document_id, "") for document_id in sample], rules.vietnamese_min_share):
                 case = replace(case, decision=Decision(DROPPED, reason=NOT_VIETNAMESE))
             elif llm is None:
@@ -266,32 +273,7 @@ class MatchTopicsStep:
             cases[row["label"]] = case
         waiting = [case for case in cases.values() if case.decision is None]
         if llm is not None and waiting:
-            judge = self._get_judge(llm)
-            cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
-            anchors = self._anchor_texts(db, stored, waiting)
-
-            def ask(case: ClusterCase):
-                """Judge one cluster; a failed call returns its error so the other clusters still finish."""
-
-                sample = pick(case.row["members"], rules.llm_sample_posts, params.seed + case.row["label"])
-                topics = [ExistingTopic(entry.topic_id, stored[entry.topic_id].get("subject") or stored[entry.topic_id].get("name") or "",
-                                        stored[entry.topic_id].get("matter"), anchors.get(entry.topic_id, ())) for entry in case.proposals]
-                question = ClusterInput(len(case.row["members"]), [texts.get(document_id, "") for document_id in sample], topics)
-                try:
-                    return cache.analyze(CLUSTER_KIND, judge.identity.key, render_cluster(question), lambda: judge.judge(question),
-                                         encode_judge, judge_decoder([topic.topic_id for topic in topics]))
-                except Exception as error:
-                    logger.warning("cluster judgement failed", exc_info=error, extra={
-                        "run_id": run_id, "step": "MATCH_TOPICS", "cluster": case.row["label"]})
-                    return None
-
-            for case, answer in ordered_map(waiting, ask, concurrency=llm.concurrency, before_submit=context.checkpoint):
-                result, hit = answer or (None, False)
-                if result:
-                    counts["llm_input_tokens"] += result.usage["input_tokens"]
-                    counts["llm_output_tokens"] += result.usage["output_tokens"]
-                    counts["llm_cache_hits"] += hit
-                verdict = result.verdict if result else None
+            for case, verdict in self._ask(db, waiting, texts, stored, params, llm, context, counts):
                 decision = (decide_after_failure(case.proposals, rules) if verdict is None else
                             decide_with_llm(verdict, case.proposals, new_topic_id(run_id, case.row["label"]), rules))
                 counts["clusters_judge_failed"] += verdict is None
@@ -304,6 +286,96 @@ class MatchTopicsStep:
                 "run_id": run_id, "step": "MATCH_TOPICS", "cluster": case.row["label"], "size": len(case.row["members"]),
                 "action": decision.action, "reason": decision.reason, "topic_id": decision.topic_id})
         return list(cases.values())
+
+    def _ask(self, db: Database, cases: list[ClusterCase], texts: dict[str, str], known: dict[str, dict], params: ProcessingParameters,
+             llm: LLMSettings, context: StepContext, counts: Counter[str]) -> list[tuple[ClusterCase, ClusterVerdict | None]]:
+        """Ask the language model about clusters and the topics proposed for them, in parallel.
+
+        Args:
+            db: Processor database.
+            cases: Clusters with the topics to compare them with in `proposals`.
+            texts: Text per document of the run.
+            known: Topic documents the proposals refer to.
+            params: Run parameters.
+            llm: Language model settings.
+            context: Job context.
+            counts: Step counters, updated in place.
+
+        Returns:
+            Every cluster with its verdict, in order; None where the call failed.
+        """
+
+        judge = self._get_judge(llm)
+        cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
+        anchors = self._anchor_texts(db, known, cases)
+
+        def ask(case: ClusterCase):
+            """Judge one cluster; a failed call returns None so the other clusters still finish."""
+
+            sample = pick(case.row["members"], params.matching.llm_sample_posts, params.seed)
+            topics = [ExistingTopic(entry.topic_id, known[entry.topic_id].get("subject") or known[entry.topic_id].get("name") or "",
+                                    known[entry.topic_id].get("matter"), anchors.get(entry.topic_id, ())) for entry in case.proposals]
+            question = ClusterInput(len(case.row["members"]), [texts.get(document_id, "") for document_id in sample], topics)
+            try:
+                return cache.analyze(CLUSTER_KIND, judge.identity.key, render_cluster(question), lambda: judge.judge(question),
+                                     encode_judge, judge_decoder([topic.topic_id for topic in topics]))
+            except Exception as error:
+                logger.warning("cluster judgement failed", exc_info=error, extra={
+                    "run_id": context.run_id, "step": "MATCH_TOPICS", "cluster": case.row["label"]})
+                return None
+
+        answers = []
+        for case, answer in ordered_map(cases, ask, concurrency=llm.concurrency, before_submit=context.checkpoint):
+            result, hit = answer or (None, False)
+            if result:
+                add_usage(counts, result.usage, hit)
+            answers.append((case, result.verdict if result else None))
+        return answers
+
+    def _recall_removed(self, db: Database, cases: list[ClusterCase], texts: dict[str, str], identity_key: str, evaluated_at: datetime,
+                        params: ProcessingParameters, llm: LLMSettings, context: StepContext,
+                        counts: Counter[str]) -> tuple[list[ClusterCase], dict[str, dict]]:
+        """Compare clusters about to become a topic with the topics recently taken down that held the same posts.
+
+        Without this memory a mixed cluster is born again under the same name in the run after its topic was taken down.
+        A cluster of a topic taken down continues it, and the check of this run decides whether it stays.
+
+        Returns:
+            All cases, and the documents of the topics that got a cluster back.
+        """
+
+        born = [case for case in cases if case.decision.action == CREATED]
+        if not born:
+            return cases, {}
+        rows = {row["_id"]: row for row in db[TOPICS].find(
+            {"namespace": params.topic_namespace, "identity_key": identity_key, "removed.reason": OFF_MATTER, "matter": {"$ne": None},
+             "removed.at": {"$gte": evaluated_at - REMOVED_MEMORY, "$lte": evaluated_at}, "created_by_run_id": {"$ne": context.run_id}},
+            projection=dict.fromkeys((*TOPIC_FIELDS, *RETURN_FIELDS), 1)).sort("_id", 1)}
+        if not rows:
+            return cases, {}
+        held = documents_held(db, list(rows), context.run_id, evaluated_at - timedelta(hours=params.cluster_window_hours), evaluated_at)
+        gone = [CandidateTopic(topic_id, from_binary(bytes(row["centroid"])), frozenset(held.get(topic_id, ()))) for topic_id, row in rows.items()]
+        asked = []
+        for case in born:
+            near = propose_removed(from_binary(bytes(case.row["centroid"])), set(case.row["members"]), gone,
+                                   params.review.pair_min_shared, params.matching.candidate_topics)
+            if near:
+                asked.append(replace(case, proposals=near))
+        first = {case.row["label"]: case for case in born}
+        changed: dict[int, ClusterCase] = {}
+        for case, verdict in self._ask(db, asked, texts, rows, params, llm, context, counts):
+            label = case.row["label"]
+            before = first[label]
+            merged = replace(before.verdict, same={**before.verdict.same, **(verdict.same if verdict else {})})
+            again = decide_with_llm(verdict, case.proposals, "", params.matching) if verdict else Decision(SKIPPED, reason=LLM_FAILED)
+            counts["clusters_judge_failed"] += verdict is None
+            # The first answer already said what kind of cluster it is; this one only tells whether it is a known topic.
+            decision = again if again.action in (JOINED, SKIPPED) else before.decision
+            changed[label] = replace(before, proposals=[*before.proposals, *case.proposals], verdict=merged, decision=decision)
+            logger.info("cluster compared with removed topics", extra={
+                "run_id": context.run_id, "step": "MATCH_TOPICS", "cluster": label, "action": decision.action, "topic_id": decision.topic_id})
+        returned = {case.decision.topic_id for case in changed.values() if case.decision.action == JOINED}
+        return [changed.get(case.row["label"], case) for case in cases], {topic_id: rows[topic_id] for topic_id in returned}
 
     @staticmethod
     def _anchor_texts(db: Database, stored: dict[str, dict], cases: list[ClusterCase]) -> dict[str, list[str]]:
@@ -339,7 +411,8 @@ class MatchTopicsStep:
                                                               projection={"analysis_text": 1, "parts.title": 1})}
 
         def before(topic_id: str) -> dict:
-            return {key: stored[topic_id].get(key) for key in RUN_FIELDS}
+            fields = (*RUN_FIELDS, *RETURN_FIELDS) if stored[topic_id].get("removed") else RUN_FIELDS
+            return {key: stored[topic_id].get(key) for key in fields}
 
         operations = []
         for topic_id, own in by_topic.items():
@@ -347,8 +420,11 @@ class MatchTopicsStep:
             update = {**fields[topic_id], "last_run_id": run_id, "last_seen_at": evaluated_at, "updated_at": now,
                       "dropped_cluster": None, "changed_by_run_id": run_id}
             if topic_id in stored:
-                operations.append(UpdateOne({"_id": topic_id}, {"$set": {
-                    **update, "confirmed": confirmed or bool(stored[topic_id].get("confirmed")), "before": before(topic_id)}}))
+                change: dict = {"$set": {**update, "confirmed": confirmed or bool(stored[topic_id].get("confirmed")), "before": before(topic_id)}}
+                if stored[topic_id].get("removed"):
+                    change["$set"]["returned_run_id"] = run_id
+                    change["$unset"] = {"removed": ""}
+                operations.append(UpdateOne({"_id": topic_id}, change))
             else:
                 operations.append(UpdateOne({"_id": topic_id}, {
                     "$set": {**update, "confirmed": confirmed, "before": None},

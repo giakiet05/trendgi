@@ -126,7 +126,7 @@ var ConfigFields = []ConfigField{
 	choice("review.merge_duplicates", groupReview, "Merge duplicates", "Ask the LLM whether two topics are one story, and merge the younger into the older when they are.", "on", "off"),
 	field("review.new_topic_runs", groupReview, "New topic (runs)", "integer", "A topic seen in fewer runs than this is checked as soon as its main cluster is dropped.", 1, 100),
 	field("review.dropped_runs", groupReview, "Dropped runs", "integer", "An older topic is checked after its main cluster was dropped in this many runs in a row.", 1, 100),
-	field("review.recheck_runs", groupReview, "Check every (runs)", "integer", "Every topic is checked in its second run and then once per this many runs.", 1, 1000),
+	field("review.recheck_runs", groupReview, "Check every (runs)", "integer", "Every topic is checked in the run that creates it and then once per this many runs; 1 checks it in every run. A trend only opens when the latest check passed.", 1, 1000),
 	field("review.llm_sample_posts", groupReview, "Posts sent to the LLM", "integer", "Posts of a topic the LLM reads in a check.", 5, 100),
 	field("review.llm_min_probability", groupReview, "LLM probability", "number", "Probability needed to take a topic down or to merge two topics.", 0.51, 1),
 	field("review.pair_min_similarity", groupReview, "Compare from similarity", "number", "Two topics are compared when their posts are this alike.", 0.01, 1),

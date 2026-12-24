@@ -14,6 +14,7 @@ from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.cluster_judge import ClusterInput, JudgeResult
 from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.llm_cache import MATTER_KIND
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
 from trend_processor.processing.topic_inspector import Inspection, TopicView
@@ -250,7 +251,7 @@ class Scenario:
             "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
             "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
             "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
-            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, lambda _settings: self.model, lambda _settings: self.model),
+            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 3),
             "DETECT_TRENDS": DetectTrendsStep(self.settings),
             "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
         }
@@ -273,6 +274,12 @@ class Scenario:
             if name == until:
                 break
         return outcome
+
+    def on_matter(self, **shares: float) -> None:
+        """Change how much of each story is about its matter, and forget the answers given before the change."""
+
+        self.model.matter_share = {story.replace("_", "-"): share for story, share in shares.items()}
+        self.db["llm_analysis_cache"].delete_many({"kind": MATTER_KIND})
 
     def topic(self, story: str) -> dict:
         """Return the only topic whose latest central post belongs to a story."""

@@ -19,6 +19,8 @@ OPEN_STATUSES = frozenset({EMERGING, RISING, FALLING})
 
 # Why a topic did not open a trend; stored as step counters.
 FEW_POSTS, FEW_CHANNELS, FEW_SOURCES, NOT_GROWING = "few_posts", "few_channels", "few_sources", "not_growing"
+# Big enough, but the latest topic check did not find most of its posts on its matter.
+NOT_PASSED = "not_passed"
 # Why a trend ended.
 COOLED_DOWN, TOPIC_HIDDEN = "COOLED_DOWN", "TOPIC_HIDDEN"
 TOPIC_REMOVED, TOPIC_MERGED = "TOPIC_REMOVED", "TOPIC_MERGED"
@@ -161,7 +163,7 @@ class OpenDecision:
 
 
 def decide_open(topic_posts: Sequence[Post], run_posts: Sequence[Post], evaluated_at: datetime, *, confirmed: bool,
-                down: Mapping[str, str], params: TrendParameters) -> OpenDecision:
+                down: Mapping[str, str], params: TrendParameters, passed: bool = True) -> OpenDecision:
     """Decide whether a topic without an open trend starts one.
 
     Args:
@@ -171,6 +173,7 @@ def decide_open(topic_posts: Sequence[Post], run_posts: Sequence[Post], evaluate
         confirmed: Whether the LLM confirmed the topic as one story.
         down: Sources that are down.
         params: Trend rules.
+        passed: Whether the topic passed its latest check; True when topics are not checked.
 
     Returns:
         The decision.
@@ -183,6 +186,8 @@ def decide_open(topic_posts: Sequence[Post], run_posts: Sequence[Post], evaluate
         return OpenDecision(False, FEW_CHANNELS, threshold)
     if len(today.sources) < params.open_min_sources:
         return OpenDecision(False, FEW_SOURCES, threshold)
+    if not passed:
+        return OpenDecision(False, NOT_PASSED, threshold)
     if confirmed:
         return OpenDecision(True, "confirmed", threshold)
     ratio = growth(topic_posts, run_posts, evaluated_at, params.growth_baseline_days)

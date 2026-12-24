@@ -14,6 +14,11 @@ from trend_processor.processing.clustering import Cluster, Reducer, cluster_docu
 from trend_processor.processing.embedding import identity_of, to_binary
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
+from trend_processor.storage.cluster_cache import (
+    copy_clusters,
+    fingerprint,
+    remember,
+)
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     EligibleDocument,
@@ -100,7 +105,12 @@ class ClusterDocumentsStep:
         with connect(target) as client:
             db = client[target.database]
             documents = selected_documents(db, run_id, kept_only=True)
-            embeddings = load_matrix(db, documents, vector_key(identity.key, job_input.parameters.compose_recipe))
+            slot = vector_key(identity.key, params.compose_recipe)
+            key = fingerprint([document.id for document in documents], slot, params, job_input.evaluated_at.isoformat())
+            if self._settings.cluster_cache and (reused := copy_clusters(db, key, run_id)) is not None:
+                logger.info("clusters reused", extra={"run_id": run_id, "step": "CLUSTER_DOCUMENTS", "counts": reused})
+                return StepResult(reused, {"clusters_reused": True})
+            embeddings = load_matrix(db, documents, slot)
             context.checkpoint()
             started = time.perf_counter()
             log = {"run_id": run_id, "step": "CLUSTER_DOCUMENTS"}
@@ -129,8 +139,10 @@ class ClusterDocumentsStep:
             persist_cluster_map(db, run_id, documents, embeddings, result.labels,
                                 [cluster_row(cluster, documents) for cluster in result.clusters],
                                 seed=params.seed)
-        counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
-                  "outliers": sum(1 for label in result.labels if label < 0), **result.validity}
+            counts = {"documents_clustered": len(documents), "clusters": len(result.clusters),
+                      "outliers": sum(1 for label in result.labels if label < 0), **result.validity}
+            if self._settings.cluster_cache and result.clusters:
+                remember(db, key, run_id, counts)
         sizes = sorted((len(cluster.members) for cluster in result.clusters), reverse=True)
         outlier_share = counts["outliers"] / len(documents) if documents else 0.0
         largest_share = sizes[0] / len(documents) if sizes and documents else 0.0

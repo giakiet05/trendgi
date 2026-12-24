@@ -50,7 +50,7 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
 /** Why an unopened topic did or did not open a trend in one run; `growth` is null for topics that need none. */
-export interface TrendOpening { opens: boolean; reason: 'confirmed' | 'growing' | 'few_posts' | 'few_channels' | 'few_sources' | 'not_growing'; threshold: number; growth: number | null }
+export interface TrendOpening { opens: boolean; reason: 'confirmed' | 'growing' | 'few_posts' | 'few_channels' | 'few_sources' | 'not_passed' | 'not_growing'; threshold: number; growth: number | null }
 /** Why a source counts as down in one run: no successful crawl, or far fewer posts than usual. */
 export type OutageReason = 'NO_CRAWL' | 'LOW_VOLUME';
 /** Figures of a topic in one run; `trend_id` and `trend_status` are the trend the run left open or just ended. */

@@ -8,7 +8,7 @@ import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 /** Why a check was made. */
-const signalText: Record<string, string> = { CLUSTER_DROPPED: 'Its main cluster was dropped', SCHEDULED: 'Regular check', PENDING: 'The previous check was not sure' };
+const signalText: Record<string, string> = { CLUSTER_DROPPED: 'Its main cluster was dropped', SCHEDULED: 'Regular check', PENDING: 'The previous check was not sure', NEW_TOPIC: 'New topic', RETURNED: 'It came back after being taken down' };
 /** What each LLM answer means; codes come from the review step's two questions. */
 const answerText: Record<string, string> = {
   MORE_THAN_HALF: 'more than half on topic', THIRD_TO_HALF: 'a third to half on topic', UNDER_THIRD: 'under a third on topic',
@@ -27,7 +27,7 @@ export function likeliestAnswer(check: Pick<TopicCheck, 'probabilities'>): { ans
 /** Rows of the check history, newest first. */
 export function CheckRows({ checks }: { checks: TopicCheck[] }) {
   const t = useT();
-  if (!checks.length) return <Empty title="Not checked yet" description="A topic is checked in its second run, then regularly, and sooner when its cluster looks wrong."/>;
+  if (!checks.length) return <Empty title="Not checked yet" description="A topic is checked in the run that creates it, then in every run that still has posts for it."/>;
   return <div className="table-wrap"><table><thead><tr><th>{t('Run at')}</th><th>{t('Check')}</th><th>{t('Result')}</th><th>{t('LLM answer')}</th><th>{t('Why')}</th></tr></thead><tbody>
     {checks.map(check => {
       const best = likeliestAnswer(check);

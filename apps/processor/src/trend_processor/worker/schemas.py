@@ -136,8 +136,8 @@ class ReviewParameters(Closed):
     new_topic_runs: int = Field(default=4, ge=1, strict=True)
     # An older topic is checked every time its main cluster was dropped in this many runs in a row.
     dropped_runs: int = Field(default=4, ge=1, strict=True)
-    # Whatever happens to its clusters, a topic is checked in its second run and then once per this many runs.
-    recheck_runs: int = Field(default=8, ge=1, strict=True)
+    # Whatever happens to its clusters, a topic is checked in the run that creates it and then once per this many runs.
+    recheck_runs: int = Field(default=1, ge=1, strict=True)
     llm_sample_posts: int = Field(default=30, ge=5, le=100, strict=True)
     llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
     # Two topics are compared when their centered mean vectors are this alike or they held this share of posts in common.

@@ -127,6 +127,27 @@ def propose(centroid: np.ndarray, members: Set[str], candidates: Sequence[Candid
     return [overlapping, *(entry for entry in nearest if entry is not overlapping)][:limit]
 
 
+def propose_removed(centroid: np.ndarray, members: Set[str], removed: Sequence[CandidateTopic], min_shared: float, limit: int) -> list[Proposal]:
+    """Pick the topics taken down recently that a new cluster is probably made of.
+
+    Only shared documents count here: a new story close in meaning to one that was taken down must stay a new story.
+
+    Args:
+        centroid: Mean of the cluster's original vectors, L2-normalized.
+        members: Document IDs of the cluster.
+        removed: Topics taken down; `members` holds every document they had in the window.
+        min_shared: Share of the smaller of the two that both must hold.
+        limit: Topics to return at most.
+
+    Returns:
+        Proposals, best overlap first.
+    """
+
+    near = [entry for entry in propose(centroid, members, removed, len(removed)) if entry.shared and
+            max(entry.cluster_share, entry.topic_share) >= min_shared]
+    return sorted(near, key=lambda entry: (-entry.shared, -entry.topic_share, entry.topic_id))[:limit]
+
+
 def best_overlap(proposals: Sequence[Proposal]) -> Proposal | None:
     """Return the topic sharing most documents with the cluster, or None when no topic shares any."""
 

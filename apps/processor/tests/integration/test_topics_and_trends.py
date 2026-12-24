@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from dataclasses import replace
 from datetime import timedelta
 from uuid import uuid7
 
@@ -222,17 +223,17 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual(world.topic("bao")["matter"], "Chuyện bao")
 
     def test_a_failed_writer_is_caught_up_by_the_next_run(self) -> None:
-        """The run completes without content; the next one writes it."""
+        """The run completes without content or trend; the next one writes the topic, checks it and opens the trend."""
 
         world = self.world
         world.posts("vang", 45)
         world.model.fail_writer = True
         outcome = world.run()
         self.assertEqual(outcome.counts("ANALYZE_TOPICS")["topics_failed"], 1)
-        self.assertEqual((world.topic("vang")["matter"], len(world.trends(world.topic("vang")["_id"]))), (None, 1))
+        self.assertEqual((world.topic("vang")["matter"], len(world.trends(world.topic("vang")["_id"]))), (None, 0))
         world.model.fail_writer = False
         world.run(T + RUN)
-        self.assertEqual(world.topic("vang")["matter"], "Chuyện vang")
+        self.assertEqual((world.topic("vang")["matter"], len(world.trends(world.topic("vang")["_id"]))), ("Chuyện vang", 1))
 
     def test_human_decisions(self) -> None:
         """Hiding a topic ends its trend and skips the model; a dismissed trend stays dismissed and blocks a new one."""
@@ -264,27 +265,99 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual(self.db["trends"].count_documents({"namespace": "series-a"}), 1)
 
     def test_a_topic_off_its_matter_is_taken_down(self) -> None:
-        """Harry Kane: its second run finds mostly other posts, so the topic and its trend end and nothing joins it again."""
+        """A sound topic goes only after two bad runs in a row; its trend ends and the same posts never bring it back."""
 
         world = self.world
         world.posts("vang", 60)
         world.run()
         topic = world.topic("vang")
-        world.model.matter_share["vang"] = 0.2
+        world.on_matter(vang=0.2)
         writes = world.model.calls["write"]
-        outcome = world.run(T + RUN)
+        self.assertEqual(world.run(T + RUN).counts("REVIEW_TOPICS")["topics_watch"], 1)
+        self.assertEqual(world.trends(topic["_id"])[0]["status"], "EMERGING")
+        outcome = world.run(T + 2 * RUN)
         self.assertEqual((outcome.counts("REVIEW_TOPICS")["topics_removed"], world.model.calls["write"]), (1, writes))
         gone = self.db["topics"].find_one({"_id": topic["_id"]})
         self.assertEqual((gone["removed"]["reason"], gone["removed"]["into"], gone["lifecycle_status"], gone["name"]),
                          ("OFF_MATTER", None, "ARCHIVED", topic["name"]))
         trend = world.trends(topic["_id"])[0]
-        self.assertEqual((trend["status"], trend["end_reason"], trend["ended_at"]), ("ENDED", "TOPIC_REMOVED", T + RUN))
-        check = self.db["topic_checks"].find_one({"topic_id": topic["_id"]})
-        self.assertEqual((check["signals"], check["outcome"], check["probabilities"]["UNDER_THIRD"]), (["SCHEDULED"], "REMOVED", 0.95))
-        world.run(T + 2 * RUN)
-        self.assertEqual(self.db["topics"].find_one({"_id": topic["_id"]})["lifecycle_status"], "ARCHIVED")
-        self.assertEqual(self.db["topic_assignments"].count_documents({"topic_id": topic["_id"]}), 0)
+        self.assertEqual((trend["status"], trend["end_reason"], trend["ended_at"]), ("ENDED", "TOPIC_REMOVED", T + 2 * RUN))
+        check = self.db["topic_checks"].find_one({"topic_id": topic["_id"], "run_id": outcome.run_id})
+        self.assertEqual((check["signals"], check["outcome"], check["probabilities"]["UNDER_THIRD"]), (["PENDING", "SCHEDULED"], "REMOVED", 0.95))
+        match = world.run(T + 3 * RUN).counts("MATCH_TOPICS")
+        self.assertEqual((match["topics_created"], match["topics_returned"]), (0, 1))
+        self.assertEqual(world.topic("vang")["lifecycle_status"], "ARCHIVED")
         self.assertEqual(len(world.trends(topic["_id"])), 1)
+
+    def test_a_mixed_topic_never_trends_and_comes_back_once_it_is_clean(self) -> None:
+        """Binance: taken down in the run that made it, not made again from the same posts, and restored with its name."""
+
+        world = self.world
+        world.on_matter(vang=0.2)
+        world.posts("vang", 60)
+        born = world.run()
+        topic = world.topic("vang")
+        self.assertEqual((born.counts("ANALYZE_TOPICS")["topics_removed"], topic["removed"]["reason"], world.trends(topic["_id"])), (1, "OFF_MATTER", []))
+        writes = world.model.calls["write"]
+        again = world.run(T + RUN)
+        self.assertEqual((again.counts("MATCH_TOPICS")["topics_created"], again.counts("REVIEW_TOPICS")["topics_removed"]), (0, 1))
+        self.assertEqual((world.model.calls["write"], world.topic("vang")["_id"]), (writes, topic["_id"]))
+        check = self.db["topic_checks"].find_one({"topic_id": topic["_id"], "run_id": again.run_id})
+        self.assertEqual((check["signals"], check["outcome"]), (["RETURNED"], "REMOVED"))
+        world.on_matter()
+        world.posts("vang", 45, at=T + 2 * RUN, spread_hours=5)
+        world.run(T + 2 * RUN)
+        back = world.topic("vang")
+        self.assertEqual((back["_id"], back["name"], back.get("removed"), back["lifecycle_status"]), (topic["_id"], topic["name"], None, "ACTIVE"))
+        self.assertEqual([trend["started_at"] for trend in world.trends(back["_id"])], [T + 2 * RUN])
+
+    def test_another_story_is_not_held_back_by_a_removed_one(self) -> None:
+        """Only shared posts recall a topic: a new story of the same celebrity starts its own."""
+
+        world = self.world
+        world.on_matter(hauhoang_lyhon=0.2)
+        world.posts("hauhoang-lyhon", 45)
+        world.run()
+        world.posts("hauhoang-phim", 45, at=T + RUN, spread_hours=5)
+        match = world.run(T + RUN).counts("MATCH_TOPICS")
+        self.assertEqual((match["topics_created"], match["topics_returned"]), (1, 1))
+        self.assertEqual(len(world.trends(world.topic("hauhoang-phim")["_id"])), 1)
+
+    def test_a_trend_waits_for_a_passed_check(self) -> None:
+        """A topic big enough but only a third to half on its matter opens its trend in the first run it passes."""
+
+        world = self.world
+        world.on_matter(vang=0.4)
+        world.posts("vang", 60)
+        outcome = world.run()
+        topic = world.topic("vang")
+        row = self.db["topic_observations"].find_one({"topic_id": topic["_id"]})
+        self.assertEqual((row["opening"]["reason"], outcome.counts("DETECT_TRENDS")["topics_not_passed"], world.trends(topic["_id"])), ("not_passed", 1, []))
+        world.on_matter()
+        world.run(T + RUN)
+        self.assertEqual([trend["started_at"] for trend in world.trends(topic["_id"])], [T + RUN])
+
+    def test_a_series_reuses_the_clusters_of_another(self) -> None:
+        """With the lab switch on, equal input copies clusters and labels; other parameters cluster again."""
+
+        world = self.world
+        world.settings = replace(world.settings, cluster_cache=True)
+        world.posts("vang", 45)
+        world.posts("bao", 45)
+        first = world.run(topic_namespace="a")
+        second = world.run(topic_namespace="b")
+        self.assertEqual((first.steps["CLUSTER_DOCUMENTS"].output, second.steps["CLUSTER_DOCUMENTS"].output), ({}, {"clusters_reused": True}))
+        self.assertEqual(first.counts("CLUSTER_DOCUMENTS"), second.counts("CLUSTER_DOCUMENTS"))
+
+        def clusters(run_id: str) -> tuple[list, dict]:
+            """Return the clusters without the decision and the label of every post."""
+
+            rows = [{key: row[key] for key in ("label", "size", "centroid", "sample_document_ids", "sources", "identity_key")}
+                    for row in self.db["run_clusters"].find({"run_id": run_id}).sort("label", 1)]
+            return rows, {row["document_id"]: row["cluster_label"] for row in self.db["run_documents"].find({"run_id": run_id})}
+
+        self.assertEqual(clusters(first.run_id), clusters(second.run_id))
+        self.assertEqual(world.run(topic_namespace="c", min_samples=3).steps["CLUSTER_DOCUMENTS"].output, {})
 
     def test_a_doubtful_topic_is_asked_again(self) -> None:
         """An unsure answer and a failed call keep everything as it is until a later run gets a clear answer."""
@@ -292,16 +365,18 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world = self.world
         world.posts("vang", 60)
         world.run()
-        world.model.matter_share["vang"] = 0.5
+        world.on_matter(vang=0.5)
         self.assertEqual(world.run(T + RUN).counts("REVIEW_TOPICS")["topics_watch"], 1)
         self.assertEqual(world.topic("vang")["check"]["outcome"], "WATCH")
         world.model.fail_inspector = True
         world.posts("vang", 5, at=T + 2 * RUN, spread_hours=1)
         self.assertEqual(world.run(T + 2 * RUN).counts("REVIEW_TOPICS")["topics_check_failed"], 1)
-        world.model.fail_inspector, world.model.matter_share = False, {}
+        world.model.fail_inspector = False
+        world.on_matter()
         world.posts("vang", 5, at=T + 3 * RUN, spread_hours=1)
         self.assertEqual(world.run(T + 3 * RUN).counts("REVIEW_TOPICS")["topics_kept"], 1)
-        self.assertEqual(world.run(T + 4 * RUN).counts("REVIEW_TOPICS")["topics_checked"], 0)
+        self.assertEqual(world.run(T + 4 * RUN).counts("REVIEW_TOPICS")["topics_checked"], 1)
+        self.assertEqual(world.run(T + 5 * RUN, review={"recheck_runs": 8}).counts("REVIEW_TOPICS")["topics_checked"], 0)
         self.assertEqual([trend["status"] for trend in world.trends(world.topic("vang")["_id"])], ["FALLING"])
 
     def test_duplicates_are_merged_into_the_older_topic(self) -> None:
@@ -365,20 +440,27 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.posts("vang-ban2", 45)
         world.run()
         self.db["topics"].update_one({"_id": world.topic("vang")["_id"]}, {"$set": {"name_override": "Tên người đặt"}})
-        world.model.matter_share["vang"] = 0.1
+        world.on_matter(vang=0.1)
         review = world.run(T + RUN).counts("REVIEW_TOPICS")
         self.assertEqual((review["topics_checked"], review["topics_removed"], review["pairs_compared"]), (1, 0, 0))
         self.assertEqual(self.db["topics"].count_documents({"removed": {"$ne": None}}), 0)
 
     def history(self) -> str:
-        """Build two runs with a joined, a new, a merged and a taken-down topic and followed trends; return the ID of the second."""
+        """Build two runs with every kind of change: joined, new, merged, taken down, back and gone again, back for good.
+
+        Returns:
+            ID of the second run.
+        """
 
         world = self.world
         world.posts("vang", 45)
         world.posts("vang-ban2", 42)
         world.posts("vleague", 45)
+        world.posts("u17", 45)
+        world.posts("hauhoang-lyhon", 45)
+        world.on_matter(vleague=0.4, u17=0.2, hauhoang_lyhon=0.2)
         world.run()
-        world.model.matter_share["vleague"] = 0.2
+        world.on_matter(vleague=0.2, u17=0.2)
         world.posts("vang", 20, at=T + RUN, spread_hours=5)
         world.posts("bao", 45, at=T + RUN, spread_hours=5)
         run_id = str(uuid7())
@@ -390,7 +472,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
 
         world, run_id = self.world, self.history()
         expected = world.snapshot()
-        self.assertEqual({row["outcome"] for row in expected["topic_checks"].values()}, {"KEPT", "REMOVED", "MERGED"})
+        self.assertEqual({row["outcome"] for row in expected["topic_checks"].values() if row["run_id"] == run_id}, {"KEPT", "REMOVED", "MERGED"})
         world.run(T + RUN, run_id=run_id)
         self.assertEqual(world.snapshot(), expected)
         job = world.job(T + RUN)
