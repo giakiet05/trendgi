@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildLifecycleGeometry, sharedSpan } from '../src/lib/chart.ts';
+import { buildLifecycleGeometry, sharedSpan, phasesOfLatestPeriod } from '../src/lib/chart.ts';
 import { trendBadge } from '../src/lib/text.ts';
 
 describe('activity curve geometry', () => {
@@ -54,4 +54,13 @@ describe('trend badge', () => {
     assert.equal(trendBadge({ trend: null, ended_at: '2026-12-10T23:59:59Z' }, now).text, 'Đã kết thúc');
     assert.equal(trendBadge({ trend: null }, now).text, 'Đã kết thúc');
   });
+});
+
+test('the status steps only count what the latest hot period went through', () => {
+  const points = [
+    { at: '2026-10-01T00:00:00Z', status: 'RISING' }, { at: '2026-10-02T00:00:00Z', status: 'ENDED' }, { at: '2026-10-10T00:00:00Z', status: 'NONE' },
+    { at: '2026-10-20T00:00:00Z', status: 'EMERGING' }, { at: '2026-10-21T00:00:00Z', status: 'FALLING' },
+  ];
+  assert.deepEqual([...phasesOfLatestPeriod(points, [{ started_at: '2026-10-20T00:00:00Z' }, { started_at: '2026-10-01T00:00:00Z' }])], ['EMERGING', 'FALLING']);
+  assert.equal(phasesOfLatestPeriod(points, []).size, 0);
 });

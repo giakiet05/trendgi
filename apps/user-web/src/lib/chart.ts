@@ -38,6 +38,17 @@ export interface LifecycleGeometry {
   yOf: (posts: number) => number;
 }
 
+/**
+ * Statuses the latest hot period of a topic really went through; a trend can fall without ever having risen.
+ * @param points Points of the activity curve.
+ * @param periods Hot periods of the topic.
+ * @returns Set of statuses, empty when the topic never was a trend.
+ */
+export function phasesOfLatestPeriod(points: readonly { at: string; status: string }[], periods: readonly { started_at: string }[]): Set<string> {
+  const start = Math.max(...periods.map(period => Date.parse(period.started_at)));
+  return new Set(points.filter(point => Date.parse(point.at) >= start && point.status !== 'NONE').map(point => point.status));
+}
+
 /** Days both charts of a topic cover, as YYYY-MM-DD in Vietnam time, and the same span in milliseconds. */
 export interface ChartSpan { days: string[]; start: number; end: number }
 

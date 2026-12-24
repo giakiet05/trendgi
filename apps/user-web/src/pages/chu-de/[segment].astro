@@ -10,7 +10,7 @@ import LifecycleChart from '../../components/LifecycleChart.astro';
 import WindowBars from '../../components/WindowBars.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { TopicPage } from '../../lib/api.ts';
-import { sharedSpan } from '../../lib/chart.ts';
+import { phasesOfLatestPeriod, sharedSpan } from '../../lib/chart.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
@@ -68,6 +68,7 @@ const latest = periods.at(-1) ?? null;
 /** Both charts cover the same days. */
 const span = topic ? sharedSpan(topic.lifecycle ?? [], topic.daily ?? []) : null;
 const badge = topic && (topic.trend || latest) ? trendBadge(topic) : null;
+const seenSteps = phasesOfLatestPeriod(topic?.lifecycle ?? [], topic?.trends ?? []);
 const activeStep = lifecycleSteps.indexOf(topic?.trend?.status ?? 'ENDED');
 type DayEventItem = { text: string; major: boolean };
 type MergedTimelineEntry =
@@ -244,7 +245,7 @@ const riskValClass = topic?.risk === 'LOW' ? 'kpi-val-green' : topic?.risk === '
             </div>
             <ol class="lifecycle-stepper" aria-label="Tiến trình vòng đời xu hướng">
               {lifecycleSteps.map((step, idx) => (
-                <li class:list={['step', { done: idx < activeStep, current: idx === activeStep }]}>
+                <li class:list={['step', { done: idx < activeStep && seenSteps.has(step), current: idx === activeStep }]}>
                   <span class="step-dot" aria-hidden="true"></span>
                   <span class="step-label">{statusLabels[step]}</span>
                 </li>
