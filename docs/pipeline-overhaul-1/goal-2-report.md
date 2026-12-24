@@ -5,7 +5,7 @@
 ## Kết luận
 
 - **Chuỗi 59 run đạt cả năm mục tiêu**: 75,7% kỳ vọng, 11/12 sự kiện lớn có trend.
-- **Halloween vẫn bị bỏ sót**, cả 35 cụm. Đã có cách sửa thử tốt nhưng chưa đưa vào mã, chờ Kiệt quyết.
+- **Halloween bị bỏ sót trong chuỗi này**, cả 35 cụm. Đã sửa bằng luật "dịp có tên" và chạy lại, xem [phần bổ sung](#bổ-sung-luật-dịp-có-tên).
 - **Một số topic còn lẫn**: Binance, trốn trại A2 và Phó Đức Nam chỉ có khoảng một nửa số bài đúng chuyện.
 - **Đây là số của Gemma 4 31B, không phải của prod.** Prod vẫn dùng `gpt-6-luna`, chưa thử với prompt mới.
 
@@ -66,7 +66,7 @@ Các cụm có ít nhất một nửa số bài thuộc sự kiện, dạng "b�
 
 Số cụm hai chuỗi hơi khác nhau vì gom cụm chạy lại. Gemma coi Halloween là nhiều chuyện cùng chủ đề, vì mỗi bài kể một buổi tiệc hay một người khác nhau.
 
-**Cách sửa đã thử, chưa đưa vào mã:** thêm một đáp án cho chuyện có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. Trên 310 cụm nhãn nháp nó nhận 8/8 Halloween và 56/62 cụm chuyện thật, nhưng nhận nhầm 15/248 trong khi mốc cho phép là 12. Chi tiết: [REPORT-goal-2.md](../../experiments/pipeline-overhaul/prompts/REPORT-goal-2.md#halloween).
+**Cách sửa, đã đưa vào mã sau chuỗi này:** thêm một đáp án cho chuyện có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. Trên 310 cụm nhãn nháp nó nhận 8/8 Halloween và 56/62 cụm chuyện thật, nhưng nhận nhầm 15/248 trong khi mốc cho phép là 12. Chi tiết: [REPORT-goal-2.md](../../experiments/pipeline-overhaul/prompts/REPORT-goal-2.md#halloween).
 
 ## Bước review làm được gì
 
@@ -122,3 +122,49 @@ Số cụm hai chuỗi hơi khác nhau vì gom cụm chạy lại. Gemma coi Hal
 - **Hai topic sát ranh giới bị gỡ khi thử prompt** (áp thấp khoảng 35% bài đúng, Nha Trang khoảng 37%). Vẫn bật vì khôi phục được.
 - **Khôi phục một topic đã gộp nhiều tầng** chưa trả hết bài về đúng topic gốc.
 - Nhãn là nhãn nháp, Kiệt chưa duyệt.
+
+## Bổ sung: luật "dịp có tên"
+
+Câu chấm cụm có thêm đáp án `NAMED_OCCASION` cho lễ, giải đấu, bão, mùa show. Chuỗi `overhaul2-d-occasion` chạy cùng tham số, cùng model và cùng cụm với `overhaul2-c-gemma`; khác ở luật mới và prompt đặt tên mới.
+
+**Quyết định: giữ luật.** Halloween thành topic, không điểm nào tụt dưới mục tiêu.
+
+**Chuỗi dừng ở run 55/59** vì chạm mốc tự hủy 15,7 USD, và run 55 dừng trước bước cập nhật trend. Bảng dưới so 54 run đầu của cả hai chuỗi, chỉ tính trend mở trong 54 run đó.
+
+| 54 run đầu | Không có luật | Có luật |
+|---|---:|---:|
+| Kỳ vọng đạt | 50/68 = 73,5% | **52/69 = 75,4%** |
+| Halloween | 2/5 | **6/6** |
+| Binance | 3/6 | 1/6 |
+| Trend báo sai | 0/10 | 0/14 |
+| ARI, mọi bài | 0,831 | **0,863** |
+
+- Tính cả run 55 dở dang thì hai bên bằng nhau, 52/69: chuỗi cũ kịp mở trend bầu cử Mỹ ở run đó, chuỗi mới thì chưa kịp.
+- 52/69 vừa đúng mục tiêu, không dư. Bốn run cuối, nơi chuỗi cũ mở ba trend, chưa được kiểm với luật mới.
+- Không có vi phạm chủ đề phải tránh.
+
+### Halloween
+
+Topic có từ run 25, nối liền 31 run, trend mở ở run 28. Lúc 829 bài, khoảng 98% có từ khóa Halloween. Theo nhãn, 91% số bài đúng chuyện; phần còn lại chủ yếu là bán hoa, thời trang và Halloween nước ngoài. Nó không hút chuyện lớn nào khác.
+
+### Cái giá của luật
+
+Hai chuỗi có cùng 1.266 cụm. Trong 55 cụm bị quyết khác nhau, 29 là Halloween. Ba cụm lẫn được nhận thêm thành topic:
+
+| Topic | Bài có từ khóa | Chuyện gì xảy ra |
+|---|---:|---|
+| Harry Kane giành Quả bóng Vàng | 34–45% | Lẫn tin bóng đá. **Đã mở trend**, bị gỡ sau 9 run |
+| Concert Anh Trai Vượt Ngàn Chông Gai | 41–49% | Lẫn tin ca nhạc, 3 run rồi hết cụm, không mở trend |
+| Quán Nhà Haha, run 9 | Chưa đếm | Lúc đầu lẫn, về sau thành topic đúng |
+
+Bộ chấm tính trend Harry Kane là chuyện thật ngoài nhãn, nên "0 trend sai" đẹp hơn thực tế.
+
+### Binance mở đi mở lại
+
+Topic Binance bị gỡ rồi tạo lại ba lần, ra **bốn trend cùng tên "Binance bị hack"**. Nhiều khả năng không do luật mới:
+
+- Prompt của bước soát topic không đổi. Cùng 217 bài ở run 44, chuỗi cũ trả lời "một phần ba tới một nửa", chuỗi mới trả lời "dưới một phần ba".
+- Khác nhau ở câu mô tả chuyện của topic. Chuỗi cũ ghi "...và ảnh hưởng đến giá Bitcoin" nên tin giá Bitcoin được tính là đúng chuyện; chuỗi mới chỉ ghi vụ tấn công.
+- Đếm từ khóa thì 36–47% bài có chữ Binance, tức sát ngay mốc một phần ba.
+
+Gốc rễ là hệ thống không nhớ topic vừa bị gỡ, nên run sau tạo lại từ gần đúng những bài đó. Chưa sửa.

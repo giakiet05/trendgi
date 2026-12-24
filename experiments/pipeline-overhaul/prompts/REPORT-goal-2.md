@@ -72,7 +72,7 @@ Thử hai cách chỉ thêm một đáp án, giữ nguyên phần còn lại:
 - Trên đủ 310 cụm: luật chung nhận 56/62, 8/8 Halloween, nhầm 15/248; viết lại cả câu nhận 59/62, nhầm 20/248. Cả hai vượt mốc nhầm 12.
 - Một phần "nhầm" là chuyện thật ngoài bộ nhãn, như Liên Quân 10 tuổi và phạm nhân trốn trại A2.
 - Đếm từ khóa không thay được luật này: "bitcoin" có trong tới 98% bài của một cụm, "halloween" 74–91%.
-- **Chưa đưa vào mã.** Bộ thử chưa có Tết, bão hay giải đấu lớn nên chưa biết luật chung đúng tới đâu với các loại đó.
+- **Đã đưa luật chung vào mã** (`cluster-judge-v2`) và giữ lại sau chuỗi `overhaul2-d-occasion`, xem [kết quả](../../../docs/pipeline-overhaul-1/goal-2-report.md#bổ-sung-luật-dịp-có-tên). Bộ thử chưa có Tết, bão hay giải đấu lớn nên chưa biết luật chung đúng tới đâu với các loại đó.
 
 Nguyên văn đáp án của luật chung:
 
