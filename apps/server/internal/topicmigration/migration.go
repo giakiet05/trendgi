@@ -176,7 +176,7 @@ func archiveTopics(ctx context.Context, database *mongo.Database, report *Report
 	if err != nil {
 		return err
 	}
-	defer cursor.Close(ctx)
+	defer func() { _ = cursor.Close(ctx) }()
 	for cursor.Next(ctx) {
 		var topic topicRow
 		if err := cursor.Decode(&topic); err != nil {
@@ -324,7 +324,7 @@ func archiveTrends(ctx context.Context, database *mongo.Database, report *Report
 	if err != nil {
 		return err
 	}
-	defer cursor.Close(ctx)
+	defer func() { _ = cursor.Close(ctx) }()
 	for cursor.Next(ctx) {
 		var row trendRow
 		if err := cursor.Decode(&row); err != nil {
