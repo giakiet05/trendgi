@@ -1,0 +1,49 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="MATCH_TOPICS xong, LLM đang bật\n(LLM tắt thì bỏ qua cả bước này)", fillcolor="#f1f5f9", color="#64748b"]
+  sign [label="A1. CODE: TÌM DẤU HIỆU SAI CỦA TỪNG TOPIC\l- Cụm chứa nhiều bài nhất của topic bị MATCH_TOPICS bỏ qua,\l  vì LLM thấy cụm đó không phải một chuyện\l  (topic mới: 1 run, topic cũ: 4 run liền)\l- Bài hiện tại lệch xa các bài neo lúc topic ra đời\lBỏ qua topic người dùng đã sửa tay\l"]
+  judge [label="A3. LLM CHẤM (DECISIONS API, 1 lời gọi)\nĐọc danh tính gốc và 30 bài ngẫu nhiên, trả lời:\n- Bao nhiêu bài nói đúng chuyện gốc?\n(gần hết, quá nửa, dưới nửa)", fillcolor="#fed7aa", color="#ea580c"]
+  archive [label="LƯU TRỮ TOPIC\nĐóng trend, không nhận thêm bài.\nLưu lý do, hoàn tác được trên admin", fillcolor="#e2e8f0", color="#64748b"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  suspect [label="A2. Có ít nhất\nmột dấu hiệu?"]
+  bad [label="A4. LLM chắc ít nhất 70%\nlà dưới nửa số bài\nđúng chuyện gốc?"]
+  good [label="A5. LLM chắc ít nhất 70%\nlà từ quá nửa trở lên?"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
+  keep [label="GIỮ TOPIC\nNhận bài như bình thường"]
+  hold [label="GIỮ NHƯNG THEO DÕI\nTạm ngừng nhận bài lẻ,\nrun sau hỏi lại"]
+
+  start -> sign -> suspect
+  suspect -> keep [label="  Không"]
+  suspect -> judge [label="  Có"]
+  judge -> bad
+  bad -> archive [label="  Có"]
+  bad -> good [label="  Không"]
+  good -> keep [label="  Có"]
+  good -> hold [label="  Không"]
+
+  all [label="ĐÃ XÉT HẾT MỌI TOPIC\nTopic bị lưu trữ không đi tiếp", fillcolor="#f1f5f9", color="#64748b"]
+  pair [label="B1. CODE: TÌM CẶP TOPIC GIỐNG NHAU\l- Độ giống từ khoảng 0,9 trở lên, hoặc chung nhiều bài\l- Bỏ qua cặp LLM đã nói là khác chuyện\l- Bỏ qua topic người dùng đã sửa tay\l", fillcolor="#bfdbfe", color="#2563eb"]
+  compare [label="B3. LLM CHẤM (DECISIONS API, 1 lời gọi mỗi cặp)\nĐọc danh tính gốc và bài mẫu của hai topic, trả lời:\n- Hai topic có cùng một chuyện không?", fillcolor="#fed7aa", color="#ea580c"]
+  found [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B2. Có cặp nào?"]
+  same [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B4. LLM chắc ít nhất 70%\nlà cùng một chuyện?"]
+  merge [label="GỘP VÀO TOPIC CŨ HƠN\nChuyển bài và diễn biến sang,\ngiữ trend mở sớm hơn, link cũ dẫn về.\nHoàn tác được trên admin"]
+  apart [label="ĐỂ RIÊNG\nGhi nhớ để không hỏi lại", fillcolor="#e2e8f0", color="#64748b"]
+  next [label="Sang ANALYZE_TOPICS", fillcolor="#f1f5f9", color="#64748b"]
+
+  archive -> all
+  keep -> all
+  hold -> all
+  all -> pair -> found
+  found -> compare [label="  Có"]
+  found -> next [label="  Không"]
+  compare -> same
+  same -> merge [label="  Có"]
+  same -> apart [label="  Không"]
+  merge -> next
+  apart -> next
+}
