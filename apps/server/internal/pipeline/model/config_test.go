@@ -250,6 +250,11 @@ func TestWorkerInputMatchesTheClosedSchema(t *testing.T) {
 			t.Errorf("missing %s: %s", want, encoded)
 		}
 	}
+	old := DefaultProcessingParameters()
+	old.Review, old.Trend.EmergingRuns = ReviewParameters{}, 0
+	if encoded, err := json.Marshal(old); err != nil || strings.Contains(string(encoded), "review\":") || strings.Contains(string(encoded), "emerging") {
+		t.Errorf("rules missing in an old snapshot are left to the worker: %s, %v", encoded, err)
+	}
 	for _, unset := range []string{"topic_namespace", "embedding_profile", "compose_recipe", "data_sources"} {
 		if strings.Contains(string(encoded), unset) {
 			t.Errorf("unset %s must be omitted: %s", unset, encoded)

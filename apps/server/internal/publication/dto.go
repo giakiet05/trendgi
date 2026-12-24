@@ -74,7 +74,7 @@ type PublicLifecyclePoint struct {
 	At string `json:"at"`
 	// Posts counts the posts of the 24 hours before At.
 	Posts int64 `json:"posts"`
-	// Status is RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise.
+	// Status is EMERGING, RISING or FALLING while a trend was open, ENDED in the run that closed it, NONE otherwise.
 	Status string `json:"status"`
 }
 
@@ -166,7 +166,6 @@ type PublicComment struct {
 type PublicTopic struct {
 	PublicTopicCard
 	CreatedAt   string                 `json:"created_at"`
-	KeyEvents   []string               `json:"key_events"`
 	Timeline    []PublicTimelineStep   `json:"timeline"`
 	StoryEvents []PublicStoryEvent     `json:"story_events"`
 	Entities    []string               `json:"entities"`

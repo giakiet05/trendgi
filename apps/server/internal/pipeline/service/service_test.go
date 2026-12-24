@@ -649,7 +649,7 @@ func (h *harness) drive(id string) (model.PipelineRun, map[model.StepName]model.
 
 // processingStepNames is the expected Processing stage order.
 var processingStepNames = []model.StepName{model.StepSelectDocuments, model.StepEmbedDocuments, model.StepFilterOffQuery,
-	model.StepClusterDocuments, model.StepMatchTopics, model.StepAnalyzeTopics, model.StepDetectTrends, model.StepUpdateTrends}
+	model.StepClusterDocuments, model.StepMatchTopics, model.StepReviewTopics, model.StepAnalyzeTopics, model.StepDetectTrends, model.StepUpdateTrends}
 
 func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 	params := processingParameters()
@@ -695,7 +695,7 @@ func TestEvaluateRunsProcessingWithSealedTimeAndSnapshot(t *testing.T) {
 func TestIngestAppendsProcessingWhenEnabled(t *testing.T) {
 	h := newHarnessWith(t, processingParameters())
 	run := h.create(model.KindIngest, nil)
-	if len(run.Steps) != 12 || run.Parameters == nil {
+	if len(run.Steps) != 13 || run.Parameters == nil {
 		t.Fatalf("steps = %d parameters = %v", len(run.Steps), run.Parameters)
 	}
 	finished, inputs := h.drive(run.ID)

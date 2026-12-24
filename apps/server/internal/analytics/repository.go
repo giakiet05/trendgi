@@ -42,6 +42,8 @@ type Repository struct {
 	observations      *mongo.Collection
 	comments          *mongo.Collection
 	actions           *mongo.Collection
+	checks            *mongo.Collection
+	runDocuments      *mongo.Collection
 	analyses          *mongo.Collection
 	// now is the clock for manual actions; tests replace it.
 	now func() time.Time
@@ -60,6 +62,7 @@ func NewRepository(database *mongo.Database) (*Repository, error) {
 		trends:      database.Collection("trends"),
 		documents:   database.Collection("item_documents"), items: database.Collection("content_items"),
 		observations: database.Collection("item_observations"), comments: database.Collection("item_comments"), actions: database.Collection(ManualActionsCollection),
+		checks: database.Collection("topic_checks"), runDocuments: database.Collection("run_documents"),
 		analyses: database.Collection(TopicAnalysesCollection),
 		now:      func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		newID:    newActionID,
@@ -94,6 +97,7 @@ type storedTopic struct {
 	Analysis                  *storedAnalysis    `bson:"analysis"`
 	Events                    []storedStoryEvent `bson:"events"`
 	Hidden                    *storedHidden      `bson:"hidden"`
+	Removed                   *storedRemoval     `bson:"removed"`
 	ReanalyzeRequestedAt      *time.Time         `bson:"reanalyze_requested_at"`
 	EmbeddingModel            *string            `bson:"embedding_model"`
 	Engagement                *storedEngagement  `bson:"engagement"`
@@ -173,7 +177,6 @@ func engagementSummary(stored *storedEngagement, itemOf map[string]string) *Enga
 
 type storedAnalysis struct {
 	Summary       *string  `bson:"summary"`
-	KeyPoints     []string `bson:"key_points"`
 	Entities      []string `bson:"entities"`
 	SelectedPosts []struct {
 		DocumentID   string `bson:"document_id"`
@@ -327,7 +330,7 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 		}
 	}
 	if requestedTrend != "" {
-		if byTrend[requestedTrend], err = r.trendObservations(ctx, topicID, requestedTrend); err != nil {
+		if byTrend[requestedTrend], err = r.trendObservations(ctx, requestedTrend); err != nil {
 			return snapshot, err
 		}
 	}
@@ -400,7 +403,7 @@ func topicView(topic storedTopic, itemOf map[string]string) Topic {
 		SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf),
 		AnchorIDs:         memberItems(topic.AnchorDocumentIDs, len(topic.AnchorDocumentIDs), itemOf),
 		Observations:      []TopicObservation{}, Analysis: topicAnalysis(topic.Analysis, itemOf), Events: storyEvents(topic.Events),
-		Hidden: topicHidden(topic.Hidden), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
+		Hidden: topicHidden(topic.Hidden), Removed: topicRemoval(topic.Removed), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
 		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{}}
 }
 
@@ -513,10 +516,10 @@ func (r *Repository) latestObservations(ctx context.Context, topicIDs []string, 
 	return rows, nil
 }
 
-// trendObservations loads the observations of one trend, oldest first.
-func (r *Repository) trendObservations(ctx context.Context, topicID, trendID string) ([]TopicObservation, error) {
+// trendObservations loads the observations of one trend, oldest first, also those from before its topic was merged.
+func (r *Repository) trendObservations(ctx context.Context, trendID string) ([]TopicObservation, error) {
 	var rows []storedObservation
-	if err := r.find(ctx, r.topicObservations, bson.M{"topic_id": topicID, "trend_id": trendID, "posts_24h": currentRow},
+	if err := r.find(ctx, r.topicObservations, bson.M{"trend_id": trendID, "posts_24h": currentRow},
 		options.Find().SetSort(bson.D{{Key: "observed_at", Value: -1}}).SetLimit(maxDetailObservations), &rows, "trend observations"); err != nil {
 		return nil, err
 	}
@@ -761,7 +764,7 @@ func topicAnalysis(stored *storedAnalysis, itemOf map[string]string) *TopicAnaly
 			selected = append(selected, SelectedPost{ItemID: itemID, Source: post.Source, DisplayTitle: post.DisplayTitle})
 		}
 	}
-	return &TopicAnalysis{Summary: stored.Summary, KeyPoints: orEmpty(stored.KeyPoints), Entities: orEmpty(stored.Entities), SelectedPosts: selected,
+	return &TopicAnalysis{Summary: stored.Summary, Entities: orEmpty(stored.Entities), SelectedPosts: selected,
 		Development: stored.Development, Marketing: audienceGuidance(stored.Marketing), SocialManagement: audienceGuidance(stored.SocialManagement),
 		Sentiment: stored.Sentiment, Risk: stored.Risk, ReviewStatus: stored.ReviewStatus, Model: stored.Model, AnalyzedAt: format(stored.AnalyzedAt)}
 }
@@ -1087,7 +1090,6 @@ func (r *Repository) ListTopicAnalyses(ctx context.Context, topicID string) ([]T
 		}
 		analysis := stored.TopicAnalysisRecord
 		analysis.EvaluatedAt = format(stored.EvaluatedAt)
-		analysis.KeyPoints = orEmpty(analysis.KeyPoints)
 		analyses = append(analyses, analysis)
 	}
 	if err := cursor.Err(); err != nil {

@@ -25,6 +25,8 @@ type Store interface {
 	SetTopicDomain(context.Context, string, *TopicDomain) (*TopicDomainOverride, error)
 	HideTopic(context.Context, string, HideReason, string) (*TopicHidden, error)
 	UnhideTopic(context.Context, string) error
+	ReinstateTopic(context.Context, string) error
+	ListTopicChecks(context.Context, string) ([]TopicCheck, error)
 	DismissTrend(context.Context, string, DismissReason, string) (TrendDismissalUpdate, error)
 	RestoreTrend(context.Context, string) (TrendDismissalUpdate, error)
 	SetTrendLabel(context.Context, string, *TrendLabelValue, string) (*TrendLabel, error)
@@ -105,6 +107,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.PATCH("/topics/:id/domain", h.UpdateTopicDomain)
 	group.POST("/topics/:id/hide", h.HideTopic)
 	group.POST("/topics/:id/unhide", h.UnhideTopic)
+	group.POST("/topics/:id/reinstate", h.ReinstateTopic)
+	group.GET("/topics/:id/checks", h.ListTopicChecks)
 	group.POST("/trends/:id/dismiss", h.DismissTrend)
 	group.POST("/trends/:id/restore", h.RestoreTrend)
 	group.PUT("/trends/:id/label", h.LabelTrend)

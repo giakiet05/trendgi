@@ -19,15 +19,32 @@ type MatchingParameters struct {
 	LooseMinMargin     float64 `bson:"loose_min_margin" json:"loose_min_margin"`
 }
 
+// ReviewParameters are the rules of REVIEW_TOPICS: which topics and pairs the LLM checks again after matching.
+type ReviewParameters struct {
+	// CheckMatter and MergeDuplicates are "on" or "off".
+	CheckMatter     string `bson:"check_matter" json:"check_matter"`
+	MergeDuplicates string `bson:"merge_duplicates" json:"merge_duplicates"`
+	NewTopicRuns    int64  `bson:"new_topic_runs" json:"new_topic_runs"`
+	DroppedRuns     int64  `bson:"dropped_runs" json:"dropped_runs"`
+	RecheckRuns     int64  `bson:"recheck_runs" json:"recheck_runs"`
+	LLMSamplePosts  int64  `bson:"llm_sample_posts" json:"llm_sample_posts"`
+	// LLMMinProbability is needed to take a topic down, to clear it and to merge a pair.
+	LLMMinProbability float64 `bson:"llm_min_probability" json:"llm_min_probability"`
+	PairMinSimilarity float64 `bson:"pair_min_similarity" json:"pair_min_similarity"`
+	PairMinShared     float64 `bson:"pair_min_shared" json:"pair_min_shared"`
+}
+
 // TrendParameters are the rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers the 24 hours before T.
 type TrendParameters struct {
-	OpenMinPosts          int64   `bson:"open_min_posts" json:"open_min_posts"`
-	OpenMinChannels       int64   `bson:"open_min_channels" json:"open_min_channels"`
-	OpenMinSources        int64   `bson:"open_min_sources" json:"open_min_sources"`
-	UnconfirmedMinGrowth  float64 `bson:"unconfirmed_min_growth" json:"unconfirmed_min_growth"`
-	GrowthBaselineDays    int64   `bson:"growth_baseline_days" json:"growth_baseline_days"`
-	CloseBelowPosts       int64   `bson:"close_below_posts" json:"close_below_posts"`
-	CloseAfterRuns        int64   `bson:"close_after_runs" json:"close_after_runs"`
+	OpenMinPosts         int64   `bson:"open_min_posts" json:"open_min_posts"`
+	OpenMinChannels      int64   `bson:"open_min_channels" json:"open_min_channels"`
+	OpenMinSources       int64   `bson:"open_min_sources" json:"open_min_sources"`
+	UnconfirmedMinGrowth float64 `bson:"unconfirmed_min_growth" json:"unconfirmed_min_growth"`
+	GrowthBaselineDays   int64   `bson:"growth_baseline_days" json:"growth_baseline_days"`
+	CloseBelowPosts      int64   `bson:"close_below_posts" json:"close_below_posts"`
+	CloseAfterRuns       int64   `bson:"close_after_runs" json:"close_after_runs"`
+	// EmergingRuns is how many runs a new trend stays EMERGING; the worker default applies when a snapshot has none.
+	EmergingRuns          int64   `bson:"emerging_runs,omitempty" json:"emerging_runs,omitempty"`
 	DirectionMinChange    float64 `bson:"direction_min_change" json:"direction_min_change"`
 	OutageAfterHours      int64   `bson:"outage_after_hours" json:"outage_after_hours"`
 	OutageMaxVolumeRatio  float64 `bson:"outage_max_volume_ratio" json:"outage_max_volume_ratio"`
@@ -62,7 +79,9 @@ type ProcessingParameters struct {
 	BurstAlpha             float64            `bson:"burst_alpha" json:"burst_alpha"`
 	BurstWindowHours       int64              `bson:"burst_window_hours" json:"burst_window_hours"`
 	Matching               MatchingParameters `bson:"matching" json:"matching"`
-	Trend                  TrendParameters    `bson:"trend" json:"trend"`
+	// Review is left out of snapshots written before REVIEW_TOPICS existed; the worker then applies its defaults.
+	Review ReviewParameters `bson:"review,omitempty" json:"review,omitzero"`
+	Trend  TrendParameters  `bson:"trend" json:"trend"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
@@ -83,8 +102,10 @@ func DefaultProcessingParameters() ProcessingParameters {
 		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
 		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05},
+		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 8, LLMSamplePosts: 30,
+			LLMMinProbability: 0.70, PairMinSimilarity: 0.85, PairMinShared: 0.30},
 		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
-			GrowthBaselineDays: 3, CloseBelowPosts: 20, CloseAfterRuns: 8, DirectionMinChange: 0.10, OutageAfterHours: 12,
+			GrowthBaselineDays: 3, CloseBelowPosts: 20, CloseAfterRuns: 8, EmergingRuns: 4, DirectionMinChange: 0.10, OutageAfterHours: 12,
 			OutageMaxVolumeRatio: 0.30, OutageBaselineDays: 6, OutageIgnoreAfterDays: 7, OutagePostsDiscount: 5, OutageMinOpenPosts: 30},
 		KeywordReviewMode: "MANUAL",
 	}
@@ -93,6 +114,17 @@ func DefaultProcessingParameters() ProcessingParameters {
 // IsRetired reports a snapshot written before the pipeline overhaul; its remaining values describe rules that no
 // longer exist, so it can neither run again nor be shown as current parameters.
 func (p ProcessingParameters) IsRetired() bool { return p.Matching.CandidateTopics == 0 }
+
+// WithReviewDefaults fills the rules added after a configuration was stored, so the form shows and saves real values.
+func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) ProcessingParameters {
+	if p.Review == (ReviewParameters{}) {
+		p.Review = defaults.Review
+	}
+	if p.Trend.EmergingRuns == 0 {
+		p.Trend.EmergingRuns = defaults.Trend.EmergingRuns
+	}
+	return p
+}
 
 // UpgradeRetiredParameters replaces a pre-overhaul configuration with the current defaults, keeping the choices whose
 // meaning did not change: sources, discovery scope, encoder, compose recipe and keyword review.

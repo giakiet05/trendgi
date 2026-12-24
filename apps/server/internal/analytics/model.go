@@ -105,6 +105,8 @@ type Topic struct {
 	Events []StoryEvent `json:"events"`
 	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
 	Hidden *TopicHidden `json:"hidden"`
+	// Removed is set when REVIEW_TOPICS took the topic down or merged it into another one.
+	Removed *TopicRemoval `json:"removed"`
 	// ReanalyzeRequestedAt is set while a user's reanalysis request waits for the next run.
 	ReanalyzeRequestedAt *string `json:"reanalyze_requested_at"`
 	// EmbeddingModel is the readable `model@revision` whose vectors the topic's centroid uses (plan v0.8 3.18).
@@ -120,7 +122,6 @@ type Topic struct {
 // TopicAnalysis is the latest content of a topic. The labels carry no probability: the dashboard shows words only.
 type TopicAnalysis struct {
 	Summary       *string        `json:"summary"`
-	KeyPoints     []string       `json:"key_points"`
 	Entities      []string       `json:"entities"`
 	SelectedPosts []SelectedPost `json:"selected_posts"`
 	// Development is one sentence on the latest development, shown under the name.
@@ -198,14 +199,14 @@ type Trend struct {
 	Domain    *string `json:"domain"`
 	Sentiment *string `json:"sentiment"`
 	Risk      *string `json:"risk"`
-	// Status is RISING, FALLING, ENDED or DISMISSED.
+	// Status is EMERGING, RISING, FALLING, ENDED or DISMISSED.
 	Status    string `json:"status"`
 	StartedAt string `json:"started_at"`
 	UpdatedAt string `json:"updated_at"`
 	// ObservedAt is the evaluation time of the last run that updated the trend.
 	ObservedAt *string `json:"observed_at"`
 	EndedAt    *string `json:"ended_at"`
-	// EndReason is COOLED_DOWN or TOPIC_HIDDEN; OpenReason is `confirmed` or `growing`.
+	// EndReason is COOLED_DOWN, TOPIC_HIDDEN, TOPIC_REMOVED or TOPIC_MERGED; OpenReason is `confirmed` or `growing`.
 	EndReason        *string          `json:"end_reason"`
 	OpenReason       *string          `json:"open_reason"`
 	OpenThreshold    *int64           `json:"open_threshold"`
@@ -414,6 +415,8 @@ const (
 	ActionRestore ActionKind = "restore"
 	// ActionLabel sets or clears a trend label.
 	ActionLabel ActionKind = "label"
+	// ActionReinstate brings back a topic REVIEW_TOPICS took down or merged.
+	ActionReinstate ActionKind = "reinstate"
 )
 
 // TopicHidden records that a user hid a topic; the Processor and dashboard skip hidden topics.
@@ -492,14 +495,13 @@ type TopicAnalysisRecord struct {
 	RunID       string `json:"run_id" bson:"run_id"`
 	EvaluatedAt string `json:"evaluated_at" bson:"-"`
 	// Reason is why the topic was analyzed: "new", "members changed", "model changed" or "requested".
-	Reason      string   `json:"reason" bson:"reason"`
-	MemberCount int64    `json:"member_count" bson:"member_count"`
-	Name        *string  `json:"name" bson:"name"`
-	Summary     *string  `json:"summary" bson:"summary"`
-	KeyPoints   []string `json:"key_points" bson:"key_points"`
-	Domain      *string  `json:"domain" bson:"domain"`
-	Development *string  `json:"development" bson:"development"`
-	Sentiment   *string  `json:"sentiment" bson:"sentiment"`
-	Risk        *string  `json:"risk" bson:"risk"`
-	Model       *string  `json:"model" bson:"model"`
+	Reason      string  `json:"reason" bson:"reason"`
+	MemberCount int64   `json:"member_count" bson:"member_count"`
+	Name        *string `json:"name" bson:"name"`
+	Summary     *string `json:"summary" bson:"summary"`
+	Domain      *string `json:"domain" bson:"domain"`
+	Development *string `json:"development" bson:"development"`
+	Sentiment   *string `json:"sentiment" bson:"sentiment"`
+	Risk        *string `json:"risk" bson:"risk"`
+	Model       *string `json:"model" bson:"model"`
 }

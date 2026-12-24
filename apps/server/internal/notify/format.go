@@ -94,7 +94,7 @@ func FormatDigestMessage(summary DigestSummary, timezone, publicURL string) Mess
 	fmt.Fprintf(&b, "- Active live topics: %d\n\n", summary.ActiveTopics)
 
 	b.WriteString("Trends\n")
-	fmt.Fprintf(&b, "- Open trends: %d (RISING: %d, FALLING: %d)\n", summary.OpenTrends, summary.RisingTrends, summary.FallingTrends)
+	fmt.Fprintf(&b, "- Open trends: %d (EMERGING: %d, RISING: %d, FALLING: %d)\n", summary.OpenTrends, summary.EmergingTrends, summary.RisingTrends, summary.FallingTrends)
 	for i, trend := range summary.TopTrends {
 		fmt.Fprintf(&b, "  %d. [%s, %s posts in 24h] %s\n", i+1, trend.Status, formatInt(trend.Posts24h), truncateRunes(trend.Title, 100))
 	}

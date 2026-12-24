@@ -89,9 +89,9 @@ func newFixture() *fakeStore {
 	vang := topic("aaaa1111-0000-5000-8000-000000000001", "Giá vàng nhẫn lập đỉnh")
 	vang.Domain, vang.Subject = ptr("ECONOMY"), ptr("vàng nhẫn")
 	mua := topic("bbbb2222-0000-5000-8000-000000000002", "Mưa lớn gây ngập TP.HCM")
-	mua.Development, mua.KeyPoints, mua.Sentiment = ptr("Mưa trở lại giờ tan tầm"), []string{"Ngập ở Bình Thạnh"}, ptr("NEGATIVE")
+	mua.Development, mua.Sentiment = ptr("Mưa trở lại giờ tan tầm"), ptr("NEGATIVE")
 	mua.Entities = []string{"Bình Thạnh", "Nguyễn Văn A"}
-	mua.Events = []StoryEventRecord{{Date: ptr("2026-12-04"), Text: "Triều cường đạt đỉnh", Major: true, FirstSeenAt: evaluatedAt}}
+	mua.Events = []StoryEventRecord{{Date: ptr("2026-12-04"), Text: "Triều cường đạt đỉnh, ngập ở Bình Thạnh", Major: true, FirstSeenAt: evaluatedAt}}
 	mua.Guidance = &PublicGuidance{Marketing: &PublicAudienceGuidance{Stance: ptr("AVOID"), Actions: []string{"Tạm hoãn bài quảng cáo"}}}
 	mua.Dynamics = &PublicDynamics{Posts: 412, SourceShares: map[string]float64{"news": 1}, Windows: []PublicDynamicsWindow{}}
 	risky := topic("cccc3333-0000-5000-8000-000000000003", "Tai nạn liên hoàn trên cao tốc")
@@ -315,12 +315,23 @@ func TestTopicPage(t *testing.T) {
 			t.Errorf("Topic(%q) = %v, want not found", short, err)
 		}
 	}
-	vang := store.topics[0]
+	vang, quietID := store.topics[0], store.topics[4].ID
 	store.topics[1].AbsorbedInto = ptr(vang.ID)
 	service.invalidate()
 	redirect, err := service.Topic(ctx, "bbbb2222")
 	if err != nil || redirect.RedirectTo == nil || redirect.RedirectTo.ShortID != "aaaa1111" {
 		t.Fatalf("absorbed topic = %+v, %v", redirect.RedirectTo, err)
+	}
+	// The survivor was merged later itself: old links go to the end of the chain, and a loop is not followed forever.
+	store.topics[0].AbsorbedInto = ptr(quietID)
+	service.invalidate()
+	if redirect, err = service.Topic(ctx, "bbbb2222"); err != nil || redirect.RedirectTo == nil || redirect.RedirectTo.ShortID != ShortID(quietID) {
+		t.Fatalf("chain = %+v, %v", redirect.RedirectTo, err)
+	}
+	store.topics[0].AbsorbedInto = ptr(store.topics[1].ID)
+	service.invalidate()
+	if _, err = service.Topic(ctx, "bbbb2222"); !errors.Is(err, ErrTopicNotFound) {
+		t.Fatalf("loop = %v", err)
 	}
 }
 
@@ -385,7 +396,7 @@ func TestStorageErrorsPropagate(t *testing.T) {
 var allowedKeys = map[string]bool{
 	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true, "items_24h": true,
 	"sources": true, "trend": true, "trends": true, "status": true, "development": true, "summary": true, "last_seen_at": true,
-	"created_at": true, "key_events": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "number": true, "started_at": true,
+	"created_at": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "number": true, "started_at": true,
 	"peak_at": true, "peak_posts": true, "ended_at": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,

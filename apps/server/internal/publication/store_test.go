@@ -48,7 +48,7 @@ func TestMongoStore(t *testing.T) {
 	insert("topics",
 		bson.M{"_id": "live-active", "namespace": nil, "name": "Giá vàng", "subject": "vàng", "matter": "giá vàng trong nước", "domain": "ECONOMY", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
 			"sources": bson.M{"news": int32(3)}, "representative_document_ids": bson.A{"doc-1"}, "anchor_document_ids": bson.A{"doc-2"},
-			"analysis": bson.M{"summary": "Tóm tắt", "key_points": bson.A{"Ý chính"}, "development": "Diễn biến", "entities": bson.A{"SJC"}, "risk": "HIGH", "sentiment": "NEUTRAL",
+			"analysis": bson.M{"summary": "Tóm tắt", "development": "Diễn biến", "entities": bson.A{"SJC"}, "risk": "HIGH", "sentiment": "NEUTRAL",
 				"marketing": bson.M{"stance": "RIDE", "rationale": "Vì", "actions": bson.A{"Làm"}}, "social_management": bson.M{"stance": "WATCH", "actions": nil},
 				"selected_posts": bson.A{bson.M{"document_id": "doc-2", "source": "tiktok", "display_title": "Tiêu đề"}}},
 			"events":          bson.A{bson.M{"date": "2026-12-05", "text": "Lập đỉnh", "major": true, "first_seen_at": t1}, bson.M{"text": " "}},

@@ -41,11 +41,13 @@ type ListItem struct {
 	Sources    map[string]int64 `bson:"sources" json:"sources"`
 	Engagement *ListEngagement  `bson:"engagement" json:"engagement,omitempty"`
 	// Confirmed, Archived, Hidden, OpenTrendID and Sparkline describe topics only.
-	Confirmed   *bool       `bson:"confirmed" json:"confirmed,omitempty"`
-	Archived    *bool       `bson:"archived" json:"archived,omitempty"`
-	Hidden      *ListHidden `bson:"hidden" json:"hidden,omitempty"`
-	OpenTrendID string      `bson:"open_trend_id" json:"open_trend_id,omitempty"`
-	Sparkline   []int64     `bson:"-" json:"sparkline,omitempty"`
+	Confirmed *bool       `bson:"confirmed" json:"confirmed,omitempty"`
+	Archived  *bool       `bson:"archived" json:"archived,omitempty"`
+	Hidden    *ListHidden `bson:"hidden" json:"hidden,omitempty"`
+	// Removed is OFF_MATTER or DUPLICATE when REVIEW_TOPICS took the topic down.
+	Removed     *string `bson:"removed" json:"removed,omitempty"`
+	OpenTrendID string  `bson:"open_trend_id" json:"open_trend_id,omitempty"`
+	Sparkline   []int64 `bson:"-" json:"sparkline,omitempty"`
 	// Status is the trend's status, or that of the topic's open trend.
 	Status string `bson:"status" json:"status,omitempty"`
 	// PeakPosts, StartedAt, EndedAt, EndReason and Label describe trends only.
@@ -104,7 +106,7 @@ func ParseListQuery(values url.Values, collection string) (ListQuery, error) {
 		return q, errors.New("search or namespace is too long")
 	}
 	allowed := func(v string, choices string) bool { return v == "" || strings.Contains("|"+choices+"|", "|"+v+"|") }
-	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "ALL|CONFIRMED|UNCONFIRMED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "RISING|FALLING|ENDED|DISMISSED|ALL|NONE|USER_DISMISSED"}} {
+	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "ALL|CONFIRMED|UNCONFIRMED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "EMERGING|RISING|FALLING|ENDED|DISMISSED|ALL|NONE|USER_DISMISSED"}} {
 		if !allowed(test.value, test.choices) {
 			return q, errors.New("unsupported filter value")
 		}
@@ -136,11 +138,11 @@ func stage(name string, value any) bson.D { return bson.D{{Key: name, Value: val
 func fallback(values ...any) bson.M { return bson.M{"$ifNull": values} }
 
 // openTrendStatuses are the statuses of a trend that is still going on.
-var openTrendStatuses = bson.A{"RISING", "FALLING"}
+var openTrendStatuses = bson.A{"EMERGING", "RISING", "FALLING"}
 
 // topicListFields are the topic fields the lists show, filter or search.
 var topicListFields = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "domain_override": 1, "confirmed": 1,
-	"archived_model": 1, "analysis.summary": 1, "analysis.sentiment": 1, "analysis.risk": 1, "hidden": 1, "size": 1, "sources": 1,
+	"archived_model": 1, "analysis.summary": 1, "analysis.sentiment": 1, "analysis.risk": 1, "hidden": 1, "removed.reason": 1, "size": 1, "sources": 1,
 	"last_seen_at": 1, "lifecycle_status": 1, "engagement.views_total": 1, "engagement.interactions_total": 1}
 
 // topicStages reads topics with the status of their open trend and applies the filters only topics have.
@@ -284,6 +286,7 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		"status": 1, "updated": 1, "engagement": "$topic.engagement"}
 	if collection == "topics" {
 		row["posts_24h"], row["open_trend_id"], row["hidden"], row["confirmed"] = "$open.posts_24h", "$open._id", 1, bson.M{"$eq": bson.A{"$confirmed", true}}
+		row["removed"] = "$removed.reason"
 		row["archived"] = bson.M{"$eq": bson.A{"$archived_model", true}}
 	} else {
 		for _, field := range []string{"topic_id", "posts_24h", "previous_posts_24h", "channels_24h", "peak_posts", "started_at", "ended_at", "end_reason", "label"} {

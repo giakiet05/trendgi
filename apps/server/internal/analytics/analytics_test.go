@@ -47,6 +47,12 @@ func (f fakeReader) HideTopic(_ context.Context, _ string, reason HideReason, no
 
 func (f fakeReader) UnhideTopic(context.Context, string) error { return f.err }
 
+func (f fakeReader) ReinstateTopic(context.Context, string) error { return f.err }
+
+func (f fakeReader) ListTopicChecks(context.Context, string) ([]TopicCheck, error) {
+	return []TopicCheck{}, f.err
+}
+
 func (f fakeReader) DismissTrend(_ context.Context, id string, reason DismissReason, note string) (TrendDismissalUpdate, error) {
 	by := DismissedByUser
 	return TrendDismissalUpdate{TrendID: id, Status: TrendStatusDismissed, DismissedBy: &by,
@@ -170,7 +176,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		"dynamics": bson.M{"posts": int32(26), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(4)}}},
 		"events": bson.A{bson.M{"date": "2026-11-04", "text": "Giá SJC vượt 150 triệu.", "major": true, "first_seen_run_id": "run-1", "first_seen_at": t1},
 			bson.M{"date": nil, "text": "Ngân hàng tăng bán vàng.", "major": false, "first_seen_run_id": "run-2", "first_seen_at": t2}},
-		"analysis": bson.M{"summary": "Bài viết về giá vàng.", "key_points": bson.A{"Giá SJC tăng mạnh."}, "entities": bson.A{"SJC"},
+		"analysis": bson.M{"summary": "Bài viết về giá vàng.", "entities": bson.A{"SJC"},
 			"selected_posts": bson.A{bson.M{"document_id": "doc-2", "source": "news", "display_title": "Vàng lên"}, bson.M{"document_id": "doc-missing", "source": "news", "display_title": "x"}},
 			"development":    "SJC vượt mốc mới", "marketing": bson.M{"stance": "CAUTIOUS", "rationale": "Giá biến động.", "actions": bson.A{"Theo dõi giá."}},
 			"social_management": bson.M{"stance": "WATCH", "rationale": nil, "actions": nil}, "sentiment": "NEUTRAL", "risk": "MEDIUM",
@@ -232,7 +238,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		t.Fatalf("posts = %v %v %v", topic.RepresentativeIDs, topic.SampleIDs, topic.AnchorIDs)
 	}
 	analysis := topic.Analysis
-	if analysis == nil || *analysis.Summary != "Bài viết về giá vàng." || !slices.Equal(analysis.KeyPoints, []string{"Giá SJC tăng mạnh."}) ||
+	if analysis == nil || *analysis.Summary != "Bài viết về giá vàng." ||
 		!slices.Equal(analysis.Entities, []string{"SJC"}) || *analysis.Development != "SJC vượt mốc mới" || *analysis.Sentiment != "NEUTRAL" ||
 		*analysis.Risk != "MEDIUM" || *analysis.ReviewStatus != "OK" || *analysis.Marketing.Stance != "CAUTIOUS" ||
 		analysis.SocialManagement.Actions == nil || analysis.AnalyzedAt != format(t2) {
@@ -288,14 +294,14 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		bson.M{"_id": "topic-a:run-2", "topic_id": "topic-a", "run_id": "run-2", "evaluated_at": t2, "reason": "members changed",
 			"member_count": int32(26), "name": "Giá vàng tăng", "summary": "mới", "sentiment": "NEUTRAL", "risk": "MEDIUM", "model": "gpt-6-luna"},
 		bson.M{"_id": "topic-a:run-1", "topic_id": "topic-a", "run_id": "run-1", "evaluated_at": t1, "reason": "new",
-			"member_count": int32(20), "name": "Giá vàng tăng", "domain": "ECONOMY", "key_points": bson.A{"a"}, "model": "gpt-6-luna"},
+			"member_count": int32(20), "name": "Giá vàng tăng", "domain": "ECONOMY", "model": "gpt-6-luna"},
 		bson.M{"_id": "topic-b:run-2", "topic_id": "topic-b", "run_id": "run-2", "evaluated_at": t2, "reason": "new", "member_count": int32(5)})
 	history, err := repository.ListTopicAnalyses(ctx, "topic-a")
 	if err != nil {
 		t.Fatalf("list topic analyses: %v", err)
 	}
 	if len(history) != 2 || history[0].RunID != "run-1" || history[0].EvaluatedAt != format(t1) || *history[0].Domain != "ECONOMY" ||
-		history[1].Reason != "members changed" || *history[1].Risk != "MEDIUM" || history[1].KeyPoints == nil || history[1].MemberCount != 26 {
+		history[1].Reason != "members changed" || *history[1].Risk != "MEDIUM" || history[1].MemberCount != 26 {
 		t.Fatalf("topic analyses = %+v", history)
 	}
 	if none, err := repository.ListTopicAnalyses(ctx, "missing"); err != nil || none == nil || len(none) != 0 {

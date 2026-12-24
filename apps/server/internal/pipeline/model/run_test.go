@@ -10,7 +10,7 @@ import (
 // Processing-stage step is classified as Processing (it receives evaluated_at, not offsets).
 func TestDefinitionStepsAndStages(t *testing.T) {
 	processing := []StepName{StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
-		StepMatchTopics, StepAnalyzeTopics, StepDetectTrends, StepUpdateTrends}
+		StepMatchTopics, StepReviewTopics, StepAnalyzeTopics, StepDetectTrends, StepUpdateTrends}
 	for kind, preprocessing := range map[Kind][]StepName{
 		KindIngest:    {StepSealInput, StepStoreObservations, StepExtractOcr, StepBuildDocuments},
 		KindReprocess: {StepSealInput, StepExtractOcr, StepBuildDocuments},

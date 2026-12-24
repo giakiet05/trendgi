@@ -129,7 +129,6 @@ type TopicRecord struct {
 	Subject      *string
 	Matter       *string
 	Summary      *string
-	KeyPoints    []string
 	Development  *string
 	Entities     []string
 	Events       []StoryEventRecord
@@ -140,7 +139,7 @@ type TopicRecord struct {
 	// SelectedPosts are the representative posts the LLM picked, best first.
 	SelectedPosts []CuratedEvidenceRecord
 	Hidden        bool
-	// AbsorbedInto only exists on topics archived by the previous pipeline; it keeps their public links redirecting.
+	// AbsorbedInto is the topic this one was merged into; its public links redirect there.
 	AbsorbedInto *string
 	// Domain is the effective domain: `domain_override`, then `domain`; nil when no LLM classified the topic.
 	Domain      *string
@@ -194,14 +193,16 @@ type StoryEventRecord struct {
 
 // Trend statuses written by the pipeline.
 const (
-	statusRising  = "RISING"
-	statusFalling = "FALLING"
-	statusEnded   = "ENDED"
+	// statusEmerging is a trend in its first runs, before its direction is judged.
+	statusEmerging = "EMERGING"
+	statusRising   = "RISING"
+	statusFalling  = "FALLING"
+	statusEnded    = "ENDED"
 )
 
 // IsOpen reports whether the trend is still going on and was not rejected by a human.
 func (t TrendRecord) IsOpen() bool {
-	return (t.Status == statusRising || t.Status == statusFalling) && t.Usable()
+	return (t.Status == statusEmerging || t.Status == statusRising || t.Status == statusFalling) && t.Usable()
 }
 
 // Usable reports whether the trend may be shown: not dismissed and not labelled a false alarm.

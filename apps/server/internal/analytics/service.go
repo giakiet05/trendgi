@@ -132,6 +132,15 @@ func (s *Service) UnhideTopic(ctx context.Context, id string) error {
 	return err
 }
 
+// ReinstateTopic commits the store mutation before invalidating derived reads and notifying clients.
+func (s *Service) ReinstateTopic(ctx context.Context, id string) error {
+	err := s.Store.ReinstateTopic(ctx, id)
+	if err == nil {
+		s.changed()
+	}
+	return err
+}
+
 // DismissTrend commits the store mutation before invalidating derived reads and notifying clients.
 func (s *Service) DismissTrend(ctx context.Context, id string, reason DismissReason, note string) (TrendDismissalUpdate, error) {
 	result, err := s.Store.DismissTrend(ctx, id, reason, note)

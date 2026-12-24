@@ -38,8 +38,12 @@ func (s *Service) currentSnapshot(ctx context.Context) (*model.ProcessingParamet
 // currentConfig reads the stored configuration; one written before the pipeline overhaul is upgraded once.
 func (s *Service) currentConfig(ctx context.Context) (model.ProcessingConfig, error) {
 	config, err := s.options.Config.Current(ctx, *s.options.Processing, s.now())
-	if err != nil || !config.Parameters.IsRetired() {
+	if err != nil {
 		return config, err
+	}
+	if !config.Parameters.IsRetired() {
+		config.Parameters = config.Parameters.WithReviewDefaults(*s.options.Processing)
+		return config, nil
 	}
 	now := s.now()
 	note := "Pipeline overhaul: replaced the retired thresholds with the new rules."

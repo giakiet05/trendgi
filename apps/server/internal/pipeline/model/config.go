@@ -78,6 +78,7 @@ const (
 	groupEmbedding  = "embedding"
 	groupClustering = "clustering"
 	groupMatching   = "matching"
+	groupReview     = "review"
 	groupTrendOpen  = "trend_open"
 	groupTrendClose = "trend_close"
 	groupOutage     = "outage"
@@ -121,6 +122,15 @@ var ConfigFields = []ConfigField{
 	field("matching.min_topic_share", groupMatching, "Shared posts of the topic", "number", "Without the LLM: share of the topic's posts in the window the cluster must hold.", 0, 1),
 	field("matching.loose_min_similarity", groupMatching, "Loose post similarity", "number", "A post outside every cluster is counted for a topic at this similarity.", 0.01, 1),
 	field("matching.loose_min_margin", groupMatching, "Loose post margin", "number", "How much closer that topic must be than the second one.", 0, 1),
+	choice("review.check_matter", groupReview, "Check topics", "Ask the LLM whether a topic still is about the matter it was created for, and take it down when it is not.", "on", "off"),
+	choice("review.merge_duplicates", groupReview, "Merge duplicates", "Ask the LLM whether two topics are one story, and merge the younger into the older when they are.", "on", "off"),
+	field("review.new_topic_runs", groupReview, "New topic (runs)", "integer", "A topic seen in fewer runs than this is checked as soon as its main cluster is dropped.", 1, 100),
+	field("review.dropped_runs", groupReview, "Dropped runs", "integer", "An older topic is checked after its main cluster was dropped in this many runs in a row.", 1, 100),
+	field("review.recheck_runs", groupReview, "Check every (runs)", "integer", "Every topic is checked in its second run and then once per this many runs.", 1, 1000),
+	field("review.llm_sample_posts", groupReview, "Posts sent to the LLM", "integer", "Posts of a topic the LLM reads in a check.", 5, 100),
+	field("review.llm_min_probability", groupReview, "LLM probability", "number", "Probability needed to take a topic down or to merge two topics.", 0.51, 1),
+	field("review.pair_min_similarity", groupReview, "Compare from similarity", "number", "Two topics are compared when their posts are this alike.", 0.01, 1),
+	field("review.pair_min_shared", groupReview, "Compare from shared posts", "number", "Two topics are also compared when they held this share of posts in common.", 0.01, 1),
 	field("trend.open_min_posts", groupTrendOpen, "Posts to open", "integer", "Posts in 24 hours a topic needs to open a trend.", 1, 100000),
 	field("trend.open_min_channels", groupTrendOpen, "Channels to open", "integer", "Different channels in the same 24 hours.", 1, 1000),
 	field("trend.open_min_sources", groupTrendOpen, "Sources to open", "integer", "Different platforms in the same 24 hours.", 1, 5),
@@ -128,6 +138,7 @@ var ConfigFields = []ConfigField{
 	field("trend.growth_baseline_days", groupTrendOpen, "Growth baseline (days)", "integer", "Days before today the growth is compared with.", 1, 6),
 	field("trend.close_below_posts", groupTrendClose, "Quiet below", "integer", "A run is quiet when the topic has fewer posts than this in 24 hours.", 1, 100000),
 	field("trend.close_after_runs", groupTrendClose, "Quiet runs to end", "integer", "Quiet runs in a row that end a trend.", 1, 100),
+	field("trend.emerging_runs", groupTrendClose, "Emerging (runs)", "integer", "A new trend stays Emerging for this many runs before it is called rising or falling.", 1, 100),
 	field("trend.direction_min_change", groupTrendClose, "Rise or fall", "number", "Change against the 24 hours before that switches the label; a smaller one keeps it.", 0, 0.99),
 	field("trend.outage_after_hours", groupOutage, "No crawl for (hours)", "integer", "A source without a successful crawl for this long counts as down.", 1, 168),
 	field("trend.outage_max_volume_ratio", groupOutage, "Volume drop", "number", "A source also counts as down when its 24-hour volume is below this share of its usual volume.", 0, 0.99),

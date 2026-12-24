@@ -306,6 +306,24 @@ func (s *Service) uncachedHotRanking(ctx context.Context, source, domain string)
 	return ranking, nil
 }
 
+// maxMergeHops bounds the chain followed when a surviving topic was itself merged later.
+const maxMergeHops = 10
+
+// mergedInto follows merges to the topic that survives; nil when the chain leaves the snapshot or is too long.
+func (s *snapshot) mergedInto(e *entry) *entry {
+	for range maxMergeHops {
+		if e.topic.AbsorbedInto == nil {
+			return e
+		}
+		next, found := s.byID[*e.topic.AbsorbedInto]
+		if !found {
+			return nil
+		}
+		e = next
+	}
+	return nil
+}
+
 // Topic returns a public topic page by short id.
 //
 // An absorbed topic whose target is public returns only RedirectTo; anything not public is ErrTopicNotFound.
@@ -322,7 +340,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		return PublicTopic{}, ErrTopicNotFound
 	}
 	if e.topic.AbsorbedInto != nil {
-		if target, found := snap.byID[*e.topic.AbsorbedInto]; found && target.decision.Placement.IsPublic() {
+		if target := snap.mergedInto(e); target != nil && target.decision.Placement.IsPublic() {
 			link := target.link()
 			return PublicTopic{RedirectTo: &link}, nil
 		}
@@ -331,13 +349,10 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 	if !e.decision.Placement.IsPublic() {
 		return PublicTopic{}, ErrTopicNotFound
 	}
-	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), KeyEvents: e.topic.KeyPoints, StoryEvents: []PublicStoryEvent{},
+	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), StoryEvents: []PublicStoryEvent{},
 		Timeline: []PublicTimelineStep{}, Guidance: e.topic.Guidance, Dynamics: e.topic.Dynamics, Trends: trendPeriods(e), Daily: []PublicDailyCount{},
 		Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: related(snap, e)}
-	if page.KeyEvents == nil {
-		page.KeyEvents = []string{}
-	}
-	texts := slices.Clone(page.KeyEvents)
+	texts := make([]string, 0, len(e.topic.Events))
 	for _, event := range e.topic.Events {
 		page.StoryEvents = append(page.StoryEvents, PublicStoryEvent{Date: event.Date, Text: event.Text, Major: event.Major, FirstSeenAt: timeText(event.FirstSeenAt)})
 		texts = append(texts, event.Text)
@@ -369,7 +384,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		if e.topic.Subject != nil {
 			terms = append(terms, *e.topic.Subject)
 		}
-		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, page.KeyEvents, evidenceLimit)
+		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, evidenceLimit)
 	}
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,

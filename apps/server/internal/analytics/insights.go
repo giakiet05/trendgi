@@ -18,6 +18,7 @@ type Insights struct {
 	// Posts counts every post placed in a topic; Sources and Daily split the same posts.
 	Posts       int64             `json:"posts"`
 	Trends      int64             `json:"trends"`
+	Emerging    int64             `json:"emerging"`
 	Rising      int64             `json:"rising"`
 	Sources     map[string]int64  `json:"sources"`
 	Sentiment   map[string]int64  `json:"sentiment"`
@@ -81,7 +82,10 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 	}
 	for _, row := range trendCounts {
 		result.Trends += row.N
-		if row.ID == "RISING" {
+		switch row.ID {
+		case "EMERGING":
+			result.Emerging = row.N
+		case "RISING":
 			result.Rising = row.N
 		}
 	}
@@ -98,6 +102,12 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 	rising, err := r.List(ctx, "trends", ListQuery{Namespace: namespace, Number: 1, Size: 1, Status: "RISING", NoSparkline: true})
 	if err != nil {
 		return result, err
+	}
+	if len(rising.Items) == 0 {
+		// In the first runs of a story nothing is called rising yet; the busiest new trend takes the spotlight.
+		if rising, err = r.List(ctx, "trends", ListQuery{Namespace: namespace, Number: 1, Size: 1, Status: "EMERGING", NoSparkline: true}); err != nil {
+			return result, err
+		}
 	}
 	if len(rising.Items) > 0 {
 		row := rising.Items[0]

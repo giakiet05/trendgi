@@ -159,7 +159,6 @@ type storedTopic struct {
 	AnchorIDs         []string         `bson:"anchor_document_ids"`
 	Analysis          *struct {
 		Summary          *string                 `bson:"summary"`
-		KeyPoints        []string                `bson:"key_points"`
 		Development      *string                 `bson:"development"`
 		Entities         []string                `bson:"entities"`
 		Sentiment        *string                 `bson:"sentiment"`
@@ -183,6 +182,10 @@ type storedTopic struct {
 	AbsorbedInto *struct {
 		TopicID string `bson:"topic_id"`
 	} `bson:"absorbed_into"`
+	// Removed is set by REVIEW_TOPICS: the topic left its matter, or was merged into another one.
+	Removed *struct {
+		Into *string `bson:"into"`
+	} `bson:"removed"`
 	// DomainOverride is the admin's domain choice (ADR-0047); it wins over `domain`.
 	DomainOverride *struct {
 		Value string `bson:"value"`
@@ -203,7 +206,7 @@ func (t storedTopic) record() TopicRecord {
 		record.Sources = map[string]int64{}
 	}
 	if a := t.Analysis; a != nil {
-		record.Summary, record.KeyPoints, record.Development, record.Entities = a.Summary, a.KeyPoints, a.Development, a.Entities
+		record.Summary, record.Development, record.Entities = a.Summary, a.Development, a.Entities
 		record.Sentiment, record.Risk = a.Sentiment, a.Risk
 		for _, audience := range []*PublicAudienceGuidance{a.Marketing, a.SocialManagement} {
 			if audience != nil && audience.Actions == nil {
@@ -228,6 +231,11 @@ func (t storedTopic) record() TopicRecord {
 		target := t.AbsorbedInto.TopicID
 		record.AbsorbedInto = &target
 	}
+	if t.Removed != nil {
+		if record.AbsorbedInto = t.Removed.Into; t.Removed.Into == nil {
+			record.Hidden = true
+		}
+	}
 	if t.DomainOverride != nil && t.DomainOverride.Value != "" {
 		value := t.DomainOverride.Value
 		record.Domain = &value
@@ -237,9 +245,9 @@ func (t storedTopic) record() TopicRecord {
 
 // topicProjection limits topic reads to the fields storedTopic decodes.
 var topicProjection = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "created_at": 1, "last_seen_at": 1, "sources": 1,
-	"representative_document_ids": 1, "anchor_document_ids": 1, "analysis.summary": 1, "analysis.key_points": 1, "analysis.development": 1,
+	"representative_document_ids": 1, "anchor_document_ids": 1, "analysis.summary": 1, "analysis.development": 1,
 	"analysis.entities": 1, "analysis.sentiment": 1, "analysis.risk": 1, "analysis.marketing": 1, "analysis.social_management": 1,
-	"analysis.selected_posts": 1, "events": 1, "dynamics": 1, "hidden": 1, "absorbed_into.topic_id": 1, "domain_override.value": 1,
+	"analysis.selected_posts": 1, "events": 1, "dynamics": 1, "hidden": 1, "absorbed_into.topic_id": 1, "removed.into": 1, "domain_override.value": 1,
 	"publication": 1, "engagement": 1}
 
 // namespaceKey carries an optional dev-mode backtest namespace through request contexts.
@@ -271,6 +279,8 @@ func (s *MongoStore) Topics(ctx context.Context) ([]TopicRecord, error) {
 	filter := bson.M{"namespace": scope, "$or": bson.A{
 		bson.M{"lifecycle_status": bson.M{"$ne": "ARCHIVED"}},
 		bson.M{"_id": bson.M{"$in": withTrends}},
+		// A merged topic may have lost its only trend to the survivor, but its links must keep redirecting.
+		bson.M{"removed.into": bson.M{"$type": "string"}},
 	}}
 	cursor, err := s.database.Collection(topicsCollection).Find(ctx, filter, options.Find().SetProjection(topicProjection))
 	if err != nil {
@@ -721,22 +731,35 @@ func (s *MongoStore) DailyCounts(ctx context.Context, topicID string) ([]PublicD
 // lifecyclePoints bounds the activity curve: 30 days of 6-hour runs.
 const lifecyclePoints = 120
 
+// activityRow is one observation on the activity curve.
+type activityRow struct {
+	ObservedAt  time.Time `bson:"observed_at"`
+	Posts       int64     `bson:"posts_24h"`
+	TrendStatus *string   `bson:"trend_status"`
+}
+
 // LifecycleSeries returns the topic's latest runs with their 24-hour post count and trend state, oldest first.
+//
+// A trend that came from a topic merged into this one brings the runs it had there, so the curve starts where the trend did.
 func (s *MongoStore) LifecycleSeries(ctx context.Context, topicID string) ([]PublicLifecyclePoint, error) {
-	cursor, err := s.database.Collection(topicObservationsCollection).Find(ctx, bson.M{"topic_id": topicID, "posts_24h": currentRow},
-		options.Find().SetSort(bson.D{{Key: "observed_at", Value: -1}}).SetLimit(lifecyclePoints).SetProjection(bson.M{
+	var moved []string
+	if err := s.database.Collection(trendsCollection).Distinct(ctx, "_id", bson.M{"topic_id": topicID, "moved_from": bson.M{"$type": "string"}}).Decode(&moved); err != nil {
+		return nil, unavailable("list moved trends", err)
+	}
+	cursor, err := s.database.Collection(topicObservationsCollection).Find(ctx, bson.M{"posts_24h": currentRow, "$or": bson.A{
+		bson.M{"topic_id": topicID}, bson.M{"trend_id": bson.M{"$in": moved}}}},
+		options.Find().SetSort(bson.D{{Key: "observed_at", Value: -1}, {Key: "trend_id", Value: -1}}).SetLimit(2*lifecyclePoints).SetProjection(bson.M{
 			"observed_at": 1, "posts_24h": 1, "trend_status": 1}))
 	if err != nil {
 		return nil, unavailable("find topic activity", err)
 	}
-	var rows []struct {
-		ObservedAt  time.Time `bson:"observed_at"`
-		Posts       int64     `bson:"posts_24h"`
-		TrendStatus *string   `bson:"trend_status"`
-	}
+	var rows []activityRow
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, unavailable("decode topic activity", err)
 	}
+	// Both topics may have a row of the same run; the one with the trend comes first.
+	rows = slices.CompactFunc(rows, func(a, b activityRow) bool { return a.ObservedAt.Equal(b.ObservedAt) })
+	rows = rows[:min(lifecyclePoints, len(rows))]
 	result := make([]PublicLifecyclePoint, 0, len(rows))
 	for _, row := range slices.Backward(rows) {
 		status := "NONE"

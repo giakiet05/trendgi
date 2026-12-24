@@ -287,9 +287,12 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 	}
 	summary.OpenTrends = int64(len(open))
 	for _, trend := range open {
-		if trend.Status == "RISING" {
+		switch trend.Status {
+		case "EMERGING":
+			summary.EmergingTrends++
+		case "RISING":
 			summary.RisingTrends++
-		} else {
+		default:
 			summary.FallingTrends++
 		}
 		if len(summary.TopTrends) < digestTopTrendsLimit {
@@ -614,7 +617,7 @@ func (r *Repository) IsLivePipelineRun(ctx context.Context, runID string) (bool,
 
 // ListOpenTrends returns every live trend that is still open, busiest in the last 24 hours first.
 func (r *Repository) ListOpenTrends(ctx context.Context) ([]TrendAlert, error) {
-	return r.trends(ctx, bson.M{"status": bson.M{"$in": bson.A{"RISING", "FALLING"}}})
+	return r.trends(ctx, bson.M{"status": bson.M{"$in": bson.A{"EMERGING", "RISING", "FALLING"}}})
 }
 
 // ListCooledTrends returns those of the given live trends that ended because their topic cooled down. Trends

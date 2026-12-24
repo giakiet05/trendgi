@@ -120,6 +120,23 @@ func TestConfigNeedsProcessing(t *testing.T) {
 	}
 }
 
+// TestConfigGetsRulesAddedLater fills the review rules of a configuration stored before they existed, and keeps edits.
+func TestConfigGetsRulesAddedLater(t *testing.T) {
+	h, store := configHarness(t)
+	parameters := model.DefaultProcessingParameters()
+	parameters.Review, parameters.Trend.EmergingRuns, parameters.MinClusterSize = model.ReviewParameters{}, 0, 50
+	store.config = &model.ProcessingConfig{Revision: 3, Parameters: parameters}
+	current, err := h.service.GetConfig(context.Background())
+	if err != nil || current.Revision != 3 || current.Parameters.MinClusterSize != 50 || current.Parameters.Trend.EmergingRuns != 4 ||
+		current.Parameters.Review != model.DefaultProcessingParameters().Review {
+		t.Fatalf("config = %+v, %v", current, err)
+	}
+	current, err = h.service.UpdateConfig(context.Background(), 3, map[string]any{"review.check_matter": "off"}, "")
+	if err != nil || current.Parameters.Review.CheckMatter != "off" || current.Parameters.Review.MergeDuplicates != "on" {
+		t.Fatalf("switched off = %+v, %v", current.Parameters.Review, err)
+	}
+}
+
 // TestRetiredConfigIsUpgradedOnce replaces a pre-overhaul configuration with the new rules and records it in the history.
 func TestRetiredConfigIsUpgradedOnce(t *testing.T) {
 	h, store := configHarness(t)

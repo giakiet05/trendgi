@@ -95,7 +95,9 @@ const (
 	StepFilterOffQuery   StepName = "FILTER_OFF_QUERY"
 	StepClusterDocuments StepName = "CLUSTER_DOCUMENTS"
 	StepMatchTopics      StepName = "MATCH_TOPICS"
-	StepAnalyzeTopics    StepName = "ANALYZE_TOPICS"
+	// StepReviewTopics takes down topics that left their own matter and merges topics that are one story.
+	StepReviewTopics  StepName = "REVIEW_TOPICS"
+	StepAnalyzeTopics StepName = "ANALYZE_TOPICS"
 	// StepDetectTrends opens trends; StepUpdateTrends follows and closes them and writes the numbers of every topic.
 	StepDetectTrends StepName = "DETECT_TRENDS"
 	StepUpdateTrends StepName = "UPDATE_TRENDS"
@@ -104,7 +106,7 @@ const (
 // processingSteps is the ordered Processing stage of every pipeline kind.
 var processingSteps = []StepName{
 	StepSelectDocuments, StepEmbedDocuments, StepFilterOffQuery, StepClusterDocuments,
-	StepMatchTopics, StepAnalyzeTopics, StepDetectTrends, StepUpdateTrends,
+	StepMatchTopics, StepReviewTopics, StepAnalyzeTopics, StepDetectTrends, StepUpdateTrends,
 }
 
 // IsProcessing reports whether the step belongs to the Processing stage (input: evaluated_at + parameters).

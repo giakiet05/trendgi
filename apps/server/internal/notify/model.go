@@ -211,6 +211,7 @@ type DigestSummary struct {
 	LatestRunAt          *time.Time
 	ActiveTopics         int64
 	OpenTrends           int64
+	EmergingTrends       int64
 	RisingTrends         int64
 	FallingTrends        int64
 	TopTrends            []DigestTopicTrend
