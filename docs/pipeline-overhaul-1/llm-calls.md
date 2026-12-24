@@ -36,7 +36,8 @@ Một lời gọi, tối đa 5 câu hỏi: hai câu về cụm, và mỗi topic 
     "instructions": "The input describes a new cluster of social media posts made by automatic clustering. Judge what the main body of posts is about.",
     "choices": [
       {"value": "ONE_STORY", "description": "Most posts are about one specific event, case, competition or matter, including its later developments and reactions."},
-      {"value": "ONE_FIELD", "description": "Posts share a field or theme but are about many separate events, cases or people."},
+      {"value": "NAMED_OCCASION", "description": "Most posts are about one happening that has its own name and a limited time: a holiday, festival, season of a show, tournament, exam, storm, release or online challenge of this year. The posts may come from many separate people and places. It must be something that starts and ends, and that an ordinary week does not have."},
+      {"value": "ONE_FIELD", "description": "Posts share a field or theme but are about many separate events, cases or people. This includes subjects people post about every week, such as gold or coin prices, stocks, weather, football, health, traffic or crime news, even when most posts use the same word."},
       {"value": "MIXED", "description": "Posts have no common event and no common field."}
     ]
   },
@@ -97,14 +98,14 @@ Existing topic 2:
 
 ```json
 {
-  "kind":        {"ONE_STORY": 0.99, "ONE_FIELD": 0.01, "MIXED": 0.0},
+  "kind":        {"ONE_STORY": 0.99, "NAMED_OCCASION": 0.0, "ONE_FIELD": 0.01, "MIXED": 0.0},
   "advertising": {"ADVERTISING": 0.0, "NOT_ADVERTISING": 1.0},
   "same_1":      {"SAME": 1.0, "NOT_SAME": 0.0},
   "same_2":      {"SAME": 0.0, "NOT_SAME": 1.0}
 }
 ```
 
-**Code làm gì tiếp:** một chuyện 0,99 ≥ 0,70; quảng cáo 0 < 0,70; cùng topic 1 là 1,0 ≥ 0,70. Kết quả: nối vào topic 1. Vài bài lạc như bài Dancesport không đổi kết quả, vì câu hỏi xét phần lớn bài.
+**Code làm gì tiếp:** cộng `ONE_STORY` với `NAMED_OCCASION` (dịp có tên, thêm ngày 24/12/2026) được 0,99 ≥ 0,70; quảng cáo 0 < 0,70; cùng topic 1 là 1,0 ≥ 0,70. Kết quả: nối vào topic 1. Vài bài lạc như bài Dancesport không đổi kết quả, vì câu hỏi xét phần lớn bài.
 
 ---
 

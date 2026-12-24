@@ -71,9 +71,12 @@ IDENTITY = Identity("Đội tuyển Việt Nam", "Hành trình tại ASEAN Cup 2
 
 
 class FakeDecisions:
-    """Answer every question from a mapping of question name to probability of its first choice; None refuses."""
+    """Answer every question from a mapping of question name to probability of its first choice; None refuses.
 
-    def __init__(self, first: dict[str, float | None], default: float = 0.9) -> None:
+    The remainder goes to the second choice. A mapping instead of a number sets every choice by value.
+    """
+
+    def __init__(self, first: dict[str, float | dict[str, float] | None], default: float = 0.9) -> None:
         """Set the answers."""
 
         self.first, self.default, self.calls = first, default, []
@@ -89,7 +92,8 @@ class FakeDecisions:
                 answers.append(DecisionAnswer(name=question["name"], type="refusal"))
                 continue
             values = [choice["value"] for choice in question["choices"]]
-            pairs = [(values[0], top), (values[1], 1 - top), *((value, 0.0) for value in values[2:])]
+            given = top if isinstance(top, dict) else {values[0]: top, values[1]: 1 - top}
+            pairs = [(value, given.get(value, 0.0)) for value in values]
             best = max(pairs, key=lambda pair: pair[1])
             answers.append(DecisionAnswer(question["name"], "choice", best[0], best[1], tuple(ChoiceProbability(*pair) for pair in pairs)))
         return DecisionResponse(tuple(answers), LLMUsage(100, len(questions), TokenInputDetails(0)))
@@ -155,12 +159,24 @@ class ClusterJudgeTests(unittest.TestCase):
     def test_answers_map_to_topics(self) -> None:
         """Each `same_n` answer belongs to the n-th topic."""
 
-        fake = FakeDecisions({"kind": 0.8, "advertising": 0.1, "same_1": 0.95, "same_2": 0.05})
+        fake = FakeDecisions({"kind": {"ONE_STORY": 0.8, "ONE_FIELD": 0.2}, "advertising": 0.1, "same_1": 0.95, "same_2": 0.05})
         result = LLMClusterJudge(SETTINGS, client(fake)).judge(self.CLUSTER)
         self.assertEqual((result.verdict.one_story, result.verdict.advertising), (0.8, 0.1))
         self.assertEqual(result.verdict.same, {"t-a": 0.95, "t-b": 0.05})
         self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], ["kind", "advertising", "same_1", "same_2"])
         self.assertEqual(result.usage["input_tokens"], 100)
+
+    def test_named_occasion_counts_as_one_story(self) -> None:
+        """One story and one named occasion add up; a general field does not count."""
+
+        def one_story(**kind: float) -> float:
+            """Return the probability kept for one answer to the kind question."""
+
+            return LLMClusterJudge(SETTINGS, client(FakeDecisions({"kind": kind}))).judge(self.CLUSTER).verdict.one_story
+
+        self.assertAlmostEqual(one_story(ONE_STORY=0.4, NAMED_OCCASION=0.35, ONE_FIELD=0.25), 0.75)
+        self.assertAlmostEqual(one_story(ONE_STORY=0.1, NAMED_OCCASION=0.1, ONE_FIELD=0.8), 0.2)
+        self.assertEqual(one_story(ONE_STORY=0.6, NAMED_OCCASION=0.4000001), 1.0)
 
     def test_any_refusal_is_a_failed_call(self) -> None:
         """A half-answered cluster gives no verdict and is not cached."""

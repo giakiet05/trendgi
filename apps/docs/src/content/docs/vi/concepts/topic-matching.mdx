@@ -12,11 +12,13 @@ Mỗi nhóm tốn đúng **một lời gọi**. LLM đọc 30 bài của nhóm c
 | Thứ tự | Câu hỏi | Nếu không đạt |
 |---|---|---|
 | 1 | Bài có phải tiếng Việt không? (đếm chữ, không cần LLM) | Bỏ nhóm |
-| 2 | Có phải một chuyện không? | Bỏ nhóm |
+| 2 | Có phải một chuyện, hoặc một dịp có tên không? | Bỏ nhóm |
 | 3 | Có phải quảng cáo không? | Bỏ nhóm nếu đúng là quảng cáo |
 | 4 | Có phải cùng chuyện với chủ đề cũ nào không? | Nối vào chủ đề khớp nhất; không khớp chủ đề nào thì tạo chủ đề mới |
 
 Mỗi câu cần xác suất **từ 0,7** mới tính là "có".
+
+**Dịp có tên** là chuyện có tên riêng, có bắt đầu và kết thúc, và tuần bình thường không có: Halloween, một giải đấu, một cơn bão. Mỗi người kể một việc khác nhau nên nó không hẳn là một chuyện, nhưng người đọc vẫn muốn thấy nó. Đề tài tuần nào cũng có, như giá vàng hay tin bóng đá, thì không tính.
 
 ## Vì sao so với danh tính, không so với tên?
 

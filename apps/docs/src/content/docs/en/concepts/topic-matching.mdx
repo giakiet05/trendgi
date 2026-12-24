@@ -12,11 +12,13 @@ Each cluster costs exactly **one call**. The LLM reads 30 posts of the cluster a
 | Order | Question | Otherwise |
 |---|---|---|
 | 1 | Are the posts Vietnamese? (counted, no LLM) | Drop the cluster |
-| 2 | Is it one story? | Drop the cluster |
+| 2 | Is it one story, or one named occasion? | Drop the cluster |
 | 3 | Is it advertising? | Drop the cluster if it is |
 | 4 | Is it the same story as an existing topic? | Join the best match; with no match, create a new topic |
 
 Each answer needs a probability of **at least 0.7**.
+
+A **named occasion** is something with its own name, a start and an end, that an ordinary week does not have: Halloween, a tournament, a storm. People post about it from many places, so it is not one story in the strict sense, but readers still expect to see it. Subjects that come up every week, such as gold prices or football news, do not count.
 
 ## Why compare with an identity instead of a name?
 

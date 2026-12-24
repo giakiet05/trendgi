@@ -114,7 +114,7 @@ Một lời gọi Decisions API cho mỗi cụm, đọc 30 bài ngẫu nhiên v�
 
 | Câu hỏi | Vì sao cần |
 |---|---|
-| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1 |
+| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1. Từ 24/12/2026, dịp có tên cũng được nhận: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có (Halloween, một giải đấu, một cơn bão) |
 | Phần lớn bài có phải quảng cáo không? | Chặn các đợt bán hàng cũng là "một chuyện" |
 | Cùng chuyện với topic cũ nào? | Nhận ra mảnh ít trùng bài |
 

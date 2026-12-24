@@ -63,7 +63,7 @@ class ClusterVerdict:
     """Probabilities the language model gave for one cluster.
 
     Attributes:
-        one_story: The cluster is about one specific story.
+        one_story: The cluster is about one specific story or one named occasion.
         advertising: Most posts are advertising.
         same: Probability per proposed topic ID that the cluster continues it.
     """

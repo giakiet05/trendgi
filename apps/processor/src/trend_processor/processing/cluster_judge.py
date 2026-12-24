@@ -20,7 +20,7 @@ from trend_processor.processing.llm_common import (
 )
 from trend_processor.processing.matching import ClusterVerdict
 
-PROMPT_VERSION = "cluster-judge-v1"
+PROMPT_VERSION = "cluster-judge-v2"
 POST_CHARS = 400
 ANCHOR_CHARS = 160
 ANCHORS_SHOWN = 2
@@ -37,14 +37,23 @@ KIND_QUESTION = {
             "Most posts are about one specific event, case, competition or matter, including its later developments and "
             "reactions."
         )},
+        {"value": "NAMED_OCCASION", "description": (
+            "Most posts are about one happening that has its own name and a limited time: a holiday, festival, season of a "
+            "show, tournament, exam, storm, release or online challenge of this year. The posts may come from many separate "
+            "people and places. It must be something that starts and ends, and that an ordinary week does not have."
+        )},
         {"value": "ONE_FIELD", "description": (
-            "Posts share a field or theme but are about many separate events, cases or people."
+            "Posts share a field or theme but are about many separate events, cases or people. This includes subjects people "
+            "post about every week, such as gold or coin prices, stocks, weather, football, health, traffic or crime news, "
+            "even when most posts use the same word."
         )},
         {"value": "MIXED", "description": (
             "Posts have no common event and no common field."
         )},
     ],
 }
+# Answers that let a cluster become a topic: one event, or one named occasion such as Halloween 2026.
+STORY_KINDS = ("ONE_STORY", "NAMED_OCCASION")
 ADVERTISING_QUESTION = {
     "type": "choice",
     "name": "advertising",
@@ -168,4 +177,6 @@ class LLMClusterJudge:
         if any(answer.status == REFUSED for answer in answers.values()):
             return JudgeResult(None, usage)
         same = {topic.topic_id: answers[f"same_{n}"].of("SAME") for n, topic in enumerate(cluster.topics, start=1)}
-        return JudgeResult(ClusterVerdict(answers["kind"].of("ONE_STORY"), answers["advertising"].of("ADVERTISING"), same), usage)
+        # A tournament or a storm fits both answers, so the model may split its confidence between them.
+        one_story = min(1.0, sum(answers["kind"].of(value) for value in STORY_KINDS))
+        return JudgeResult(ClusterVerdict(one_story, answers["advertising"].of("ADVERTISING"), same), usage)
