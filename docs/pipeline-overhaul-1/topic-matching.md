@@ -92,7 +92,7 @@ Bước này có hơn 10 tham số và nhiều lớp vá lên nhau: ưu tiên b�
 1. **Danh tính gốc của topic không đổi.** Chuyện khác thì tạo topic mới.
 2. **Chuyện riêng có cụm riêng thì có topic riêng.** U17 World Cup không vào "Bóng đá". Cùng lĩnh vực không phải lý do để nối.
 3. **Mảnh vỡ của cùng một chuyện vào chung một topic.**
-4. **Chỉ giữ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này.
+4. **Topic mới chỉ sinh từ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này. Topic lỡ sinh sai do [bước review](review-topics.md) gỡ.
 5. **Càng ít bước LLM càng tốt**, và phải chạy được khi tắt LLM.
 
 ### Luồng mới
@@ -118,9 +118,13 @@ Một lời gọi Decisions API cho mỗi cụm, đọc 30 bài ngẫu nhiên v�
 | Phần lớn bài có phải quảng cáo không? | Chặn các đợt bán hàng cũng là "một chuyện" |
 | Cùng chuyện với topic cũ nào? | Nhận ra mảnh ít trùng bài |
 
+**Thứ tự xét** (đổi ngày 24/12/2026): câu "cùng chuyện với topic cũ nào" xét **trước**, rồi mới tới "một chuyện" và "quảng cáo". Cụm chắc từ 70% là cùng chuyện với topic cũ thì nối luôn, kể cả khi câu "một chuyện" thấp. Lý do: Halloween và biểu tình Pháp là chuyện thật, nhưng câu "một chuyện" dao động giữa các run nên cụm của chúng bị bỏ qua và topic mất bài. Topic nối theo đường này sai thì [bước review](review-topics.md) gỡ.
+
+**Chuyện rộng có tên riêng và thời gian thì được làm topic,** ví dụ "Halloween 2026". "Tin bóng đá" thì không, vì không có tên riêng hay thời gian.
+
 **Ranh giới quảng cáo:** bỏ khi phần lớn bài do bên bán, nhãn hàng hoặc đối tác đăng để mời mua. Giữ khi báo chí hoặc công chúng bàn về thương hiệu, như Shark Thủy hay một vụ tẩy chay.
 
-**Khi bỏ một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
+**Khi bỏ qua một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
 
 ### Nhánh B: tắt LLM
 

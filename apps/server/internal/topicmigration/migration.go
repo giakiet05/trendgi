@@ -76,7 +76,6 @@ type topicRow struct {
 	Analysis *struct {
 		Name          *string    `bson:"name"`
 		Summary       *string    `bson:"summary"`
-		KeyPoints     []string   `bson:"key_points"`
 		SearchQueries []string   `bson:"search_queries"`
 		Scope         *string    `bson:"scope"`
 		Domain        *string    `bson:"domain"`
@@ -220,14 +219,14 @@ func trendsOf(ctx context.Context, database *mongo.Database, topicID string) ([]
 // topicUpdate builds the archive of one topic and counts what it kept.
 func topicUpdate(topic topicRow, trends []trendRow, report *Report) bson.M {
 	set := bson.M{"archived_model": true, "lifecycle_status": "ARCHIVED", "confirmed": topic.CreatedByRunID != topic.LastRunID, "anchor_document_ids": bson.A{}}
-	analysis := bson.M{"summary": nil, "key_points": bson.A{}, "search_queries": bson.A{}, "entities": bson.A{}, "selected_posts": bson.A{},
+	analysis := bson.M{"summary": nil, "search_queries": bson.A{}, "entities": bson.A{}, "selected_posts": bson.A{},
 		"marketing": nil, "social_management": nil, "development": nil, "sentiment": nil, "risk": nil, "review_status": nil}
 	name, scope, flagged := topic.Name, "", false
 	if old := topic.Analysis; old != nil {
 		name, scope, flagged = firstText(old.Name, name), firstText(old.Scope, ""), old.Flagged
 		set["domain"] = old.Domain
 		analysis["summary"], analysis["model"], analysis["analyzed_run_id"], analysis["analyzed_at"] = old.Summary, old.Model, old.AnalyzedRunID, old.AnalyzedAt
-		analysis["key_points"], analysis["search_queries"] = nonNil(old.KeyPoints), nonNil(old.SearchQueries)
+		analysis["search_queries"] = nonNil(old.SearchQueries)
 	}
 	if len(trends) > 0 {
 		newest := trends[0]

@@ -49,9 +49,17 @@ LLM viết hai trường đầu ở lần phân tích đầu tiên. Từ đó ch
 
 | Cố định từ lần đầu | Cập nhật khi bài đổi nhiều |
 |---|---|
-| Danh tính gốc, tên, lĩnh vực | Tóm tắt, ý chính, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
+| Danh tính gốc, tên, lĩnh vực | Tóm tắt, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
 
 Riêng **dòng thời gian diễn biến** chỉ nối thêm, không sửa cái đã ghi.
+
+**Độ dài** (đổi ngày 24/12/2026, sau khi đọc trang public thấy dài và lặp):
+
+| Phần | Luật |
+|---|---|
+| Tóm tắt | 3 câu, khoảng 70 từ, giữ con số quan trọng nhất. Không kể lại từng ngày |
+| Ý chính | **Bỏ**, vì lặp lại tóm tắt và diễn biến |
+| Diễn biến | Mỗi ngày có tin 2–5 ý, mỗi ý một chi tiết cụ thể, không độn. Lần viết đầu phải có ít nhất một ý |
 
 Khuôn đầu ra của lần cập nhật **không có** các trường cố định, nên LLM không sửa được chúng. Người dùng vẫn đổi tên và lĩnh vực bằng tay.
 

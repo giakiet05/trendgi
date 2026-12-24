@@ -11,7 +11,7 @@ Updated 2026-12-24 against the pipeline overhaul (ADR-0056). This page replaces 
 | Architecture | [SAD](03-architecture.md), [ADRs](adr/README.md) | Source-reconciled overview; original decisions retained |
 | API and persistence | [API](04-api.md), [database](05-database.md) | Current boundaries and source-owned definitions |
 | Database field reference | [Database schema](05-database.md) | IN_REVIEW — Complete — awaiting sign-off; source-reconciled on 2026-12-24 |
-| Pipeline steps and rules | [Pipeline guide](pipeline-walkthrough.md), [topics and trends](trend.md), [overhaul design](pipeline-overhaul-1/README.md) | Overhaul done on branch `refactor/pipeline-overhaul-1`; see the [report](pipeline-overhaul-1/goal-report.md) |
+| Pipeline steps and rules | [Pipeline guide](pipeline-walkthrough.md), [topics and trends](trend.md), [overhaul design](pipeline-overhaul-1/README.md) | Overhaul done on branch `refactor/pipeline-overhaul-1`; see the reports of [round 1](pipeline-overhaul-1/goal-report.md) and [round 2](pipeline-overhaul-1/goal-2-report.md) |
 | Execution and operations | [Index](README.md) | Current guides with explicit verification limits |
 | Planning | `docs/plans/` | Local-only release plans/backlogs; not a public feature checklist |
 

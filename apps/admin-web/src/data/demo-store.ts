@@ -2,7 +2,7 @@ import { createDemoState } from './fixtures';
 import { isActiveRun, sources, type DemoState } from './contracts';
 import { advanceDemoRun } from './demo-pipeline';
 
-const storageKey = 'thesis.dashboard.demo.v11';
+const storageKey = 'thesis.dashboard.demo.v12';
 // Older stores used retired Processor shapes; they are dropped instead of being reported as damaged.
 const retiredStorageKeys = ['thesis.dashboard.demo.v1', 'thesis.dashboard.demo.v2', 'thesis.dashboard.demo.v3', 'thesis.dashboard.demo.v4', 'thesis.dashboard.demo.v5', 'thesis.dashboard.demo.v6', 'thesis.dashboard.demo.v7', 'thesis.dashboard.demo.v8', 'thesis.dashboard.demo.v9', 'thesis.dashboard.demo.v10'];
 let cached: DemoState | undefined;

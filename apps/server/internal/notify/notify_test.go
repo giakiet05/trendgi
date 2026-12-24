@@ -343,7 +343,7 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 			{Source: "facebook", Posts24h: 374, Runs24h: 2, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 			{Source: "threads", Posts24h: 0, Runs24h: 0, LatestStatus: "COMPLETED", LatestHealth: "HEALTHY"},
 		},
-		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, RisingTrends: 2, FallingTrends: 1,
+		LatestRunID: "run-9", LatestRunStatus: "COMPLETED", ActiveTopics: 12, OpenTrends: 3, EmergingTrends: 1, RisingTrends: 1, FallingTrends: 1,
 		TopTrends:      []DigestTopicTrend{{ID: "tr1", Title: "Event A", Status: "FALLING", Posts24h: 1204}},
 		ActiveKeywords: 15, ActivatedKeywords24h: 4, ArchivedKeywords24h: 2, PendingProposals: 3,
 		LatestBackupStatus: "SUCCEEDED",
@@ -370,7 +370,7 @@ func TestServiceDigestGraceAndSchedule(t *testing.T) {
 	if email.count() != 1 {
 		t.Fatalf("expected digest to be sent exactly once for the new slot, got %d", email.count())
 	}
-	if !strings.Contains(email.sent[0].msg.Subject, "[TrendGi]") || !strings.Contains(email.sent[0].msg.Body, "Total posts: 1,042 (+16% vs prev 24h)") || !strings.Contains(email.sent[0].msg.Body, "THREADS: 0 posts (0 runs) [WARN]") || !strings.Contains(email.sent[0].msg.Body, "Latest: SUCCEEDED") {
+	if !strings.Contains(email.sent[0].msg.Subject, "[TrendGi]") || !strings.Contains(email.sent[0].msg.Body, "Total posts: 1,042 (+16% vs prev 24h)") || !strings.Contains(email.sent[0].msg.Body, "THREADS: 0 posts (0 runs) [WARN]") || !strings.Contains(email.sent[0].msg.Body, "Open trends: 3 (EMERGING: 1, RISING: 1, FALLING: 1)") || !strings.Contains(email.sent[0].msg.Body, "Latest: SUCCEEDED") {
 		t.Fatalf("unexpected digest message: subject=%q body=%s", email.sent[0].msg.Subject, email.sent[0].msg.Body)
 	}
 }

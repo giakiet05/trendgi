@@ -5,8 +5,8 @@ import type { DemoState } from '../src/data/contracts';
 test('a topic that was hot twice shows its activity, story, spread and both trends', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'demo'));
   await page.goto('/admin/trends');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v11'))).not.toBeNull();
-  const state: DemoState = await page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v11')!));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v12'))).not.toBeNull();
+  const state: DemoState = await page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v12')!));
   const twice = state.topics.find(topic => state.trends.filter(trend => trend.topic_id === topic.id).length > 1)!;
   await page.goto(`/admin/topics/${twice.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(twice.name);

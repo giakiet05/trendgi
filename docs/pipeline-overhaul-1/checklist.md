@@ -1,6 +1,6 @@
 # Checklist đại tu
 
-`[x]` là đã chốt hướng thiết kế. Mục 1–12 và 16 đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026), kết quả ở [goal-report.md](goal-report.md). Đợt sửa sau lượt review, gồm mục 9b: [goal-2.md](goal-2.md).
+`[x]` là đã chốt hướng thiết kế. Mục 1–12 và 16 đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026), kết quả ở [goal-report.md](goal-report.md). Đợt sửa sau lượt review, gồm mục 9b: [goal-2.md](goal-2.md), kết quả ở [goal-2-report.md](goal-2-report.md).
 
 ## Tiền xử lý
 

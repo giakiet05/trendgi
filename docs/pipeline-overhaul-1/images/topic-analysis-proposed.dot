@@ -18,7 +18,7 @@ digraph {
 
   node [fillcolor="#fed7aa", color="#ea580c"]
   full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API, 1 lời gọi)\l- Danh tính gốc, tên, lĩnh vực: viết một lần, khóa cứng\l- Mọi nội dung của ô 5B\l"]
-  update [label="5B. LLM CẬP NHẬT (RESPONSES API, 1 lời gọi)\l- Tóm tắt, ý chính, từ khóa tìm kiếm\l- Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu\l- Gợi ý cho marketing và quản lý dư luận\l"]
+  update [label="5B. LLM CẬP NHẬT (RESPONSES API, 1 lời gọi)\l- Tóm tắt 3 câu, từ khóa tìm kiếm\l- Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu\l- Gợi ý cho marketing và quản lý dư luận\l"]
   review [label="6. LLM CHẤM (DECISIONS API, 1 lời gọi)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
 
   node [fillcolor="#bfdbfe", color="#2563eb"]

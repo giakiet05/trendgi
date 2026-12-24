@@ -3,8 +3,8 @@ import type { DemoState } from '../src/data/contracts';
 
 /** Read the synthetic demo store once the app has created it. */
 async function demoData(page: Page): Promise<DemoState> {
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v11'))).not.toBeNull();
-  return page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v11')!));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v12'))).not.toBeNull();
+  return page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v12')!));
 }
 
 test.describe('run logs (v0.5 round 1)', () => {

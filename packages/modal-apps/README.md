@@ -82,9 +82,11 @@ On the frozen 30-image sample of 05/11 the GPU app matches the CPU run: 24 image
 differing from the CPU output by 0.02% of characters, and the same 6.63% CER on the 14 labeled lines
 (`experiments/ocr/modal_compare.py`).
 
-## `llm.py`: app `trend-llm`
+## `llm.py`: apps `trend-llm-gemma` and `trend-llm`
 
-OpenAI-compatible vLLM server for `Qwen/Qwen3.6-35B-A3B-FP8` on one A100 80 GB, with thinking disabled.
+OpenAI-compatible vLLM server on one A100 80 GB, with thinking disabled. `TREND_LLM=gemma` (default) serves
+`RedHatAI/gemma-4-31B-it-FP8-dynamic` as `trend-llm-gemma`; `TREND_LLM=qwen` serves `Qwen/Qwen3.6-35B-A3B-FP8` as
+`trend-llm`. Lab runs use Gemma: it judged topics better in the comparison of 2026-12-24.
 For lab runs, tests and benchmarks only; production uses OpenAI.
 
 The API key lives in the Modal secret `trend-llm-api` (`VLLM_API_KEY`). `llm_guard.py` blocks every route
@@ -99,7 +101,7 @@ The first request waits about 6 minutes for the GPU and model. The container sto
 request to the public URL starts it again, so stop the app after each session:
 
 ```bash
-uvx --from modal==1.6.4 modal app stop trend-llm --yes
+uvx --from modal==1.6.4 modal app stop trend-llm-gemma --yes
 ```
 
 Speed and quality against `gpt-6-luna`: [report](../../experiments/self-hosted-llm/REPORT.md).

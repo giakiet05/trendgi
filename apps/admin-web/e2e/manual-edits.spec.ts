@@ -5,8 +5,8 @@ import type { DemoState } from '../src/data/contracts';
 test('renames a topic, requests a reanalysis and restores the generated name', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'demo'));
   await page.goto('/admin/topics');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v11'))).not.toBeNull();
-  const state: DemoState = await page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v11')!));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('thesis.dashboard.demo.v12'))).not.toBeNull();
+  const state: DemoState = await page.evaluate(() => JSON.parse(localStorage.getItem('thesis.dashboard.demo.v12')!));
   const trend = state.trends[0], heading = page.getByRole('heading', { level: 1 });
   await page.goto(`/admin/topics/${trend.topic_id}`);
   const original = await heading.innerText();
