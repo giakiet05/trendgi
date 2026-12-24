@@ -66,11 +66,11 @@ class TwelveStepsTests(unittest.TestCase):
         world.settings = replace(world.settings, mongo=replace(world.settings.mongo, database=DATABASE))
         outcome = world.run(NOW, run_id=run_id, last_success={source: NOW for source in health})
         self.assertEqual(list(outcome.steps), ["SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS",
-                                               "ANALYZE_TOPICS", "DETECT_TRENDS", "UPDATE_TRENDS"])
+                                               "REVIEW_TOPICS", "ANALYZE_TOPICS", "DETECT_TRENDS", "UPDATE_TRENDS"])
         topic = world.topic("vang")
         trend = world.trends(topic["_id"])[0]
         self.assertEqual((topic["size"], topic["matter"], trend["status"], trend["posts_24h"], trend["channels_24h"], len(trend["sources_24h"])),
-                         (45, "Chuyện vang", "RISING", 45, 12, 3))
+                         (45, "Chuyện vang", "EMERGING", 45, 12, 3))
 
 
 if __name__ == "__main__":

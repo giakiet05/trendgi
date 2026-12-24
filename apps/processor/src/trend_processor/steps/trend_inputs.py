@@ -55,7 +55,7 @@ def trends_open_before(db: Database, run_id: str, namespace: str | None, evaluat
     """Return the trend each topic had open when the run started.
 
     Trends the run opened itself are ignored and a trend it ended counts as open, so a retried step decides from the
-    same state as its first attempt. A trend a user dismissed is final.
+    same state as its first attempt. A trend a user dismissed is final, and so is one REVIEW_TOPICS merged into another.
 
     Args:
         db: Processor database.
@@ -68,5 +68,5 @@ def trends_open_before(db: Database, run_id: str, namespace: str | None, evaluat
     """
 
     query = {"namespace": namespace, "started_at": {"$lt": evaluated_at}, "created_by_run_id": {"$ne": run_id}, "dismissed_by": {"$ne": USER},
-             "$or": [{"status": {"$in": sorted(OPEN_STATUSES)}}, {"ended_run_id": run_id}]}
+             "merged_into": None, "$or": [{"status": {"$in": sorted(OPEN_STATUSES)}}, {"ended_run_id": run_id}]}
     return {row["topic_id"]: row for row in db[TRENDS].find(query).sort("started_at", 1)}

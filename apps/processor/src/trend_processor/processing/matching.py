@@ -174,15 +174,36 @@ def decide_with_llm(verdict: ClusterVerdict, proposals: Sequence[Proposal], new_
         The decision; ties between topics go to the larger overlap.
     """
 
-    if verdict.one_story < params.llm_min_probability:
-        return Decision(DROPPED, reason=NOT_ONE_STORY)
-    if verdict.advertising >= params.llm_min_probability:
-        return Decision(DROPPED, reason=ADVERTISING)
+    one_story = verdict.one_story >= params.llm_min_probability
+    # Asked first: a cluster of a known story is never lost because it looks broad this time.
     same = [entry for entry in proposals if verdict.same.get(entry.topic_id, 0.0) >= params.llm_min_probability]
     if same:
         best = min(same, key=lambda entry: (-verdict.same[entry.topic_id], -entry.shared, -entry.similarity, entry.topic_id))
-        return Decision(JOINED, best.topic_id, confirmed=True)
+        return Decision(JOINED, best.topic_id, confirmed=one_story)
+    if not one_story:
+        return Decision(DROPPED, reason=NOT_ONE_STORY)
+    if verdict.advertising >= params.llm_min_probability:
+        return Decision(DROPPED, reason=ADVERTISING)
     return Decision(CREATED, new_id, confirmed=True)
+
+
+def main_clusters(clusters: Mapping[int, Set[str]], candidates: Sequence[CandidateTopic]) -> dict[str, tuple[int, float]]:
+    """Find the cluster of this run that holds most posts of each existing topic.
+
+    Args:
+        clusters: Document IDs per cluster label.
+        candidates: Existing topics.
+
+    Returns:
+        Cluster label and the share of the topic's posts in it, per topic ID; topics no cluster shares a post with are absent.
+    """
+
+    found = {}
+    for candidate in candidates:
+        shared, label = max(((len(members & candidate.members), -label) for label, members in clusters.items()), default=(0, 0))
+        if shared:
+            found[candidate.id] = (-label, shared / len(candidate.members))
+    return found
 
 
 def holds_two_topics(members: Set[str], candidates: Sequence[CandidateTopic], min_share: float) -> bool:

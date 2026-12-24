@@ -42,6 +42,7 @@ from trend_processor.worker.schemas import (
     JobInput,
     MatchingParameters,
     ProcessingParameters,
+    ReviewParameters,
     TrendParameters,
 )
 
@@ -72,9 +73,9 @@ class SchemaTests(unittest.TestCase):
         return JobCommand.model_validate({"job_id": JOB_ID, "run_id": RUN_ID, "step": step, "attempt_number": 1, "input": job_input})
 
     def test_processing_steps_require_time_and_parameters(self) -> None:
-        """The eight processing steps take exactly evaluated_at and parameters for every run kind."""
+        """The nine processing steps take exactly evaluated_at and parameters for every run kind."""
 
-        for step in ("SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS", "ANALYZE_TOPICS",
+        for step in ("SELECT_DOCUMENTS", "EMBED_DOCUMENTS", "FILTER_OFF_QUERY", "CLUSTER_DOCUMENTS", "MATCH_TOPICS", "REVIEW_TOPICS", "ANALYZE_TOPICS",
                      "DETECT_TRENDS", "UPDATE_TRENDS"):
             for kind in ("INGEST", "REPROCESS", "EVALUATE"):
                 self.command(step, kind=kind, evaluated_at=T.isoformat(), parameters={})
@@ -128,6 +129,10 @@ class SchemaTests(unittest.TestCase):
                           trend.close_below_posts, trend.close_after_runs, trend.direction_min_change, trend.outage_after_hours,
                           trend.outage_max_volume_ratio, trend.outage_ignore_after_days, trend.outage_posts_discount,
                           trend.outage_min_open_posts), (40, 10, 3, 1.5, 20, 8, 0.10, 12, 0.30, 7, 5, 30))
+
+        review = ReviewParameters()
+        self.assertEqual((review.check_matter, review.merge_duplicates, review.new_topic_runs, review.dropped_runs, review.recheck_runs,
+                          review.llm_sample_posts, review.llm_min_probability, trend.emerging_runs), ("on", "on", 4, 4, 8, 30, 0.70, 4))
 
     def test_invalid_parameters(self) -> None:
         """Windows must cover the baselines, closing must stay below opening, subsets must be distinct."""

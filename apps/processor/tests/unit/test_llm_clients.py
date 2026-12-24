@@ -52,7 +52,7 @@ QUESTIONS = [_question("coherence", "COHERENT", "MIXED", "INCOHERENT"), _questio
 ADVICE = {"rationale": "Lý do.", "actions": ["Việc"]}
 TOPIC = {
     "subject": "VTV Cup", "matter": "Giải Pickleball VTV Cup 2026", "name": "Giải Pickleball VTV Cup 2026", "domain": "SPORTS",
-    "summary": "Giải đấu thu hút nhiều tay vợt.", "key_points": ["Khai mạc"], "search_queries": ["pickleball vtv cup 2026"], "new_events": [],
+    "summary": "Giải đấu thu hút nhiều tay vợt.", "search_queries": ["pickleball vtv cup 2026"], "new_events": [],
     "entities": ["VTV Cup"], "selected_posts": [{"post_index": 1, "display_title": "Bán kết"}],
     "marketing": {"stance": "RIDE", **ADVICE}, "social_management": {"stance": "MONITOR", **ADVICE},
 }

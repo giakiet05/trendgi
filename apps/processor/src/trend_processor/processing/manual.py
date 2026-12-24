@@ -3,6 +3,8 @@
 The server stores the decisions; runs read them:
 
 - `topics.hidden`: a user hid the topic (spam, duplicate, out of scope); its open trend ends and the LLM skips it.
+- `topics.name_override`, `topics.domain_override`: a user edited the topic; runs never take it down or merge it.
+- `topics.review_locked`: a user undid a take-down or a merge; runs never repeat it.
 - `topics.trend_blocked_until`: a user dismissed a trend of the topic; no new trend opens before that time.
 - `trends.dismissed_by == "USER"`: a user dismissed the trend; runs never overwrite it.
 """
@@ -23,13 +25,19 @@ def may_open(topic: Mapping, evaluated_at: datetime) -> bool:
         evaluated_at: Evaluation time T; a block ends when T reaches `trend_blocked_until`.
 
     Returns:
-        False for a hidden topic or one whose trend a user dismissed recently.
+        False for a hidden or taken-down topic or one whose trend a user dismissed recently.
     """
 
     blocked_until = topic.get("trend_blocked_until")
     if blocked_until is not None and blocked_until.tzinfo is None:
         blocked_until = blocked_until.replace(tzinfo=timezone.utc)
-    return not topic.get("hidden") and (blocked_until is None or evaluated_at >= blocked_until)
+    return not topic.get("hidden") and not topic.get("removed") and (blocked_until is None or evaluated_at >= blocked_until)
+
+
+def edited_by_user(topic: Mapping) -> bool:
+    """Return whether a user decided anything about the topic, which keeps REVIEW_TOPICS away from it."""
+
+    return any(topic.get(field) for field in ("hidden", "name_override", "domain_override", "review_locked", "trend_blocked_until"))
 
 
 def dismissed_by_user(trend: Mapping | None) -> bool:

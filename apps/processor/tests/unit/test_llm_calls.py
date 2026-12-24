@@ -123,7 +123,7 @@ def client(decisions: FakeDecisions | None = None, responses: FakeResponses | No
 def content(**changes: object) -> dict:
     """Return valid fields of one written answer."""
 
-    return {"summary": "Việt Nam vào chung kết.", "key_points": ["Thắng Thái Lan"], "search_queries": ["asean cup 2026"], "new_events": [],
+    return {"summary": "Việt Nam vào chung kết.", "search_queries": ["asean cup 2026"], "new_events": [],
             "entities": ["Việt Nam"], "selected_posts": [], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=["a"]),
             "social_management": SocialAdvice(stance="MONITOR", rationale="r", actions=["a"]), **changes}
 
@@ -220,14 +220,15 @@ class TopicWriterTests(unittest.TestCase):
         """Lists are cut, repeats and invalid entries go, dates must be ISO."""
 
         parsed = TopicUpdate(**content(
-            key_points=["- Một", "một", "", *(f"ý {n}" for n in range(9))], search_queries=["  ASEAN  Cup ", "asean cup", "a", "b", "c"],
+            entities=["- Một", "một", "", *(f"ý {n}" for n in range(9))], search_queries=["  ASEAN  Cup ", "asean cup", "a", "b", "c"],
             new_events=[NewEvent(date="2026-12-10", text="A", major=True), NewEvent(date="hôm qua", text="B", major=False),
                         NewEvent(date="", text="a", major=False)],
             selected_posts=[SelectedPost(post_index=0, display_title="x"), SelectedPost(post_index=3, display_title="x"),
                             SelectedPost(post_index=2, display_title=" "), SelectedPost(post_index=2, display_title="Hai"),
                             SelectedPost(post_index=2, display_title="Lặp")]))
         written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
-        self.assertEqual(written["key_points"], ["Một", "ý 0", "ý 1", "ý 2", "ý 3"])
+        self.assertEqual(written["entities"], ["Một", *(f"ý {n}" for n in range(7))])
+        self.assertNotIn("key_points", written)
         self.assertEqual(written["search_queries"], ["asean cup", "a", "b"])
         self.assertEqual(written["new_events"], [{"date": "2026-12-10", "text": "A", "major": True}, {"date": None, "text": "B", "major": False}])
         self.assertEqual(written["selected_posts"], [{"post_index": 2, "display_title": "Hai"}])

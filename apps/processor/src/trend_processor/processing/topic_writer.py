@@ -25,26 +25,26 @@ from trend_processor.processing.llm_common import (
     writing_identity,
 )
 
-PROMPT_VERSION = "topic-writer-v1"
+PROMPT_VERSION = "topic-writer-v2"
 DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 
 POST_CHARS = 400
 COMMENT_CHARS = 200
 MAX_COMMENTS = 30
-EVENTS_SHOWN = 40
+EVENTS_SHOWN = 60
 TOP_CHANNELS_SHOWN = 3
 
 SUBJECT_MAX_CHARS = 160
 MATTER_MAX_CHARS = 400
 NAME_MAX_CHARS = 120
-SUMMARY_MAX_CHARS = 2400
+SUMMARY_MAX_CHARS = 1200
 RATIONALE_MAX_CHARS = 500
 ITEM_MAX_CHARS = 300
 ENTITY_MAX_CHARS = 80
 POST_TITLE_MAX_CHARS = 160
 # Same bound as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_CHARS = 200
-MAX_KEY_POINTS, MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 5, 3, 5, 8, 5, 4
+MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 3, 12, 8, 5, 4
 
 _FIRST = (
     "Bạn là biên tập viên tin tức. Đầu vào là một cụm bài đăng mạng xã hội và báo chí Việt Nam đã được xác nhận là "
@@ -78,10 +78,11 @@ _FIRST = (
     "trình), SPORTS, LIFESTYLE (sức khỏe, y tế, ăn uống, du lịch, đời sống).\n"
     "  5. Không thuộc ngành nào ở trên: NEWS nếu là thời sự (tai nạn, thiên tai, chính sách, đối ngoại, xã hội), còn "
     "lại là OTHER (xổ số, thông báo vặt).\n"
-    "- `summary`: tối đa 6 câu, nói thẳng chuyện gì đang xảy ra, có nhân vật, địa điểm, con số, ngày tháng nếu dữ "
-    "liệu có, và phản ứng nổi bật của công chúng. Dữ liệu ít thì viết ngắn. Thông tin chưa xác nhận phải nói rõ là "
-    "chưa xác nhận.\n"
-    "- `key_points`: 3 đến 5 ý ngắn, không trùng nhau.\n"
+    "- `summary`: đúng 3 câu, tổng cộng khoảng 70 từ, cho người chưa biết gì đọc một lần là hiểu.\n"
+    "  * Câu 1: ai, chuyện gì, ở đâu, khi nào. Câu 2: con số hoặc chi tiết quan trọng nhất. Câu 3: tình hình hiện tại "
+    "hoặc phản ứng nổi bật của công chúng.\n"
+    "  * Không kể lại từng ngày, phần đó thuộc về `new_events`. Dữ liệu ít thì viết ngắn hơn. Thông tin chưa xác nhận "
+    "phải nói rõ là chưa xác nhận.\n"
     "- `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, đủ cụ thể để tìm thêm bài về "
     "đúng chuyện này.\n"
 )
@@ -92,16 +93,22 @@ _UPDATE = (
     "Hãy viết lại phần mô tả cho đúng tình hình mới nhất. Chỉ dùng các bài nói về đúng danh tính của chủ đề; bỏ qua "
     "bài về chuyện khác, kể cả khi cùng lĩnh vực hoặc cùng nhân vật.\n"
     "\n"
-    "- `summary`: tối đa 6 câu. Mở đầu bằng diễn biến mới nhất, sau đó là bối cảnh cần để hiểu chuyện, cuối cùng là "
-    "phản ứng nổi bật của công chúng. Nếu các bài mâu thuẫn, ưu tiên thông tin mới hơn và có nguồn chính thức. Thông "
-    "tin chưa xác nhận phải nói rõ là chưa xác nhận; tin đã bị bác bỏ thì nói rõ đã bị bác bỏ.\n"
-    "- `key_points`: 3 đến 5 ý ngắn, không trùng nhau.\n"
+    "- `summary`: đúng 3 câu, tổng cộng khoảng 70 từ, cho người chưa biết gì đọc một lần là hiểu.\n"
+    "  * Câu 1: ai, chuyện gì, ở đâu. Câu 2: diễn biến mới nhất, kèm con số quan trọng nhất. Câu 3: phản ứng nổi bật "
+    "của công chúng hoặc điều đang chờ.\n"
+    "  * Không kể lại từng ngày, phần đó đã có ở `Recorded events`. Nếu các bài mâu thuẫn, ưu tiên thông tin mới hơn "
+    "và có nguồn chính thức. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận; tin đã bị bác bỏ thì nói rõ đã bị "
+    "bác bỏ.\n"
     "- `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, bám vào diễn biến mới nhất.\n"
 )
 _SHARED = (
-    "- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính "
-    "là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` "
-    "(chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.\n"
+    "- `new_events`: các diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã "
+    "ghi.\n"
+    "  * Mỗi ngày có tin mới viết 2 đến 5 mục, mỗi mục một chi tiết cụ thể khác nhau có trong bài: ai làm gì, ai nói gì, "
+    "con số nào, ở đâu. Ngày chỉ có một chi tiết thì viết một mục, không độn cho đủ. Tối đa 12 mục, ưu tiên ngày gần "
+    "nhất.\n"
+    "  * Mỗi mục gồm `date` (YYYY-MM-DD là ngày việc xảy ra, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), "
+    "`text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn).\n"
     "- `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.\n"
     "- `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm "
     "`post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc "
@@ -118,8 +125,10 @@ _SHARED = (
     "bản tin. Không viết \"Các bài đăng xoay quanh…\", \"Một video cho biết…\", không liệt kê tên nền tảng. Chỉ dùng "
     "thông tin có trong dữ liệu, không tự thêm sự kiện hay con số. Điền đủ mọi trường."
 )
-FIRST_INSTRUCTIONS = _FIRST + _SHARED
-UPDATE_INSTRUCTIONS = _UPDATE + _SHARED
+_FIRST_EVENTS = "\n\nĐây là lần viết đầu nên `new_events` phải có ít nhất một mục: việc khởi đầu câu chuyện."
+_UPDATE_EVENTS = "\n\nKhông có diễn biến nào mới thì `new_events` là danh sách rỗng."
+FIRST_INSTRUCTIONS = _FIRST + _SHARED + _FIRST_EVENTS
+UPDATE_INSTRUCTIONS = _UPDATE + _SHARED + _UPDATE_EVENTS
 
 
 class NewEvent(BaseModel):
@@ -169,7 +178,6 @@ class TopicUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     summary: str
-    key_points: list[str]
     search_queries: list[str]
     new_events: list[NewEvent]
     entities: list[str]
@@ -386,7 +394,6 @@ def content_of(parsed: TopicUpdate, posts: int) -> dict:
 
     return {
         "summary": clip_text(parsed.summary, SUMMARY_MAX_CHARS),
-        "key_points": clean_items(parsed.key_points, limit=MAX_KEY_POINTS, max_chars=ITEM_MAX_CHARS),
         "search_queries": clean_queries(parsed.search_queries),
         "new_events": clean_events(parsed.new_events),
         "entities": clean_items(parsed.entities, limit=MAX_ENTITIES, max_chars=ENTITY_MAX_CHARS),

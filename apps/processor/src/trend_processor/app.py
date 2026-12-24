@@ -15,6 +15,7 @@ from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.extract_ocr import ExtractOcrStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
+from trend_processor.steps.review_topics import ReviewTopicsStep
 from trend_processor.steps.seal_input import SealInputStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.steps.store_observations import StoreObservationsStep
@@ -59,6 +60,7 @@ def build_runtime(settings: Settings) -> WorkerRuntime:
         JobStep.FILTER_OFF_QUERY: FilterOffQueryStep(settings),
         JobStep.CLUSTER_DOCUMENTS: ClusterDocumentsStep(settings),
         JobStep.MATCH_TOPICS: MatchTopicsStep(settings),
+        JobStep.REVIEW_TOPICS: ReviewTopicsStep(settings),
         JobStep.ANALYZE_TOPICS: AnalyzeTopicsStep(settings),
         JobStep.DETECT_TRENDS: DetectTrendsStep(settings),
         JobStep.UPDATE_TRENDS: UpdateTrendsStep(settings),

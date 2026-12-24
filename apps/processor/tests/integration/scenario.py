@@ -16,6 +16,7 @@ from trend_processor.processing.cluster_judge import ClusterInput, JudgeResult
 from trend_processor.processing.embedding import identity_of
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
+from trend_processor.processing.topic_inspector import Inspection, TopicView
 from trend_processor.processing.topic_review import (
     FLAGS,
     KeywordVerdict,
@@ -30,6 +31,7 @@ from trend_processor.steps.detect_trends import DetectTrendsStep
 from trend_processor.steps.embed_documents import EmbedDocumentsStep
 from trend_processor.steps.filter_off_query import FilterOffQueryStep
 from trend_processor.steps.match_topics import MatchTopicsStep
+from trend_processor.steps.review_topics import ReviewTopicsStep
 from trend_processor.steps.select_documents import SelectDocumentsStep
 from trend_processor.steps.update_trends import UpdateTrendsStep
 from trend_processor.storage.mongo import (
@@ -98,11 +100,15 @@ class FakeModel:
     Attributes:
         fail_judge: Raise on every cluster judgement.
         fail_writer: Raise on every writing call.
+        fail_inspector: Raise on every REVIEW_TOPICS question.
+        matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
         calls: Calls made per kind.
     """
 
     fail_judge: bool = False
     fail_writer: bool = False
+    fail_inspector: bool = False
+    matter_share: dict[str, float] = field(default_factory=dict)
     calls: Counter[str] = field(default_factory=Counter)
     identity: CallIdentity = CallIdentity("fake", "fake", "", "v1")
 
@@ -116,6 +122,25 @@ class FakeModel:
         same = {topic.topic_id: 0.95 if topic.anchors and story_of(topic.anchors[0]) == story else 0.05 for topic in cluster.topics}
         return JudgeResult(ClusterVerdict(0.95 if count >= 0.8 * len(cluster.posts) else 0.1, 0.95 if story == "qc" else 0.05, same), USAGE)
 
+    def matter(self, topic: TopicView) -> Inspection:
+        """Answer how much of a topic is about its matter."""
+
+        self.calls["matter"] += 1
+        if self.fail_inspector:
+            raise RuntimeError("provider down")
+        share = self.matter_share.get(topic.subject, 1.0)
+        answer = "MORE_THAN_HALF" if share > 0.5 else "THIRD_TO_HALF" if share >= 1 / 3 else "UNDER_THIRD"
+        return Inspection({value: 0.95 if value == answer else 0.025 for value in ("MORE_THAN_HALF", "THIRD_TO_HALF", "UNDER_THIRD")}, USAGE)
+
+    def pair(self, first: TopicView, second: TopicView) -> Inspection:
+        """`vang` and `vang-ban2` are one story told twice; other neighbours are different stories."""
+
+        self.calls["pair"] += 1
+        if self.fail_inspector:
+            raise RuntimeError("provider down")
+        same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
+        return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
+
     def write(self, evidence: TopicEvidence) -> Writing:
         """Name a topic after its story, once."""
 
@@ -124,7 +149,7 @@ class FakeModel:
             raise RuntimeError("provider down")
         story = story_of(evidence.posts[0].text)
         advice = {"rationale": "Lý do", "actions": ["Việc"]}
-        content = {"summary": f"Tóm tắt {story}, {evidence.size} bài", "key_points": ["Ý"], "search_queries": [f"tìm {story}"],
+        content = {"summary": f"Tóm tắt {story}, {evidence.size} bài", "search_queries": [f"tìm {story}"],
                    "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
                    "selected_posts": [{"post_index": 1, "display_title": "Tiêu đề"}], "marketing": {"stance": "RIDE", **advice},
                    "social_management": {"stance": "MONITOR", **advice}}
@@ -216,7 +241,7 @@ class Scenario:
         return StepContext(job_id=str(uuid7()), run_id=run_id, is_cancelled=is_cancelled)
 
     def handlers(self) -> dict[str, Callable[[JobInput, StepContext], StepResult]]:
-        """Return the eight processing steps wired with fakes, in order."""
+        """Return the nine processing steps wired with fakes, in order."""
 
         return {
             "SELECT_DOCUMENTS": SelectDocumentsStep(self.settings, embedder_factory=FakeEmbedder),
@@ -224,6 +249,7 @@ class Scenario:
             "FILTER_OFF_QUERY": FilterOffQueryStep(self.settings),
             "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
             "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
+            "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
             "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, lambda _settings: self.model, lambda _settings: self.model),
             "DETECT_TRENDS": DetectTrendsStep(self.settings),
             "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
@@ -270,5 +296,5 @@ class Scenario:
                 return {key: strip(entry) for key, entry in value.items() if key not in VOLATILE}
             return [strip(entry) for entry in value] if isinstance(value, list) else value
 
-        names = ("topics", "topic_assignments", "topic_observations", "topic_analyses", "trends", "run_documents", "run_clusters", "keyword_proposals")
+        names = ("topics", "topic_assignments", "topic_observations", "topic_analyses", "topic_checks", "trends", "run_documents", "run_clusters", "keyword_proposals")
         return {name: {row["_id"]: strip(row) for row in self.db[name].find()} for name in names}

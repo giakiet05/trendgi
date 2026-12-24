@@ -1,4 +1,4 @@
-"""Content-addressed cache of language model answers, shared by MATCH_TOPICS and ANALYZE_TOPICS.
+"""Content-addressed cache of language model answers, shared by MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS.
 
 The key is the call identity (provider, model, prompt version) plus the exact evidence sent, so a hit returns the
 answer the provider already gave for the same input. A backtest series over the same dataset rebuilds identical
@@ -16,13 +16,15 @@ from typing import Protocol, TypeVar
 from trend_processor.processing.cluster_judge import JudgeResult
 from trend_processor.processing.llm_common import OK
 from trend_processor.processing.matching import ClusterVerdict
+from trend_processor.processing.topic_inspector import Inspection
 from trend_processor.processing.topic_review import KeywordVerdict, ReviewResult
 from trend_processor.processing.topic_writer import Identity, Writing
 
 CLUSTER_KIND, WRITING_KIND, REVIEW_KIND = "cluster", "topic_writing", "topic_review"
+MATTER_KIND, PAIR_KIND = "topic_matter", "topic_pair"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
-ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult)
+ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection)
 
 
 class CacheStore(Protocol):
@@ -99,6 +101,18 @@ def decode_review(data: Mapping[str, object]) -> ReviewResult:
     """Rebuild a topic review; usage is zero because no tokens were spent."""
 
     return ReviewResult(data["sentiment"], data["risk"], tuple(KeywordVerdict(**entry) for entry in data["keywords"]), dict(ZERO_USAGE))
+
+
+def encode_inspection(result: Inspection) -> dict | None:
+    """Encode the answer to a REVIEW_TOPICS question; None when the model refused."""
+
+    return {"probabilities": result.probabilities} if result.probabilities else None
+
+
+def decode_inspection(data: Mapping[str, object]) -> Inspection:
+    """Rebuild an answer; usage is zero because no tokens were spent."""
+
+    return Inspection(dict(data["probabilities"]), dict(ZERO_USAGE))
 
 
 class AnalysisCache:

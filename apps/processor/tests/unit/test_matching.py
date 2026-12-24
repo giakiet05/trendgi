@@ -21,6 +21,7 @@ from trend_processor.processing.matching import (
     decide_with_llm,
     decide_without_llm,
     holds_two_topics,
+    main_clusters,
     new_topic_id,
     propose,
 )
@@ -110,6 +111,9 @@ class WithLlmTests(unittest.TestCase):
         self.assertEqual(self.decide(0.9, 0.69).action, CREATED)
         self.assertEqual(self.decide(0.9, 0, 0.70).topic_id, "t")
         self.assertEqual(self.decide(0.9, 0, 0.69).topic_id, "new")
+        # A known story is continued even when its cluster looks broad or commercial this time.
+        self.assertEqual((self.decide(0.1, 0, 0.70).topic_id, self.decide(0.9, 0.9, 0.70).topic_id), ("t", "t"))
+        self.assertEqual((self.decide(0.69, 0, 0.9).confirmed, self.decide(0.1, 0, 0.69).reason), (False, NOT_ONE_STORY))
         self.assertTrue(self.decide(0.9, 0).confirmed and self.decide(0.9, 0, 0.9).confirmed)
 
     def test_overlap_does_not_override_the_model(self) -> None:
@@ -134,6 +138,15 @@ class IdentityTests(unittest.TestCase):
 
         self.assertEqual(new_topic_id("run", 1), new_topic_id("run", 1))
         self.assertNotEqual(new_topic_id("run", 1), new_topic_id("run", 2))
+
+    def test_main_cluster_of_each_topic(self) -> None:
+        """Every topic is traced to the cluster holding most of its posts, also when two topics share one cluster."""
+
+        clusters = {0: ids("a", 30) | ids("b", 8), 1: ids("b", 12, start=8), 2: ids("c", 5)}
+        found = main_clusters(clusters, [CandidateTopic("a", unit(1, 0), ids("a", 40)), CandidateTopic("b", unit(1, 0), ids("b", 20)),
+                                         CandidateTopic("gone", unit(1, 0), ids("z", 9))])
+        self.assertEqual(found, {"a": (0, 0.75), "b": (1, 0.6)})
+        self.assertEqual(main_clusters({}, [CandidateTopic("a", unit(1, 0), ids("a", 4))]), {})
 
     def test_two_topics_in_one_cluster(self) -> None:
         """Two topics must each make up a quarter of the cluster."""

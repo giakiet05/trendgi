@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from trend_processor.processing.trend_rules import (
     COOLED_DOWN,
+    EMERGING,
     ENDED,
     FALLING,
     FEW_CHANNELS,
@@ -15,6 +16,7 @@ from trend_processor.processing.trend_rules import (
     NOT_GROWING,
     RISING,
     TOPIC_HIDDEN,
+    TOPIC_REMOVED,
     Post,
     TrendState,
     count_window,
@@ -141,10 +143,11 @@ class DirectionTests(unittest.TestCase):
 class FollowTests(unittest.TestCase):
     """A trend ends after eight quiet runs in a row."""
 
-    def follow(self, streak: int, count: int, *, hidden: bool = False, down: dict | None = None, status: str = FALLING) -> TrendState:
+    def follow(self, streak: int, count: int, *, closed_by: str | None = None, down: dict | None = None, status: str = FALLING,
+               runs: int = 10) -> TrendState:
         """Move a trend with a peak of 50 posts by one run."""
 
-        return follow_trend(TrendState(status, streak, 50, T - timedelta(days=1)), posts(count), T, hidden=hidden, down=down or {}, params=RULES)
+        return follow_trend(TrendState(status, streak, 50, T - timedelta(days=1), runs=runs), posts(count), T, closed_by=closed_by, down=down or {}, params=RULES)
 
     def test_twenty_posts_reset_the_streak(self) -> None:
         """19 posts add a quiet run, 20 clear them."""
@@ -175,23 +178,38 @@ class FollowTests(unittest.TestCase):
         """Losing TikTok must not turn a rising story into a falling one."""
 
         own = posts(24, sources=1) + posts(20, sources=1, days_ago=1) + posts(60, sources=1, days_ago=1, names=("tiktok",))
-        before = TrendState(RISING, 0, 80, T)
-        self.assertEqual(follow_trend(before, own, T, hidden=False, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
-        self.assertEqual(follow_trend(before, own, T, hidden=False, down={}, params=RULES).status, FALLING)
+        before = TrendState(RISING, 0, 80, T, runs=10)
+        self.assertEqual(follow_trend(before, own, T, closed_by=None, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
+        self.assertEqual(follow_trend(before, own, T, closed_by=None, down={}, params=RULES).status, FALLING)
 
     def test_a_trend_without_posts_is_not_rising(self) -> None:
         """Zero posts mean falling, unless a source is down and the zero proves nothing."""
 
         self.assertEqual(self.follow(0, 0).status, FALLING)
-        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T), [], T, hidden=False, down={}, params=RULES).status, FALLING)
-        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T), [], T, hidden=False, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
+        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T, runs=10), [], T, closed_by=None, down={}, params=RULES).status, FALLING)
+        self.assertEqual(follow_trend(TrendState(RISING, 0, 50, T, runs=10), [], T, closed_by=None, down={"tiktok": "NO_CRAWL"}, params=RULES).status, RISING)
 
     def test_hidden_topic_ends_at_once(self) -> None:
         """Hiding a topic ends its trend however hot it is, also during an outage."""
 
         for down in ({}, {"news": "NO_CRAWL"}):
-            state = self.follow(0, 100, hidden=True, down=down)
+            state = self.follow(0, 100, closed_by=TOPIC_HIDDEN, down=down)
             self.assertEqual((state.status, state.end_reason), (ENDED, TOPIC_HIDDEN))
+
+    def test_first_four_runs_are_emerging(self) -> None:
+        """The opening run counts as the first; the fifth run is the first one with a direction."""
+
+        self.assertEqual([self.follow(0, 100, status=EMERGING, runs=runs).status for runs in (1, 3)], [EMERGING, EMERGING])
+        fifth = self.follow(0, 100, status=EMERGING, runs=4)
+        self.assertEqual((fifth.status, fifth.runs), (RISING, 5))
+        self.assertEqual(self.follow(0, 0, status=EMERGING, runs=4).status, FALLING)
+
+    def test_an_emerging_trend_can_end(self) -> None:
+        """Taking the topic down ends its trend in any run; the low streak keeps counting from the start."""
+
+        ended = self.follow(0, 100, status=EMERGING, runs=1, closed_by=TOPIC_REMOVED)
+        self.assertEqual((ended.status, ended.end_reason), (ENDED, TOPIC_REMOVED))
+        self.assertEqual(self.follow(1, 19, status=EMERGING, runs=2).low_streak, 2)
 
     def test_peak(self) -> None:
         """The peak only moves up and keeps the first time it was reached."""

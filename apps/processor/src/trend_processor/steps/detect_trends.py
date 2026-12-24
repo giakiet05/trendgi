@@ -20,7 +20,7 @@ from trend_processor.processing.dynamics import (
 from trend_processor.processing.manual import may_open
 from trend_processor.processing.matching import BY_POST
 from trend_processor.processing.trend_rules import (
-    RISING,
+    EMERGING,
     OpenDecision,
     count_window,
     decide_open,
@@ -86,7 +86,7 @@ class DetectTrendsStep:
             open_trends = trends_open_before(db, run_id, namespace, evaluated_at)
             topic_ids = sorted({*posts.topics, *open_trends})
             topics = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}}, projection={
-                "confirmed": 1, "hidden": 1, "trend_blocked_until": 1})}
+                "confirmed": 1, "hidden": 1, "trend_blocked_until": 1, "removed": 1})}
             context.checkpoint()
             observations, trends, opened_ids = [], [], set()
             for topic_id in topic_ids:
@@ -106,7 +106,7 @@ class DetectTrendsStep:
                 trend_id = trend["_id"] if trend else new_trend_id(run_id, topic_id) if opened else None
                 numbers = {"posts_24h": today.posts, "previous_posts_24h": before.posts, "channels_24h": today.channels,
                            "sources_24h": dict(today.sources)}
-                state = {"trend_status": RISING, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
+                state = {"trend_status": EMERGING, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
                     "trend_status": None, "low_streak": None, "peak_posts": None, "peak_at": None}
                 observations.append(ReplaceOne({"_id": f"{run_id}:{topic_id}"}, {
                     "run_id": run_id, "topic_id": topic_id, "namespace": namespace, "observed_at": evaluated_at, **numbers,
@@ -118,7 +118,7 @@ class DetectTrendsStep:
                 if opened:
                     opened_ids.add(trend_id)
                     trends.append(UpdateOne({"_id": trend_id}, {
-                        "$set": {**numbers, "status": RISING, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
+                        "$set": {**numbers, "status": EMERGING, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
                                  "open_reason": decision.reason, "open_threshold": decision.threshold, "ended_at": None, "end_reason": None,
                                  "ended_run_id": None, "last_run_id": run_id, "observed_at": evaluated_at, "updated_at": now},
                         "$setOnInsert": {"topic_id": topic_id, "namespace": namespace, "started_at": evaluated_at,

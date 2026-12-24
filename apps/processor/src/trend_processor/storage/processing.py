@@ -30,6 +30,8 @@ TOPICS = "topics"
 # The topic each document belongs to now, one row per namespace and document.
 ASSIGNMENTS = "topic_assignments"
 TOPIC_OBSERVATIONS = "topic_observations"
+# One record per question REVIEW_TOPICS asked, with its answer, its effect and what is needed to undo it.
+TOPIC_CHECKS = "topic_checks"
 # One record per LLM analysis of a topic; `topics.analysis` keeps only the latest (plan v0.7, T4).
 TOPIC_ANALYSES = "topic_analyses"
 # LLM answers keyed by analyzer identity + evidence hash; survives analytics resets (plan v0.7, S2).
@@ -72,11 +74,18 @@ def ensure_processing_indexes(db: Database) -> None:
     ])
     db[TOPIC_OBSERVATIONS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("observed_at", ASCENDING)], name="topic_time"),
+        IndexModel([("trend_id", ASCENDING), ("observed_at", ASCENDING)], name="trend_time"),
         IndexModel([("run_id", ASCENDING)], name="run"),
     ])
     db[TOPIC_ANALYSES].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("evaluated_at", ASCENDING)], name="topic_time"),
         IndexModel([("run_id", ASCENDING)], name="run"),
+    ])
+    db[TOPIC_CHECKS].create_indexes([
+        IndexModel([("run_id", ASCENDING)], name="run"),
+        IndexModel([("topic_id", ASCENDING), ("evaluated_at", ASCENDING)], name="topic_time"),
+        IndexModel([("other_topic_id", ASCENDING)], name="other_topic"),
+        IndexModel([("namespace", ASCENDING), ("kind", ASCENDING), ("outcome", ASCENDING)], name="namespace_outcome"),
     ])
     db[TRENDS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("status", ASCENDING)], name="topic_status"),

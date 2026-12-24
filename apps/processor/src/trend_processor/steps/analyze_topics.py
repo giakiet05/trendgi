@@ -72,7 +72,7 @@ MAX_CENTRAL_POSTS = 5
 MAX_RECENT_POSTS = 5
 RECENT_CANDIDATES_PER_SOURCE = 3
 SUBSTANTIVE_CHARS = 60
-MAX_EVENTS = 40
+MAX_EVENTS = 60
 MAX_ANCHORS = 3
 # `analysis.review_status` before the review answered; FAILED is tried again by the next run, a refusal is final.
 PENDING, FAILED = "PENDING", "FAILED"
@@ -245,7 +245,7 @@ class AnalyzeTopicsStep:
         with connect(target) as client:
             db = client[target.database]
             topics = []
-            for topic in db[TOPICS].find({"last_run_id": run_id}, projection={"centroid": 0, "before": 0}).sort("_id", 1):
+            for topic in db[TOPICS].find({"last_run_id": run_id, "removed": None}, projection={"centroid": 0, "before": 0}).sort("_id", 1):
                 if topic.get("hidden"):
                     counts["topics_skipped_manual"] += 1
                 elif not topic.get("confirmed"):

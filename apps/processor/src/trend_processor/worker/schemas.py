@@ -25,14 +25,15 @@ class JobStep(StrEnum):
     FILTER_OFF_QUERY = "FILTER_OFF_QUERY"
     CLUSTER_DOCUMENTS = "CLUSTER_DOCUMENTS"
     MATCH_TOPICS = "MATCH_TOPICS"
+    REVIEW_TOPICS = "REVIEW_TOPICS"
     ANALYZE_TOPICS = "ANALYZE_TOPICS"
     DETECT_TRENDS = "DETECT_TRENDS"
     UPDATE_TRENDS = "UPDATE_TRENDS"
 
 
 PROCESSING_STEPS = frozenset({JobStep.SELECT_DOCUMENTS, JobStep.EMBED_DOCUMENTS, JobStep.FILTER_OFF_QUERY,
-                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.ANALYZE_TOPICS,
-                              JobStep.DETECT_TRENDS, JobStep.UPDATE_TRENDS})
+                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.REVIEW_TOPICS,
+                              JobStep.ANALYZE_TOPICS, JobStep.DETECT_TRENDS, JobStep.UPDATE_TRENDS})
 
 
 # Steps that record or read the last successful crawl of each source.
@@ -121,6 +122,29 @@ class MatchingParameters(Closed):
     loose_min_margin: float = Field(default=0.05, ge=0, le=1)
 
 
+class ReviewParameters(Closed):
+    """Rules of REVIEW_TOPICS: which topics and pairs of topics the LLM checks again after matching.
+
+    The rules only pick what to ask; `llm_min_probability` decides what happens. Without the LLM the step does nothing.
+    """
+
+    # Ask whether a topic still is about the matter it was created for, and take it down when it is not.
+    check_matter: Literal["on", "off"] = "on"
+    # Ask whether two topics are the same story, and merge them when they are.
+    merge_duplicates: Literal["on", "off"] = "on"
+    # A topic seen in fewer runs than this is checked as soon as its main cluster is dropped once.
+    new_topic_runs: int = Field(default=4, ge=1, strict=True)
+    # An older topic is checked every time its main cluster was dropped in this many runs in a row.
+    dropped_runs: int = Field(default=4, ge=1, strict=True)
+    # Whatever happens to its clusters, a topic is checked in its second run and then once per this many runs.
+    recheck_runs: int = Field(default=8, ge=1, strict=True)
+    llm_sample_posts: int = Field(default=30, ge=5, le=100, strict=True)
+    llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
+    # Two topics are compared when their centered mean vectors are this alike or they held this share of posts in common.
+    pair_min_similarity: float = Field(default=0.85, gt=0, le=1)
+    pair_min_shared: float = Field(default=0.30, gt=0, le=1)
+
+
 class TrendParameters(Closed):
     """Rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers 24 hours of publish time ending at T."""
 
@@ -132,6 +156,8 @@ class TrendParameters(Closed):
     growth_baseline_days: int = Field(default=3, ge=1, le=6, strict=True)
     close_below_posts: int = Field(default=20, ge=1, strict=True)
     close_after_runs: int = Field(default=8, ge=1, strict=True)
+    # A trend stays EMERGING in its first runs, the opening one included; only then is its direction judged.
+    emerging_runs: int = Field(default=4, ge=1, strict=True)
     direction_min_change: float = Field(default=0.10, ge=0, lt=1)
     # A source is down after this long without a successful crawl, or when its 24h volume collapses.
     outage_after_hours: int = Field(default=12, ge=1, strict=True)
@@ -158,7 +184,7 @@ class ProcessingParameters(Closed):
 
     # Analysis window: posts older than this at crawl time are never stored, and older posts leave the run.
     cluster_window_hours: int = Field(default=168, ge=48, le=336, strict=True)
-    # "none" turns every LLM call of the run off (MATCH_TOPICS and ANALYZE_TOPICS); the pipeline still completes.
+    # "none" turns every LLM call of the run off (MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS); the pipeline still completes.
     analysis_mode: Literal["none", "full"] = "full"
     data_sources: list[Literal["threads", "tiktok", "youtube", "news", "facebook"]] | None = None
     discovery_scope: Literal["all", "seed_only"] = "all"
@@ -178,6 +204,7 @@ class ProcessingParameters(Closed):
     burst_alpha: float = Field(default=0.01, gt=0, le=1)
     burst_window_hours: int = Field(default=48, ge=1, le=168)
     matching: MatchingParameters = Field(default_factory=MatchingParameters)
+    review: ReviewParameters = Field(default_factory=ReviewParameters)
     trend: TrendParameters = Field(default_factory=TrendParameters)
     # Separates topic spaces sharing one database (backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)

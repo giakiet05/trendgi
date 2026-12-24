@@ -45,15 +45,16 @@ from trend_processor.processing.matching import (
     Decision,
     Proposal,
     assign_loose_posts,
-    best_overlap,
     decide_after_failure,
     decide_with_llm,
     decide_without_llm,
     holds_two_topics,
+    main_clusters,
     new_topic_id,
     propose,
 )
 from trend_processor.processing.parallel import ordered_map
+from trend_processor.processing.review_rules import WATCH
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
@@ -75,6 +76,7 @@ from trend_processor.storage.processing import (
     selected_documents,
     vector_key,
 )
+from trend_processor.storage.topic_checks import restore_checks
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")
@@ -192,6 +194,8 @@ class MatchTopicsStep:
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
+            # Newest effects first: an earlier attempt of REVIEW_TOPICS built on what matching had written.
+            restore_checks(db, run_id)
             restore_assignments(db, run_id)
             restore_topics(db, run_id)
             clusters = run_clusters(db, run_id)
@@ -206,16 +210,21 @@ class MatchTopicsStep:
             cases = self._decide(db, clusters, {document.id: document.text for document in documents}, stored, candidates,
                                  params, llm, context, counts)
             context.checkpoint()
-            topics = self._write_topics(db, cases, stored, run_id=run_id, evaluated_at=evaluated_at,
+            topics = self._write_topics(db, cases, stored, candidates, run_id=run_id, evaluated_at=evaluated_at,
                                         namespace=params.topic_namespace, identity_key=encoder.key, embedding_model=encoder.label)
-            placed = self._place(db, cases, documents, {**{entry.id: entry.centroid for entry in candidates}, **topics},
+            centroids = {**{entry.id: entry.centroid for entry in candidates}, **topics}
+            # A topic in doubt keeps its clusters but collects no single posts until a check clears it.
+            open_to_posts = {topic_id: centroid for topic_id, centroid in centroids.items()
+                             if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") != WATCH}
+            placed = self._place(db, cases, documents, open_to_posts,
                                  vector_key(encoder.key, params.compose_recipe), params, counts)
             write_assignments(db, documents, placed, run_id=run_id, evaluated_at=evaluated_at, namespace=params.topic_namespace)
             self._write_reasons(db, run_id, cases)
             # A retry may decide differently (another model answer): topics only the earlier attempt created go away.
             db[TOPICS].delete_many({"created_by_run_id": run_id, "_id": {"$nin": sorted(topics)}})
             for status, seen in status_filters(evaluated_at).items():
-                db[TOPICS].update_many({"namespace": params.topic_namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status}},
+                db[TOPICS].update_many({"namespace": params.topic_namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status},
+                                        "removed": None},
                                        {"$set": {"lifecycle_status": status}})
         for case in cases:
             decision = case.decision
@@ -230,12 +239,12 @@ class MatchTopicsStep:
     def _stored_topics(db: Database, identity_key: str, evaluated_at: datetime, run_id: str, params: ProcessingParameters) -> dict[str, dict]:
         """Load every topic a cluster may continue, however long ago it was last seen.
 
-        Topics this run created in an earlier attempt are left out, and so are topics born after T: replaying a past T
+        Topics REVIEW_TOPICS took down or merged are gone for good. Topics this run created in an earlier attempt are left out, and so are topics born after T: replaying a past T
         must not see its own future. Vectors of another encoder cannot be compared.
         """
 
-        fields = (*RUN_FIELDS, "name", "name_override", "subject", "matter", "anchor_document_ids", "hidden")
-        rows = db[TOPICS].find({"namespace": params.topic_namespace, "identity_key": identity_key, "archived_model": {"$ne": True},
+        fields = (*RUN_FIELDS, "name", "name_override", "subject", "matter", "anchor_document_ids", "hidden", "check")
+        rows = db[TOPICS].find({"namespace": params.topic_namespace, "identity_key": identity_key, "archived_model": {"$ne": True}, "removed": None,
                                 "created_at": {"$lte": evaluated_at}, "created_by_run_id": {"$ne": run_id}},
                                projection=dict.fromkeys(fields, 1)).sort("_id", 1)
         return {row["_id"]: row for row in rows}
@@ -308,7 +317,7 @@ class MatchTopicsStep:
         return {topic_id: [texts[document_id] for document_id in chosen if document_id in texts] for topic_id, chosen in wanted.items()}
 
     @staticmethod
-    def _write_topics(db: Database, cases: list[ClusterCase], stored: dict[str, dict], *, run_id: str, evaluated_at: datetime,
+    def _write_topics(db: Database, cases: list[ClusterCase], stored: dict[str, dict], candidates: list[CandidateTopic], *, run_id: str, evaluated_at: datetime,
                       namespace: str | None, identity_key: str, embedding_model: str) -> dict[str, np.ndarray]:
         """Create and update the topics that got a cluster and mark those whose cluster was dropped.
 
@@ -348,17 +357,17 @@ class MatchTopicsStep:
                                      "name": provisional_name(posts.get(next(iter(central[topic_id]), "")), topic_id),
                                      "subject": None, "matter": None, "domain": None, "anchor_document_ids": [], "events": []}},
                                             upsert=True))
-        marked: set[str] = set()
-        for case in sorted(cases, key=lambda entry: -entry.row["size"]):
-            related = best_overlap(case.proposals) if case.decision.action in (DROPPED, SKIPPED) else None
-            if related is None or related.topic_id in by_topic or related.topic_id in marked:
+        decided = {case.row["label"]: case.decision for case in cases}
+        main = main_clusters({case.row["label"]: set(case.row["members"]) for case in cases}, candidates)
+        for topic_id, (label, share) in main.items():
+            if topic_id in by_topic or decided[label].action not in (DROPPED, SKIPPED):
                 continue
-            # Readers must not take the missing cluster for the end of the story.
-            marked.add(related.topic_id)
-            operations.append(UpdateOne({"_id": related.topic_id}, {"$set": {
-                "dropped_cluster": {"run_id": run_id, "label": case.row["label"], "reason": case.decision.reason,
-                                    "topic_share": round(related.topic_share, 4), "evaluated_at": evaluated_at},
-                "changed_by_run_id": run_id, "before": before(related.topic_id)}}))
+            # Readers must not take the missing cluster for the end of the story, and REVIEW_TOPICS counts these runs.
+            streak = (stored[topic_id].get("dropped_cluster") or {}).get("streak") or 0
+            operations.append(UpdateOne({"_id": topic_id}, {"$set": {
+                "dropped_cluster": {"run_id": run_id, "label": label, "reason": decided[label].reason, "topic_share": round(share, 4),
+                                    "streak": streak + (decided[label].reason == NOT_ONE_STORY), "evaluated_at": evaluated_at},
+                "changed_by_run_id": run_id, "before": before(topic_id)}}))
         if operations:
             db[TOPICS].bulk_write(operations, ordered=False)
         return {topic_id: from_binary(bytes(value["centroid"])) for topic_id, value in fields.items()}

@@ -148,7 +148,7 @@ _DEFAULT_DECISION_MODELS = {
 
 @dataclass(frozen=True)
 class LLMSettings:
-    """Language model settings shared by MATCH_TOPICS and ANALYZE_TOPICS.
+    """Language model settings shared by MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS.
 
     Supports splitting the Decisions API (calibrated classification) and Response/Writer API
     across different providers while preserving backwards compatibility with the default
@@ -162,7 +162,7 @@ class LLMSettings:
         timeout_seconds: Per-request timeout.
         reanalyze_jaccard: Re-analyze a topic when the Jaccard similarity of its members to the
             analyzed run drops below this value.
-        concurrency: LLM requests in flight at once in MATCH_TOPICS and ANALYZE_TOPICS (`LLM_CONCURRENCY`).
+        concurrency: LLM requests in flight at once in each of those steps (`LLM_CONCURRENCY`).
         cache: Reuse stored answers for identical evidence (`LLM_CACHE`, default true); false measures LLM noise.
         decision_provider: Provider for the Decisions call (`openai`, `gemini`, `jev`, or `openai_compat`
             for a self-hosted server that returns logprobs).

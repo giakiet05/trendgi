@@ -14,13 +14,14 @@ from datetime import datetime, timedelta
 from trend_processor.worker.schemas import TrendParameters
 
 DAY = timedelta(hours=24)
-RISING, FALLING, ENDED = "RISING", "FALLING", "ENDED"
-OPEN_STATUSES = frozenset({RISING, FALLING})
+EMERGING, RISING, FALLING, ENDED = "EMERGING", "RISING", "FALLING", "ENDED"
+OPEN_STATUSES = frozenset({EMERGING, RISING, FALLING})
 
 # Why a topic did not open a trend; stored as step counters.
 FEW_POSTS, FEW_CHANNELS, FEW_SOURCES, NOT_GROWING = "few_posts", "few_channels", "few_sources", "not_growing"
 # Why a trend ended.
 COOLED_DOWN, TOPIC_HIDDEN = "COOLED_DOWN", "TOPIC_HIDDEN"
+TOPIC_REMOVED, TOPIC_MERGED = "TOPIC_REMOVED", "TOPIC_MERGED"
 
 
 @dataclass(frozen=True)
@@ -192,16 +193,20 @@ def decide_open(topic_posts: Sequence[Post], run_posts: Sequence[Post], evaluate
 
 @dataclass(frozen=True)
 class TrendState:
-    """State of a trend after one run; the observation of that run stores it, so a retried run starts from the same one."""
+    """State of a trend after one run; the observation of that run stores it, so a retried run starts from the same one.
+
+    `runs` counts the runs the trend was open in, this one included.
+    """
 
     status: str
     low_streak: int
     peak_posts: int
     peak_at: datetime
     end_reason: str | None = None
+    runs: int = 1
 
 
-def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: datetime, *, hidden: bool,
+def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: datetime, *, closed_by: str | None,
                  down: Mapping[str, str], params: TrendParameters) -> TrendState:
     """Move an open trend by one run.
 
@@ -212,7 +217,7 @@ def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: 
         before: State after the previous run.
         topic_posts: Posts of the topic in this run; empty when it had none.
         evaluated_at: Evaluation time T.
-        hidden: Whether a user hid the topic.
+        closed_by: End reason when the topic itself was hidden or taken down, otherwise None.
         down: Sources that are down.
         params: Trend rules.
 
@@ -222,20 +227,24 @@ def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: 
 
     today = count_window(topic_posts, evaluated_at)
     peak_posts, peak_at = (today.posts, evaluated_at) if today.posts > before.peak_posts else (before.peak_posts, before.peak_at)
-    if hidden:
-        return TrendState(ENDED, before.low_streak, peak_posts, peak_at, TOPIC_HIDDEN)
+    runs = before.runs + 1
+    if closed_by:
+        return TrendState(ENDED, before.low_streak, peak_posts, peak_at, closed_by, runs)
     if today.posts >= params.close_below_posts:
         low_streak = 0
     else:
         low_streak = before.low_streak if down else before.low_streak + 1
     if low_streak >= params.close_after_runs and not down:
-        return TrendState(ENDED, low_streak, peak_posts, peak_at, COOLED_DOWN)
+        return TrendState(ENDED, low_streak, peak_posts, peak_at, COOLED_DOWN, runs)
+    if runs <= params.emerging_runs:
+        return TrendState(EMERGING, low_streak, peak_posts, peak_at, runs=runs)
     if today.posts == 0 and not down:
         # Two empty days in a row are no change, which would keep a trend without posts rising.
-        return TrendState(FALLING, low_streak, peak_posts, peak_at)
+        return TrendState(FALLING, low_streak, peak_posts, peak_at, runs=runs)
     live = [post for post in topic_posts if post.source not in down]
     current, previous = count_window(live, evaluated_at).posts, count_window(live, evaluated_at, 1).posts
-    return TrendState(direction(before.status, current, previous, params.direction_min_change), low_streak, peak_posts, peak_at)
+    label = RISING if before.status == EMERGING else before.status
+    return TrendState(direction(label, current, previous, params.direction_min_change), low_streak, peak_posts, peak_at, runs=runs)
 
 
 def direction(label: str, current: int, previous: int, min_change: float) -> str:
