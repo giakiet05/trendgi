@@ -5,7 +5,8 @@ test('approves a keyword proposal into a topic keyword', async ({ page }) => {
   await page.goto('/admin');
   await page.getByRole('navigation', { name: 'Navigation' }).getByRole('link', { name: 'Keyword proposals' }).click();
   await expect(page).toHaveURL(/\/admin\/keyword-proposals$/);
-  const row = page.locator('tbody tr').first();
+  // The URL changes before the page is replaced, so wait for a proposal row before reading its title.
+  const row = page.locator('tbody tr').filter({ has: page.getByRole('button', { name: /^Approve / }) }).first();
   const query = (await row.locator('.record-title').textContent())!;
   await row.getByLabel(`YouTube for ${query}`).uncheck();
   await row.getByLabel(`TikTok for ${query}`).uncheck();

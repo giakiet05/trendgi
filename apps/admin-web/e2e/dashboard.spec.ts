@@ -116,7 +116,7 @@ test.describe('complete demo workspace',()=>{
     await page.getByRole('tab',{name:/^Unconfirmed|^New/}).click();await expect(page.locator('tbody a.record-title')).toHaveText([fresh.name]);
     await page.getByRole('tab',{name:/^Hidden/}).click();await expect(page.getByRole('link',{name:hidden.name,exact:true})).toBeVisible();
     await page.goto(`/admin/topics/${topic.id}`);await expect(page.getByRole('heading',{level:1})).toHaveText(topic.name);
-    await expect(page.getByText(topic.analysis!.summary!)).toBeVisible();await expect(page.getByRole('heading',{name:'Key points'})).toBeVisible();
+    await expect(page.getByText(topic.analysis!.summary!)).toBeVisible();await expect(page.getByRole('heading',{name:'Key points'})).toHaveCount(0);
     await expect(page.getByRole('heading',{name:'Suggested actions'})).toBeVisible();await expect(page.getByText(/% confidence|TrendScore/)).toHaveCount(0);
   });
   test('links topics to their open trend and trends back to their topic',async({page})=>{
