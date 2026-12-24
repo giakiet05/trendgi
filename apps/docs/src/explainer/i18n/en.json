@@ -73,11 +73,9 @@
 "c6a22c7d": "is pulled back to",
 "40f41939": "(1024 dimensions) runs on Modal GPUs, cached per (document, encoder). The keyword sentences are embedded at the same time for the next step.",
 "a3bb8541": ": centered cosine between a post and its keyword sentence &lt; 0.21 drops it. Raw cosine between any two posts sits in a narrow 0.87–0.98 band, so the window's mean vector must be subtracted before comparing.",
-"29c1622b": "Technical details: the 12 real steps, 3 run types",
 "358b3023": "The Go server orchestrates the run and hands each step (job) to the Processor (Python + Spark). Each step reads and writes MongoDB, so rerunning a step creates no duplicate data. Click a step to see what it does.",
 "767dd0be": "Stage 1 · Preprocessing: bring posts in and clean them",
 "d6e9cc64": "Stage 2 · Processing: from posts to topics and trends",
-"54232380": "Normal run: read new Kafka offsets, then run all 12 steps.",
 "63d1f7c5": "Rebuild documents for one criterion (for example after a cleaning-rule change), skipping the observation step.",
 "7bf2fff2": "A language model reads the post and returns 1024 numbers. Each post is computed once and reused by later runs.",
 "a0c9426d": "Text goes through the model and becomes a vector",
@@ -138,5 +136,8 @@
 "41856696": "Drops clusters that are not one story or are adverts, then joins the rest to an existing topic or creates a new one. With the LLM off, shared posts decide.",
 "c53dc2c4": "For new topics or topics with many changed posts: writes the name, summary and developments; rates sentiment, risk and keywords.",
 "e9e2a3f0": "Counts posts, channels and sources of every topic over 24 hours and opens a trend on the big ones.",
-"6b9ece4e": "Updates the trends that were already open: rising, falling or ended."
+"a3754149": "Technical details: the 13 real steps, 3 run types",
+"198410f7": "Normal run: read new Kafka offsets, then run all 13 steps.",
+"95ed4fe9": "Asks again about doubtful topics: are they still about their founding story, do they duplicate another topic. Strayed topics are taken down, duplicates are merged into the earlier topic. Skipped when the LLM is off.",
+"df7649cd": "Updates the trends that were already open: emerging, rising, falling or ended."
 }

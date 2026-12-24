@@ -40,7 +40,7 @@ describe('a topic the review step took down', () => {
   const view = (removed: Parameters<typeof RemovedNotice>[0]['topic']['removed']) => render(<AppProviders><MemoryRouter><RemovedNotice topic={{ id: 't1', removed }}/></MemoryRouter></AppProviders>);
 
   it('links to the topic it was merged into and offers to bring it back', async () => {
-    view({ reason: 'MERGED', into: 't2', at: '2026-11-04T05:00:00Z' });
+    view({ reason: 'DUPLICATE', into: 't2', at: '2026-11-04T05:00:00Z' });
     expect(screen.getByRole('link', { name: 'Open the other topic' })).toHaveAttribute('href', '/admin/topics/t2');
     const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ success: true, data: null, meta: {} })));
     vi.stubGlobal('fetch', fetchMock);

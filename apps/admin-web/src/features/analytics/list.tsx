@@ -60,7 +60,7 @@ export function TrendStatusBadge({ trend }: { trend: { status?: string | null; e
 /** Badge of a topic the review step took down or merged away. @param reason Why it was taken down. */
 export function RemovedBadge({ reason }: { reason: string }) {
   const t = useT();
-  return reason === 'MERGED' ? <Badge value="MERGED">{t('Merged into another topic')}</Badge> : <Badge value="REMOVED">{t('Taken down')}</Badge>;
+  return reason === 'DUPLICATE' ? <Badge value="MERGED">{t('Merged into another topic')}</Badge> : <Badge value="REMOVED">{t('Taken down')}</Badge>;
 }
 
 /** Posts of the last 24 hours with the change from the 24 hours before; the change is hidden when there were none before. */

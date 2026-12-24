@@ -1,15 +1,16 @@
 ---
 title: "Trend lifecycle"
-description: "How a trend lives after it opens: rising, falling, ended, and why a new hot spell is a new trend."
+description: "How a trend lives after it opens: emerging, rising, falling, ended, and why a new hot spell is a new trend."
 ---
 
-A trend has only three statuses, and they only look at the **posts in the last 24 hours**.
+A trend has four statuses, and they only look at the **posts in the last 24 hours**.
 
 | Status | Meaning |
 |---|---|
-| **Rising** (`RISING`) | 24-hour posts are up at least 10% on the 24 hours before. A trend that just opened is also rising |
+| **Emerging** (`EMERGING`) | In its first 4 runs. It passed every opening rule; there is just not enough data yet to say rising or falling |
+| **Rising** (`RISING`) | 24-hour posts are up at least 10% on the 24 hours before |
 | **Falling** (`FALLING`) | 24-hour posts are down at least 10% |
-| **Ended** (`ENDED`) | It went quiet, or its topic was hidden |
+| **Ended** (`ENDED`) | It went quiet, or its topic was hidden, taken down or merged |
 
 When the change is under 10%, the trend keeps its status, so the label does not flicker between runs. A person can also **dismiss** a trend (`DISMISSED`).
 
@@ -17,8 +18,8 @@ When the change is under 10%, the trend keeps its status, so the label does not 
 
 | Run | 24-hour posts | The 24 hours before | Status |
 |---|---|---|---|
-| 1 | 62 | 15 | Rising (just opened) |
-| 2 | 90 | 20 | Rising |
+| 1 | 62 | 15 | Emerging (just opened) |
+| 2 | 90 | 20 | Emerging |
 | 5 | 88 | 86 | Rising (under 10%, unchanged) |
 | 7 | 60 | 89 | Falling |
 | 12 to 19 | under 20 | | Falling; counting 8 quiet runs |

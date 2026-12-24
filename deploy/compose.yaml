@@ -79,7 +79,7 @@ x-processing-environment: &processing-environment
   LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
   # Analyze a topic again when the Jaccard similarity of its members to the analyzed run drops below this.
   LLM_REANALYZE_JACCARD: "0.7"
-  # LLM requests in flight at once in MATCH_TOPICS and ANALYZE_TOPICS; results are still written in order.
+  # LLM requests in flight at once in MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS; results are still written in order.
   LLM_CONCURRENCY: ${LLM_CONCURRENCY:-4}
   # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
   # Set "false" only to measure LLM noise between backtest series.
@@ -220,7 +220,7 @@ services:
       # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
-      # API keys of MATCH_TOPICS and ANALYZE_TOPICS; set only the keys required by active providers.
+      # API keys of MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS; set only the keys required by active providers.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_DECISION_API_KEY: ${LLM_DECISION_API_KEY:-}
       LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}

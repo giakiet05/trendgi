@@ -1,6 +1,6 @@
 # Database schema
 
-> Source-reviewed on 2026-12-24 against the current checkout. This reference describes the implemented MongoDB write contracts: 42 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
+> Source-reviewed on 2026-12-24 against the current checkout. This reference describes the implemented MongoDB write contracts: 43 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
 
 ## 1. Storage conventions
 
@@ -23,7 +23,7 @@ MongoDB holds accepted observations, Backend control state and Processor analyti
 | Accepted source data | [content_items](#content_items), [item_observations](#item_observations), [item_documents](#item_documents), [item_comments](#item_comments) |
 | Enrichment and caches | [media_ocr](#media_ocr), [document_embeddings](#document_embeddings), [query_embeddings](#query_embeddings), [composed_texts](#composed_texts), [llm_analysis_cache](#llm_analysis_cache) |
 | Per-run analytical artifacts | [run_documents](#run_documents), [run_clusters](#run_clusters), [run_cluster_maps](#run_cluster_maps), [topic_assignments](#topic_assignments) |
-| Topics and trends | [topics](#topics), [topic_observations](#topic_observations), [topic_analyses](#topic_analyses), [trends](#trends) |
+| Topics and trends | [topics](#topics), [topic_observations](#topic_observations), [topic_analyses](#topic_analyses), [topic_checks](#topic_checks), [trends](#trends) |
 | Discovery policy | [keyword_proposals](#keyword_proposals), [keyword_policy](#keyword_policy) |
 | Scraper control | [scraper_configs](#scraper_configs), [scraper_seed_channels](#scraper_seed_channels), [scraper_keywords](#scraper_keywords), [scraper_runs](#scraper_runs) |
 | Pipeline control | [pipeline_runs](#pipeline_runs), [processing_config](#processing_config), [processing_config_history](#processing_config_history), [pipeline_schedule](#pipeline_schedule), [backtest_series](#backtest_series), [analytics_resets](#analytics_resets), [kafka_offset_resets](#kafka_offset_resets) |
@@ -587,6 +587,8 @@ One story: its permanent identity, its current posts and its current text.
 | `name_override` | `string` | O | — | — | — | Operator name; wins over `name`. |
 | `domain_override` | `string` | O | — | — | — | Operator domain. |
 | `hidden` | [HiddenDecision](#hiddendecision) | O | — | — | — | Operator hid the topic; its open trend ends in the next run. |
+| `removed` | `document` | O | — | — | App: reason OFF_MATTER or DUPLICATE | REVIEW_TOPICS took the topic down or merged it: reason, `into` (the topic that stays), `check_id`, `run_id`, `at`. Unset by a restore. |
+| `review_locked` | `bool` | O | — | — | — | An operator restored the topic; REVIEW_TOPICS leaves it alone. |
 | `trend_blocked_until` | `date` | O | — | — | — | Set when an operator dismissed a trend of the topic: no new trend opens before that time. |
 | `archived_model` | `bool` | O | — | — | — | Topic of the pipeline before the overhaul: shown, never matched. |
 | `publication` | [internal_publication_Publication](#internal_publication_publication) | O | — | — | — | Public-site decision. |
@@ -644,7 +646,35 @@ Append-only history of the text ANALYZE_TOPICS wrote.
 | `name` | `string` | R | — | — | — | Name of the topic. |
 | `domain` | `string` | R | — | — | — | Domain of the topic. |
 | `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
-| `summary, key_points, development, entities, search_queries, selected_posts, marketing, social_management, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
+| `summary, development, entities, search_queries, selected_posts, marketing, social_management, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
+
+<a id="topic_checks"></a>
+#### `topic_checks`
+
+One question REVIEW_TOPICS asked the language model, with its answer and effect.
+
+**Identity:** Deterministic from the run and the topic or pair. **Writes/lifecycle:** Written by REVIEW_TOPICS; the server sets `undone_at` when an operator restores the topic.
+
+**Source:** [apps/processor/src/trend_processor/storage/topic_checks.py](../apps/processor/src/trend_processor/storage/topic_checks.py).
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Check ID. |
+| `kind` | `string` | R | — | — | App: MATTER, PAIR | One topic against its founding story, or two topics against each other. |
+| `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that asked. |
+| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic checked; of a pair, the older one. |
+| `other_topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | The younger topic of a pair. |
+| `evaluated_at` | `date` | R | — | — | — | Evaluation time. |
+| `outcome` | `string` | R | — | — | App: KEPT, REMOVED, WATCH, FAILED, MERGED, DIFFERENT, UNSURE | What was done. |
+| `reason` | `string` | R; null allowed | — | — | App: OFF_MATTER, DUPLICATE | Reason copied to `topics.removed`; null when nothing was removed. |
+| `order` | `int32/int64` | R | — | — | — | Position in the run; effects are undone in reverse. |
+| `signals` | `array<string>` | O | — | — | — | Why a topic was asked about: CLUSTER_DROPPED, SCHEDULED, PENDING. |
+| `probabilities` | `document<string, double>` | R | — | — | — | Probability of every answer; empty when the call failed. |
+| `sampled, posts` | `int32/int64` | O | — | — | — | Posts read, and posts held. |
+| `similarity, shared` | `double` | O | — | — | — | Centred cosine of a pair, and the share of posts they had in common. |
+| `before` | `document` | R; null allowed | — | — | — | State needed to undo the effect. |
+| `undone_at` | `date` | O | — | — | — | An operator restored the topic. |
 
 <a id="trends"></a>
 #### `trends`
@@ -660,7 +690,7 @@ One hot period of a topic. It holds numbers and a status only; name and text com
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Trend ID. |
 | `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
-| `status` | `string` | R | — | — | App: RISING, FALLING, ENDED, DISMISSED | Direction of the last run, ended, or dismissed by an operator. |
+| `status` | `string` | R | — | — | App: EMERGING, RISING, FALLING, ENDED, DISMISSED | EMERGING in its first 4 runs, then the direction of the last run, ended, or dismissed by an operator. |
 | `open_reason` | `string` | R | — | — | — | Rule that opened it, for example `confirmed` or `growing`. |
 | `open_threshold` | `int32/int64` | R | — | — | — | Post threshold that applied then. |
 | `started_at` | `date` | R | — | — | — | Evaluation time of the opening run. |
@@ -674,7 +704,7 @@ One hot period of a topic. It holds numbers and a status only; name and text com
 | `peak_posts` | `int32/int64` | R | — | — | — | Highest `posts_24h`. |
 | `peak_at` | `date` | R | — | — | — | Run of the peak. |
 | `low_streak` | `int32/int64` | R | — | — | — | Consecutive runs under 20 posts; 8 end the trend. |
-| `end_reason` | `string` | R; null allowed | — | — | — | COOLED_DOWN, TOPIC_HIDDEN, or the reason stored by the migration. |
+| `end_reason` | `string` | R; null allowed | — | — | — | COOLED_DOWN, TOPIC_HIDDEN, TOPIC_REMOVED, TOPIC_MERGED, or the reason stored by the migration. |
 | `ended_at` | `date` | R; null allowed | — | — | — | Evaluation time of the ending run. |
 | `ended_run_id` | `string` | R; null allowed | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Ending run. |
 | `dismissed_by` | `string` | O | — | — | — | USER when an operator dismissed the trend. |
@@ -2160,7 +2190,6 @@ Current text and labels of a topic.
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `summary` | `string` | R | — | — | — | Vietnamese summary. |
-| `key_points` | `array<string>` | R | — | — | — | Main points. |
 | `development` | `string` | R | — | — | — | How the story moved so far. |
 | `entities` | `array<string>` | R | — | — | — | People, places and organizations. |
 | `search_queries` | `array<string>` | R | — | — | — | Phrases proposed as crawl keywords. |
@@ -2279,6 +2308,10 @@ Every collection has MongoDB's unique `_id_` index. The following are all additi
 | [topic_observations](#topic_observations) | `run` | `run_id:1` | Non-unique | Read or replace topic evaluations for one run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_analyses](#topic_analyses) | `topic_time` | `topic_id:1, evaluated_at:1` | Non-unique | Read topic analysis history/container decisions. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [topic_analyses](#topic_analyses) | `run` | `run_id:1` | Non-unique | Read topic analyses generated by a run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_checks](#topic_checks) | `run` | `run_id:1` | Non-unique | Checks of one run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_checks](#topic_checks) | `topic_time` | `topic_id:1, evaluated_at:1` | Non-unique | Check history of a topic. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_checks](#topic_checks) | `other_topic` | `other_topic_id:1` | Non-unique | The same history from the other side of a pair. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
+| [topic_checks](#topic_checks) | `namespace_outcome` | `namespace:1, kind:1, outcome:1` | Non-unique | Pairs already judged different. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [trends](#trends) | `topic_status` | `topic_id:1, status:1` | Non-unique | Find an open/closed episode of one topic. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [trends](#trends) | `status_updated` | `status:1, updated_at:1` | Non-unique | Find episodes by lifecycle status and age. | [source](../apps/processor/src/trend_processor/storage/processing.py) |
 | [run_documents](#run_documents) | `run_excluded` | `run_id:1, excluded_reason:1` | Non-unique | Load eligible/excluded documents within a run. | [source](../apps/processor/src/trend_processor/storage/processing.py) |

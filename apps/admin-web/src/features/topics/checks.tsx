@@ -57,8 +57,8 @@ export function TopicChecks({ topicId }: { topicId: string }) {
 export function RemovedNotice({ topic }: { topic: Pick<Topic, 'id' | 'removed'> }) {
   const t = useT(), action = useAnalyticsAction(), removed = topic.removed;
   if (!removed) return null;
-  return <Panel title={removed.reason === 'MERGED' ? 'Merged into another topic' : 'Taken down'}>
-    <p className="body-copy">{t(removed.reason === 'MERGED' ? 'The review step found that this topic and an older one tell the same story. Its posts, trends and developments moved there.' : 'The review step found that most posts of this topic were no longer about its story. It is off every list and gets no new posts.')} {t('At {time}.', { time: date(removed.at) })}</p>
+  return <Panel title={removed.reason === 'DUPLICATE' ? 'Merged into another topic' : 'Taken down'}>
+    <p className="body-copy">{t(removed.reason === 'DUPLICATE' ? 'The review step found that this topic and an older one tell the same story. Its posts, trends and developments moved there.' : 'The review step found that most posts of this topic were no longer about its story. It is off every list and gets no new posts.')} {t('At {time}.', { time: date(removed.at) })}</p>
     <div className="badge-row">
       {removed.into && <Link className="button secondary" to={`/admin/topics/${removed.into}`}>{t('Open the other topic')}</Link>}
       <Button variant="secondary" busy={action.isPending} title={t('Returns its posts and trends. The review step will leave it alone from then on.')} onClick={() => action.mutate(reinstateTopicAction(topic.id))}><RotateCcw size={13}/>{t('Bring back')}</Button>

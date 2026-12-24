@@ -53,9 +53,10 @@ const STEPS = [
   {n:"FILTER_OFF_QUERY",e:"numpy",lane:"proc",d:"Drops posts found by keyword whose content is far from the keyword sentence (centered cosine < 0.21). Posts from seed channels are always kept.",out:"run_documents.excluded_reason",part:"p2"},
   {n:"CLUSTER_DOCUMENTS",e:"UMAP + HDBSCAN",lane:"proc",d:"Subtracts the mean vector, reduces to 5 dimensions with UMAP, then finds dense regions of at least 100 posts. Posts in sparse regions are outliers.",out:"run_clusters, run_documents.cluster_label",part:"p3"},
   {n:"MATCH_TOPICS",e:"LLM or rules",lane:"proc",d:"Drops clusters that are not one story or are adverts, then joins the rest to an existing topic or creates a new one. With the LLM off, shared posts decide.",out:"topics, topic_assignments, run_clusters.decision",part:"p4"},
+  {n:"REVIEW_TOPICS",e:"LLM",lane:"proc",d:"Asks again about doubtful topics: are they still about their founding story, do they duplicate another topic. Strayed topics are taken down, duplicates are merged into the earlier topic. Skipped when the LLM is off.",out:"topic_checks, topics.removed",part:"p4"},
   {n:"ANALYZE_TOPICS",e:"LLM",lane:"proc",d:"For new topics or topics with many changed posts: writes the name, summary and developments; rates sentiment, risk and keywords.",out:"topics.analysis, topic_analyses, keyword_proposals",part:"p5"},
   {n:"DETECT_TRENDS",e:"Python",lane:"proc",d:"Counts posts, channels and sources of every topic over 24 hours and opens a trend on the big ones.",out:"topic_observations, trends",part:"p6"},
-  {n:"UPDATE_TRENDS",e:"Python",lane:"proc",d:"Updates the trends that were already open: rising, falling or ended.",out:"trends, topic_observations",part:"p7"},
+  {n:"UPDATE_TRENDS",e:"Python",lane:"proc",d:"Updates the trends that were already open: emerging, rising, falling or ended.",out:"trends, topic_observations",part:"p7"},
 ];
 const detail = byId("step-detail");
 /** Show one step's description below the lanes. */

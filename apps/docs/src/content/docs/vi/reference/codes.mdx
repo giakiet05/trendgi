@@ -9,7 +9,8 @@ Console, log và MongoDB ghi trạng thái và lý do bằng mã tiếng Anh. D�
 
 | Mã | Tên dễ hiểu | Nghĩa là gì |
 |---|---|---|
-| `RISING` | Đang tăng | Vừa mở, hoặc số bài 24 giờ tăng ít nhất 10% |
+| `EMERGING` | Mới nổi | Trong 4 lượt đầu kể từ khi mở |
+| `RISING` | Đang tăng | Số bài 24 giờ tăng ít nhất 10% |
 | `FALLING` | Hạ nhiệt | Số bài 24 giờ giảm ít nhất 10% |
 | `ENDED` | Đã kết thúc | Đã nguội hoặc chủ đề bị ẩn; không mở lại |
 | `DISMISSED` | Đã bỏ qua | Người dùng đã bỏ qua; khôi phục được |
@@ -22,6 +23,8 @@ Console, log và MongoDB ghi trạng thái và lý do bằng mã tiếng Anh. D�
 | `growing` | Tăng nhanh | Mở khi LLM chưa xác nhận nhưng số bài tăng đủ |
 | `COOLED_DOWN` | Đã nguội | Ít bài trong nhiều lượt liên tiếp |
 | `TOPIC_HIDDEN` | Chủ đề bị ẩn | Quản trị viên ẩn chủ đề |
+| `TOPIC_REMOVED` | Chủ đề bị gỡ | Phần lớn bài không còn đúng chuyện gốc |
+| `TOPIC_MERGED` | Chủ đề được gộp | Chủ đề trùng với một chủ đề có trước, nơi trend mở sớm hơn đang chạy |
 
 ## Vì sao chủ đề chưa mở trend
 

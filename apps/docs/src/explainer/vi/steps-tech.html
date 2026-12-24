@@ -1,4 +1,4 @@
-<details class="tech"><summary>Chi tiết kỹ thuật: 12 bước thật, 3 loại run</summary>
+<details class="tech"><summary>Chi tiết kỹ thuật: 13 bước thật, 3 loại run</summary>
     <p>Server Go điều phối run và giao từng bước (job) cho Processor (Python + Spark). Mỗi bước đọc và ghi MongoDB, nên chạy lại một bước không tạo dữ liệu trùng. Bấm một bước để xem nó làm gì.</p>
     <div class="fig">
       <div class="lane"><div class="lane-title">Stage 1 · Preprocessing: đưa bài vào và làm sạch</div><div class="steps" id="lane-pre"></div></div>
@@ -6,7 +6,7 @@
       <div class="step-detail" id="step-detail" aria-live="polite"></div>
     </div>
     <div class="kinds">
-      <div><b>INGEST</b><br>Run thường: đọc offset Kafka mới rồi chạy đủ 12 bước.</div>
+      <div><b>INGEST</b><br>Run thường: đọc offset Kafka mới rồi chạy đủ 13 bước.</div>
       <div><b>REPROCESS</b><br>Làm lại document theo một tiêu chí (ví dụ đổi luật làm sạch), bỏ qua bước lưu observation.</div>
       <div><b>EVALUATE</b><br>Không đọc bài mới, chỉ chấm lại tại một mốc T. Dùng cho backtest.</div>
     </div>

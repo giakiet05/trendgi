@@ -1,4 +1,4 @@
-<details class="tech"><summary>Technical details: the 12 real steps, 3 run types</summary>
+<details class="tech"><summary>Technical details: the 13 real steps, 3 run types</summary>
     <p>The Go server orchestrates the run and hands each step (job) to the Processor (Python + Spark). Each step reads and writes MongoDB, so rerunning a step creates no duplicate data. Click a step to see what it does.</p>
     <div class="fig">
       <div class="lane"><div class="lane-title">Stage 1 · Preprocessing: bring posts in and clean them</div><div class="steps" id="lane-pre"></div></div>
@@ -6,7 +6,7 @@
       <div class="step-detail" id="step-detail" aria-live="polite"></div>
     </div>
     <div class="kinds">
-      <div><b>INGEST</b><br>Normal run: read new Kafka offsets, then run all 12 steps.</div>
+      <div><b>INGEST</b><br>Normal run: read new Kafka offsets, then run all 13 steps.</div>
       <div><b>REPROCESS</b><br>Rebuild documents for one criterion (for example after a cleaning-rule change), skipping the observation step.</div>
       <div><b>EVALUATE</b><br>Reads no new posts, only evaluates again at one time T. Used for backtests.</div>
     </div>

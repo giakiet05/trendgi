@@ -11,6 +11,7 @@ A **topic** is a story the system follows across runs, for example "Đoàn Lê A
 | Assignment | `topic_assignments` | Which post belongs to which topic |
 | Numbers | `topic_observations` | 24-hour posts, channels and sources after each run |
 | LLM analysis | `topic_analyses` | Each time the LLM rewrote the topic |
+| Check | `topic_checks` | Each time the LLM reviewed the topic, and the result |
 
 ## An identity that never changes
 
@@ -27,11 +28,22 @@ In later runs, new clusters are compared with this identity and not with the cha
 
 ## Text that can change
 
-The summary, key points, developments by day, entities, sentiment, risk and suggested actions are rewritten when the story has enough new posts. See [LLM analysis](/en/concepts/llm-analysis/).
+The summary, developments by day, entities, sentiment, risk and suggested actions are rewritten when the story has enough new posts. See [LLM analysis](/en/concepts/llm-analysis/).
 
 ## Confirmed and unconfirmed
 
 A **confirmed** topic is one the LLM judged to be one story. A topic made while the LLM was off is **unconfirmed**: it borrows the title of a post, has no summary, and must grow fast to open a trend.
+
+## Review, takedown and merge
+
+`REVIEW_TOPICS` runs in every run, after clusters are matched to topics. The LLM is only asked when there is a reason.
+
+| Question | When it is asked | Result |
+|---|---|---|
+| Are the current posts still about the founding story? | In the second run, then every 8 runs; or when the main cluster of the topic was not used | Under a third: the topic is taken down. Between a third and a half: it stops taking loose posts for now |
+| Are two topics the same story? | The two are very similar, or shared many posts | The same story: merged into the earlier topic |
+
+Nothing is deleted. The topic page in the admin console lists every check, and an administrator can restore a topic that was taken down or merged. A closed trend does not reopen by itself. On the public site, the link of a merged topic leads to the topic that stays.
 
 ## Activity status
 

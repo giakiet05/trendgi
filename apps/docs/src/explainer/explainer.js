@@ -53,9 +53,10 @@ const STEPS = [
   {n:"FILTER_OFF_QUERY",e:"numpy",lane:"proc",d:"Loại bài tìm bằng keyword mà nội dung xa câu keyword (centered cosine < 0.21). Bài từ kênh seed luôn được giữ.",out:"run_documents.excluded_reason",part:"p2"},
   {n:"CLUSTER_DOCUMENTS",e:"UMAP + HDBSCAN",lane:"proc",d:"Trừ vector trung bình, giảm còn 5 chiều bằng UMAP, rồi tìm các vùng dày có ít nhất 100 bài. Bài ở vùng thưa là outlier.",out:"run_clusters, run_documents.cluster_label",part:"p3"},
   {n:"MATCH_TOPICS",e:"LLM hoặc luật",lane:"proc",d:"Bỏ nhóm không phải một chuyện hoặc là quảng cáo, rồi nối nhóm còn lại vào chủ đề cũ hoặc tạo chủ đề mới. Tắt LLM thì nối theo số bài trùng.",out:"topics, topic_assignments, run_clusters.decision",part:"p4"},
+  {n:"REVIEW_TOPICS",e:"LLM",lane:"proc",d:"Hỏi lại các chủ đề đáng ngờ: còn đúng chuyện gốc không, có trùng với chủ đề khác không. Lạc chuyện thì gỡ, trùng thì gộp vào chủ đề có trước. Tắt LLM thì bỏ qua bước này.",out:"topic_checks, topics.removed",part:"p4"},
   {n:"ANALYZE_TOPICS",e:"LLM",lane:"proc",d:"Với chủ đề mới hoặc đổi nhiều bài: viết tên, tóm tắt, diễn biến; chấm cảm xúc, rủi ro và từ khoá.",out:"topics.analysis, topic_analyses, keyword_proposals",part:"p5"},
   {n:"DETECT_TRENDS",e:"Python",lane:"proc",d:"Đếm bài, kênh, nguồn trong 24 giờ của mọi chủ đề và mở trend cho chủ đề đủ lớn.",out:"topic_observations, trends",part:"p6"},
-  {n:"UPDATE_TRENDS",e:"Python",lane:"proc",d:"Cập nhật các trend đã mở từ trước: đang tăng, hạ nhiệt hoặc kết thúc.",out:"trends, topic_observations",part:"p7"},
+  {n:"UPDATE_TRENDS",e:"Python",lane:"proc",d:"Cập nhật các trend đã mở từ trước: mới nổi, đang tăng, hạ nhiệt hoặc kết thúc.",out:"trends, topic_observations",part:"p7"},
 ];
 const detail = byId("step-detail");
 /** Show one step's description below the lanes. */

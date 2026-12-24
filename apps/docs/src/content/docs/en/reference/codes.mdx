@@ -9,7 +9,8 @@ The console, logs and MongoDB record statuses and reasons as codes. Use your bro
 
 | Code | Plain name | Meaning |
 |---|---|---|
-| `RISING` | Rising | Just opened, or 24-hour posts are up at least 10% |
+| `EMERGING` | Emerging | In its first 4 runs |
+| `RISING` | Rising | 24-hour posts are up at least 10% |
 | `FALLING` | Falling | 24-hour posts are down at least 10% |
 | `ENDED` | Ended | Cooled down or topic hidden; never reopens |
 | `DISMISSED` | Dismissed | A person dismissed it; can be restored |
@@ -22,6 +23,8 @@ The console, logs and MongoDB record statuses and reasons as codes. Use your bro
 | `growing` | Growing | Opened without LLM confirmation because posts grew enough |
 | `COOLED_DOWN` | Cooled down | Few posts for many runs in a row |
 | `TOPIC_HIDDEN` | Topic hidden | An administrator hid the topic |
+| `TOPIC_REMOVED` | Topic taken down | Most posts were no longer about its own story |
+| `TOPIC_MERGED` | Topic merged | The topic duplicated an earlier one, whose older trend goes on |
 
 ## Why a topic opened no trend
 

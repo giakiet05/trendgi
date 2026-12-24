@@ -58,6 +58,7 @@ Composition recipes can select different stored parts later. A rule change requi
 | FILTER_OFF_QUERY | Drop keyword-search posts whose centred cosine to the query is under 0.21 | `run_documents.excluded_reason` |
 | CLUSTER_DOCUMENTS | HDBSCAN on centred vectors after UMAP; at least 100 posts per cluster; optional map | `run_clusters`, `run_cluster_maps` |
 | MATCH_TOPICS | Drop clusters that are foreign, not one story, or advertising; join the rest to an existing topic or create one; attach loose posts | `topics`, `topic_assignments`, `run_clusters.decision` |
+| REVIEW_TOPICS | Ask whether a topic still holds its founding story and whether two topics are one; take down or merge | `topic_checks`, `topics.removed` |
 | ANALYZE_TOPICS | Write the identity of a confirmed topic once, keep its text current, label sentiment and risk, score keywords | `topics.analysis`, `topic_analyses`, `keyword_proposals` |
 | DETECT_TRENDS | Store the 24-hour numbers of every topic and open a trend on the hot ones | `topic_observations`, `trends` |
 | UPDATE_TRENDS | Move the trends that were already open: rising, falling, ended | `trends`, `topic_observations` |
@@ -66,7 +67,7 @@ Every threshold is on the processing configuration page and is copied into the r
 
 ### LLM on and off
 
-`analysis_mode: full` asks the model once per cluster in MATCH_TOPICS and at most twice per topic in ANALYZE_TOPICS. `none` makes no LLM call: a cluster continues a topic only by shared posts, topics have no written text, and a trend also needs growth to open. The public site shows only topics with text. Exact prompts: [llm-calls.md](pipeline-overhaul-1/llm-calls.md).
+`analysis_mode: full` asks the model once per cluster in MATCH_TOPICS, once per topic or pair with a reason in REVIEW_TOPICS, and at most twice per topic in ANALYZE_TOPICS. `none` makes no LLM call: a cluster continues a topic only by shared posts, topics have no written text, and a trend also needs growth to open. The public site shows only topics with text. Exact prompts: [llm-calls.md](pipeline-overhaul-1/llm-calls.md).
 
 When a call fails, the cluster joins a topic by the shared-post rules or is skipped until the next run; it never becomes a new topic.
 

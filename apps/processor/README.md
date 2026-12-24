@@ -17,6 +17,7 @@ Current execution and algorithm details are in [the pipeline guide](../../docs/p
 | `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query` |
 | `CLUSTER_DOCUMENTS` | UMAP and HDBSCAN on centered vectors, optional map | `evaluated_at`, `parameters` | `run_clusters`, `run_documents.cluster_label`, `run_cluster_maps` |
 | `MATCH_TOPICS` | One Decisions call per cluster, or shared posts when the LLM is off | `evaluated_at`, `parameters` | `topics`, `topic_assignments`, `run_documents.topic_id`, `run_clusters.decision` |
+| `REVIEW_TOPICS` | One Decisions call per topic or pair that gives a reason; skipped when the LLM is off | `evaluated_at`, `parameters` | `topic_checks`, `topics.removed`, moved `topic_assignments` and `trends` |
 | `ANALYZE_TOPICS` | One Responses call (text) and one Decisions call (sentiment, risk, keywords) per new or changed topic | `evaluated_at`, `parameters` | `topics` identity and `analysis`, `topic_analyses`, `keyword_proposals`; skipped without `LLM_PROVIDER` |
 | `DETECT_TRENDS` | 24-hour counts | `evaluated_at`, `parameters` | `topic_observations`, new `trends` |
 | `UPDATE_TRENDS` | 24-hour counts | `evaluated_at`, `parameters` | Status of the trends that were open before the run |

@@ -1,15 +1,16 @@
 ---
 title: "Vòng đời trend"
-description: "Trend sống thế nào sau khi mở: đang tăng, hạ nhiệt, kết thúc, và vì sao nóng lại là một trend mới."
+description: "Trend sống thế nào sau khi mở: mới nổi, đang tăng, hạ nhiệt, kết thúc, và vì sao nóng lại là một trend mới."
 ---
 
-Trend chỉ có ba trạng thái, và chỉ nhìn vào **số bài trong 24 giờ gần nhất**.
+Trend có bốn trạng thái, và chỉ nhìn vào **số bài trong 24 giờ gần nhất**.
 
 | Trạng thái | Nghĩa |
 |---|---|
-| **Đang tăng** (`RISING`) | Số bài 24 giờ tăng ít nhất 10% so với 24 giờ liền trước. Trend vừa mở cũng ở trạng thái này |
+| **Mới nổi** (`EMERGING`) | Trong 4 lượt đầu kể từ khi mở. Đã qua đủ luật mở trend, chỉ là chưa đủ dữ liệu để nói tăng hay giảm |
+| **Đang tăng** (`RISING`) | Số bài 24 giờ tăng ít nhất 10% so với 24 giờ liền trước |
 | **Hạ nhiệt** (`FALLING`) | Số bài 24 giờ giảm ít nhất 10% |
-| **Đã kết thúc** (`ENDED`) | Đã nguội hẳn, hoặc chủ đề bị ẩn |
+| **Đã kết thúc** (`ENDED`) | Đã nguội hẳn, hoặc chủ đề bị ẩn, bị gỡ hay được gộp |
 
 Khi số bài đổi dưới 10%, trend giữ nguyên trạng thái cũ, nên nhãn không nhấp nháy giữa các lượt. Ngoài ra người dùng có thể **bỏ qua** một trend (`DISMISSED`).
 
@@ -17,8 +18,8 @@ Khi số bài đổi dưới 10%, trend giữ nguyên trạng thái cũ, nên nh
 
 | Lượt | Bài 24 giờ | 24 giờ liền trước | Trạng thái |
 |---|---|---|---|
-| 1 | 62 | 15 | Đang tăng (vừa mở) |
-| 2 | 90 | 20 | Đang tăng |
+| 1 | 62 | 15 | Mới nổi (vừa mở) |
+| 2 | 90 | 20 | Mới nổi |
 | 5 | 88 | 86 | Đang tăng (đổi dưới 10%, giữ nguyên) |
 | 7 | 60 | 89 | Hạ nhiệt |
 | 12 đến 19 | dưới 20 | | Hạ nhiệt; đếm 8 lượt nguội |

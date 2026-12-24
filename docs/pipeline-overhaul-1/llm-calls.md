@@ -1,6 +1,6 @@
-# Prompt, đầu vào và đầu ra của các lời gọi LLM (bước 9 và 10)
+# Prompt, đầu vào và đầu ra của các lời gọi LLM (bước 9, 9b và 10)
 
-> 23/12/2026. Luồng đã chốt, **prompt là bản đang chạy, chép từ mã**. Luồng chung: [topic-matching.md](topic-matching.md) và [topic-analysis.md](topic-analysis.md).
+> 23/12/2026, cập nhật 24/12/2026. Luồng đã chốt, **prompt là bản đang chạy, chép từ mã**. Luồng chung: [topic-matching.md](topic-matching.md) và [topic-analysis.md](topic-analysis.md).
 
 | # | Bước | API | Gọi khi nào | Prompt |
 |---|---|---|---|---|
@@ -8,6 +8,8 @@
 | 2 | 10. Viết lần đầu (ô 5A) | Responses | Topic mới | Đã thử, đang chạy |
 | 3 | 10. Cập nhật (ô 5B) | Responses | Bài đổi nhiều hoặc có yêu cầu | Đã thử, đang chạy |
 | 4 | 10. Chấm từ khóa, cảm xúc, rủi ro (ô 6) | Decisions | Ngay sau lời gọi 2 hoặc 3 | Đã thử, đang chạy |
+| 5 | 9b. Topic còn đúng chuyện gốc không (ô A3) | Decisions | Topic có lý do cần hỏi | Đã thử, đang chạy |
+| 6 | 9b. Hai topic có cùng chuyện không (ô B3) | Decisions | Cặp topic giống nhau hoặc chung nhiều bài | Đã thử, đang chạy |
 
 - **Decisions API** nhận câu hỏi có sẵn lựa chọn, trả xác suất cho từng lựa chọn, không viết chữ tự do.
 - **Responses API** nhận chỉ dẫn và viết ra JSON theo khuôn cố định.
@@ -134,10 +136,13 @@ Hãy viết bằng tiếng Việt tự nhiên các trường sau:
   3. Tác phẩm hoặc thành tích: ENTERTAINMENT hoặc SPORTS.
   4. Còn lại: xét ngành trước. ECONOMY (giá cả, ngân hàng, lãi suất, chứng khoán, tiền số, bất động sản, kinh doanh và nhân sự của doanh nghiệp), TECH (công nghệ, AI, sản phẩm số), ENTERTAINMENT (nghệ sĩ, phim, nhạc, chương trình), SPORTS, LIFESTYLE (sức khỏe, y tế, ăn uống, du lịch, đời sống).
   5. Không thuộc ngành nào ở trên: NEWS nếu là thời sự (tai nạn, thiên tai, chính sách, đối ngoại, xã hội), còn lại là OTHER (xổ số, thông báo vặt).
-- `summary`: tối đa 6 câu, nói thẳng chuyện gì đang xảy ra, có nhân vật, địa điểm, con số, ngày tháng nếu dữ liệu có, và phản ứng nổi bật của công chúng. Dữ liệu ít thì viết ngắn. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận.
-- `key_points`: 3 đến 5 ý ngắn, không trùng nhau.
+- `summary`: đúng 3 câu, tổng cộng khoảng 70 từ, cho người chưa biết gì đọc một lần là hiểu.
+  * Câu 1: ai, chuyện gì, ở đâu, khi nào. Câu 2: con số hoặc chi tiết quan trọng nhất. Câu 3: tình hình hiện tại hoặc phản ứng nổi bật của công chúng.
+  * Không kể lại từng ngày, phần đó thuộc về `new_events`. Dữ liệu ít thì viết ngắn hơn. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận.
 - `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, đủ cụ thể để tìm thêm bài về đúng chuyện này.
-- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
+- `new_events`: các diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi.
+  * Mỗi ngày có tin mới viết 2 đến 5 mục, mỗi mục một chi tiết cụ thể khác nhau có trong bài: ai làm gì, ai nói gì, con số nào, ở đâu. Ngày chỉ có một chi tiết thì viết một mục, không độn cho đủ. Tối đa 12 mục, ưu tiên ngày gần nhất.
+  * Mỗi mục gồm `date` (YYYY-MM-DD là ngày việc xảy ra, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn).
 - `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.
 - `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm `post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc đề cho đủ số.
 - `marketing`: gợi ý cho đội marketing, gồm:
@@ -147,6 +152,8 @@ Hãy viết bằng tiếng Việt tự nhiên các trường sau:
 - `social_management`: gợi ý cho đội quản lý dư luận, cùng khuôn với `marketing`. `stance` là MONITOR (theo dõi thông thường), WATCH (theo dõi sát, kiểm chứng) hoặc INTERVENE (cần cảnh báo hoặc phản hồi chính thức).
 
 Bình luận chỉ dùng để hiểu phản ứng của công chúng, không coi là sự thật. Văn phong: viết về sự việc như một bản tin. Không viết "Các bài đăng xoay quanh…", "Một video cho biết…", không liệt kê tên nền tảng. Chỉ dùng thông tin có trong dữ liệu, không tự thêm sự kiện hay con số. Điền đủ mọi trường.
+
+Đây là lần viết đầu nên `new_events` phải có ít nhất một mục: việc khởi đầu câu chuyện.
 ```
 
 ### Đầu vào mẫu (minh họa)
@@ -179,11 +186,6 @@ Recorded events:
   "name": "FIFA U17 World Cup 2026",
   "domain": "SPORTS",
   "summary": "FIFA U17 World Cup 2026 tại Qatar đã xác định các đội vào bán kết. U17 Italia giành vé sau loạt luân lưu, trong đó thủ môn cản được ba quả. Người hâm mộ dành nhiều lời khen cho màn trình diễn của thủ môn này.",
-  "key_points": [
-    "Giải đấu diễn ra tại Qatar và đã tới vòng bán kết",
-    "U17 Italia đi tiếp sau loạt luân lưu",
-    "Thủ môn U17 Italia cản ba quả luân lưu"
-  ],
   "search_queries": ["u17 world cup 2026", "bán kết u17 world cup"],
   "new_events": [
     {"date": "2026-12-10", "text": "U17 Italia vào bán kết sau loạt luân lưu", "major": true}
@@ -218,10 +220,13 @@ Bạn là biên tập viên tin tức. Đầu vào là một chủ đề đã c�
 
 Hãy viết lại phần mô tả cho đúng tình hình mới nhất. Chỉ dùng các bài nói về đúng danh tính của chủ đề; bỏ qua bài về chuyện khác, kể cả khi cùng lĩnh vực hoặc cùng nhân vật.
 
-- `summary`: tối đa 6 câu. Mở đầu bằng diễn biến mới nhất, sau đó là bối cảnh cần để hiểu chuyện, cuối cùng là phản ứng nổi bật của công chúng. Nếu các bài mâu thuẫn, ưu tiên thông tin mới hơn và có nguồn chính thức. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận; tin đã bị bác bỏ thì nói rõ đã bị bác bỏ.
-- `key_points`: 3 đến 5 ý ngắn, không trùng nhau.
+- `summary`: đúng 3 câu, tổng cộng khoảng 70 từ, cho người chưa biết gì đọc một lần là hiểu.
+  * Câu 1: ai, chuyện gì, ở đâu. Câu 2: diễn biến mới nhất, kèm con số quan trọng nhất. Câu 3: phản ứng nổi bật của công chúng hoặc điều đang chờ.
+  * Không kể lại từng ngày, phần đó đã có ở `Recorded events`. Nếu các bài mâu thuẫn, ưu tiên thông tin mới hơn và có nguồn chính thức. Thông tin chưa xác nhận phải nói rõ là chưa xác nhận; tin đã bị bác bỏ thì nói rõ đã bị bác bỏ.
 - `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, bám vào diễn biến mới nhất.
-- `new_events`: 0 đến 5 diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi. Mỗi mục gồm `date` (YYYY-MM-DD, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 25 từ) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn). Không có gì mới thì trả danh sách rỗng.
+- `new_events`: các diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã ghi.
+  * Mỗi ngày có tin mới viết 2 đến 5 mục, mỗi mục một chi tiết cụ thể khác nhau có trong bài: ai làm gì, ai nói gì, con số nào, ở đâu. Ngày chỉ có một chi tiết thì viết một mục, không độn cho đủ. Tối đa 12 mục, ưu tiên ngày gần nhất.
+  * Mỗi mục gồm `date` (YYYY-MM-DD là ngày việc xảy ra, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), `text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn).
 - `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.
 - `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm `post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc đề cho đủ số.
 - `marketing`: gợi ý cho đội marketing, gồm:
@@ -231,6 +236,8 @@ Hãy viết lại phần mô tả cho đúng tình hình mới nhất. Chỉ dù
 - `social_management`: gợi ý cho đội quản lý dư luận, cùng khuôn với `marketing`. `stance` là MONITOR (theo dõi thông thường), WATCH (theo dõi sát, kiểm chứng) hoặc INTERVENE (cần cảnh báo hoặc phản hồi chính thức).
 
 Bình luận chỉ dùng để hiểu phản ứng của công chúng, không coi là sự thật. Văn phong: viết về sự việc như một bản tin. Không viết "Các bài đăng xoay quanh…", "Một video cho biết…", không liệt kê tên nền tảng. Chỉ dùng thông tin có trong dữ liệu, không tự thêm sự kiện hay con số. Điền đủ mọi trường.
+
+Không có diễn biến nào mới thì `new_events` là danh sách rỗng.
 ```
 
 ### Đầu vào mẫu
@@ -262,12 +269,6 @@ Recorded events:
 ```json
 {
   "summary": "U17 Italia lần đầu vô địch FIFA U17 World Cup sau khi thắng U17 Tây Ban Nha 3-1 ở chung kết tại Qatar. Landi, Perillo và Casagrande ghi bàn cho Italia. U17 Senegal giành hạng ba nhờ thắng U17 Pháp 1-0. Italia cũng nhận Quả bóng Vàng, Quả bóng Đồng và Găng tay Vàng, còn U17 Nhật Bản nhận giải Fair Play. Nhiều người hâm mộ chúc mừng đội bóng trẻ của Italia.",
-  "key_points": [
-    "U17 Italia thắng U17 Tây Ban Nha 3-1 ở chung kết",
-    "Đây là chức vô địch U17 World Cup đầu tiên của Italia",
-    "U17 Senegal giành hạng ba sau khi thắng U17 Pháp 1-0",
-    "Italia nhận Quả bóng Vàng, Quả bóng Đồng và Găng tay Vàng"
-  ],
   "search_queries": ["u17 italia vô địch", "chung kết u17 world cup 2026"],
   "new_events": [
     {"date": "2026-12-13", "text": "U17 Italia thắng U17 Tây Ban Nha 3-1 và lần đầu vô địch", "major": true}
@@ -374,6 +375,66 @@ Bài mẫu của topic:
 
 ---
 
+## 5. Topic còn đúng chuyện gốc không: Decisions API
+
+Bước 9b, phần A của [review-topics.md](review-topics.md). Đầu vào là `subject`, `matter` và tối đa 30 bài hiện tại, mỗi bài tối đa 400 ký tự.
+
+```json
+{
+  "type": "choice",
+  "name": "matter",
+  "instructions": "The topic above was given a fixed subject and matter when it was created. Read its current sample posts one by one and count those about that matter. Count broadly: a post counts when it mentions or clearly refers to the same event, case, product, show or competition, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant, moment or consequence of it. Do not count posts about a different event, case, product or competition that only share the field. What part of the sample posts counts?",
+  "choices": [
+    {
+      "value": "MORE_THAN_HALF",
+      "description": "More than half of the sample posts."
+    },
+    {
+      "value": "THIRD_TO_HALF",
+      "description": "Between one third and one half of the sample posts."
+    },
+    {
+      "value": "UNDER_THIRD",
+      "description": "Less than one third of the sample posts; the topic is mostly about other things."
+    }
+  ]
+}
+```
+
+**Code làm gì tiếp:** `UNDER_THIRD` từ 0,70 thì gỡ topic; `MORE_THAN_HALF` từ 0,70 thì giữ; còn lại thì tạm ngừng nhận bài lẻ và hỏi lại ở run sau.
+
+---
+
+## 6. Hai topic có cùng một chuyện không: Decisions API
+
+Bước 9b, phần B. Đầu vào của mỗi topic là `subject`, `matter`, 2 bài neo và 10 bài hiện tại.
+
+```json
+{
+  "type": "choice",
+  "name": "pair",
+  "instructions": "Two topics were created separately by an automatic system. Decide whether they are the same story, so that one page should cover both. Compare their subject and matter first, then their posts.",
+  "choices": [
+    {
+      "value": "SAME",
+      "description": "Both cover the same event, case, competition, show or matter as a whole, described in different words or at different stages, including its later developments and reactions."
+    },
+    {
+      "value": "PART",
+      "description": "One is only a part of the other: a single sport, match, exhibit, performance or incident inside a larger event that the other topic covers as a whole."
+    },
+    {
+      "value": "DIFFERENT",
+      "description": "Different events, cases or people, even if the field, place or kind of event is the same and even if some posts of one were wrongly placed in the other."
+    }
+  ]
+}
+```
+
+**Code làm gì tiếp:** `SAME` từ 0,70 thì gộp; tổng của hai đáp án kia từ 0,70 thì để riêng và không hỏi lại; còn lại thì run sau hỏi lại.
+
+---
+
 ## Kết quả thử
 
 Đo ngày 23–24/12/2026 trên các bộ nhãn nháp ở [topic-matching](topic-matching.md) và [topic-analysis](topic-analysis.md). Chi tiết: [`experiments/pipeline-overhaul`](../../experiments/pipeline-overhaul/REPORT.md).
@@ -385,3 +446,4 @@ Bài mẫu của topic:
 | `matter` trung tính với tin đồn | Đạt ở `gpt-6-luna`; Qwen đôi khi chen nhận định |
 | Tên có bị hẹp không | Ca BIGBANG đặt đúng phạm vi |
 | Chấm gộp có khớp chấm riêng không | `gpt-6-luna` 309/318, Qwen 314/323 |
+| Prompt viết ngắn (24/12, Gemma, 19 topic) | Tóm tắt 63–87 từ, 2–5 mốc diễn biến, không chép nhau |
