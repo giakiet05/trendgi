@@ -15,7 +15,7 @@
 | | `gpt-6-luna` | Qwen3.6-35B | Gemma 4 31B |
 |---|---:|---:|---:|
 | Cụm chuyện thật được giữ | 36/62 | 31/62 | **53/62** |
-| Halloween | 2/8 | 0/8 | 7/8 |
+| Halloween (xem [đính chính](#halloween)) | 2/8 | 0/8 | 7/8 |
 | iPhone Duo | 0/8 | 0/8 | 7/8 |
 | Biểu tình Pháp | 1/8 | 0/8 | 5/8 |
 | Cụm khác bị giữ | 10/248 | 10/248 | 12/248 |
@@ -52,6 +52,33 @@
 | Độ lệch so với bài neo | Không tách được topic sai với topic đúng nên bỏ, thay bằng hỏi định kỳ mỗi 8 run |
 | Độ giống để xét gộp | Chọn 0,85 sau khi trừ tâm; cặp được LLM hỏi lại nên lấy rộng cũng không tự gộp |
 | Tỉ lệ bài chung | 30% số bài của topic nhỏ hơn; bắt được hai nửa BIGBANG chỉ giống nhau 0,63 |
+
+## Halloween
+
+**Đính chính: số 7/8 ở trên gây hiểu nhầm.** Bảy cụm đó được chấm khi trong câu hỏi đã có sẵn topic Halloween để so. Cụm duy nhất chưa có topic nào thì trượt. Chấm lại không kèm topic, câu hiện tại nhận 0/6, và chuỗi `overhaul2-c-gemma` bỏ qua cả 35 cụm Halloween.
+
+Thử hai cách chỉ thêm một đáp án, giữ nguyên phần còn lại:
+
+- **Dịp lễ:** lễ hội trong năm có tên riêng.
+- **Luật chung:** chuyện có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. Đáp án "cùng lĩnh vực" nói rõ thêm rằng giá vàng, tiền số, chứng khoán, thời tiết, bóng đá là chuyện tuần nào cũng có.
+
+| 216 cụm có nhãn nháp, ngưỡng 0,7 | Hiện tại | Viết lại cả câu | Dịp lễ | Luật chung |
+|---|---:|---:|---:|---:|
+| Halloween | 0/6 | 6/6 | 6/6 | 6/6 |
+| Cụm chuyện thật được nhận | 32/45 | 41/45 | 38/45 | 39/45 |
+| Cụm khác bị nhận | 9/171 | 15/171 | 9/171 | 11/171 |
+
+- 216 cụm là phần đã chấm kịp cả bốn cách trước khi dừng để giữ trần chi phí.
+- Trên đủ 310 cụm: luật chung nhận 56/62, 8/8 Halloween, nhầm 15/248; viết lại cả câu nhận 59/62, nhầm 20/248. Cả hai vượt mốc nhầm 12.
+- Một phần "nhầm" là chuyện thật ngoài bộ nhãn, như Liên Quân 10 tuổi và phạm nhân trốn trại A2.
+- Đếm từ khóa không thay được luật này: "bitcoin" có trong tới 98% bài của một cụm, "halloween" 74–91%.
+- **Chưa đưa vào mã.** Bộ thử chưa có Tết, bão hay giải đấu lớn nên chưa biết luật chung đúng tới đâu với các loại đó.
+
+Nguyên văn đáp án của luật chung:
+
+> `NAMED_OCCASION`: Most posts are about one happening that has its own name and a limited time: a holiday, festival, season of a show, tournament, exam, storm, release or online challenge of this year. The posts may come from many separate people and places. It must be something that starts and ends, and that an ordinary week does not have.
+>
+> `ONE_FIELD`: Posts share a field or theme but are about many separate events, cases or people. This includes subjects people post about every week, such as gold or coin prices, stocks, weather, football, health, traffic or crime news, even when most posts use the same word.
 
 ## Giới hạn
 

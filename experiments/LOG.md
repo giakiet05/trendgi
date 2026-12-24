@@ -271,6 +271,9 @@ Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPO
 | `overhaul-a-openai` | 8 | `gpt-6-luna` | 46/68 | 0/9 | 0,648 | Hơn Qwen trên cùng 8 run |
 | `overhaul-a2-qwen` | 8 | Qwen | 39/65 | 0/6 | 0,496 | Để so với A |
 | `overhaul-e-prod` | 10/28 | `gpt-6-luna` | – | – | – | Dữ liệu prod, đọc tay: 26 trend đều thật, 4 bản trùng |
+| **`overhaul2-c-gemma`** | 59 | Gemma 4 31B | **53/70** | 3/15 | **0,813** | Đạt mục tiêu; 11/12 sự kiện lớn, sót Halloween. Đổi cả model lẫn luật (`REVIEW_TOPICS`). [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md) |
+
+**Thử prompt ngày 24/12** ([báo cáo](pipeline-overhaul/prompts/REPORT-goal-2.md)): câu "một chuyện" hiện tại nhận 0/6 cụm Halloween khi chưa có topic; thêm đáp án "có tên, có hạn, tuần thường không có" nhận 8/8, nhận nhầm 15/248 (mốc 12). Chưa đưa vào mã.
 
 ## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
 

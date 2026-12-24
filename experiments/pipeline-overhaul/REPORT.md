@@ -2,9 +2,13 @@
 
 Ngày 23–24/12/2026, nhánh `refactor/pipeline-overhaul-1`. Thiết kế: [docs/pipeline-overhaul-1](../../docs/pipeline-overhaul-1/README.md), quyết định: [ADR-0056](../../docs/adr/0056-topic-centred-pipeline.md).
 
+> **Đợt sửa thứ hai (cùng ngày):** chuỗi `overhaul2-c-gemma` đạt 53/70 = 75,7% kỳ vọng, 11/12 sự kiện lớn, 3/15 trend sai, ARI 0,813. Xem [kết quả đợt hai](../../docs/pipeline-overhaul-1/goal-2-report.md) và [so Gemma, Qwen, luna](prompts/REPORT-goal-2.md). Phần dưới là kết quả của đợt đầu.
+>
+> **Đính chính:** đợt đầu ghi mọi trend của chuỗi C đều là chuyện thật. Sai: topic "Harry Kane đoạt Quả bóng Vàng" chỉ có 94/657 bài nói về Kane hoặc giải, còn lại là tin bóng đá khác. Bộ chấm không bắt được ca này.
+
 ## Kết luận
 
-- **Trend mở ra đều là chuyện thật:** 0 trend báo sai và 0 chủ đề phải tránh, so với 3 và 11 trend sai ở hai mốc cũ.
+- **Bộ chấm không thấy trend sai nào** (trừ ca Kane ở trên): 0 trend báo sai và 0 chủ đề phải tránh, so với 3 và 11 trend sai ở hai mốc cũ.
 - **Nhưng bỏ sót nhiều:** chuỗi chính đạt 65,2% kỳ vọng, dưới mức 75,4% đặt ra. 7 trên 12 sự kiện lớn có trend, hai mốc cũ là 10.
 - **Phần lớn do câu "cụm này có phải một chuyện không".** `Qwen3.6-35B` loại 36/36 cụm Halloween và cả 5 cụm bầu cử Mỹ. Trên cùng 8 run, `gpt-6-luna` mở được 9 trend, Qwen được 6.
 - **Chưa biết 59 run bằng `gpt-6-luna` đạt bao nhiêu.** Số của chuỗi C là của Qwen, không phải của prod.
@@ -20,6 +24,7 @@ Stack riêng, database `trend_overhaul`. Bộ nhãn `benchmark-66k-v2`, chấm b
 | v0.9.14, HDBSCAN | 59 | tắt | 52/69 = 75,4% | 10/12 | 11/27 | 1 | 0,652 | 0,708 |
 | B `overhaul-b-nollm` | 59 | tắt | 47/71 = 66,2% | 12/12 | 49/84 | 1 | 0,649 | 0,703 |
 | **C `overhaul-c-qwen`** | 59 | Qwen | **43/66 = 65,2%** | **7/12** | **0/10** | **0** | **0,478** | **0,548** |
+| **C2 `overhaul2-c-gemma`** (đợt hai) | 59 | Gemma | **53/70 = 75,7%** | **11/12** | **3/15** | **0** | **0,813** | **0,895** |
 | A `overhaul-a-openai` | 8 cuối | `gpt-6-luna` | 46/68 = 67,6% | – | 0/9 | 0 | 0,648 | – |
 | A2 `overhaul-a2-qwen` | 8 cuối | Qwen | 39/65 = 60,0% | – | 0/6 | 0 | 0,496 | – |
 
@@ -59,7 +64,9 @@ Trong 59 run của C có 45 lần như vậy: model nói cụm **cùng chuyện*
 
 **2. Nối topic dựa hoàn toàn vào điểm của LLM.** Khi hai bên trùng gần hết bài mà điểm hơi thấp thì vẫn sinh topic mới. Có hai topic trùng nhau thì bài lẻ cũng không vào được topic nào, vì luật đòi hơn topic nhì 0,05.
 
-**Đề xuất, chưa làm:** nếu cụm trùng ít nhất 70% số bài của cụm và 25% số bài của một topic **đã xác nhận** thì nối luôn, không cần hai điểm trên. Đây chính là luật đang dùng khi LLM tắt. Cần Kiệt quyết vì nó đổi luật đã chốt, và luật này cũng nối nhầm vài cặp (xem [dữ liệu prod](#chạy-thử-trên-dữ-liệu-prod)).
+**Đã xử lý ở đợt hai:** điểm 1 bằng cách xét "cùng chuyện" trước "một chuyện"; điểm 2 bằng bước `REVIEW_TOPICS` gộp topic trùng. Đề xuất ban đầu dưới đây không dùng.
+
+**Đề xuất cũ:** nếu cụm trùng ít nhất 70% số bài của cụm và 25% số bài của một topic **đã xác nhận** thì nối luôn, không cần hai điểm trên. Đây chính là luật đang dùng khi LLM tắt. Cần Kiệt quyết vì nó đổi luật đã chốt, và luật này cũng nối nhầm vài cặp (xem [dữ liệu prod](#chạy-thử-trên-dữ-liệu-prod)).
 
 ## Prompt
 
