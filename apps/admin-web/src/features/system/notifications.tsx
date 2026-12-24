@@ -304,7 +304,7 @@ export function NotificationsPage() {
           onChange={value => change({ on_alerts: value })}
         />
         <CheckField
-          label="New RISING or STABLE trends — alert when a live trend enters RISING or reaches STABLE"
+          label="New trends — alert when a topic opens a trend"
           value={draft.on_new_trend}
           disabled={!isAdmin || save.isPending}
           onChange={value => change({ on_new_trend: value })}

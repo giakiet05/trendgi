@@ -4,7 +4,7 @@ import { demoPipelineRuns } from './demo-pipeline';
 
 const names = ['Metro và nhịp sống đô thị', 'Du lịch xanh cuối năm', 'Cà phê Việt và câu chuyện bản địa', 'Thanh toán không tiền mặt', 'Giáo dục kỹ năng số', 'An toàn thông tin cá nhân', 'Chợ phiên của người trẻ', 'Không gian đọc trong thành phố', 'Âm nhạc độc lập', 'Thói quen sống khỏe', 'Giao thông giờ cao điểm', 'Sản phẩm tái chế'];
 /** Status of each topic's latest trend; null topics never got hot. */
-const trendStates: (TrendStatus | null)[] = ['RISING', 'RISING', 'RISING', 'FALLING', null, 'RISING', 'ENDED', null, 'DISMISSED', 'FALLING', 'ENDED', null];
+const trendStates: (TrendStatus | null)[] = ['RISING', 'RISING', 'RISING', 'FALLING', null, 'EMERGING', 'ENDED', null, 'DISMISSED', 'FALLING', 'ENDED', null];
 const domains: TopicDomain[] = ['NEWS', 'LIFESTYLE', 'LIFESTYLE', 'ECONOMY', 'TECH', 'DRAMA', 'LIFESTYLE', 'OTHER', 'ENTERTAINMENT', 'LIFESTYLE', 'NEWS', 'ECONOMY'];
 /** Demo runs per topic, six hours apart. */
 const RUNS = 12;
@@ -24,12 +24,12 @@ function demoObservations(index: number, trendId: string | null, at: (hours: num
     return 28 + index * 2 + run * 11;
   };
   return Array.from({ length: RUNS }, (_, run) => {
-    const posts = count(run), previous = run >= 4 ? count(run - 4) : Math.max(4, Math.round(count(0) / 2)), open = Boolean(trendId) && run >= 3;
+    const posts = count(run), previous = run >= 4 ? count(run - 4) : Math.max(4, Math.round(count(0) / 2)), open = Boolean(trendId) && run >= (status === 'EMERGING' ? RUNS - 2 : 3);
     const ended = status === 'ENDED' && run >= RUNS - 2;
     return { id: uuid(), at: at((RUNS - 1 - run) * 6 + index * .1), posts_24h: posts, previous_posts_24h: previous, channels_24h: Math.max(3, Math.round(posts * .6)),
       sources_24h: { threads: Math.round(posts * .45), tiktok: Math.round(posts * .3), youtube: run === 8 ? 0 : Math.round(posts * .1), news: Math.round(posts * .15) },
       posts: 40 + index * 6 + run * 14, loose_posts: run % 3, down_sources: run === 8 ? { youtube: 'NO_CRAWL' as const } : {}, trend_id: open && !(ended && run === RUNS - 1) ? trendId : null,
-      trend_status: !open || (ended && run === RUNS - 1) ? null : ended ? 'ENDED' as const : posts < previous ? 'FALLING' as const : 'RISING' as const, low_streak: open ? (posts < 20 ? 1 : 0) : null,
+      trend_status: !open || (ended && run === RUNS - 1) ? null : ended ? 'ENDED' as const : status === 'EMERGING' || run < 7 ? 'EMERGING' as const : posts < previous ? 'FALLING' as const : 'RISING' as const, low_streak: open ? (posts < 20 ? 1 : 0) : null,
       opening: open ? null : { opens: false, reason: status ? 'few_posts' as const : index === 4 ? 'few_sources' as const : 'few_posts' as const, threshold: 40, growth: null } };
   });
 }
@@ -49,7 +49,6 @@ function demoAnalysis(name: string, index: number, analyzedAt: string): TopicAna
   if (index === 11) return null;
   const graded = index !== 9, risk: RiskLevel = index === 5 ? 'HIGH' : index % 3 === 0 ? 'MEDIUM' : 'LOW', lower = name.toLocaleLowerCase('vi');
   return { summary: `Các bài viết minh họa xoay quanh ${lower}. Nội dung ghi nhận các mốc cập nhật chính và phản hồi của cộng đồng trên nhiều nền tảng trong bản demo.`,
-    key_points: [`Tập trung vào diễn biến mới nhất liên quan đến ${lower}.`, 'Đây là các ý chính minh họa cho bản demo, không phải kết quả của mô hình.'],
     entities: [name.split(' ').slice(0, 2).join(' '), 'Cộng đồng mạng Việt Nam'], selected_posts: [], development: `Thảo luận về ${lower} tiếp tục lan rộng.`,
     marketing: { stance: index === 5 ? 'AVOID' : index % 3 === 0 ? 'CAUTIOUS' : 'RIDE', rationale: 'Nội dung minh họa cho bản demo.', actions: ['Đọc bài gốc trước khi làm nội dung ăn theo.'] },
     social_management: { stance: index === 5 ? 'WATCH' : 'MONITOR', rationale: 'Nội dung minh họa cho bản demo.', actions: ['Theo dõi các lần chạy tiếp theo.'] },
@@ -78,7 +77,7 @@ export function createDemoState(clock = new Date()): DemoState {
   const topics: Topic[] = names.map((name, index) => ({ id: topicIds[index], name, name_override: null, subject: index === 11 ? null : name, matter: index === 11 ? null : `Thảo luận quanh ${name.toLocaleLowerCase('vi')}`,
     domain: index === 11 ? null : domains[index], domain_override: null, confirmed: index !== 11, archived: false, created_at: at(200 + index * 3), last_seen_at: at(index * .1), lifecycle_status: 'ACTIVE',
     size: 0, sources: {}, clusters: 1, daily: dailyOf(index), representative_ids: [], sample_ids: [], anchor_ids: [], observations: demoObservations(index, trendIds[index], at), analysis: demoAnalysis(name, index, at(index * .1)),
-    events: index === 11 ? [] : demoEvents(name, at), hidden: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [] }));
+    events: index === 11 ? [] : demoEvents(name, at), hidden: null, removed: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [] }));
   const items = names.flatMap((name, index) => Array.from({ length: 6 }, (_, i) => {
     const source: Source = sources[(index + i) % 4];
     return { id: uuid(), source, title: i % 3 === 0 ? null : `${name}: góc nhìn ${i + 1}`, text: `Nội dung minh họa về ${name.toLocaleLowerCase('vi')}. Một góc nhìn từ cộng đồng với các câu chuyện, trải nghiệm và thảo luận liên quan. Đây là data tổng hợp dành cho bản demo, không phải bài đăng đã được thu thập.`,

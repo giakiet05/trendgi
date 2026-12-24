@@ -7,7 +7,7 @@ export function topicName(topic: Pick<Topic, 'name' | 'name_override'>): string 
 export function topicDomain(topic: Pick<Topic, 'domain' | 'domain_override'>) { return topic.domain_override?.value ?? topic.domain; }
 
 /** A trend is open while it rises or falls. */
-export function isOpenTrend(trend: Pick<Trend, 'status'>): boolean { return trend.status === 'RISING' || trend.status === 'FALLING'; }
+export function isOpenTrend(trend: Pick<Trend, 'status'>): boolean { return ['EMERGING', 'RISING', 'FALLING'].includes(trend.status); }
 
 /** Posts of a topic per day, oldest first. */
 export function dailyTotals(topic: Pick<Topic, 'daily'>): number[] {

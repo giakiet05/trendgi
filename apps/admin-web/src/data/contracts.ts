@@ -7,8 +7,8 @@ export type RunTargetScope = 'ALL' | 'SEEDS' | 'KEYWORDS';
 export const runScopeNames: Record<RunTargetScope, string> = { ALL: 'Seeds + keywords', SEEDS: 'Seeds only', KEYWORDS: 'Keywords only' };
 export type RunStatus = 'QUEUED' | 'RUNNING' | 'PAUSE_REQUESTED' | 'PAUSED' | 'RESUME_REQUESTED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'COMPLETED' | 'FAILED' | 'UNKNOWN';
 export type Health = 'HEALTHY' | 'DEGRADED' | 'DOWN';
-/** A trend is one hot spell of a topic (ADR-0056): open while RISING or FALLING; DISMISSED only by a user. */
-export type TrendStatus = 'RISING' | 'FALLING' | 'ENDED' | 'DISMISSED';
+/** A trend is one hot spell of a topic (ADR-0056): open while EMERGING (its first runs), RISING or FALLING; DISMISSED only by a user. */
+export type TrendStatus = 'EMERGING' | 'RISING' | 'FALLING' | 'ENDED' | 'DISMISSED';
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
 /** Scraper schedule; `target_scope` picks the target groups each scheduled run polls (missing = ALL, as older servers send). */
@@ -80,7 +80,7 @@ export interface SelectedPost { item_id: string; source: Source; display_title: 
  * `review_status` is PENDING until sentiment and risk have been graded, REFUSED or FAILED when the model gave none.
  */
 export interface TopicAnalysis {
-  summary: string | null; key_points: string[]; entities: string[]; selected_posts: SelectedPost[]; development: string | null;
+  summary: string | null; entities: string[]; selected_posts: SelectedPost[]; development: string | null;
   marketing: AudienceGuidance<MarketingStance> | null; social_management: AudienceGuidance<SocialManagementStance> | null;
   sentiment: Sentiment | null; risk: RiskLevel | null; review_status: 'PENDING' | 'OK' | 'FAILED' | 'REFUSED' | null; model: string; analyzed_at: string;
 }
@@ -90,6 +90,17 @@ export interface StoryEvent { date: string | null; text: string; major: boolean;
 export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
 export interface TopicHidden { reason: HideReason; note: string; at: string }
+/** Why the review step took a topic down: it no longer held its own story, or it was merged into the topic `into`. */
+export interface TopicRemoval { reason: 'OFF_MATTER' | 'MERGED'; into: string | null; at: string }
+/**
+ * One check of the review step: MATTER asks whether the topic still holds its story, PAIR whether two topics are one.
+ * `probabilities` are the LLM's, per answer; `other` is the other topic of a pair and `survivor` the one that was kept.
+ */
+export interface TopicCheck {
+  id: string; kind: 'MATTER' | 'PAIR'; at: string; outcome: 'KEPT' | 'REMOVED' | 'WATCH' | 'FAILED' | 'MERGED' | 'DIFFERENT' | 'UNSURE'; signals: string[];
+  probabilities: Record<string, number> | null; sampled: number | null; posts: number | null; similarity: number | null; shared: number | null;
+  other: { id: string; name: string } | null; survivor: string | null; undone_at: string | null;
+}
 /** Per-platform observed engagement totals; views and interactions are null (never 0) when a platform reports none (plan v0.9.8 3.1). */
 export interface SourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
 /** Precomputed engagement summary for a topic or trend episode (plan v0.9.8 3.1). */
@@ -110,11 +121,11 @@ export interface Topic {
   id: string; name: string; name_override: string | null; subject: string | null; matter: string | null; domain: TopicDomain | null; domain_override: TopicDomainOverride | null;
   confirmed: boolean; archived: boolean; created_at: string; last_seen_at: string; lifecycle_status: TopicLifecycle | null;
   size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
-  observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; hidden: TopicHidden | null; reanalyze_requested_at: string | null;
+  observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
   embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
 }
-/** Why a trend ended: the topic cooled down, a user hid the topic, or the migration to ADR-0056 closed it. */
-export type TrendEndReason = 'COOLED_DOWN' | 'TOPIC_HIDDEN' | 'ARCHIVED';
+/** Why a trend ended: the topic cooled down, a user hid it, the review step removed or merged it, or the migration to ADR-0056 closed it. */
+export type TrendEndReason = 'COOLED_DOWN' | 'TOPIC_HIDDEN' | 'TOPIC_REMOVED' | 'TOPIC_MERGED' | 'ARCHIVED';
 /** One hot spell of a topic. It holds figures only: the name, summary, domain, sentiment and risk are its topic's. */
 export interface Trend {
   id: string; topic_id: string; name: string; summary: string | null; domain: TopicDomain | null; sentiment: Sentiment | null; risk: RiskLevel | null;
@@ -124,7 +135,7 @@ export interface Trend {
   dismissed_by: 'USER' | null; dismissal: TrendDismissal | null; label: TrendLabel | null;
 }
 /** One LLM analysis of a topic, kept after a newer one replaces it (plan v0.7 T4). */
-export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; key_points: string[]; domain: string | null; development: string | null; sentiment: string | null; risk: string | null; model: string | null }
+export interface TopicAnalysisRecord { run_id: string; evaluated_at: string; reason: string; member_count: number; name: string | null; summary: string | null; domain: string | null; development: string | null; sentiment: string | null; risk: string | null; model: string | null }
 /** Why a human dismissed a trend. */
 export type DismissReason = 'FALSE_ALARM' | 'NOT_AN_EVENT' | 'DUPLICATE' | 'OTHER';
 /** A manual dismissal of a trend; `status_before` is restored by the restore action. */
@@ -142,12 +153,12 @@ export const pipelineKindNames: Record<PipelineKind, string> = { INGEST: 'Ingest
 export type PipelineStage = 'PREPROCESSING' | 'PROCESSING';
 /** `EVALUATE_TRENDS` and `ANALYZE_TRENDS` (ADR-0056) and `DISCOVER_TOPICS` (ADR-0013) are retired and only appear in older runs. */
 export type PipelineStepName = 'SEAL_INPUT' | 'STORE_OBSERVATIONS' | 'EXTRACT_OCR' | 'BUILD_DOCUMENTS' | 'SELECT_DOCUMENTS' | 'EMBED_DOCUMENTS' | 'FILTER_OFF_QUERY'
-  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'ANALYZE_TOPICS' | 'DETECT_TRENDS' | 'UPDATE_TRENDS' | 'EVALUATE_TRENDS' | 'ANALYZE_TRENDS' | 'DISCOVER_TOPICS';
+  | 'CLUSTER_DOCUMENTS' | 'MATCH_TOPICS' | 'REVIEW_TOPICS' | 'ANALYZE_TOPICS' | 'DETECT_TRENDS' | 'UPDATE_TRENDS' | 'EVALUATE_TRENDS' | 'ANALYZE_TRENDS' | 'DISCOVER_TOPICS';
 export type StepStatus = 'PENDING' | 'QUEUED' | 'RUNNING' | 'CANCEL_REQUESTED' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 export type PipelineAction = 'pause' | 'resume' | 'cancel' | 'retry';
 /** Preprocessing steps per kind; Processing steps follow when the Backend has Processing enabled. */
 export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: ['SEAL_INPUT', 'STORE_OBSERVATIONS', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], REPROCESS: ['SEAL_INPUT', 'EXTRACT_OCR', 'BUILD_DOCUMENTS'], EVALUATE: ['SEAL_INPUT'] };
-export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'ANALYZE_TOPICS', 'DETECT_TRENDS', 'UPDATE_TRENDS'];
+export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'REVIEW_TOPICS', 'ANALYZE_TOPICS', 'DETECT_TRENDS', 'UPDATE_TRENDS'];
 export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
@@ -200,7 +211,7 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
  * One editable processing parameter. `visible_when` maps other keys to the value they must hold for the form to
  * show this field (ADR-0048).
  */
-export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'review' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
 /** A typed editable processing parameter, including a nonempty source selection. */
 export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */

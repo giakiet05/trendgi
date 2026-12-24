@@ -4,7 +4,7 @@ import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useBacktestEnabled } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicDomain, TopicDomainOverride, Trend, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCheck, TopicDomain, TopicDomainOverride, Trend, TrendLabelValue } from './contracts';
 
 /** Topics, their trends and the posts shown for them. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
@@ -121,6 +121,11 @@ export function unhideTopicAction(topicId: string): ActionPlan {
   return { collection: 'topics', id: topicId, path: analyticsPath('topics', topicId, 'unhide'), method: 'POST', patch: topic => ({ ...topic, hidden: null }) };
 }
 
+/** Bring back a topic the review step took down or merged, with the posts and trends it had; it is not reviewed again. @param topicId Topic identifier. */
+export function reinstateTopicAction(topicId: string): ActionPlan {
+  return { collection: 'topics', id: topicId, path: analyticsPath('topics', topicId, 'reinstate'), method: 'POST', patch: topic => ({ ...topic, removed: null, lifecycle_status: 'ACTIVE' }) };
+}
+
 /**
  * Dismiss a trend by hand; its status becomes DISMISSED and the previous status is kept for restore.
  * @param trendId Trend identifier.
@@ -221,6 +226,17 @@ export async function fetchTopicAnalyses(topicId: string, signal?: AbortSignal):
 export function useTopicAnalyses(topicId: string) {
   const { mode } = usePreferences();
   return useQuery({ queryKey: ['analytics', 'topic-analyses', topicId], queryFn: ({ signal }) => fetchTopicAnalyses(topicId, signal), enabled: mode === 'hybrid' });
+}
+
+/** Fetch the review step's checks of a topic, newest first. @param topicId Topic identifier. @param signal Abort signal. */
+async function fetchTopicChecks(topicId: string, signal: AbortSignal): Promise<TopicCheck[]> {
+  return (await request<TopicCheck[]>(analyticsPath('topics', topicId, 'checks'), { signal })).data;
+}
+
+/** Checks of a topic; hybrid mode only because demo data has none. @param topicId Topic identifier. */
+export function useTopicChecks(topicId: string) {
+  const { mode } = usePreferences();
+  return useQuery({ queryKey: ['analytics', 'topic-checks', topicId], queryFn: ({ signal }) => fetchTopicChecks(topicId, signal), enabled: mode === 'hybrid' });
 }
 
 /** Action history of a subject; only queried in hybrid mode because demo actions are not logged. @param subjectId Topic or trend identifier. */

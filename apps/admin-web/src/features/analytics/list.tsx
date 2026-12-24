@@ -35,8 +35,8 @@ const topicTabs: readonly { value: TopicTab; label: string; hint: string }[] = [
   { value: 'HIDDEN', label: 'Hidden', hint: 'Topics a reviewer hid (spam, duplicates, out of scope). They stay stored with their history; Unhide returns one to the lists.' },
 ];
 
-const topicStatusOptions: SortOptions = [['', 'All topics'], ['RISING', 'Trend: Rising'], ['FALLING', 'Trend: Falling'], ['NONE', 'Not trending']];
-const trendStatusOptions: SortOptions = [['', 'Open trends'], ['RISING', 'Rising'], ['FALLING', 'Falling'], ['ENDED', 'Ended'], ['DISMISSED', 'Dismissed'], ['USER_DISMISSED', 'Dismissed by user'], ['ALL', 'All statuses']];
+const topicStatusOptions: SortOptions = [['', 'All topics'], ['EMERGING', 'Trend: Emerging'], ['RISING', 'Trend: Rising'], ['FALLING', 'Trend: Falling'], ['NONE', 'Not trending']];
+const trendStatusOptions: SortOptions = [['', 'Open trends'], ['EMERGING', 'Emerging'], ['RISING', 'Rising'], ['FALLING', 'Falling'], ['ENDED', 'Ended'], ['DISMISSED', 'Dismissed'], ['USER_DISMISSED', 'Dismissed by user'], ['ALL', 'All statuses']];
 
 /** Days a trend is still called "just ended". */
 const JUST_ENDED_MS = 3 * 24 * 60 * 60 * 1000;
@@ -55,6 +55,12 @@ export function trendStatusText(trend: { status?: string | null; ended_at?: stri
 export function TrendStatusBadge({ trend }: { trend: { status?: string | null; ended_at?: string | null } }) {
   const t = useT();
   return <Badge value={trend.status}>{t(trendStatusText(trend))}</Badge>;
+}
+
+/** Badge of a topic the review step took down or merged away. @param reason Why it was taken down. */
+export function RemovedBadge({ reason }: { reason: string }) {
+  const t = useT();
+  return reason === 'MERGED' ? <Badge value="MERGED">{t('Merged into another topic')}</Badge> : <Badge value="REMOVED">{t('Taken down')}</Badge>;
 }
 
 /** Posts of the last 24 hours with the change from the 24 hours before; the change is hidden when there were none before. */
@@ -84,14 +90,14 @@ function TopicRows({ rows, review }: { rows: AnalyticsListItem[]; review: boolea
     <th>{t('Topic')}</th><th>{t('Domain')}</th><th>{t('Trend')}</th><th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Posts')}</th><th>{t('Sources')}</th><th>{t('Daily posts')}</th>{review && <th>{t('Review')}</th>}
   </tr></thead><tbody>{rows.map(row => <RecordRow key={row.id} to={`/admin/topics/${row.id}`}>
     <td className="topic-cell"><Link className="record-title" to={`/admin/topics/${row.id}`}>{row.name}</Link>
-      <div className="badge-row">{row.hidden && <span title={row.hidden.note || undefined}><Badge value="HIDDEN">{t(reasonName(row.hidden.reason))}</Badge></span>}{row.archived && <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>}{!row.confirmed && !row.archived && <small className="muted">{t('Not confirmed by the LLM')}</small>}</div></td>
+      <div className="badge-row">{row.hidden && <span title={row.hidden.note || undefined}><Badge value="HIDDEN">{t(reasonName(row.hidden.reason))}</Badge></span>}{row.removed && <RemovedBadge reason={row.removed}/>}{row.archived && <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>}{!row.confirmed && !row.archived && <small className="muted">{t('Not confirmed by the LLM')}</small>}</div></td>
     <td><DomainBadge domain={row.domain}/></td>
     <td>{row.open_trend_id ? <Link className="badge-link" to={`/admin/trends/${row.open_trend_id}`}><TrendStatusBadge trend={row}/></Link> : <span className="muted">—</span>}</td>
     <td className="numeric"><PostsDelta row={row}/></td>
     <td className="numeric">{number(row.size)}</td>
     <td className="mix-cell"><SourceMix counts={row.sources}/></td>
     <td><Sparkline values={row.sparkline ?? []} width={116}/></td>
-    {review && <td className="review-cell" onClick={event => event.stopPropagation()}><HideControl topic={row}/></td>}
+    {review && <td className="review-cell" onClick={event => event.stopPropagation()}>{!row.removed && <HideControl topic={row}/>}</td>}
   </RecordRow>)}</tbody></table></div>;
 }
 

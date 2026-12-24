@@ -26,7 +26,7 @@ import { useFilters } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
-  MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', DETECT_TRENDS: 'Detect trends', UPDATE_TRENDS: 'Update trends', EVALUATE_TRENDS: 'Evaluate trends (retired)', ANALYZE_TRENDS: 'Analyze trends (retired)', DISCOVER_TOPICS: 'Discover topics (retired)' };
+  MATCH_TOPICS: 'Match topics', REVIEW_TOPICS: 'Review topics', ANALYZE_TOPICS: 'Analyze topics', DETECT_TRENDS: 'Detect trends', UPDATE_TRENDS: 'Update trends', EVALUATE_TRENDS: 'Evaluate trends (retired)', ANALYZE_TRENDS: 'Analyze trends (retired)', DISCOVER_TOPICS: 'Discover topics (retired)' };
 const stepDescriptions: Record<PipelineStepName, string> = {
   SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, the evaluation time T and when each source was last crawled',
   STORE_OBSERVATIONS: 'Validate raw events, store observations and items',
@@ -37,6 +37,7 @@ const stepDescriptions: Record<PipelineStepName, string> = {
   FILTER_OFF_QUERY: 'Drop keyword-search posts far from their query',
   CLUSTER_DOCUMENTS: 'Subtract the mean vector, reduce with UMAP and group with HDBSCAN',
   MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one; place loose posts',
+  REVIEW_TOPICS: 'Take down topics whose posts are no longer about their story and merge topics that tell the same story',
   ANALYZE_TOPICS: 'LLM names a confirmed topic once, then keeps its summary, developments, sentiment and risk up to date',
   DETECT_TRENDS: 'Count the last 24 hours of every topic and open a trend where it is hot enough',
   UPDATE_TRENDS: 'Move open trends up or down and end those that cooled down',
@@ -63,12 +64,14 @@ const counterNames: Record<string, string> = {
   candidate_topics: 'Known topics compared', clusters_joined: 'Clusters joined to a topic', clusters_dropped: 'Clusters dropped', clusters_skipped: 'Clusters skipped (LLM failed)', clusters_not_vietnamese: 'Dropped · not Vietnamese',
   clusters_advertising: 'Dropped · advertising', clusters_not_one_story: 'Dropped · not one story', clusters_two_stories: 'Clusters holding two known topics', clusters_judge_failed: 'Clusters the LLM could not judge',
   topics_created: 'New topics', topics_matched: 'Matched topics', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
+  topics_checked: 'Topics checked', topics_kept: 'Topics kept', topics_removed: 'Topics taken down', topics_watch: 'Topics to check again next run', topics_check_failed: 'Topic checks the LLM failed on',
+  pairs_compared: 'Topic pairs compared', pairs_merged: 'Topics merged', pairs_different: 'Pairs that are different stories', pairs_unsure: 'Pairs left undecided', pairs_failed: 'Pairs the LLM failed on',
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_reviewed: 'Topics graded', topics_created_identity: 'Topics named', topics_unconfirmed: 'New topics not written yet', topics_failed: 'Topics the LLM failed on',
   topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed',
   keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
   topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened · too few posts', topics_few_channels: 'Not opened · too few channels', topics_few_sources: 'Not opened · too few sources',
   topics_not_growing: 'Not opened · not growing', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
-  trends_updated: 'Trends updated', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended · cooled down', trends_ended_topic_hidden: 'Ended · topic hidden',
+  trends_updated: 'Trends updated', trends_emerging: 'Trends emerging', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended · cooled down', trends_ended_topic_hidden: 'Ended · topic hidden', trends_ended_topic_removed: 'Ended · topic taken down',
 };
 /** Display a counter; `*_milli` counters are scores sent as integers times 1000. */
 function counterValue(key: string, value: number): string {
@@ -371,7 +374,7 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
   const t = useT(), steps = runSteps(run);
   const stopped = steps.find(step => ['FAILED', 'UNKNOWN', 'CANCELLED', 'RUNNING', 'QUEUED', 'CANCEL_REQUESTED'].includes(step.status));
   const highlights = ([['SEAL_INPUT', 'records_sealed', 'Kafka records sealed'], ['STORE_OBSERVATIONS', 'accepted', 'Events accepted'], ['BUILD_DOCUMENTS', 'documents_written', 'Documents built'],
-    ['CLUSTER_DOCUMENTS', 'documents_clustered', 'Documents clustered'], ['CLUSTER_DOCUMENTS', 'clusters', 'Clusters'], ['MATCH_TOPICS', 'topics_created', 'New topics'], ['DETECT_TRENDS', 'trends_opened', 'Trends opened']] as const)
+    ['CLUSTER_DOCUMENTS', 'documents_clustered', 'Documents clustered'], ['CLUSTER_DOCUMENTS', 'clusters', 'Clusters'], ['MATCH_TOPICS', 'topics_created', 'New topics'], ['REVIEW_TOPICS', 'topics_removed', 'Topics taken down'], ['REVIEW_TOPICS', 'pairs_merged', 'Topics merged'], ['DETECT_TRENDS', 'trends_opened', 'Trends opened']] as const)
     .map(([step, key, label]) => ({ label, value: stepCounts(run, step)?.[key] })).filter(item => item.value != null);
   // Cards of zeros say nothing a reader needs; the counters stay on each step.
   const showHighlights = highlights.some(item => item.value! > 0);

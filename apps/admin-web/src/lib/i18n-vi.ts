@@ -549,7 +549,7 @@ export const VI_EXTENDED: Record<string, string> = {
   "Name: 3-40 lowercase letters, digits or dashes.": "Tên: 3-40 ký tự gồm chữ thường, chữ số hoặc dấu gạch ngang.",
   "Needs attention": "Cần chú ý",
   "Never": "Chưa bao giờ",
-  "New RISING or STABLE trends — alert when a live trend enters RISING or reaches STABLE": "Xu hướng RISING hoặc STABLE mới — cảnh báo khi một xu hướng trực tiếp chuyển sang RISING hoặc đạt STABLE",
+  "New trends — alert when a topic opens a trend": "Xu hướng mới — báo khi một chủ đề bắt đầu thành xu hướng",
   "New backtest series": "Chuỗi backtest mới",
   "New bytes uploaded": "Dữ liệu mới đã tải lên",
   "New runs copy these values into their parameters. Runs already created keep the values they started with.": "Các lần chạy mới sẽ sao chép các giá trị này vào tham số của chúng. Các lần chạy đã tạo trước đó vẫn giữ giá trị ban đầu.",

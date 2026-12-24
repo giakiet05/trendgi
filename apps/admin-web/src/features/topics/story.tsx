@@ -52,7 +52,7 @@ function StoryRow({ entry }: { entry: StoryEntry }) {
   return <li className="development-row status">
     <span className="development-when">{date(entry.time)}</span>
     <span className="development-dot status" aria-hidden="true"/>
-    <div className="development-body badge-row">{entry.kind === 'opened' ? <Badge value="RISING">{t('Trend opened')}</Badge> : <TrendStatusBadge trend={entry.trend}/>}</div>
+    <div className="development-body badge-row">{entry.kind === 'opened' ? <Badge value="EMERGING">{t('Trend opened')}</Badge> : <TrendStatusBadge trend={entry.trend}/>}</div>
   </li>;
 }
 

@@ -18,7 +18,7 @@ export function UserOverview() {
       <Stat label="Active topics" value={number(data.counts.ACTIVE)} note={t('{dormant} dormant · {archived} archived', { dormant: number(data.counts.DORMANT), archived: number(data.counts.ARCHIVED) })}/>
       <Stat label="Posts in topics" value={number(data.posts)} detail="Posts that belong to a topic"/>
       <Stat label="Trends so far" value={number(data.trends)} detail="Open and ended"/>
-      <Stat label="Rising trends" value={number(data.rising)} detail="More posts than the day before"/>
+      <Stat label="Rising trends" value={number(data.rising)} detail="More posts than the day before" note={data.emerging ? t('{count} more emerging', { count: number(data.emerging) }) : undefined}/>
     </div>
     <div className="two-col wide-left">
       <Panel title="Largest topics" description="Active topics with the most posts." action={<Link className="text-link" to="/admin/topics">{t('All topics')} <ArrowRight size={14}/></Link>}>

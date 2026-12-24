@@ -22,6 +22,8 @@ const labelChoices: { value: TrendLabelValue; text: string; icon: typeof Check }
 const endText: Record<TrendEndReason, string> = {
   COOLED_DOWN: 'Too few posts for several runs in a row.',
   TOPIC_HIDDEN: 'A reviewer hid the topic.',
+  TOPIC_REMOVED: 'The review step took the topic down because its posts were no longer about its story.',
+  TOPIC_MERGED: 'The topic was merged into another one that already had an open trend.',
   ARCHIVED: 'Closed when the pipeline was replaced.',
 };
 

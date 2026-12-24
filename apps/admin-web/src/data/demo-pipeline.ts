@@ -15,9 +15,10 @@ const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   FILTER_OFF_QUERY: { documents_scored: 2400, documents_off_query: 380, documents_kept: 5820 },
   CLUSTER_DOCUMENTS: { documents_clustered: 5820, clusters: 42, outliers: 410 },
   MATCH_TOPICS: { clusters: 42, clusters_joined: 33, clusters_dropped: 4, clusters_skipped: 0, topics_created: 5, topics_matched: 31, candidate_topics: 58, loose_posts: 410, loose_posts_assigned: 35, llm_input_tokens: 61000, llm_output_tokens: 900 },
+  REVIEW_TOPICS: { topics_checked: 11, topics_kept: 9, topics_removed: 1, topics_watch: 1, topics_check_failed: 0, pairs_compared: 6, pairs_merged: 1, pairs_different: 5, pairs_unsure: 0, pairs_failed: 0, llm_input_tokens: 74000, llm_output_tokens: 17 },
   ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 22, topics_reviewed: 9, topics_unconfirmed: 5, llm_input_tokens: 31000, llm_output_tokens: 5100 },
   DETECT_TRENDS: { topics_observed: 47, topics_with_open_trend: 6, trends_opened: 2, topics_few_posts: 36, topics_few_sources: 3, sources_down: 0 },
-  UPDATE_TRENDS: { trends_updated: 8, trends_rising: 5, trends_falling: 2, trends_ended: 1, trends_ended_cooled_down: 1 },
+  UPDATE_TRENDS: { trends_updated: 8, trends_emerging: 2, trends_rising: 3, trends_falling: 2, trends_ended: 1, trends_ended_cooled_down: 1 },
 };
 
 /** Build an attempt record. */

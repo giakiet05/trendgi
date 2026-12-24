@@ -16,8 +16,8 @@ export const openingText: Record<TrendOpening['reason'], string> = {
 };
 /** Why a source counts as down. */
 const outageText: Record<OutageReason, string> = { NO_CRAWL: 'no successful crawl', LOW_VOLUME: 'far fewer posts than usual' };
-const statusColors: Record<string, string> = { RISING: '#16a34a', FALLING: '#d97706' };
-const statusFills: Record<string, string> = { RISING: 'rgba(22, 163, 74, 0.14)', FALLING: 'rgba(217, 119, 6, 0.14)' };
+const statusColors: Record<string, string> = { EMERGING: '#2563eb', RISING: '#16a34a', FALLING: '#d97706' };
+const statusFills: Record<string, string> = { EMERGING: 'rgba(37, 99, 235, 0.14)', RISING: 'rgba(22, 163, 74, 0.14)', FALLING: 'rgba(217, 119, 6, 0.14)' };
 
 /** A stretch of consecutive runs during which the same trend kept the same direction. */
 export interface TrendBand { trend: string; status: string; x1: number; x2: number }
@@ -30,7 +30,7 @@ export interface TrendBand { trend: string; status: string; x1: number; x2: numb
 export function trendBands(observations: readonly Pick<TopicObservation, 'trend_id' | 'trend_status'>[]): TrendBand[] {
   const bands: TrendBand[] = [], last = observations.length - 1;
   observations.forEach((run, index) => {
-    if (!run.trend_id || (run.trend_status !== 'RISING' && run.trend_status !== 'FALLING')) return;
+    if (!run.trend_id || !run.trend_status || !(run.trend_status in statusFills)) return;
     const x1 = Math.max(0, index - .5), x2 = Math.min(last, index + .5), previous = bands.at(-1);
     if (previous && previous.trend === run.trend_id && previous.status === run.trend_status && previous.x2 === x1) previous.x2 = x2;
     else bands.push({ trend: run.trend_id, status: run.trend_status, x1, x2 });

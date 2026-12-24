@@ -80,8 +80,8 @@ export function demoInsights(state: Pick<DemoState, 'topics' | 'trends' | 'updat
       days.set(day.date, totals);
     }
   }
-  const leaderboard = demoList(state, 'trends', new URLSearchParams(), 10).items, top = leaderboard.find(row => row.status === 'RISING'), trend = state.trends.find(entry => entry.id === top?.id);
-  return { counts, posts: Object.values(bySource).reduce((sum, count) => sum + count, 0), trends: state.trends.length, rising: state.trends.filter(entry => entry.status === 'RISING').length, sources: bySource, sentiment,
+  const leaderboard = demoList(state, 'trends', new URLSearchParams(), 10).items, top = leaderboard.find(row => row.status === 'RISING') ?? leaderboard.find(row => row.status === 'EMERGING'), trend = state.trends.find(entry => entry.id === top?.id);
+  return { counts, posts: Object.values(bySource).reduce((sum, count) => sum + count, 0), trends: state.trends.length, rising: state.trends.filter(entry => entry.status === 'RISING').length, emerging: state.trends.filter(entry => entry.status === 'EMERGING').length, sources: bySource, sentiment,
     daily: [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, totals]) => ({ date, counts: totals })), topics: demoList(state, 'topics', new URLSearchParams(), 6).items, leaderboard, updated_at: state.updated_at,
     highlight: top && trend ? { row: top, summary: trend.summary, activity: trend.observations.map(run => ({ at: run.at, posts: run.posts_24h })) } : null };
 }

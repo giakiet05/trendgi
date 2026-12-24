@@ -8,7 +8,7 @@ import { Badge, BackLink, Empty, PageHeading, Panel, QueryState, Stat } from '..
 import { DailySourceBars, SourceChart } from '../../components/charts';
 import { date, day, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
-import { AnalyticsListPage, AnalyticsRows, HideControl, TrendStatusBadge } from '../analytics/list';
+import { AnalyticsListPage, AnalyticsRows, HideControl, RemovedBadge, TrendStatusBadge } from '../analytics/list';
 import { DomainReview } from '../analytics/domains';
 import { EngagementPanel, TopCommentsPanel } from '../analytics/engagement';
 import { ActionHistory, ReanalyzeTopic, reasonName, RenameTopic } from '../analytics/manual-actions';
@@ -17,6 +17,7 @@ import { TopicScraperKeywords } from '../scrapers/topic-keywords';
 import { TopicPublicationPanel } from '../public-site/page';
 import { ActivityTimeline, RunFigures, SpreadPanel } from './activity';
 import { AnalysisHistory } from './analysis-history';
+import { RemovedNotice, TopicChecks } from './checks';
 import { StoryPanel, SuggestedActions } from './story';
 
 /** What the LLM wrote about the topic, its fixed identity, and the grades of public reaction. */
@@ -28,7 +29,6 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
     {analysis ? <>
       {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
       {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this topic.')}</p>}
-      {analysis.key_points.length > 0 && <><h3 className="section-label">{t('Key points')}</h3><ul className="clean-list">{analysis.key_points.map(point => <li key={point}>{point}</li>)}</ul></>}
     </> : <p className="muted body-copy">{t(topic.confirmed ? 'The LLM is off or has not written this topic yet.' : 'The LLM writes a topic after it confirms it as one story.')}</p>}
     {topic.subject && <div className="detail-pair"><span>{t('Who or what')}</span><span>{topic.subject}</span></div>}
     {topic.matter && <div className="detail-pair"><span>{t('What it is about')}</span><span>{topic.matter}</span></div>}
@@ -58,12 +58,13 @@ export function TopicDetailPage() {
     <BackLink to="/admin/topics">Topics</BackLink>
     <PageHeading title={name} description={`${t('First discovered {time}', { time: date(topic.created_at) })} · ${t('last seen {time}', { time: date(topic.last_seen_at) })}${topic.name_override ? ` · ${t('generated name')}: ${topic.name}` : ''}`} action={<div className="badge-row">
       {topic.archived ? <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>
-        : topic.lifecycle_status && topic.lifecycle_status !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topic.lifecycle_status}>{t(topic.lifecycle_status === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}
+        : topic.removed ? <RemovedBadge reason={topic.removed.reason}/> : topic.lifecycle_status && topic.lifecycle_status !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topic.lifecycle_status}>{t(topic.lifecycle_status === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}
       {!topic.archived && !topic.confirmed && <Badge value="UNKNOWN">{t('Not confirmed by the LLM')}</Badge>}
       {open && <Link className="badge-link" to={`/admin/trends/${open.id}`}><TrendStatusBadge trend={open}/></Link>}
       {topic.hidden && <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">{t('Hidden')} · {t(reasonName(topic.hidden.reason))}</Badge></span>}
-      <HideControl topic={{ id: topic.id, name, hidden: topic.hidden }} variant="secondary"/><RenameTopic topic={topic}/>{!topic.archived && <ReanalyzeTopic topic={topic}/>}
+      {!topic.removed && <HideControl topic={{ id: topic.id, name, hidden: topic.hidden }} variant="secondary"/>}<RenameTopic topic={topic}/>{!topic.archived && !topic.removed && <ReanalyzeTopic topic={topic}/>}
     </div>}/>
+    <RemovedNotice topic={topic}/>
     <div className="stats-grid">
       <Stat label="Posts (24h)" value={number(latest?.posts_24h)} note={latest ? t('{count} posts in the 24 hours before', { count: number(latest.previous_posts_24h) }) : undefined}/>
       <Stat label="Posts" value={number(topic.size)} detail="All posts of the topic so far"/>
@@ -88,6 +89,7 @@ export function TopicDetailPage() {
     <Panel title="Random sample" description="Random members of the topic. Read them to judge whether it is one story."><EvidenceCards items={itemsOf(data.items, topic.sample_ids)}/></Panel>
     <TopicPublicationPanel topicId={topic.id} candidate={trends.length > 0}/>
     <AnalysisHistory topicId={topic.id}/>
+    <TopicChecks topicId={topic.id}/>
     <ActionHistory subjectId={topic.id}/>
   </>;
 }
