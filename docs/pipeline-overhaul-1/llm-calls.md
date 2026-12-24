@@ -125,6 +125,7 @@ Hãy viết bằng tiếng Việt tự nhiên các trường sau:
   * Không ghi kết quả tạm thời, con số, hay khẳng định một tin đồn là thật hoặc giả. Ví dụ viết "Thông tin về việc qua đời của nghệ sĩ A", không viết "Nghệ sĩ A đã qua đời" hay "Tin giả nghệ sĩ A qua đời".
 - `name`: tên chủ đề để hiển thị, sẽ được dùng suốt vòng đời của chuyện.
   * Nêu đối tượng chính và sự việc cốt lõi, theo sự kiện gốc bao quát nhất: "Concert BIGBANG tại Hà Nội", không phải "Vé concert BIGBANG tại Hà Nội".
+  * Viết như cách người ta kể chuyện, ngắn gọn, chủ thể đứng trước, động từ đứng sau: "Binance bị hack", không phải "Vụ tấn công sàn Binance" hay "Sàn giao dịch Binance bị tấn công mạng". Chuyện chưa xác nhận thì dùng "Tin đồn".
   * Không thu hẹp theo một địa điểm hay khía cạnh phụ nếu các bài trải rộng hơn.
   * Giữ đủ tên riêng chính thức, không viết tắt.
   * Chỉ một sự việc: không nối bằng "và", không liệt kê bằng dấu phẩy, không dùng dấu ":".

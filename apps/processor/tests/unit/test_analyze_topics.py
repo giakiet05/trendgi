@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
+from trend_processor.processing.topic_writer import clean_name
 from trend_processor.steps.analyze_topics import (
     MAX_EVENTS,
     MAX_POSTS,
@@ -139,6 +140,19 @@ class NameTests(unittest.TestCase):
         self.assertEqual(pick(members, 30, 7), pick(members, 30, 7))
         self.assertEqual(pick(members, 30, 7), sorted(pick(members, 30, 7), key=int))
         self.assertEqual(pick(members[:5], 30, 7), members[:5])
+
+
+class CleanNameTest(unittest.TestCase):
+    """The filler word before a story name is dropped even when the model keeps writing it."""
+
+    def test_drops_the_filler_and_keeps_real_words(self) -> None:
+        """Only the filler goes; a crop season and an empty rest stay as written."""
+
+        for raw, expected in (("Vụ tấn công sàn Binance", "Tấn công sàn Binance"), ("Vụ án lừa đảo của A", "Lừa đảo của A"),
+                              ("vụ việc cháy chợ", "Cháy chợ"), ("Binance bị hack", "Binance bị hack"),
+                              ("Vụ mùa 2026 ở miền Bắc", "Vụ mùa 2026 ở miền Bắc"), ("Vụ", "Vụ")):
+            with self.subTest(raw):
+                self.assertEqual(clean_name(raw), expected)
 
 
 if __name__ == "__main__":
