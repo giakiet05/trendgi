@@ -64,6 +64,7 @@ class ScraperSettings:
     search_region: str = "vn-vi"
     headless: bool = False
     disable_gpu: bool = False
+    block_media: bool = True
     browser_channel: str = "chrome"
     timezone_id: str = "Asia/Ho_Chi_Minh"
     author_hash_salt: str = "socitrend-facebook"
@@ -233,6 +234,7 @@ def load_settings() -> ScraperSettings:
         keywords_path=Path(os.getenv("FACEBOOK_KEYWORDS_PATH", "/app/config/keywords.json")),
         headless=_boolean("FACEBOOK_HEADLESS", False),
         disable_gpu=_boolean("FACEBOOK_DISABLE_GPU", False),
+        block_media=_boolean("FACEBOOK_BLOCK_MEDIA", True),
         interleave_keywords=_boolean("FACEBOOK_INTERLEAVE_KEYWORDS", True),
         browser_channel=browser_channel, timezone_id=timezone_id,
         auth_mode=auth_mode, keyword_search=keyword_search,

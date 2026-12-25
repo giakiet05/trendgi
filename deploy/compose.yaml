@@ -268,6 +268,9 @@ services:
       SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
       SCRAPER_NEWS_URL: http://news-scraper:8000
       SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
+      # Sources crawled by the crawl queue instead of schedule slots, e.g. "facebook,threads,tiktok,youtube";
+      # empty keeps the schedules (docs/v0.9.22-plan.md 2.5). The schedule's on/off switch still applies.
+      SCRAPER_QUEUE_SOURCES: ${SCRAPER_QUEUE_SOURCES:-}
       PROCESSOR_URL: http://processor:8000
       # Dashboard sign-in (plan v0.8 3.15, ADR-0030): OIDC with Google by default. The callback is
       # AUTH_PUBLIC_URL + /api/v1/auth/callback and must be registered on the OAuth client.
@@ -496,6 +499,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       KAFKA_CLIENT_ID: facebook-scraper
       FACEBOOK_HEADLESS: "false"
+      # Drops image, video and font requests during polls that do not archive images; saves Chrome memory.
+      FACEBOOK_BLOCK_MEDIA: ${FACEBOOK_BLOCK_MEDIA:-true}
       FACEBOOK_SEARCH_FRESHNESS: ${FACEBOOK_SEARCH_FRESHNESS:-d}
       FACEBOOK_AUTHOR_HASH_SALT: ${FACEBOOK_AUTHOR_HASH_SALT:-socitrend-facebook}
       # ADR-0028: "session" uses the account an operator signed into once with --login; default stays logged out.

@@ -77,7 +77,7 @@ func (s *ConfigService) ReplaceConfig(
 	if err := validateSchedule(replacement.Schedule); err != nil {
 		return model.ScraperConfig{}, err
 	}
-	if err := validateScheduleScope(source, replacement.Schedule.TargetScope); err != nil {
+	if err := validateScheduleChoices(source, replacement.Schedule); err != nil {
 		return model.ScraperConfig{}, err
 	}
 	if err := validateRuntimeOverrides(source, replacement.RuntimeOverrides); err != nil {
@@ -113,7 +113,7 @@ func (s *ConfigService) ReplaceSchedule(
 	if err := validateSchedule(schedule); err != nil {
 		return model.ScraperConfig{}, err
 	}
-	if err := validateScheduleScope(source, schedule.TargetScope); err != nil {
+	if err := validateScheduleChoices(source, schedule); err != nil {
 		return model.ScraperConfig{}, err
 	}
 	current, err := s.repository.FindBySource(ctx, source)
@@ -152,6 +152,26 @@ func validateSchedule(schedule model.Schedule) error {
 		return model.NewValidationError("schedule.interval_minutes", "must be greater than zero")
 	}
 	return nil
+}
+
+// validateScheduleChoices checks the target scope and the mode of a schedule against its source.
+//
+// Returns a model.ValidationError on `schedule.target_scope` or `schedule.mode`, or nil.
+func validateScheduleChoices(source model.Source, schedule model.Schedule) error {
+	if err := validateScheduleScope(source, schedule.TargetScope); err != nil {
+		return err
+	}
+	switch schedule.Mode {
+	case "", model.ScheduleModeSlots:
+		return nil
+	case model.ScheduleModeQueue:
+		if source == model.SourceNews {
+			return model.NewValidationError("schedule.mode", "News reads feeds on its schedule; use SCHEDULE")
+		}
+		return nil
+	default:
+		return model.NewValidationError("schedule.mode", "must be QUEUE or SCHEDULE")
+	}
 }
 
 // validateScheduleScope checks the scheduled target scope: empty (ALL), ALL, SEEDS or KEYWORDS, and

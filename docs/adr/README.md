@@ -56,3 +56,4 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0050](0050-spark-distributed-valley-carve-clustering.md) | ADR-0050: Spark-Distributed Two-Scale Density-Valley Graph Clustering (Milestone 3A) | Accepted |
 | [0051](0051-redis-api-cache-aside.md) | ADR-0051: Redis cache-aside for backend API reads | Accepted |
 | [0054](0054-documentation-site-starlight.md) | ADR-0054: Documentation site with Astro Starlight | Accepted |
+| [0057](0057-per-target-crawl-queue.md) | ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách | Proposed |

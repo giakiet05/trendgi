@@ -71,6 +71,10 @@ _STATE_SCRIPT = """() => {
     })),
   };
 }"""
+# Images, video, audio and fonts by file extension. Chrome drops matching requests itself, so unlike a
+# Playwright route no request waits for Python while a poll sleeps between targets.
+BLOCKED_MEDIA = tuple(f"*.{extension}*" for extension in (
+    "jpg", "jpeg", "png", "webp", "gif", "avif", "mp4", "webm", "m4a", "mp3", "woff", "ttf"))
 ResultT = TypeVar("ResultT")
 
 
@@ -245,6 +249,27 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
                 raise TargetUnavailableError("Facebook gated this target despite an active session", code="TARGET_GATED")
         raise_for_state(state)
         return state
+
+
+def block_media(page: Page) -> bool:
+    """Stop the page from downloading images, video, audio and fonts until its browser closes.
+
+    Only polls call this: the operator login needs images for captchas and checkpoints, and runs in its
+    own browser launch.
+
+    @param page: Page of the persistent context.
+    @returns: True when blocking is active; False when Chrome refused, in which case the poll continues
+        with media enabled.
+    """
+
+    try:
+        session = page.context.new_cdp_session(page)
+        session.send("Network.enable")
+        session.send("Network.setBlockedURLs", {"urls": list(BLOCKED_MEDIA)})
+    except PlaywrightError as failure:
+        log_failure(failure, source="facebook", stage="launch", page=page, error_code="MEDIA_BLOCK_FAILED")
+        return False
+    return True
 
 
 def dismiss_login_prompt(page: Page, budget: Deadline) -> bool:

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -15,9 +16,10 @@ type ScheduleConfigLister interface {
 	FindAll(context.Context) ([]model.ScraperConfig, error)
 }
 
-// ScheduledRunFinder finds the run that served one schedule slot.
+// ScheduledRunFinder finds the run that served one schedule slot and the runs in progress.
 type ScheduledRunFinder interface {
 	FindScheduled(context.Context, model.Source, time.Time) (model.ScraperRun, error)
+	ListActive(context.Context) ([]model.ScraperRun, error)
 }
 
 // ScheduledRunCreator starts the run of one schedule slot.
@@ -40,6 +42,14 @@ type ScheduleService struct {
 	now      func() time.Time
 	// skipped remembers the slot last reported as not startable per source, to log it once.
 	skipped map[model.Source]time.Time
+	// queue crawls the sources in queue mode; their slots are ignored.
+	queue *QueueService
+}
+
+// WithQueue leaves sources in queue mode to the crawl queue, shares its lanes, and returns the service.
+func (s *ScheduleService) WithQueue(queue *QueueService) *ScheduleService {
+	s.queue = queue
+	return s
 }
 
 // NewScheduleService validates dependencies; it starts no goroutines.
@@ -83,15 +93,20 @@ func (s *ScheduleService) Run(ctx context.Context) {
 // DispatchDue starts the latest slot of every enabled schedule that has no run yet.
 //
 // Returns the first error that prevented reading configurations; per-source failures are
-// logged and do not stop the other sources.
+// logged and do not stop the other sources. A slot whose browser lane is taken by another source waits.
 func (s *ScheduleService) DispatchDue(ctx context.Context) error {
+	if s.queue != nil {
+		s.queue.starting.Lock()
+		defer s.queue.starting.Unlock()
+		clear(s.queue.waitingSlots)
+	}
 	configs, err := s.configs.FindAll(ctx)
 	if err != nil {
 		return err
 	}
 	now := s.now()
 	for _, cfg := range configs {
-		if !cfg.IsEnabled || !cfg.Schedule.IsEnabled {
+		if !cfg.IsEnabled || !cfg.Schedule.IsEnabled || s.queue != nil && s.queue.Queued(cfg) {
 			continue
 		}
 		plan, err := schedule.New(cfg.Schedule.Timezone, cfg.Schedule.AnchorTime, time.Duration(cfg.Schedule.IntervalMinutes)*time.Minute)
@@ -109,6 +124,18 @@ func (s *ScheduleService) DispatchDue(ctx context.Context) error {
 			continue
 		} else if !errors.Is(err, model.ErrScraperRunNotFound) {
 			s.logger.ErrorContext(ctx, "scheduled run lookup failed", "source", cfg.Source, "slot", slot, "error", err)
+			continue
+		}
+		// Read per source: a slot started a moment ago already takes its lane.
+		active, err := s.runs.ListActive(ctx)
+		if err != nil {
+			return fmt.Errorf("list active scraper runs: %w", err)
+		}
+		if occupant := laneOccupant(cfg.Source, active); occupant != "" {
+			if s.queue != nil {
+				s.queue.waitingSlots[cfg.Source] = true
+			}
+			s.logOnce(ctx, cfg.Source, slot, "scheduled scraper run waits for "+string(occupant), nil)
 			continue
 		}
 		run, created, err := s.creator.CreateScheduled(ctx, cfg.Source, slot, cfg.Schedule.TargetScope)

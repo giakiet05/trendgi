@@ -45,6 +45,35 @@ type SeedChannelResponse struct {
 	ChannelConfig any          `json:"channel_config"`
 	CreatedAt     string       `json:"created_at"`
 	UpdatedAt     string       `json:"updated_at"`
+	// Crawl is null for News, for seeds never queued, and in create and update responses.
+	Crawl *seedCrawlResponse `json:"crawl"`
+}
+
+// seedCrawlResponse is what the crawl queue remembers about one seed.
+type seedCrawlResponse struct {
+	LastAttemptAt     *string  `json:"last_attempt_at"`
+	LastSuccessAt     *string  `json:"last_success_at"`
+	NextDueAt         string   `json:"next_due_at"`
+	IntervalHours     int      `json:"interval_hours"`
+	PostsPerDay       *float64 `json:"posts_per_day"`
+	LatestPublishedAt *string  `json:"latest_published_at"`
+	Failures          int      `json:"consecutive_failures"`
+	LastError         *string  `json:"last_error"`
+	Dormant           bool     `json:"dormant"`
+}
+
+// newSeedCrawlResponse maps a crawl state to JSON; a missing state stays null.
+func newSeedCrawlResponse(state *model.CrawlState) *seedCrawlResponse {
+	if state == nil {
+		return nil
+	}
+	response := &seedCrawlResponse{LastAttemptAt: optionalRunTime(state.LastAttemptAt), LastSuccessAt: optionalRunTime(state.LastSuccessAt),
+		NextDueAt: formatAPITime(state.NextDueAt), IntervalHours: state.IntervalHours, PostsPerDay: state.PostsPerDay,
+		LatestPublishedAt: optionalRunTime(state.LatestPublishedAt), Failures: state.ConsecutiveFailures, Dormant: state.Dormant}
+	if state.LastError != "" {
+		response.LastError = &state.LastError
+	}
+	return response
 }
 
 // DecodeReplacement enforces required transport fields, preserving false/null.
@@ -134,6 +163,7 @@ func NewSeedChannelResponse(seed model.SeedChannel) SeedChannelResponse {
 		ID: seed.ID, Source: seed.Source, TargetKey: seed.TargetKey,
 		DisplayName: seed.DisplayName, URL: seed.URL, IsActive: seed.IsActive, ChannelConfig: config,
 		CreatedAt: formatAPITime(seed.CreatedAt), UpdatedAt: formatAPITime(seed.UpdatedAt),
+		Crawl: newSeedCrawlResponse(seed.Crawl),
 	}
 }
 
@@ -158,6 +188,11 @@ func ParseSeedChannelQuery(rawQuery string) (model.SeedChannelListOptions, error
 			}
 			active := value == "true"
 			options.IsActive = &active
+		case "filter[crawl]":
+			options.Crawl = model.SeedCrawlFilter(value)
+			if value == "" {
+				return options, newRequestValidationError(key, "must be FAILING, SILENT, or DORMANT")
+			}
 		case "page[number]", "page[size]":
 			number, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {

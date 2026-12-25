@@ -39,6 +39,34 @@ type RunResponse struct {
 	Targets RunTargetsResponse `json:"targets"`
 }
 
+// RunDayResponse sums the runs of one source on one local calendar day.
+type RunDayResponse struct {
+	Day                 string       `json:"day"`
+	Source              model.Source `json:"source"`
+	Runs                int64        `json:"runs"`
+	Active              int64        `json:"active"`
+	Completed           int64        `json:"completed"`
+	Failed              int64        `json:"failed"`
+	Cancelled           int64        `json:"cancelled"`
+	Unknown             int64        `json:"unknown"`
+	Manual              int64        `json:"manual"`
+	Scheduled           int64        `json:"scheduled"`
+	Queued              int64        `json:"queued"`
+	TargetsRequested    int64        `json:"targets_requested"`
+	TargetsFailed       int64        `json:"targets_failed"`
+	TargetsNotAttempted int64        `json:"targets_not_attempted"`
+	ItemsPublished      int64        `json:"items_published"`
+	LastRequestedAt     string       `json:"last_requested_at"`
+	DurationMs          int64        `json:"duration_ms"`
+}
+
+// NewRunDayResponse maps a day sum to its public JSON shape.
+func NewRunDayResponse(day model.RunDay) RunDayResponse {
+	return RunDayResponse{Day: day.Day, Source: day.Source, Runs: day.Runs, Active: day.Active, Completed: day.Completed, Failed: day.Failed,
+		Cancelled: day.Cancelled, Unknown: day.Unknown, Manual: day.Manual, Scheduled: day.Scheduled, Queued: day.Queued, TargetsRequested: day.TargetsRequested, TargetsFailed: day.TargetsFailed,
+		TargetsNotAttempted: day.TargetsNotAttempted, ItemsPublished: day.ItemsPublished, LastRequestedAt: formatAPITime(day.LastRequestedAt), DurationMs: day.DurationMs}
+}
+
 // RunTargetsResponse counts the seed channels and keywords a run was dispatched with.
 type RunTargetsResponse struct {
 	Seeds    int `json:"seeds"`
@@ -47,7 +75,7 @@ type RunTargetsResponse struct {
 
 // NewRunResponse maps timestamps and deliberately excludes frozen target input.
 func NewRunResponse(run model.ScraperRun) RunResponse {
-	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Trigger, ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), PausedAt: optionalRunTime(run.PausedAt), PausedDurationMs: run.PausedDurationMs, Counts: run.Counts, Error: run.Error,
+	return RunResponse{ControlRevision: run.ControlRevision, ControlAction: run.ControlAction, AcknowledgedControlRevision: run.AcknowledgedControlRevision, ControlRequestedAt: optionalRunTime(run.ControlRequestedAt), ID: run.ID, CommandID: run.CommandID, ScraperPollID: run.ScraperPollID, Source: run.Source, Trigger: run.Origin(), ScheduledFor: optionalRunTime(run.ScheduledFor), TargetScope: run.TargetScope.Effective(), Status: run.Status, HealthStatus: run.HealthStatus, ConfigRevision: run.ConfigRevision, RequestedAt: formatAPITime(run.RequestedAt), StartedAt: optionalRunTime(run.StartedAt), FinishedAt: optionalRunTime(run.FinishedAt), PausedAt: optionalRunTime(run.PausedAt), PausedDurationMs: run.PausedDurationMs, Counts: run.Counts, Error: run.Error,
 		Options: newRuntimeOverridesPayload(run.Input.Options), Targets: runTargets(run.Input.Targets)}
 }
 
@@ -103,6 +131,11 @@ func ParseRunQuery(raw string) (model.RunListOptions, error) {
 		case "filter[trigger]":
 			trigger := model.RunTrigger(value)
 			query.Trigger = &trigger
+		case "filter[day]":
+			if value == "" {
+				return query, newRequestValidationError(key, "must be a date like 2026-12-25")
+			}
+			query.Day = value
 		case "page[number]", "page[size]":
 			number, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {

@@ -16,6 +16,9 @@ type ScraperConfig struct {
 	RequestTimeout     time.Duration
 	PollInterval       time.Duration
 	UnavailableTimeout time.Duration
+	// QueueSources is a comma-separated list of sources that use the crawl queue instead of schedule slots
+	// until an admin chooses a mode for them; empty means none. The scraper module validates the names.
+	QueueSources string
 }
 
 // DefaultScraperConfig supplies Docker service URLs and bounded control timings.
@@ -38,6 +41,7 @@ func loadScrapers(lookup lookupFunc) (ScraperConfig, error) {
 			return cfg, fmt.Errorf("%s must be an HTTP service URL without credentials, query, or fragment", entry.key)
 		}
 	}
+	cfg.QueueSources = valueOrDefault(lookup, "SCRAPER_QUEUE_SOURCES", "")
 	for _, entry := range []struct {
 		key   string
 		value *time.Duration

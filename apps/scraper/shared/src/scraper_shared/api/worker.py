@@ -293,13 +293,7 @@ class PollManager:
         record.control.finish("COMPLETED")
         record.state = PollState.COMPLETED
         record.finished_at = _utc_now()
-        record.result = PollResultPayload(
-            health_status=result.status,
-            targets_requested=result.targets_requested,
-            targets_failed=result.targets_failed,
-            items_published=result.items_published,
-            **{key: value for key, value in (getattr(result, "media_counts", None) or {}).items() if key != "items_published"},
-        )
+        record.result = _result_payload(result)
 
     def _fail(self, record: PollRecord, code: str, message: str, error: Exception, outcome: PollOutcome | None = None) -> None:
         """Store a sanitized failure and emit its traceback to structured logs."""
@@ -309,13 +303,7 @@ class PollManager:
         record.finished_at = _utc_now()
         record.error = PollErrorPayload(code=code, message=message)
         if outcome is not None:
-            record.result = PollResultPayload(
-                health_status=outcome.status,
-                targets_requested=outcome.targets_requested,
-                targets_failed=outcome.targets_failed,
-                items_published=outcome.items_published,
-                **{key: value for key, value in (getattr(outcome, "media_counts", None) or {}).items() if key != "items_published"},
-            )
+            record.result = _result_payload(outcome)
         self._logger.error(
             "poll_failed",
             exc_info=(type(error), error, error.__traceback__),
@@ -327,6 +315,20 @@ class PollManager:
                 "item_count": outcome.items_published if outcome is not None else None,
             },
         )
+
+
+def _result_payload(outcome: PollOutcome) -> PollResultPayload:
+    """Copy an outcome's counters; optional fields are absent for sources that do not report them."""
+
+    targets = getattr(outcome, "targets", None) or []
+    media = getattr(outcome, "media_counts", None) or {}
+    return PollResultPayload(
+        health_status=outcome.status, targets_requested=outcome.targets_requested,
+        targets_failed=outcome.targets_failed, items_published=outcome.items_published,
+        targets_not_attempted=sum(target["state"] == "NOT_ATTEMPTED" for target in targets),
+        rate_limit_pauses=getattr(outcome, "rate_limit_pauses", 0), targets=targets,
+        **{key: value for key, value in media.items() if key != "items_published"},
+    )
 
 
 def _utc_now() -> str:
