@@ -121,7 +121,7 @@ class MatchingParameters(Closed):
     loose_min_similarity: float = Field(default=0.70, gt=0, le=1)
     loose_min_margin: float = Field(default=0.05, ge=0, le=1)
     # Cluster outliers and dropped clusters once more and ask about those hot enough to open a trend; needs the LLM.
-    regroup_leftovers: Literal["on", "off"] = "off"
+    regroup_leftovers: Literal["on", "off"] = "on"
     regroup_min_cluster_size: int = Field(default=40, ge=10, strict=True)
 
 

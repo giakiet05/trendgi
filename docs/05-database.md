@@ -1822,7 +1822,7 @@ Rules of MATCH_TOPICS (ADR-0056).
 | `min_topic_share` | `double` | R | 0.25 | — | App: 0..1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
 | `loose_min_similarity` | `double` | R | 0.7 | — | App: 0.01..1 | A post outside every cluster is counted for a topic at this similarity. |
 | `loose_min_margin` | `double` | R | 0.05 | — | App: 0..1 | How much closer that topic must be than the second one. |
-| `regroup_leftovers` | `string` | O | `"off"` | — | App: `off`, `on` | Cluster leftover posts once more and judge the hot clusters. |
+| `regroup_leftovers` | `string` | O | `"on"` | — | App: `off`, `on` | Cluster leftover posts once more and judge the hot clusters. |
 | `regroup_min_cluster_size` | `int64` | O | 40 | — | App: 10..1000 | Minimum cluster size of that second pass. |
 
 <a id="pipeline_model_processingparameters"></a>

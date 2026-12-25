@@ -347,7 +347,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         # Same size, but spread over days: it could not open a trend, so nobody is asked about it.
         world.posts("u17", 45, spread_hours=150)
         settings = {"min_cluster_size": 60, "matching": {"regroup_leftovers": "on", "regroup_min_cluster_size": 40}}
-        self.assertEqual(world.run(min_cluster_size=60, topic_namespace="off").counts("MATCH_TOPICS")["topics_created"], 1)
+        self.assertEqual(world.run(min_cluster_size=60, matching={"regroup_leftovers": "off"}, topic_namespace="off").counts("MATCH_TOPICS")["topics_created"], 1)
         outcome = world.run(**settings)
         counts = outcome.counts("MATCH_TOPICS")
         self.assertEqual((counts["regroup_clusters"], counts["regroup_asked"], counts["topics_created"]), (3, 2, 3))
@@ -373,7 +373,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         before = world.snapshot()
         world.run(run_id=run_id, **settings)
         self.assertEqual(world.snapshot(), before)
-        world.handlers()["MATCH_TOPICS"](world.job(min_cluster_size=60), world.context(run_id))
+        world.handlers()["MATCH_TOPICS"](world.job(min_cluster_size=60, matching={"regroup_leftovers": "off"}), world.context(run_id))
         self.assertEqual(self.db["run_clusters"].count_documents({"run_id": run_id, "regrouped": True}), 0)
         self.assertEqual(self.db["run_documents"].count_documents({"run_id": run_id, "regroup_label": {"$exists": True}}), 0)
         copied = world.run(topic_namespace="b", **settings)

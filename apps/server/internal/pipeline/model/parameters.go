@@ -105,7 +105,7 @@ func DefaultProcessingParameters() ProcessingParameters {
 		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
 		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05,
-			RegroupLeftovers: "off", RegroupMinClusterSize: 40},
+			RegroupLeftovers: "on", RegroupMinClusterSize: 40},
 		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 1, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, PairMinSimilarity: 0.85, PairMinShared: 0.30},
 		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
