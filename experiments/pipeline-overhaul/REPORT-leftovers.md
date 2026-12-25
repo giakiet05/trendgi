@@ -7,7 +7,7 @@
 - **Có, rõ nhất trên data prod.** Bốn run cho thêm 12 chuyện thật đủ nóng để mở trend.
 - **Gemma lọc được phần rác.** Trong 155 cụm nóng, nó nhận 18 và loại 137. Đọc tiêu đề thì cả 18 đều là chuyện hoặc dịp có thật.
 - **Kết quả ổn định:** chạy hai lần trên đủ 59 run, giống nhau 59/59.
-- **Đã code, đang tắt mặc định.** Chưa chạy trọn một chuỗi có LLM nên chưa biết điểm cuối và số trend thật sự tăng bao nhiêu.
+- **Đã bật mặc định.** Chuỗi 59 run có LLM đạt 57/70, thêm hai trend thật, không chỉ số nào tệ đi ([kết quả](../../docs/pipeline-overhaul-1/goal-3-report.md#bật-gom-lại-phần-bị-bỏ)).
 
 ## Vì sao cần
 

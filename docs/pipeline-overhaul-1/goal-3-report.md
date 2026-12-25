@@ -57,7 +57,8 @@ C là `overhaul2-c-gemma`, D là `overhaul2-d-occasion`, đợt này là `overha
 ## Còn hạn chế
 
 - **Hai topic cùng tên "Máy bay Learjet 60 rơi tại Florida"** ở run 52 và 56. LLM không nhận ra cùng chuyện dù cụm mới giữ 79% số bài của topic cũ, và topic đang theo dõi thì không được xét gộp. Cả hai không mở trend.
-- **Chuyện vừa và nhỏ vẫn chìm trong cụm tạp.** Đã code thêm bước gom lại phần bị bỏ, đang tắt mặc định: thêm 12 chuyện thật ở 4 run data prod, nhưng chưa chạy trọn một chuỗi ([số đo](../../experiments/pipeline-overhaul/REPORT-leftovers.md)).
+- **Chuyện vừa và nhỏ chìm trong cụm tạp.** Bước gom lại phần bị bỏ xử lý một phần, xem mục dưới.
+- **Bộ 66k đã bị dùng để chỉnh luật nhiều vòng**, nên điểm trên bộ này là điểm tham khảo, có thể đẹp hơn thực tế.
 - Nhãn là nhãn nháp, chưa được duyệt.
 
 ## Đã làm
@@ -70,4 +71,25 @@ C là `overhaul2-c-gemma`, D là `overhaul2-d-occasion`, đợt này là `overha
 | Test | Processor 267 unit, 43 tích hợp; server, admin (289), docs (13) đều qua |
 | Tài liệu | Bốn flowchart, tài liệu thiết kế, trang người dùng, [trang tổng hợp luật](rules.md) |
 
-**Chi phí:** Modal khoảng 7,2 USD trên trần 8 (tính từ lúc bắt đầu đợt), gồm phần gom lại; OpenAI 0. Gemma đã tắt.
+**Chi phí:** Modal khoảng 7,2 USD trên trần 8 (tính từ lúc bắt đầu đợt), chưa gồm hai chuỗi có gom lại; OpenAI 0.
+
+## Bật gom lại phần bị bỏ
+
+Chuỗi `overhaul3-regroup`: cùng cụm, cùng model, cùng luật với `overhaul3-gemma`, chỉ bật thêm bước này. Tiêu chí chốt trước khi có kết quả; sau khi xem kết quả không sửa gì thêm.
+
+| Chỉ số | Không gom lại | **Có gom lại** | Tiêu chí |
+|---|---:|---:|---:|
+| Kỳ vọng đạt | 55/70 = 78,6% | **57/70 = 81,4%** | ≥ 75,4% |
+| Sự kiện lớn có trend | 11/12 | **11/12** | ≥ 10/12 |
+| Trend báo sai | 2/13 | **2/15** | ≤ 5 |
+| Vi phạm chủ đề phải tránh | 0 | **0** | 0 |
+| ARI, mọi bài | 0,849 | **0,864** | ≥ 0,75 |
+| ARI, bài được giữ | 0,920 | 0,932 | – |
+
+**Kết luận: đạt cả năm, bật mặc định và khóa thuật toán.** Từ đây chỉ sửa lỗi code, không đổi luật, prompt hay ngưỡng.
+
+- **Thêm hai trend, đều là chuyện thật:** ECCO Việt Nam giải thể (run 56) và máy bay Learjet 60 rơi tại Florida (run 53).
+- **Bốn trend mở sớm hơn, không trend nào trễ hơn:** Quán Nhà Haha 7 run, Mr Pips 4, Mỹ và Iran 3, California Fitness 1.
+- **Trốn trại A2 vẫn không có trend**, dù độ phủ tăng từ 0,13 lên 0,30.
+- Hai trend báo sai vẫn là Nga và Ukraine, Mỹ và Iran: chuyện thật ngoài bộ nhãn.
+- Hơn 2 trên 70 kỳ vọng là chênh lệch nhỏ, mới chạy một lần. Lý do bật là không chỉ số nào tệ đi, chứ không phải vì mức tăng này.

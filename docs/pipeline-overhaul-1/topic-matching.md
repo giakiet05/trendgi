@@ -150,7 +150,7 @@ Bỏ mốc 30 ngày: topic nào cũng được xét để nối lại. "Lưu tr�
 
 ### Gom lại phần bị bỏ
 
-> 25/12/2026: đã code, **mặc định tắt** (`matching.regroup_leftovers`), chờ chạy trọn một chuỗi. Cần bật LLM.
+> 25/12/2026: **mặc định bật** (`matching.regroup_leftovers`) sau khi chuỗi 59 run đạt đủ tiêu chí ([kết quả](goal-3-report.md#bật-gom-lại-phần-bị-bỏ)). Cần bật LLM.
 
 Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi các cụm chính đã xét xong, code gom thêm một lần phần còn lại.
 

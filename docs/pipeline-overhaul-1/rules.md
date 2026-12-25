@@ -53,7 +53,7 @@ Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
 
 - **Dịp có tên**: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. "Halloween 2026" được, "tin bóng đá" không.
 - **Bài lẻ**: giống topic từ 0,70 ⚙ và hơn topic đứng nhì 0,05 ⚙ thì được đếm cho topic. Chỉ để đếm, không ảnh hưởng nội dung hay việc nối.
-- **Gom lại phần bị bỏ** ⚙ (mặc định tắt): gom thêm một lần bài lẻ và cụm không phải một chuyện, cụm từ 40 bài ⚙. Chỉ hỏi LLM về cụm đủ nóng để mở trend hoặc giữ 25% ⚙ số bài của topic cũ.
+- **Gom lại phần bị bỏ** ⚙: gom thêm một lần bài lẻ và cụm không phải một chuyện, cụm từ 40 bài ⚙. Chỉ hỏi LLM về cụm đủ nóng để mở trend hoặc giữ 25% ⚙ số bài của topic cũ.
 - **LLM lỗi**: chỉ nối khi 70% ⚙ bài của cụm từng thuộc topic và cụm giữ 25% ⚙ bài của topic. Không đạt thì để run sau.
 
 ## 4. Soát topic: `REVIEW_TOPICS`

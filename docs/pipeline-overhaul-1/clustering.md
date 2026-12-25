@@ -31,6 +31,8 @@ Valley Carve nối các bài giống nhau thành một mạng lưới, chia thà
 | Giảm chiều (UMAP) | 10 láng giềng, 5 chiều, khoảng cách cosine, seed 42 |
 | Tìm vùng dày đặc (HDBSCAN) | Cụm tối thiểu 100 bài, `min_samples` 5, chọn cụm kiểu `eom` |
 
+Đây là lần gom thứ nhất. `MATCH_TOPICS` gom thêm một lần phần bị bỏ, cụm từ 40 bài ([chi tiết](topic-matching.md#gom-lại-phần-bị-bỏ)).
+
 Gom cụm bổ sung cho bài mới nổi (burst) vẫn tắt.
 
 **Trừ tâm là gì, vì sao cần?** Các bài trong cùng cửa sổ có phần nội dung giống nhau, nên vector của chúng đều lệch về một hướng chung và trông gần nhau hơn thực tế. Trừ đi vector trung bình bỏ phần chung đó, để lại điểm riêng của từng bài. Ví dụ BIGBANG trên bộ `flat`: độ phủ tăng từ 0,48 lên 0,79, độ thuần từ 0,74 lên 0,88.

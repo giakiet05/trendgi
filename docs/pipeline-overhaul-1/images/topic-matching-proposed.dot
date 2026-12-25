@@ -3,15 +3,15 @@ digraph {
   node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
 
-  start [label="Một cụm của run này", fillcolor="#f1f5f9", color="#64748b"]
+  start [label="Một cụm từ lần gom 1\n(CLUSTER_DOCUMENTS, từ 100 bài)", fillcolor="#f1f5f9", color="#64748b"]
   count [label="1. CODE: TÌM TOPIC CŨ CÓ THỂ KHỚP\n- Đếm bài trùng: so toàn bộ bài của cụm\l  với toàn bộ bài của topic ở run gần nhất\l- So độ gần nghĩa: nội dung trung bình của cụm\l  có giống nội dung trung bình của topic không\l  (chỉ để tìm topic cũ đưa cho LLM)\l"]
-  llm [label="A1. LLM CHẤM (DECISIONS API, 1 lời gọi)\nĐọc 30 bài ngẫu nhiên và 3 topic cũ, trả lời:\n- Có cùng chuyện với topic cũ nào không?\n- Cụm này có phải một chuyện không?\n- Phần lớn bài có phải quảng cáo không?", fillcolor="#fed7aa", color="#ea580c"]
+  llm [label="A1. LLM CHẤM (DECISIONS API, 1 lời gọi)\nĐọc 30 bài ngẫu nhiên và 3 topic cũ, trả lời:\n- Có cùng chuyện với topic cũ nào không?\n- Cụm này có phải một chuyện hay dịp có tên không?\n- Phần lớn bài có phải quảng cáo không?", fillcolor="#fed7aa", color="#ea580c"]
   drop [label="BỎ QUA CỤM\nLưu lý do, không tạo topic.\nTopic cũ liên quan được đánh dấu,\nkhông coi là kết thúc", fillcolor="#e2e8f0", color="#64748b"]
 
   node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   foreign [label="0. Phần lớn bài\nlà tiếng nước ngoài?"]
   mode [label="LLM đang bật?"]
-  one [label="A3. LLM chắc ít nhất 70%\nđây là một chuyện?"]
+  one [label="A3. LLM chắc ít nhất 70%\nđây là một chuyện\nhay dịp có tên?"]
   ad [label="A4. LLM chắc ít nhất 70%\nđây là quảng cáo?"]
   same [label="A2. LLM chắc ít nhất 70%\nlà cùng chuyện với\nmột topic cũ?"]
   gone [label="A5. Chung từ 30% số bài với topic\nbị gỡ trong 7 ngày qua, và LLM\nchắc ít nhất 70% là cùng chuyện?"]
@@ -44,17 +44,27 @@ digraph {
   off2 -> new [label="  Không"]
   new -> join [style=invis]
 
-  all [label="ĐÃ XÉT HẾT MỌI CỤM CỦA RUN", fillcolor="#f1f5f9", color="#64748b"]
-  loose [label="5. CODE: LẤY CÁC BÀI CHƯA CÓ TOPIC\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l  (không lấy cụm quảng cáo, cụm tiếng nước ngoài)\l", fillcolor="#bfdbfe", color="#2563eb"]
-  near [label="6. CODE: TÌM TOPIC GIỐNG NHẤT CHO TỪNG BÀI\lSo vector của bài với vector trung bình của từng topic,\lgồm cả topic đã lưu trữ,\ltrừ topic đang theo dõi hoặc đã bị gỡ\l", fillcolor="#bfdbfe", color="#2563eb"]
-  sure [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="7. Độ giống từ 0,70 trở lên,\nVÀ hơn topic đứng nhì\nít nhất 0,05?"]
+  all [label="ĐÃ XÉT HẾT MỌI CỤM CỦA LẦN GOM 1", fillcolor="#f1f5f9", color="#64748b"]
+  again [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="LLM đang bật?"]
+  second [label="5. CODE: GOM LẦN 2 TRÊN PHẦN BỊ BỎ, CỤM TỪ 40 BÀI\l- Lấy bài lẻ và bài trong cụm không phải một chuyện\l- Bớt bài lẻ mà topic có cụm ở run này sẽ nhận\l- Trừ tâm, UMAP, HDBSCAN như lần 1\l", fillcolor="#bfdbfe", color="#2563eb"]
+  worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="6. Đủ 40 bài, 10 kênh, 3 nguồn trong 24 giờ,\nHOẶC giữ ít nhất 25% số bài\ncủa một topic cũ?"]
+  judge [label="7. XÉT CỤM NHỎ NHƯ CỤM CỦA LẦN 1\nLại qua bước 0, 1 và A1 tới A5, so thêm với\ntopic vừa tạo ở run này. Kết quả cũng là\nnối topic cũ, tạo topic mới hoặc bỏ qua", fillcolor="#fed7aa", color="#ea580c"]
+  loose [label="8. CODE: LẤY CÁC BÀI CHƯA CÓ TOPIC\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l  (không lấy cụm quảng cáo, cụm tiếng nước ngoài)\l", fillcolor="#bfdbfe", color="#2563eb"]
+  near [label="9. CODE: TÌM TOPIC GIỐNG NHẤT CHO TỪNG BÀI\lSo vector của bài với vector trung bình của từng topic,\lgồm cả topic đã lưu trữ,\ltrừ topic đang theo dõi hoặc đã bị gỡ\l", fillcolor="#bfdbfe", color="#2563eb"]
+  sure [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="10. Độ giống từ 0,70 trở lên,\nVÀ hơn topic đứng nhì\nít nhất 0,05?"]
   add [label="GẮN BÀI LẺ VÀO TOPIC\nChỉ dùng để đếm số bài"]
   out [label="ĐỂ NGOÀI\nKhông tạo topic mới", fillcolor="#e2e8f0", color="#64748b"]
   drop -> all
   new -> all
   join -> all
   back -> all
-  all -> loose -> near -> sure
+  all -> again
+  again -> second [label="  Bật"]
+  again -> loose [label="  Tắt"]
+  second -> worth
+  worth -> judge [label="  Có"]
+  worth -> loose [label="  Không, để nguyên"]
+  judge -> loose -> near -> sure
   sure -> add [label="  Có"]
   sure -> out [label="  Không"]
 }
