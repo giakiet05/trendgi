@@ -94,6 +94,8 @@ Chuỗi `overhaul3-regroup`: cùng cụm, cùng model, cùng luật với `overh
 - Hai trend báo sai vẫn là Nga và Ukraine, Mỹ và Iran: chuyện thật ngoài bộ nhãn.
 - Hơn 2 trên 70 kỳ vọng là chênh lệch nhỏ, mới chạy một lần. Lý do bật là không chỉ số nào tệ đi, chứ không phải vì mức tăng này.
 
+**Cách đọc số 57/70:** 70 là số tiêu chí chấm, mỗi chuyện có 5–6 tiêu chí, không phải 70 chuyện. Tính theo chuyện: 12 trong 14 chuyện có nhãn được mở trend, gồm 11/12 sự kiện lớn (sót vụ trốn trại A2) và 1/2 chuyện nhỏ (sót chuyến thăm Lào).
+
 ## Chạy một lần trên data prod
 
-Sau khi khóa thuật toán, chuỗi `overhaul3-prod` chạy 22 run trên data prod: 38 trend trong 5 ngày rưỡi, đọc tay thấy 29 đúng một chuyện, 9 bị lẫn chuyện khác lúc đông bài nhất. Topic đang bị "theo dõi" vẫn cập nhật số của trend đang mở, nên đỉnh và trạng thái của các trend bị lẫn không đáng tin. [Chi tiết](../../experiments/pipeline-overhaul/REPORT-prod.md).
+Sau khi khóa thuật toán, chuỗi `overhaul3-prod` chạy đủ 28 run trên data prod: 45 trend trong gần 7 ngày, đọc tay thấy 34 đúng một chuyện, 11 bị lẫn chuyện khác lúc đông bài nhất. Topic đang bị "theo dõi" vẫn cập nhật số của trend đang mở, nên đỉnh và trạng thái của các trend bị lẫn không đáng tin. [Chi tiết](../../experiments/pipeline-overhaul/REPORT-prod.md).
