@@ -93,3 +93,7 @@ Chuỗi `overhaul3-regroup`: cùng cụm, cùng model, cùng luật với `overh
 - **Trốn trại A2 vẫn không có trend**, dù độ phủ tăng từ 0,13 lên 0,30.
 - Hai trend báo sai vẫn là Nga và Ukraine, Mỹ và Iran: chuyện thật ngoài bộ nhãn.
 - Hơn 2 trên 70 kỳ vọng là chênh lệch nhỏ, mới chạy một lần. Lý do bật là không chỉ số nào tệ đi, chứ không phải vì mức tăng này.
+
+## Chạy một lần trên data prod
+
+Sau khi khóa thuật toán, chuỗi `overhaul3-prod` chạy 22 run trên data prod: 38 trend trong 5 ngày rưỡi, đọc tay thấy 29 đúng một chuyện, 9 bị lẫn chuyện khác lúc đông bài nhất. Topic đang bị "theo dõi" vẫn cập nhật số của trend đang mở, nên đỉnh và trạng thái của các trend bị lẫn không đáng tin. [Chi tiết](../../experiments/pipeline-overhaul/REPORT-prod.md).

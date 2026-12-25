@@ -278,6 +278,8 @@ Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPO
 
 **Gom lại phần bị bỏ** (25/12/2026): gom thêm một lần bài lẻ và cụm bị bỏ, cụm từ 40 bài. Ổn định 59/59 run; Gemma nhận 18/155 cụm nóng, thêm 12 chuyện thật ở 4 run data prod. Đã bật mặc định sau chuỗi `overhaul3-regroup`. [Báo cáo](pipeline-overhaul/REPORT-leftovers.md)
 
+**Chạy một lần trên data prod** (25/12/2026, `overhaul3-prod`, 22 run): 38 trend trong 5 ngày rưỡi; đọc tay thấy 29 đúng một chuyện, 9 bị lẫn lúc đông nhất, chủ yếu bóng đá và chiến sự. Không sửa gì theo kết quả. [Báo cáo](pipeline-overhaul/REPORT-prod.md)
+
 **Thử prompt ngày 24/12** ([báo cáo](pipeline-overhaul/prompts/REPORT-goal-2.md)): câu "một chuyện" hiện tại nhận 0/6 cụm Halloween khi chưa có topic; thêm đáp án "có tên, có hạn, tuần thường không có" nhận 8/8, nhận nhầm 15/248 (mốc 12). Chưa đưa vào mã.
 
 ## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
