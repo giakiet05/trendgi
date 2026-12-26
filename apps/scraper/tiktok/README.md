@@ -116,7 +116,8 @@ The deployed service runs with `TIKTOK_REMOTE_DISPLAY=true` (ADR-0017): `docker/
 - `AUTH_REQUIRED`: manually recover login if the platform actually requires it.
 - `CONTENT_UNAVAILABLE`: the profile page says the account is gone or private, or TikTok returned its videos under another handle. Check the seed, then rename or disable it.
 - `SESSION_IN_USE`: another process owns the profile; do not delete its lock/profile.
-- `RATE_LIMITED`: stop requests, honor `Retry-After` (seconds or HTTP date), and retry the same target at most once. If the server wait cannot fit the poll deadline or the retry is also limited, fail the poll without an early request.
+- A 429 on a list request never discards the items received before it. The target completes when those items reach the age cutoff or the item limit, or when the page's own retry succeeded; `rate_limit_absorbed` logs it and the poll pauses for a tenth of `TIKTOK_RATE_LIMIT_PAUSE_SECONDS`. A 429 on the next target too causes the full rest. The pause counts in `rate_limit_pauses`, so the server also lengthens the delay of the next batch.
+- `RATE_LIMITED`: the list ended in a 429 before that point; items already received are kept. Stop requests, honor `Retry-After` (seconds or HTTP date), and retry the same target at most once. If the server wait cannot fit the poll deadline or the retry is also limited, fail the poll without an early request.
 - `ACCESS_DENIED_HTTP_403`: stop the entire poll on the first explicit document or item-response denial.
 - `ACCESS_DENIED_HTTP_RESPONSE_FAILURE`: Chromium rejected a document before exposing its HTTP status; stop the entire poll rather than retrying.
 - Target/item failures retain earlier parsed events and report DEGRADED/DOWN as appropriate. A fatal challenge/global timeout is reflected as a failed command, even if some raw events were preserved in Kafka.

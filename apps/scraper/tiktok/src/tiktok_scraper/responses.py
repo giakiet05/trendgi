@@ -66,7 +66,9 @@ class TikTokItemCapture:
 
         self.endpoint_path = endpoint_path
         self.items: dict[str, dict] = {}
+        # A 403 stays; a 429 is cleared by a later response with items, because the page then retried it itself.
         self.failure: AccessDeniedError | RateLimitedError | None = None
+        self.last_rate_limit: RateLimitedError | None = None
         self.invalid_response_count = 0
         self.response_count = 0
         self.http_status: int | None = None
@@ -77,6 +79,12 @@ class TikTokItemCapture:
         # Matching requests still open, by identity, with their start time and whether a response arrived.
         self._pending: dict[int, float] = {}
         self._responded: set[int] = set()
+
+    @property
+    def rate_limited(self) -> bool:
+        """Tell whether the list ended in a 429 that no later response made up for."""
+
+        return isinstance(self.failure, RateLimitedError)
 
     def request_started(self, request: Request) -> None:
         """Track only matching public item requests while retaining no request contents."""
@@ -91,16 +99,19 @@ class TikTokItemCapture:
         self._responded.discard(id(request))
 
     def check(self, page: Page, budget: Deadline, timeout: float) -> None:
-        """Wait for existing item requests before another scroll; raise safe failures."""
+        """Wait for existing item requests before another scroll; raise safe failures.
+
+        A 429 is not raised here: the caller first keeps the items that arrived before it, then decides.
+        """
 
         until = time.monotonic() + budget.timeout(timeout)
         while self._pending:
-            if self.failure is not None:
+            if self.failure is not None and not self.rate_limited:
                 raise self.failure
             if time.monotonic() >= until:
                 raise TargetUnavailableError("TikTok item request did not finish", code="RESULTS_LOADING_TIMEOUT")
             budget.wait(page, min(0.1, max(0.001, until - time.monotonic())))
-        if self.failure is not None:
+        if self.failure is not None and not self.rate_limited:
             raise self.failure
 
     def summary(self) -> dict[str, int | None]:
@@ -137,8 +148,10 @@ class TikTokItemCapture:
             self.failure = AccessDeniedError("TikTok denied its public item response")
             return
         if response.status == 429:
-            self.failure = RateLimitedError("TikTok rate-limited its public item response",
-                                           retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")))
+            self.last_rate_limit = RateLimitedError("TikTok rate-limited its public item response",
+                                                    retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")))
+            if not isinstance(self.failure, AccessDeniedError):
+                self.failure = self.last_rate_limit
             return
         if response.status != 200:
             self.invalid_response_count += 1
@@ -171,6 +184,8 @@ class TikTokItemCapture:
                 self.invalid_response_count += 1
         else:
             self.last_response_invalid = False
+            if self.rate_limited:
+                self.failure = None
 
     def get(self, video_id: str) -> dict | None:
         """Return the captured item for an exact discovered video ID, if observed."""

@@ -16,6 +16,7 @@ class SummaryTests(unittest.TestCase):
             {"run": "a", "at": 100, "event": "challenge_detected"},
             {"run": "a", "at": 110, "event": "target_failed", "target": "x", "code": "RATE_LIMITED"},
             {"run": "a", "at": 111, "event": "crawl_paused", "code": "RATE_LIMITED"},
+            {"run": "a", "at": 119, "event": "rate_limit_absorbed", "target": "x", "code": "ENOUGH_ITEMS"},
             {"run": "a", "at": 120, "event": "target_completed", "target": "x"},
             {"run": "a", "at": 130, "event": "target_failed", "target": "y", "code": "TARGET_UNAVAILABLE"},
             {"run": "a", "at": 3700, "event": "target_completed", "target": "z"},
@@ -30,6 +31,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(dict(summary.failures), {"RATE_LIMITED": 1, "TARGET_UNAVAILABLE": 1})
         self.assertEqual(summary.row()["Challenges per 100 targets"], "50.0")
         self.assertEqual(summary.row()["Rate-limit pauses"], "1")
+        self.assertEqual(summary.row()["Targets completed despite a 429"], "ENOUGH_ITEMS 1")
 
     def test_empty_range_has_no_rates(self) -> None:
         """Show no rate instead of dividing by zero."""

@@ -27,7 +27,7 @@ QUERY = """
 const since = new Date(%s), until = new Date(%s);
 const runs = db.scraper_runs.find({source: "tiktok", requested_at: {$gte: new Date(since - 6 * 3600e3), $lt: until}},
                                   {started_at: 1, finished_at: 1}).toArray();
-const wanted = ["target_completed", "target_failed", "challenge_detected", "crawl_paused"];
+const wanted = ["target_completed", "target_failed", "challenge_detected", "crawl_paused", "rate_limit_absorbed"];
 db.run_logs.find({run_id: {$in: runs.map(run => run._id)}, message: {$in: wanted}, at: {$gte: since, $lt: until}}).sort({_id: 1})
   .forEach(log => print(JSON.stringify({run: log.run_id, at: log.at.getTime() / 1000, event: log.message,
                                         target: log.fields.target_id, code: log.fields.error_code})));
@@ -50,6 +50,7 @@ class Summary:
     with_engagement: int = 0
     failures: Counter = field(default_factory=Counter)
     pauses: Counter = field(default_factory=Counter)
+    absorbed: Counter = field(default_factory=Counter)
 
     def row(self) -> dict[str, str]:
         """Return labelled values; a rate without a base is shown as "-"."""
@@ -78,6 +79,7 @@ class Summary:
             "Targets that ended failed": str(self.failed),
             "Failed attempts by code": codes(self.failures),
             "Rate-limit pauses": str(self.pauses["RATE_LIMITED"]),
+            "Targets completed despite a 429": codes(self.absorbed),
             "Long rests after unverified targets": str(self.pauses["SEARCH_RESULTS_UNVERIFIED"]),
         }
 
@@ -116,6 +118,8 @@ def summarize(records: Iterable[dict], posts: Iterable[dict], since: float, unti
         event, code = record["event"], record.get("code") or "UNKNOWN"
         if event == "challenge_detected":
             summary.challenges += 1
+        elif event == "rate_limit_absorbed":
+            summary.absorbed[code] += 1
         elif event == "crawl_paused":
             summary.pauses[code] += 1
         elif event in ("target_completed", "target_failed"):

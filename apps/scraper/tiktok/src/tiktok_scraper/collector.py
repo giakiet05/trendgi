@@ -14,7 +14,11 @@ from tiktok_scraper.config import ScraperSettings
 from tiktok_scraper.diagnostics import log_browser_failure
 from tiktok_scraper.discovery import discover_links
 from tiktok_scraper.engine import PlaywrightError, PlaywrightTimeoutError
-from tiktok_scraper.errors import BrowserError, TargetUnavailableError
+from tiktok_scraper.errors import (
+    BrowserError,
+    RateLimitedError,
+    TargetUnavailableError,
+)
 from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.parser import utc_now, video_event
 from tiktok_scraper.profiles import ProfileObservation, observe_profile
@@ -45,9 +49,13 @@ def _collect(
     sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None,
-    poll_id: str | None = None,
+    poll_id: str | None = None, on_rate_limit: Callable[[RateLimitedError], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect capped response items, preserving earlier records on timeout or item failure.
+
+    A 429 on a later list request keeps the items received before it. The target still completes when those
+    items reach the age cutoff or the item limit, or when the page's own retry succeeded; `on_rate_limit`
+    then receives the 429 so the caller can slow down. Otherwise RateLimitedError carries the kept items.
 
     Seed targets drop videos published before the `max_age_hours` cutoff (before transcript
     enrichment, so old videos cost no subtitle requests). Keyword results are kept regardless of age.
@@ -67,16 +75,42 @@ def _collect(
     page.on("request", capture.request_started)
     page.on("requestfinished", capture.request_finished)
     page.on("requestfailed", capture.request_finished)
+    def with_captured(references: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """After a 429, add captured items that the page has not rendered as links, up to the item limit."""
+
+        if not capture.rate_limited:
+            return references
+        known = {video_id: (author, video_id) for author, video_id in references}
+        for video_id, item in capture.items.items():
+            author = item["author"].get("uniqueId")
+            if isinstance(author, str) and (username is None or author.casefold() == username.casefold()):
+                known.setdefault(video_id, (author.lower(), video_id))
+        return list(known.values())[:limit]
+
+    def window_covered(references: list[tuple[str, str]]) -> bool:
+        """Tell whether the links end in `OLD_VIDEO_STREAK` videos older than the cutoff.
+
+        Pinned old videos sit at the top of a profile, so only a trailing run means the feed went past it.
+        """
+
+        streak = 0
+        for _, video_id in reversed(references):
+            if video_id not in skipped_old:
+                break
+            streak += 1
+        return cutoff is not None and streak >= OLD_VIDEO_STREAK
+
     def stream_references(references: list[tuple[str, str]]) -> bool:
         """Emit observed response items while browser discovery is still in progress.
 
         Returns:
-            True once the newest observed links end in `OLD_VIDEO_STREAK` videos older than the cutoff;
-            pinned old videos sit at the top of a profile, so only a trailing run means the feed went past it.
+            True once nothing more is needed: the links went past the age cutoff, or a 429 arrived after the
+            item limit was reached. A 429 before that is raised, but only after the items were emitted.
         """
 
-        if capture.failure is not None:
+        if capture.failure is not None and not capture.rate_limited:
             raise capture.failure
+        references = with_captured(references)
         for rank, (author, video_id) in enumerate(references, 1):
             budget.remaining()
             if video_id in events or video_id in skipped_old:
@@ -101,12 +135,12 @@ def _collect(
                 on_event(event, budget.expires_at)
         if on_batch is not None:
             on_batch()
-        streak = 0
-        for _, video_id in reversed(references):
-            if video_id not in skipped_old:
-                break
-            streak += 1
-        return cutoff is not None and streak >= OLD_VIDEO_STREAK
+        enough = window_covered(references)
+        if capture.rate_limited:
+            enough = enough or len(references) >= limit
+            if not enough:
+                raise capture.failure
+        return enough
 
     try:
         try:
@@ -116,9 +150,14 @@ def _collect(
                 response_check=lambda: capture.check(page, budget, min(settings.browser_timeout_seconds, LOAD_MORE_STALL_SECONDS)),
             )
         except TargetUnavailableError as error:
-            if capture.failure is not None:
+            # A page that replaced its grid with an error shows no links, but the captured items may be enough.
+            captured = with_captured([])
+            if capture.rate_limited and (window_covered(captured) or len(captured) >= limit):
+                references = captured
+            elif capture.failure is not None:
                 raise capture.failure from error
-            raise
+            else:
+                raise
         # Discovery stops as soon as the limit is reached, often while the response describing the last
         # rendered links is still loading; give it the stall window so those links get their details.
         try:
@@ -126,8 +165,9 @@ def _collect(
         except TargetUnavailableError as error:
             if error.code != "RESULTS_LOADING_TIMEOUT":
                 raise
-        if capture.failure is not None:
+        if capture.failure is not None and not capture.rate_limited:
             raise capture.failure
+        references = with_captured(references)
         for rank, (author, video_id) in enumerate(references, 1):
             budget.remaining()
             if video_id in events or video_id in skipped_old:
@@ -159,12 +199,14 @@ def _collect(
         if on_batch is not None:
             on_batch()
         budget.remaining()
+        if capture.rate_limited and not window_covered(references) and len(references) < limit:
+            raise capture.failure
         # The last links before the item limit are often rendered before their response is captured; a few
         # missing details are logged, and only a larger share (a broken response or parser) fails the target.
         if failures and events and failures < MISSING_DETAILS_SHARE * len(references):
             log_event(logger, logging.WARNING, "details_partial", source=Source.TIKTOK, target_id=target, item_count=failures,
                       error_code="DETAILS_INCOMPLETE")
-        elif failures or (capture.last_response_invalid and events):
+        elif failures or (capture.last_response_invalid and not capture.rate_limited and events):
             raise TargetUnavailableError("Some discovered TikTok videos had no valid response item", code="DETAILS_INCOMPLETE")
         if not events and not skipped_old:
             raise TargetUnavailableError("TikTok exposed no parseable video data",
@@ -211,6 +253,11 @@ def _collect(
                     **capture.summary()})
     if skipped_old:
         log_event(logger, logging.INFO, "old_videos_skipped", source=Source.TIKTOK, target_id=target, item_count=len(skipped_old))
+    if capture.last_rate_limit is not None:
+        log_event(logger, logging.WARNING, "rate_limit_absorbed", source=Source.TIKTOK, poll_id=poll_id, target_id=target,
+                  item_count=len(events), error_code="ENOUGH_ITEMS" if capture.rate_limited else "LATER_RESPONSE_SUCCEEDED")
+        if on_rate_limit is not None:
+            on_rate_limit(capture.last_rate_limit)
     log_event(logger, logging.INFO, "collection_completed", source=Source.TIKTOK, target_id=target, item_count=len(events))
     return list(events.values())
 
@@ -220,11 +267,12 @@ def collect_profile(
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
+    on_rate_limit: Callable[[RateLimitedError], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect one seed using its own limit and the earlier seed/poll deadline."""
 
     budget = (poll_deadline or Deadline.after(settings.poll_timeout_seconds)).target(settings.seed_timeout_seconds)
-    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+    return _collect(page, settings, budget, settings.seed_limit, username=username, sampler=sampler, on_event=on_event, on_batch=on_batch, transcripts=transcripts, poll_id=poll_id, on_rate_limit=on_rate_limit)
 
 
 def collect_keyword(
@@ -232,6 +280,7 @@ def collect_keyword(
     poll_deadline: Deadline | None = None, sampler: DelaySampler = random_between,
     on_event: Callable[[RawPostEvent, float], None] | None = None, on_batch: Callable[[], None] | None = None,
     transcripts: TranscriptEnricher | None = None, poll_id: str | None = None,
+    on_rate_limit: Callable[[RateLimitedError], None] | None = None,
 ) -> list[RawPostEvent]:
     """Collect one query using an independent ceiling and the earlier keyword/poll deadline.
 
@@ -246,7 +295,7 @@ def collect_keyword(
     while True:
         try:
             return _collect(page, settings, budget, settings.keyword_limit, query=query, sampler=sampler, on_event=on_event,
-                            on_batch=on_batch, transcripts=transcripts, poll_id=poll_id)
+                            on_batch=on_batch, transcripts=transcripts, poll_id=poll_id, on_rate_limit=on_rate_limit)
         except BrowserError as error:
             if not getattr(error, "soft_blocked", False) or retries >= SOFT_BLOCK_RETRIES:
                 raise
