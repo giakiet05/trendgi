@@ -1,0 +1,18 @@
+{"label": "new1", "case": "seed, 2 pinned, 3 new, then old", "seconds": 2.2, "posts": 3, "correct_counters": 3, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new1", "case": "seed, 8 posts then ends", "seconds": 14.4, "posts": 8, "correct_counters": 8, "stop": "NO_NEW_POSTS_OBSERVED", "error": null}
+{"label": "new1", "case": "seed, no posts", "seconds": 14.9, "posts": 0, "correct_counters": 0, "stop": "NO_NEW_POSTS_OBSERVED", "error": "TARGET_UNAVAILABLE"}
+{"label": "new1", "case": "seed, first cards after 7 s", "seconds": 7.6, "posts": 3, "correct_counters": 3, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new1", "case": "seed, each batch after 7 s", "seconds": 23.9, "posts": 12, "correct_counters": 12, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new1", "case": "keyword, 50 posts", "seconds": 6.2, "posts": 50, "correct_counters": 50, "stop": "ITEM_LIMIT_REACHED", "error": null}
+{"label": "new1", "case": "feed, 60 posts, 25 s stall", "seconds": 57.7, "posts": 60, "correct_counters": 60, "stop": "NO_NEW_POSTS_OBSERVED", "error": null}
+{"label": "new1", "case": "feed, 120 posts, fast", "seconds": 31.0, "posts": 120, "correct_counters": 120, "stop": "ITEM_LIMIT_REACHED", "error": null}
+{"label": "new1", "case": "feed, 120 posts, slow", "seconds": 42.6, "posts": 120, "correct_counters": 120, "stop": "ITEM_LIMIT_REACHED", "error": null}
+{"label": "new2", "case": "seed, 2 pinned, 3 new, then old", "seconds": 2.2, "posts": 3, "correct_counters": 3, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new2", "case": "seed, 8 posts then ends", "seconds": 14.4, "posts": 8, "correct_counters": 8, "stop": "NO_NEW_POSTS_OBSERVED", "error": null}
+{"label": "new2", "case": "seed, no posts", "seconds": 14.9, "posts": 0, "correct_counters": 0, "stop": "NO_NEW_POSTS_OBSERVED", "error": "TARGET_UNAVAILABLE"}
+{"label": "new2", "case": "seed, first cards after 7 s", "seconds": 7.6, "posts": 3, "correct_counters": 3, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new2", "case": "seed, each batch after 7 s", "seconds": 24.0, "posts": 12, "correct_counters": 12, "stop": "OLDER_THAN_SINCE", "error": null}
+{"label": "new2", "case": "keyword, 50 posts", "seconds": 6.2, "posts": 50, "correct_counters": 50, "stop": "ITEM_LIMIT_REACHED", "error": null}
+{"label": "new2", "case": "feed, 60 posts, 25 s stall", "seconds": 57.7, "posts": 60, "correct_counters": 60, "stop": "NO_NEW_POSTS_OBSERVED", "error": null}
+{"label": "new2", "case": "feed, 120 posts, fast", "seconds": 31.0, "posts": 120, "correct_counters": 120, "stop": "ITEM_LIMIT_REACHED", "error": null}
+{"label": "new2", "case": "feed, 120 posts, slow", "seconds": 42.6, "posts": 120, "correct_counters": 120, "stop": "ITEM_LIMIT_REACHED", "error": null}
