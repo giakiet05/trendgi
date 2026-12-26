@@ -73,6 +73,8 @@ export function QueueCard({ queue, enabled, busy, error, onToggle, onResume, chi
         {queue.state === 'PAUSED' && <> · {t('until')} <Time value={queue.paused_until}/></>}
         {queue.state === 'IDLE' && queue.next_batch_at && <> · {t('next batch')} <Time value={queue.next_batch_at}/></>}</div>
       {queue.target_delay_seconds != null && <div><span className="muted">{t('Rest between targets')}</span> {t('about {count} s, adjusted after each batch', { count: number(Math.round(queue.target_delay_seconds)) })} <span className="muted">· {t('the delay parameters below apply only to manual runs')}</span></div>}
+      {queue.search_budget && <div><span className="muted">{t('Keyword searches today')}</span> {t('{used} of {limit}', { used: number(queue.search_budget.used), limit: number(queue.search_budget.limit) })} <span className="muted">· {t('resets')} <Time value={queue.search_budget.reset_at}/></span></div>}
+      {queue.keywords_paused_until && <div><span className="health-dot amber" aria-hidden="true"/>{t('Keywords rest because the platform blocked a search; seeds go on.')} · {t('until')} <Time value={queue.keywords_paused_until}/></div>}
     </div>
     {queue.state === 'STOPPED' && <Notice>
       <p>{reason ? t(reason) : queue.stop_reason} {t('Fix the cause first, then resume; the queue does not try again on its own.')}</p>
