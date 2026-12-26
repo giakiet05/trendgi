@@ -129,6 +129,7 @@ func TestOnlySearchBlocked(t *testing.T) {
 		"youtube search limited":     {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}}, true},
 		"search quota used up":       {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "QUOTA_EXCEEDED"}}, true},
 		"facebook search page":       {model.SourceFacebook, model.RunCompleted, [][2]string{{keyword, "SEARCH_BLOCKED"}, {seed, "CONTENT_UNAVAILABLE"}}, true},
+		"facebook refused a post":    {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "FACEBOOK_THROTTLED"}}, false},
 		"a seed was limited too":     {model.SourceYouTube, model.RunCompleted, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "RATE_LIMITED"}}, false},
 		"seeds failed as well":       {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "REQUEST_FAILED"}}, false},
 		"account needs its owner":    {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "CHALLENGE_REQUIRED"}}, false},

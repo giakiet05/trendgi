@@ -331,6 +331,62 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([row["error_code"] for row in caught.exception.outcome.targets],
                          ["LOGIN_REQUIRED", None, "LOGIN_REQUIRED", "LOGIN_REQUIRED", "FACEBOOK_THROTTLED", None, None])
 
+    def poll_with_unserved(self, unserved: set[str], keywords: dict[str, str] | None = None) -> tuple[list[str], list[float], object]:
+        """Poll seeds s1 to s4 where some pages are not served; return the calls, the waits and the outcome."""
+
+        calls: list[str] = []
+        waits: list[float] = []
+
+        def page(page, seed, settings, **kwargs):
+            calls.append(seed)
+            if seed in unserved:
+                raise TargetUnavailableError("not now", code="PAGE_NOT_SERVED")
+            return [event(seed)]
+
+        service = self.make(seeds={f"s{index}": "" for index in range(1, 5)}, keywords=keywords or {})
+        service._settings = replace(SETTINGS, target_delay_min_seconds=10, target_delay_max_seconds=10)
+        with mock.patch.object(FakePage, "wait_for_timeout", lambda page, milliseconds: waits.append(milliseconds / 1000)), \
+                mock.patch("facebook_scraper.service.collect_page", page), mock.patch("facebook_scraper.service.collect_keyword", return_value=[]):
+            try:
+                return calls, waits, service.run_poll()
+            except RateLimitedError as error:
+                self.assertEqual(error.code, "FACEBOOK_THROTTLED")
+                return calls, waits, error
+
+    def test_one_unserved_page_fails_alone_after_a_longer_pause(self) -> None:
+        """Unserved pages with a served one between them do not stop the poll."""
+
+        calls, waits, result = self.poll_with_unserved({"s1", "s3"})
+        self.assertEqual(calls, ["s1", "s2", "s3", "s4"])
+        self.assertEqual([row["error_code"] for row in result.targets], ["PAGE_NOT_SERVED", None, "PAGE_NOT_SERVED", None])
+        self.assertTrue(waits[0] >= 45 and waits[1] == 10 and waits[2] >= 45, waits)
+
+    def test_two_unserved_pages_in_a_row_stop_the_poll_as_throttled(self) -> None:
+        """The second unserved page confirms the block; nothing more is opened."""
+
+        calls, _, error = self.poll_with_unserved({"s2", "s3"})
+        self.assertIsInstance(error, RateLimitedError)
+        self.assertEqual(calls, ["s1", "s2", "s3"])
+        self.assertEqual([row["error_code"] for row in error.outcome.targets], [None, "PAGE_NOT_SERVED", "FACEBOOK_THROTTLED", None])
+
+    def test_an_empty_search_does_not_prove_that_facebook_answers(self) -> None:
+        """A search without results between two unserved pages opened no Facebook page."""
+
+        calls, _, error = self.poll_with_unserved({"s1", "s2", "s3", "s4"}, {"keyword:a": "a"})
+        self.assertIsInstance(error, RateLimitedError)
+        self.assertEqual(calls, ["s1", "s2"])
+
+    def test_unserved_refreshes_stop_the_poll(self) -> None:
+        """Two known posts in a row that Facebook does not serve count as a block too."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.refreshing(directory, ["a", "b", "c"])
+            with mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]), \
+                    mock.patch("facebook_scraper.service.refresh_post", side_effect=TargetUnavailableError("not now", code="PAGE_NOT_SERVED")) as refresh, \
+                    self.assertRaises(RateLimitedError):
+                service.run_poll()
+        self.assertEqual(refresh.call_count, 2)
+
     def test_delays_grow_after_a_throttled_poll_and_ease_after_clean_ones(self) -> None:
         """The poll after a throttle waits twice as long between targets."""
 

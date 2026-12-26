@@ -53,6 +53,11 @@ from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.parser import utc_now
 from tiktok_scraper.timeouts import Deadline
 
+# Pause after one 429 that still left its target complete, as a share of `rate_limit_pause_seconds` (60 s by
+# default). The page's own retry often succeeds within seconds, so the limit is short and a full rest costs
+# far more than it saves; 60 s is still about three normal pauses between targets.
+RATE_LIMIT_SLOWDOWN_SHARE = 0.1
+
 
 class EventPublisher(Protocol):
     """Describe acknowledged Kafka writes required by the TikTok service."""
@@ -184,6 +189,9 @@ class TikTokScraperService:
         self._sleep = sleep
         self._sampler = sampler
         self._ledger = ledger or TargetLedger(None)
+        # Profiles that showed no videos although the same session collected another profile afterwards: the
+        # profile was at fault, not the session. Kept in memory; a restart only costs one extra recovery.
+        self._broken_profiles: set[str] = set()
 
     @property
     def target_names(self) -> set[str]:
@@ -237,6 +245,7 @@ class TikTokScraperService:
         failed = 0
         completed = 0
         rate_limit_pauses = 0
+        rate_limit_slowdowns = 0
         outcomes = TargetOutcomes(names, keywords, settings.seed_limit)
         fatal: BrowserError | None = None
         report = {name: {"target_id": name, "state": "NOT_ATTEMPTED", "attempts": []} for name in names}
@@ -274,15 +283,79 @@ class TikTokScraperService:
                                             self._logger, self._sampler, self._sleep)
             recovery_used = False
             consecutive: list[str] = []
+            unproven: set[str] = set()
+            # Attempts in a row that met a 429, whether or not their target completed.
+            limited_in_a_row = 0
 
-            def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool]:
-                """Run one target, preserving partial items.
+            def is_suspicious(name: str, error: BrowserError, item_count: int) -> bool | None:
+                """Judge whether a failed target may mean that TikTok blocks this session.
 
-                A rate limit pauses the poll, longer each time, and retries the target once. Only an exhausted
-                pause budget, or a pause that does not fit the poll deadline, stops the poll.
+                Returns:
+                    True for a possible block, False when the target answered, and None when the profile itself
+                    is broken (gone, private, renamed, or failing while others work), which proves neither.
                 """
 
-                nonlocal completed, rate_limit_pauses
+                if item_count or error.code in {"HTTP_404", "HTTP_410"}:
+                    return False
+                if error.code == "CONTENT_UNAVAILABLE":
+                    return None
+                if error.code == "TARGET_UNAVAILABLE" and name not in keywords:
+                    unproven.add(name)
+                    if name in self._broken_profiles:
+                        return None
+                return True
+
+            def rest_after_limit(error: RateLimitedError) -> None:
+                """Rest after a rate limit, longer each time, then replace the page.
+
+                Raises:
+                    RateLimitedError: The pause budget is used up, or the pause does not fit the poll deadline.
+                """
+
+                nonlocal rate_limit_pauses
+                if rate_limit_pauses >= settings.rate_limit_max_pauses:
+                    raise error
+                delay = error.retry_after_seconds
+                if delay is None:
+                    step = settings.rate_limit_pause_seconds * (rate_limit_pauses + 1)
+                    delay = sample_between(step * 0.9, step * 1.1, self._sampler)
+                if delay >= deadline.remaining():
+                    raise error
+                rate_limit_pauses += 1
+                controller.pause(delay, "RATE_LIMITED")
+                controller.fresh_page(recovery=True)
+
+            def slow_down(error: RateLimitedError) -> None:
+                """Pause briefly after one 429 on a completed target, or rest when the target before met one too.
+
+                The slowdown counts as a rate-limit pause in the poll result, so the server also lengthens the
+                delay of the next batch, but it uses up no full rest. One that no longer fits the poll is skipped.
+
+                Raises:
+                    RateLimitedError: The wait the server asked for does not fit the poll deadline.
+                """
+
+                nonlocal rate_limit_slowdowns
+                if limited_in_a_row >= 2:
+                    rest_after_limit(error)
+                    return
+                step = settings.rate_limit_pause_seconds * RATE_LIMIT_SLOWDOWN_SHARE
+                delay = max(sample_between(step * 0.9, step * 1.1, self._sampler), error.retry_after_seconds or 0)
+                rate_limit_slowdowns += 1
+                if delay < deadline.remaining():
+                    controller.pause(delay, "RATE_LIMIT_SLOWDOWN")
+                elif error.retry_after_seconds:
+                    raise error
+
+            def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool | None]:
+                """Run one target, preserving partial items; return its success and `is_suspicious`.
+
+                A rate limit pauses the poll, longer each time, and retries the target once. Only an exhausted
+                pause budget, or a pause that does not fit the poll deadline, stops the poll. A 429 that left
+                the target complete only slows the poll down, unless the attempt before met one too.
+                """
+
+                nonlocal completed, limited_in_a_row
                 if not retry:
                     controller.before_target()
                 seen: dict[str, RawPostEvent] = {}
@@ -302,11 +375,12 @@ class TikTokScraperService:
                     entry["attempts"].append({"started_at": utc_now(), "error_code": None, "item_count": 0})
                     save_report()
                     error: BrowserError | None = None
+                    absorbed: list[RateLimitedError] = []
                     try:
                         if name in keywords:
                             found = collect_keyword(controller.page, keywords[name], settings, poll_deadline=deadline,
                                                     sampler=self._sampler, on_event=observe, on_batch=batches.flush,
-                                                    transcripts=transcripts, poll_id=poll_id)
+                                                    transcripts=transcripts, poll_id=poll_id, on_rate_limit=absorbed.append)
                         else:
                             window = self._ledger.max_age_hours(name, settings.max_age_hours)
                             if window != settings.max_age_hours:
@@ -314,7 +388,8 @@ class TikTokScraperService:
                                                                           "target_id": name, "window_hours": window})
                             found = collect_profile(controller.page, name, replace(settings, max_age_hours=window),
                                                     poll_deadline=deadline, sampler=self._sampler, on_event=observe,
-                                                    on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id)
+                                                    on_batch=batches.flush, transcripts=transcripts, poll_id=poll_id,
+                                                    on_rate_limit=absorbed.append)
                         for event in found:
                             validate_raw_post(event)
                             observe(event)
@@ -337,27 +412,25 @@ class TikTokScraperService:
                     entry["state"] = "COMPLETE" if error is None else "PARTIAL" if seen else (
                         "EMPTY_UNVERIFIED" if error.code == "EMPTY_RESULTS_OBSERVED" else "FAILED")
                     save_report()
+                    limited_in_a_row = limited_in_a_row + 1 if absorbed or isinstance(error, RateLimitedError) else 0
                     if error is None:
                         completed += 1
                         outcomes.complete(name, seen.values())
+                        if name not in keywords:
+                            unproven.discard(name)
+                            self._broken_profiles.discard(name)
+                            self._broken_profiles.update(unproven)
+                            unproven.clear()
                         log_event(self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
                                   poll_id=poll_id, target_id=name, item_count=len(seen))
+                        if absorbed:
+                            slow_down(absorbed[-1])
                         return True, False
                     outcomes.fail(name, error.code, seen.values())
                     log_event(self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK,
                               poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(seen))
                     if isinstance(error, RateLimitedError):
-                        if rate_limit_pauses >= settings.rate_limit_max_pauses:
-                            raise error
-                        delay = error.retry_after_seconds
-                        if delay is None:
-                            step = settings.rate_limit_pause_seconds * (rate_limit_pauses + 1)
-                            delay = sample_between(step * 0.9, step * 1.1, self._sampler)
-                        if delay >= deadline.remaining():
-                            raise error
-                        rate_limit_pauses += 1
-                        controller.pause(delay, "RATE_LIMITED")
-                        controller.fresh_page(recovery=True)
+                        rest_after_limit(error)
                         if len(entry["attempts"]) >= 2:
                             # The target was already retried: it fails alone and the poll moves on.
                             return False, False
@@ -366,8 +439,7 @@ class TikTokScraperService:
                         isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
                     ):
                         raise error
-                    suspicious = not seen and error.code not in {"HTTP_404", "HTTP_410"}
-                    return False, suspicious
+                    return False, is_suspicious(name, error, len(seen))
 
             search_blocked = False
 
@@ -402,7 +474,7 @@ class TikTokScraperService:
                     _, suspicious = attempt(name)
                     if suspicious:
                         consecutive.append(name)
-                    else:
+                    elif suspicious is False:
                         consecutive.clear()
                     if len(consecutive) >= settings.empty_target_threshold:
                         if recovery_used:
@@ -422,7 +494,7 @@ class TikTokScraperService:
                                 break
                             if suspicious:
                                 consecutive.append(suspect)
-                            else:
+                            elif suspicious is False:
                                 consecutive.clear()
                 deadline.remaining()
             except PollCancelled:
@@ -472,7 +544,7 @@ class TikTokScraperService:
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health,
                                 lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot(),
-                                                         outcomes.snapshot(), rate_limit_pauses))
+                                                         outcomes.snapshot(), rate_limit_pauses + rate_limit_slowdowns))
         acknowledged = result.items_published
         # Recorded only after delivery: a profile whose videos failed to publish keeps its full window.
         self._ledger.record([name for name, entry in report.items() if entry["state"] == "COMPLETE" and name not in keywords],

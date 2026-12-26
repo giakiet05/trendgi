@@ -214,7 +214,9 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
 
     Logged out, a login redirect or an unavailable page concerns one target, so it fails that target with
     ``LOGIN_REQUIRED`` or ``NOT_PUBLIC``. Facebook serves the same page for a Page that needs sign-in, a
-    removed one and a mistyped one, so ``NOT_PUBLIC`` covers all three.
+    removed one and a mistyped one, so ``NOT_PUBLIC`` covers all three. Facebook's throttle page also appears
+    for a single broken post, so it fails the target with ``PAGE_NOT_SERVED`` and the caller decides after the
+    next page. A checkpoint has no account to verify; it is reported as a block of this IP.
 
     Only recognized notification opt-ins may be closed within a collection deadline. Restrictions,
     verification requests and unknown dialogs remain actionable errors instead of generic login walls.
@@ -223,10 +225,10 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
     @param settings: Auth mode.
     @param budget: Active collection deadline; permits closing one recognized notification opt-in.
     @returns: The page state when collection may continue.
-    @raises AuthRequiredError: For checkpoints, and in session mode for login redirects or a lost session.
+    @raises AuthRequiredError: In session mode for checkpoints, login redirects or a lost session.
     @raises AccountRestrictedError: When Facebook explicitly restricts the account.
-    @raises RateLimitedError: For Facebook's throttle page.
-    @raises TargetUnavailableError: For unavailable targets, unknown dialogs or session login gates.
+    @raises RateLimitedError: Logged out for a checkpoint, in session mode for Facebook's throttle page.
+    @raises TargetUnavailableError: For unavailable or unserved targets, unknown dialogs or session login gates.
     """
 
     with failure_scope("facebook", "auth", page=page):
@@ -258,6 +260,10 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
                 raise TargetUnavailableError("Facebook asks for sign-in to show this target", code="LOGIN_REQUIRED")
             if state is PageState.UNAVAILABLE:
                 raise TargetUnavailableError("Facebook shows this target to no logged-out visitor", code="NOT_PUBLIC")
+            if state is PageState.THROTTLED:
+                raise TargetUnavailableError("Facebook did not serve this page now", code="PAGE_NOT_SERVED")
+            if state in {PageState.AUTH_REQUIRED, PageState.VERIFICATION_REQUIRED}:
+                raise RateLimitedError("Facebook asks this logged-out visitor for verification", code="FACEBOOK_THROTTLED")
         raise_for_state(state)
         return state
 
