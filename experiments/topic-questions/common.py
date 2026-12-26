@@ -47,3 +47,23 @@ def decision_models():
     module = types.ModuleType("decision_models")
     exec(compile(tree, str(path), "exec"), module.__dict__)
     return module
+
+
+def provisional_name(text, topic_id):
+    """Name a topic nobody described yet with the pipeline's own function.
+
+    `steps/match_topics.py` imports MongoDB packages this machine does not have, so only the function is taken from it.
+
+    Args:
+        text: Text of the topic's most central post.
+        topic_id: Topic ID, the fallback name.
+    """
+
+    from trend_processor.processing.cluster_judge import clip_text
+
+    path = ROOT / "apps/processor/src/trend_processor/steps/match_topics.py"
+    wanted = [node for node in ast.parse(path.read_text()).body
+              if getattr(node, "name", "") == "provisional_name" or (isinstance(node, ast.Assign) and node.targets[0].id == "NAME_MAX_CHARS")]
+    names = {"clip_text": clip_text}
+    exec(compile(ast.Module(wanted, []), str(path), "exec"), names)
+    return names["provisional_name"]({"analysis_text": text}, topic_id)

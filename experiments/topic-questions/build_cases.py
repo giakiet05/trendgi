@@ -11,6 +11,7 @@ import common
 from series import SAMPLE, Series, overlap
 
 from trend_processor.processing.matching import CREATED, JOINED
+from trend_processor.processing.review_rules import REMOVED
 from trend_processor.processing.sampling import pick
 
 SEED, POSTS, STORY = 42, 30, 0.7
@@ -117,6 +118,36 @@ def matter_cases(series, clusters, trends):
     return list(found.values())
 
 
+def trend_rows(series, trends):
+    """Describe the trends read by hand: which clusters carried each one in its busiest run.
+
+    Returns:
+        One row per trend. `created` tells that a cluster of that run started the topic, which no joining rule can stop.
+    """
+
+    rows = []
+    for trend in trends:
+        peak = [cluster for cluster in series.clusters if cluster["decision"].get("topic_id") == trend["topic_id"] and cluster["run"] == trend["peak_run"] - 1]
+        rows.append({**{key: trend[key] for key in ("topic_id", "verdict", "opened_run", "peak_run")},
+                     "clusters": [f"{series.name}:{cluster['run'] + 1}:{cluster['label']}" for cluster in peak if cluster["decision"]["action"] == JOINED],
+                     "created": any(cluster["decision"]["action"] == CREATED for cluster in peak)})
+    return rows
+
+
+def taken_down(series):
+    """Return the topics the matter review removed and that never came back."""
+
+    last, seen = {}, {}
+    for check in series.checks:
+        if check["kind"] == "MATTER":
+            last[check["topic_id"]] = (check["outcome"], check["run"])
+    for cluster in series.clusters:
+        topic_id = cluster["decision"].get("topic_id")
+        if topic_id:
+            seen[topic_id] = max(seen.get(topic_id, 0), cluster["run"])
+    return {topic_id for topic_id, (outcome, run) in last.items() if outcome == REMOVED and seen[topic_id] <= run}
+
+
 def main():
     """Write `cases.json` and print how many cases of each kind it holds."""
 
@@ -131,20 +162,29 @@ def main():
     clusters += [case for cluster in prod.clusters if cluster["decision"]["action"] == JOINED
                  and (cluster["decision"]["topic_id"], cluster["run"]) in peaks
                  and (case := cluster_case(prod, cluster, group="mixed_trend"))["id"] not in known]
+    stories, known = trend_rows(prod, trends), {case["id"] for case in clusters}
+    wanted = {cluster_id for trend in stories for cluster_id in trend["clusters"]} - known
+    # Only needed to tell whether a trend is blocked as a whole, so their posts carry no label.
+    clusters += [case for cluster in prod.clusters if f"{prod.name}:{cluster['run'] + 1}:{cluster['label']}" in wanted
+                 for case in [cluster_case(prod, cluster, group="trend_peak")]]
     clusters += [cluster_case(benchmark, cluster, group="benchmark") for cluster in benchmark.clusters if cluster["decision"]["action"] == JOINED]
     cases = {"pairs": prod.pair_rows() + benchmark.pair_rows(), "births": births(prod) + births(benchmark), "clusters": clusters,
-             "topics": matter_cases(prod, clusters, trends) + matter_cases(benchmark, clusters, [])}
+             "topics": matter_cases(prod, [case for case in clusters if case["group"] != "trend_peak"], trends) + matter_cases(benchmark, clusters, []),
+             "trends": stories, "population": [
+                 {"regrouped": regrouped, "one_story": count} for regrouped in (False, True)
+                 for count in [sum(cluster["decision"]["action"] == JOINED and cluster["regrouped"] == regrouped
+                                   and cluster["decision"]["one_story"] >= STORY for cluster in prod.clusters)]]}
     common.write_json(common.HERE / "cases.json", cases)
     names = {topic_id: topic for series in (prod, benchmark) for topic_id, topic in series.topics.items()}
     used = {row[key] for row in cases["pairs"] for key in ("keep", "drop")} | {row["topic_id"] for kind in ("births", "clusters", "topics") for row in cases[kind]}
     used |= {entry["topic_id"] for kind in ("births", "clusters") for row in cases[kind] for entry in row["compared"]} | {row["older"] for row in cases["births"]}
-    representative = {}
+    representative, removed = {}, taken_down(prod) | taken_down(benchmark)
     for series in (prod, benchmark):
         for cluster in series.clusters:
             if cluster["decision"].get("topic_id"):
                 representative.setdefault(cluster["decision"]["topic_id"], cluster["representative_document_ids"])
     common.write_json(common.HERE / "topics.json", {"topics": [
-        {"id": topic_id, "series": series.name, "born_run": series.born[topic_id] + 1, **{key: names[topic_id][key] for key in ("name", "subject", "matter")},
+        {"id": topic_id, "series": series.name, "born_run": series.born[topic_id] + 1, "removed": topic_id in removed, **{key: names[topic_id][key] for key in ("name", "subject", "matter")},
          "anchors": (names[topic_id]["anchor_document_ids"] or [])[:2], "first_posts": representative[topic_id][:2]}
         for series in (prod, benchmark) for topic_id in series.topics if topic_id in used]})
     print({kind: len(rows) for kind, rows in cases.items()})
