@@ -34,6 +34,8 @@ from trend_processor.processing.clustering import (
     renumber_by_size,
     unit_rows,
 )
+from trend_processor.processing.matching import assign_loose_posts
+from trend_processor.steps.match_topics import topic_centroid
 from trend_processor.worker.schemas import ProcessingParameters
 
 IDENTITY = "597763011bd251f5"
@@ -134,6 +136,72 @@ def leftover_mask(rows: list[dict], labels: np.ndarray, settled: set[int], topic
     return ~np.isin(labels, kept) & ~claimed
 
 
+def merged(keep: tuple[int, int, np.ndarray], drop: tuple[int, int, np.ndarray]) -> tuple[int, int, np.ndarray]:
+    """Join the state of two topics the way REVIEW_TOPICS does.
+
+    Args:
+        keep: Surviving topic as (latest run, posts, centroid).
+        drop: Topic merged into it.
+
+    Returns:
+        The more recent state, or the size-weighted mean when both had a cluster in the same run.
+    """
+
+    if keep[0] != drop[0]:
+        return max(keep, drop, key=lambda state: state[0])
+    mean = np.average(np.stack([keep[2], drop[2]]), axis=0, weights=[keep[1], drop[1]])
+    return keep[0], keep[1] + drop[1], (mean / np.linalg.norm(mean)).astype(np.float32)
+
+
+def exact_leftovers(db: Database, series: dict, base: ProcessingParameters, number: int, rows: list[dict], vectors: np.ndarray) -> np.ndarray:
+    """Rebuild the exact posts the stored run sent to its second pass.
+
+    Final assignments may have been changed by later steps, so the topics are put back as they stood when MATCH_TOPICS
+    ran, and the processor's own rule for single posts decides again.
+
+    Args:
+        db: Lab database.
+        series: Backtest series.
+        base: Parameters of the series.
+        number: Run number, from 1.
+        rows: Post rows of the run.
+        vectors: Their stored vectors.
+
+    Returns:
+        Ascending positions into `rows`.
+    """
+
+    runs = series["run_ids"][:number]
+    # Topic ID to (index of its latest run with a cluster, posts in those clusters, centroid).
+    state: dict[str, tuple[int, int, np.ndarray]] = {}
+    closed: set[str] = set()
+    now: set[str] = set()
+    for index, run_id in enumerate(runs):
+        own: dict[str, list[dict]] = {}
+        # The second pass of the run itself had not happened yet.
+        wanted = {"run_id": run_id, "decision.topic_id": {"$ne": None}, **({"regrouped": {"$ne": True}} if index == number - 1 else {})}
+        for row in db.run_clusters.find(wanted, {"decision": 1, "size": 1, "label": 1, "centroid": 1}):
+            own.setdefault(row["decision"]["topic_id"], []).append(row)
+        for topic_id, clusters in own.items():
+            ordered = sorted(clusters, key=lambda row: (-row["size"], row["label"]))
+            state[topic_id] = (index, sum(row["size"] for row in ordered), np.frombuffer(bytes(topic_centroid(ordered)), dtype="<f4"))
+        now = set(own)
+        if index == number - 1:
+            break
+        for check in db.topic_checks.find({"run_id": run_id}, {"kind": 1, "topic_id": 1, "other_topic_id": 1, "outcome": 1}).sort("order", 1):
+            keep, drop = check["topic_id"], check.get("other_topic_id")
+            if check["kind"] == "MATTER":
+                (closed.add if check["outcome"] in ("WATCH", "REMOVED") else closed.discard)(keep)
+            elif check["outcome"] == "MERGED":
+                state[keep] = merged(state[keep], state.pop(drop))
+    ids = sorted(topic_id for topic_id in state if topic_id not in closed)
+    centroids = [state[topic_id][2] for topic_id in ids]
+    settled, _ = settled_labels(db, runs[-1])
+    left = [index for index, row in enumerate(rows) if row["cluster_label"] not in settled]
+    claimed = assign_loose_posts(vectors[left], ids, np.stack(centroids), vectors.mean(axis=0), base.matching)
+    return np.array([index for index, topic_id in zip(left, claimed, strict=True) if topic_id not in now])
+
+
 def group(vectors: np.ndarray, params: ProcessingParameters) -> tuple[np.ndarray, np.ndarray]:
     """Centre, reduce and cluster vectors exactly like the processor.
 
@@ -179,7 +247,8 @@ def main() -> None:
                 line["labels"] = pack(labels)
                 line["same_as_stored"] = bool(np.array_equal(labels, stored))
             if mode != "first":
-                left = np.flatnonzero(leftover_mask(rows, labels, settled, topics))
+                left = (exact_leftovers(db, series, base, number, rows, vectors) if mode == "second"
+                        else np.flatnonzero(leftover_mask(rows, labels, settled, topics)))
                 second = np.full(len(rows), -1, dtype=np.int16)
                 second[left], _ = group(vectors[left], params.model_copy(update=small))
                 line.update(second=pack(second), leftovers=len(left))
