@@ -1,6 +1,7 @@
 """Validate environment budgets, per-target deduplication, and bounded collection."""
 
 import json
+import math
 import os
 import unittest
 from dataclasses import replace
@@ -10,10 +11,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
 from threads_scraper.collector import (
+    CARD_POLL_SECONDS,
+    CARD_SIGNATURE_JS,
     OLD_CARD_STREAK,
+    _wait_for_cards,
     collect_feed,
     collect_keyword,
     collect_profile,
@@ -81,7 +86,7 @@ class ConfigTests(unittest.TestCase):
             ("THREADS_SEED_LIMIT", "0"), ("THREADS_KEYWORD_LIMIT", "1.5"),
             ("THREADS_SEED_TIMEOUT_SECONDS", "0"), ("THREADS_KEYWORD_TIMEOUT_SECONDS", "inf"),
             ("THREADS_POLL_TIMEOUT_SECONDS", "nan"), ("THREADS_NO_PROGRESS_CHECKS", "0"),
-            ("THREADS_SCROLL_WAIT_SECONDS", "0"),
+            ("THREADS_SCROLL_WAIT_SECONDS", "0"), ("THREADS_TARGET_IDLE_SECONDS", "0"),
         ]:
             with self.subTest(name=name), patch.dict(os.environ, {name: value}, clear=True):
                 with self.assertRaises(ValueError):
@@ -106,12 +111,14 @@ class ConfigTests(unittest.TestCase):
             "THREADS_SEED_TIMEOUT_SECONDS": "12", "THREADS_KEYWORD_TIMEOUT_SECONDS": "45",
             "THREADS_POLL_TIMEOUT_SECONDS": "120", "THREADS_NO_PROGRESS_CHECKS": "3",
             "THREADS_SCROLL_WAIT_SECONDS": "0.25", "THREADS_MAX_AGE_HOURS": "0", "THREADS_RELEVANCE_WINDOW": "12",
+            "THREADS_TARGET_IDLE_SECONDS": "7.5",
         }
         with patch.dict(os.environ, values, clear=True):
             settings = load_settings()
         self.assertEqual((settings.seed_limit, settings.keyword_limit), (42, 250))
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (12, 45, 120))
         self.assertEqual((settings.no_progress_checks, settings.scroll_wait_seconds), (3, 0.25))
+        self.assertEqual(settings.target_idle_seconds, 7.5)
         self.assertEqual((settings.max_age_hours, settings.relevance_window), (0, 12))
 
     def test_keyword_configuration_normalizes_and_validates_queries(self) -> None:
@@ -129,6 +136,18 @@ class ConfigTests(unittest.TestCase):
                     load_keywords(path)
         with self.assertRaises(ValueError):
             keyword_target("x" * 201)
+
+
+def scroll_count(page: MagicMock) -> int:
+    """Count scrolls only; card-signature looks also go through `page.evaluate`."""
+
+    return sum("scrollTo" in call.args[0] for call in page.evaluate.call_args_list)
+
+
+def idle_scrolls(settings: ScraperSettings) -> int:
+    """Return how many full scroll waits a seed or keyword sits idle before it stops."""
+
+    return math.ceil(settings.target_idle_seconds / settings.scroll_wait_seconds)
 
 
 class CollectorTests(unittest.TestCase):
@@ -164,10 +183,10 @@ class CollectorTests(unittest.TestCase):
         """Keep scrolling through pauses observed during experiment collection."""
 
         first, second = sample_card(), sample_card("def")
-        self.links.evaluate_all.side_effect = chain([[first]] * self.settings.no_progress_checks, repeat([first, second]))
+        self.links.evaluate_all.side_effect = chain([[first]] * idle_scrolls(self.settings), repeat([first, second]))
         events = collect_profile(self.page, "example", self.settings)
         self.assertEqual([event["external_id"] for event in events], ["abc", "def"])
-        self.assertEqual(self.page.evaluate.call_count, self.settings.no_progress_checks * 2)
+        self.assertEqual(scroll_count(self.page), idle_scrolls(self.settings) * 2)
 
     def test_limits_can_be_raised_without_a_hardcoded_scroll_ceiling(self) -> None:
         """Honor explicitly raised limits beyond 1,000 posts and 200 scrolls."""
@@ -179,7 +198,7 @@ class CollectorTests(unittest.TestCase):
                 self.links.evaluate_all.side_effect = chain(batches, repeat(batches[-1]))
                 events = collector(self.page, "example", replace(self.settings, seed_limit=1100, keyword_limit=1100))
                 self.assertEqual(len(events), 1025)
-                self.assertEqual(self.page.evaluate.call_count, 204 + self.settings.no_progress_checks)
+                self.assertEqual(scroll_count(self.page), 204 + idle_scrolls(self.settings))
 
     def test_seed_and_keyword_limits_are_independent(self) -> None:
         """Stop at the correct item ceiling even when a DOM batch contains more cards."""
@@ -188,7 +207,7 @@ class CollectorTests(unittest.TestCase):
         settings = replace(self.settings, seed_limit=1, keyword_limit=3)
         self.assertEqual(len(collect_profile(self.page, "example", settings)), 1)
         self.assertEqual(len(collect_keyword(self.page, "sample", settings)), 3)
-        self.page.evaluate.assert_not_called()
+        self.assertEqual(scroll_count(self.page), 0)
 
     def test_stops_after_repeated_inactivity_and_logs_reason(self) -> None:
         """Terminate duplicate-only pages without claiming complete source coverage."""
@@ -197,7 +216,7 @@ class CollectorTests(unittest.TestCase):
         with self.assertLogs("scraper.threads", level="INFO") as logs:
             events = collect_profile(self.page, "example", self.settings)
         self.assertEqual(len(events), 2)
-        self.assertEqual(self.page.evaluate.call_count, self.settings.no_progress_checks)
+        self.assertEqual(scroll_count(self.page), idle_scrolls(self.settings))
         self.assertEqual(logs.records[-1].error_code, "NO_NEW_POSTS_OBSERVED")
 
     def test_stop_reason_log_carries_poll_id_for_both_collectors(self) -> None:
@@ -247,7 +266,8 @@ class CollectorTests(unittest.TestCase):
                         collector(self.page, "example", settings)
                 self.assertEqual(caught.exception.code, "TARGET_TIMEOUT")
                 self.assertEqual([event["external_id"] for event in caught.exception.events], ["abc"])
-                self.assertEqual(self.page.wait_for_timeout.call_args.args[0], 500)
+                self.assertEqual(sum(call.args[0] for call in self.page.wait_for_timeout.call_args_list), 3000)
+                self.page.wait_for_timeout.reset_mock()
 
     def test_poll_deadline_takes_precedence_over_target_deadline(self) -> None:
         """Honor the remaining global budget instead of resetting it for a new target."""
@@ -260,6 +280,7 @@ class CollectorTests(unittest.TestCase):
             now[0] += milliseconds / 1000
 
         self.page.wait_for_timeout.side_effect = advance
+        self.page.evaluate.return_value = ""
         with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
             with self.assertRaises(CrawlTimeoutError) as caught:
                 collect_keyword(self.page, "sample", self.settings, poll_deadline=Deadline.after(1))
@@ -327,7 +348,7 @@ class StopRuleTests(unittest.TestCase):
             events = collect_profile(self.page, "example", self.settings)
         self.assertEqual([event["external_id"] for event in events], ["new"])
         self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")
-        self.page.evaluate.assert_not_called()
+        self.assertEqual(scroll_count(self.page), 0)
 
     def test_seed_with_only_old_cards_is_not_a_failure(self) -> None:
         """Return no events instead of TARGET_UNAVAILABLE when every visible post is too old."""
@@ -363,3 +384,86 @@ class StopRuleTests(unittest.TestCase):
         self.assertEqual(events[0]["discovery"]["scope"], "expanded")
         self.assertEqual(events[0]["discovery"]["target"], "feed:for_you")
         self.assertEqual(events[0]["source_specific"]["threads"]["collection_method"], "threads_authenticated_feed_web")
+
+
+class CardWaitTests(unittest.TestCase):
+    """Check that waits follow the page instead of a fixed clock, without cutting slow pages short."""
+
+    def setUp(self) -> None:
+        """Provide a page whose card signature follows a scripted sequence."""
+
+        self.page = MagicMock()
+        self.budget = Deadline.after(60)
+
+    def waited(self) -> float:
+        """Return the total browser wait in seconds."""
+
+        return sum(call.args[0] for call in self.page.wait_for_timeout.call_args_list) / 1000
+
+    def test_returns_once_new_cards_are_stable(self) -> None:
+        """Stop at the second equal look after the list changed."""
+
+        self.page.evaluate.side_effect = ["", "3|c", "3|c"]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
+        self.assertEqual(self.waited(), CARD_POLL_SECONDS * 3)
+
+    def test_keeps_waiting_while_the_list_is_still_growing(self) -> None:
+        """Do not read a list that changed between two looks."""
+
+        self.page.evaluate.side_effect = ["3|c", "5|e", "8|h", "8|h"]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 4)
+
+    def test_unchanged_page_uses_the_whole_wait(self) -> None:
+        """Give a slow page the same time as the former fixed wait."""
+
+        self.page.evaluate.return_value = "3|c"
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, "3|c"), 1.5)
+        self.assertEqual(self.waited(), 1.5)
+
+    def test_recycled_nodes_with_the_same_count_are_a_change(self) -> None:
+        """Notice new posts when the feed replaces nodes and keeps the link count."""
+
+        self.page.evaluate.side_effect = ["9|z", "9|z"]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, "9|a"), CARD_POLL_SECONDS * 2)
+
+    def test_redirect_during_the_wait_is_not_a_failure(self) -> None:
+        """Keep waiting when a client-side redirect destroys the script context."""
+
+        self.page.evaluate.side_effect = [PlaywrightError("Execution context was destroyed"), "3|c", "3|c"]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
+
+    def test_feed_keeps_its_longer_idle_allowance(self) -> None:
+        """Seeds and keywords stop after the short idle limit; the feed still waits its full allowance."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [dated_card("one", 1, "Bài viết đang viral")]
+        collected = {}
+        for name, run in {
+            "seed": lambda: collect_profile(self.page, "example", self.settings),
+            "keyword": lambda: collect_keyword(self.page, "sample", self.settings),
+            "feed": lambda: collect_feed(self.page, self.settings),
+        }.items():
+            self.page.evaluate.reset_mock()
+            self.assertEqual(len(run()), 1)
+            collected[name] = scroll_count(self.page)
+        self.assertEqual(collected, {"seed": 8, "keyword": 8, "feed": self.settings.no_progress_checks})
+
+    def test_quick_scrolls_do_not_shorten_the_idle_time(self) -> None:
+        """Count idle time in seconds waited, so a page that changes without new posts is not dropped early."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [sample_card()]
+        looks = [0]
+
+        def evaluate(script: str) -> str | None:
+            """Return a list identity that changes every second look, so each wait ends early."""
+
+            if script != CARD_SIGNATURE_JS:
+                return None
+            looks[0] += 1
+            return f"1|{looks[0] // 2}"
+
+        self.page.evaluate.side_effect = evaluate
+        collect_profile(self.page, "example", self.settings)
+        self.assertGreater(scroll_count(self.page), idle_scrolls(self.settings))
+        self.assertGreaterEqual(self.waited(), self.settings.target_idle_seconds)

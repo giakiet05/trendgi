@@ -34,6 +34,16 @@ from threads_scraper.timeouts import Deadline
 
 # Profiles pin a few old posts above the newest ones, so a single old card does not end a seed.
 OLD_CARD_STREAK = 5
+# Upper bound for the first cards after navigation; the scan loop keeps waiting when it runs out.
+FIRST_CARDS_WAIT_SECONDS = 2.5
+# Interval between two looks at the page while waiting for cards.
+CARD_POLL_SECONDS = 0.25
+# Identity of the rendered card list. The last link is included because long feeds recycle DOM nodes,
+# which can keep the count unchanged while new posts appear.
+CARD_SIGNATURE_JS = """() => {
+    const links = document.querySelectorAll('a[href*="/post/"]');
+    return links.length ? `${links.length}|${links[links.length - 1].href}` : '';
+}"""
 # Distinctive Vietnamese characters (excluding accents shared with French/Spanish like é, è, ê, à, ô).
 # Used to filter non-Vietnamese posts surfaced by the algorithmic Home / For You feed.
 _VI_DISTINCTIVE_RE = re.compile(
@@ -45,6 +55,48 @@ def _is_vietnamese_text(text: str | None) -> bool:
     """Return True when the text contains at least one distinctive Vietnamese character."""
 
     return bool(text and _VI_DISTINCTIVE_RE.search(text))
+
+
+def _card_signature(page: Page) -> object | None:
+    """Return the identity of the rendered card list, or None when the page is between two documents.
+
+    A client-side redirect destroys the script context mid-wait. That is not a failure of the wait: the scan
+    that follows checks page access and raises the real error if the page did not recover.
+    """
+
+    try:
+        return page.evaluate(CARD_SIGNATURE_JS)
+    except PlaywrightTimeoutError:
+        raise
+    except PlaywrightError as error:
+        logging.getLogger("scraper.threads").debug("card signature unavailable", extra={"exception_type": type(error).__name__})
+        return None
+
+
+def _wait_for_cards(page: Page, budget: Deadline, maximum: float, previous: object = "") -> float:
+    """Wait until the rendered card list differs from `previous` and stops changing, at most `maximum` seconds.
+
+    Two equal looks in a row are required so a list that is still rendering is not read half-filled.
+
+    @param page: Page showing a profile, search or feed.
+    @param budget: Target deadline bounding every wait.
+    @param maximum: Longest total wait in seconds.
+    @param previous: Card signature seen before the navigation or scroll.
+    @returns: Seconds waited, which the caller counts as idle time when no new post turns up.
+    @raises CrawlTimeoutError: When the target or poll deadline expires while waiting.
+    """
+
+    waited = 0.0
+    last = previous
+    while waited < maximum:
+        step = min(CARD_POLL_SECONDS, maximum - waited)
+        budget.wait(page, step)
+        waited += step
+        current = _card_signature(page)
+        if current is not None and current != previous and current == last:
+            break
+        last = current
+    return waited
 
 
 def complete_card_media(page: Page, card: dict, budget: Deadline, *, poll_id: str | None = None) -> dict:
@@ -112,7 +164,7 @@ def collect_profile(
         with failure_scope("threads", "collection", poll_id=poll_id, target_id=username, page=page, timeout_seconds=settings.seed_timeout_seconds):
             page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
             navigate(page, f"https://www.threads.com/@{quote(username, safe='._')}?hl=en", budget.timeout(settings.browser_timeout_seconds))
-            budget.wait(page, 2.5)
+            _wait_for_cards(page, budget, FIRST_CARDS_WAIT_SECONDS)
             check_page_access(page)
             profile = profile_metadata(page.title(), page.locator("body").inner_text(timeout=budget.timeout(settings.browser_timeout_seconds) * 1000))
             return _collect_cards(page, settings, budget, settings.seed_limit, username=username, profile=profile, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
@@ -142,7 +194,7 @@ def collect_keyword(
         with failure_scope("threads", "collection", poll_id=poll_id, target_id=f"keyword:{query}", page=page, timeout_seconds=settings.keyword_timeout_seconds):
             page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
             navigate(page, f"https://www.threads.com/search?{urlencode(parameters)}", budget.timeout(settings.browser_timeout_seconds))
-            budget.wait(page, 2.5)
+            _wait_for_cards(page, budget, FIRST_CARDS_WAIT_SECONDS)
             check_page_access(page)
             return _collect_cards(page, settings, budget, settings.keyword_limit, query=query, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
@@ -182,7 +234,7 @@ def collect_feed(
         with failure_scope("threads", "collection", poll_id=poll_id, target_id=f"feed:{feed}", page=page, timeout_seconds=settings.feed_timeout_seconds):
             page.set_default_timeout(budget.timeout(settings.browser_timeout_seconds) * 1000)
             navigate(page, url, budget.timeout(settings.browser_timeout_seconds))
-            budget.wait(page, 2.5)
+            _wait_for_cards(page, budget, FIRST_CARDS_WAIT_SECONDS)
             check_page_access(page)
             return _collect_cards(page, settings, budget, settings.feed_limit, feed=feed, on_event=on_event, on_batch=on_batch, poll_id=poll_id)
     except PlaywrightTimeoutError:
@@ -206,13 +258,19 @@ def _collect_cards(
     (when > 0) and stop after `relevance_window` consecutive non-matching cards. Feed targets
     skip cards older than `feed_max_age_hours` without stopping on consecutive old cards because
     algorithmic feeds are not strictly reverse-chronological.
+
+    Without a new post, seed and keyword targets stop after `target_idle_seconds` of waiting and the feed
+    after `no_progress_checks` full scroll waits.
     """
 
     script = files("threads_scraper").joinpath("scripts/profile_cards.js").read_text(encoding="utf-8")
     events: dict[str, RawPostEvent] = {}
     skipped_old: set[str] = set()
     skipped_non_vi: set[str] = set()
-    idle_checks = 0
+    idle_seconds = waited = 0.0
+    # Profiles and searches end; the algorithmic feed pauses for long stretches and then continues.
+    feed_idle_seconds = settings.no_progress_checks * settings.scroll_wait_seconds
+    idle_limit = feed_idle_seconds if feed is not None else min(settings.target_idle_seconds, feed_idle_seconds)
     scans = 0
     old_streak = 0
     irrelevant_streak = 0
@@ -277,10 +335,10 @@ def _collect_cards(
             if on_batch is not None:
                 on_batch()
             scans += 1
-            idle_checks = idle_checks + 1 if len(events) + len(skipped_old) + len(skipped_non_vi) == previous_count else 0
+            idle_seconds = idle_seconds + waited if len(events) + len(skipped_old) + len(skipped_non_vi) == previous_count else 0.0
             if stop_reason is None and len(events) >= limit:
                 stop_reason = "ITEM_LIMIT_REACHED"
-            if stop_reason is None and idle_checks >= settings.no_progress_checks:
+            if stop_reason is None and idle_seconds >= idle_limit:
                 stop_reason = "NO_NEW_POSTS_OBSERVED"
             if stop_reason is not None:
                 log_event(
@@ -294,8 +352,9 @@ def _collect_cards(
                     target_id=target_id, item_count=len(events),
                 )
             # Experiment evidence showed new cards after several unchanged scrolls.
+            signature = _card_signature(page)
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            budget.wait(page, settings.scroll_wait_seconds)
+            waited = _wait_for_cards(page, budget, settings.scroll_wait_seconds, signature)
     except PlaywrightTimeoutError as failure:
         try:
             budget.remaining()
