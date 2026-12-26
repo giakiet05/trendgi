@@ -29,4 +29,11 @@ DeepSeek V4.1 Flash (bản miễn phí, tắt suy nghĩ) viết 10 topic của `
 
 ## Chạy lại
 
-`export_set.py` chạy trong container processor và chỉ đọc Mongo. Nội dung bài cào nằm ngoài repo.
+`export_set.py` chạy trong container processor và chỉ đọc Mongo. Nội dung bài cào nằm ngoài repo, nên `$OUT` phải là thư mục ngoài repo.
+
+```bash
+python3 -c "import json;print(json.dumps({r['content_item_id']:r['label'] for r in map(json.loads,open('experiments/ground-truth/sets/benchmark-66k-v2/labels.jsonl'))}))" > "$OUT/labels.json"
+docker exec -i overhaul-processor-1 python -c "$(cat experiments/decision-models/export_set.py)" < "$OUT/labels.json" > "$OUT/set.json"
+SANDBASE_API_KEY=... python3 experiments/decision-models/run_models.py "$OUT/set.json" "$OUT/answers"
+python3 experiments/decision-models/score.py "$OUT/set.json" "$OUT/answers"
+```
