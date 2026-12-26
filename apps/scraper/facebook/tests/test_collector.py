@@ -520,6 +520,22 @@ class HelperTests(unittest.TestCase):
         self.assertIs(select_story([small, large], Permalink("u", "k", None)), large)
         self.assertIsNone(select_story([], Permalink("u", "k", None)))
 
+    def test_drain_while_a_body_downloads_does_not_lose_it(self) -> None:
+        """The collector drains while a body is being read; the body is returned by the next drain."""
+
+        capture = TimelineCapture()
+        response = FakeResponse("https://www.facebook.com/api/graphql/", "")
+
+        def slow_body() -> bytes:
+            """Drain in the middle of the read, as the scroll loop does."""
+
+            self.assertEqual((capture.drain(), capture.pending), ([], 1))
+            return b'{"a": 1}'
+
+        response.body = slow_body
+        capture.observe(response)
+        self.assertEqual((capture.drain(), capture.pending), ([{"a": 1}], 0))
+
     def test_capture_keeps_only_successful_timeline_responses(self) -> None:
         """Other GraphQL operations, failed responses and non-GraphQL URLs are ignored."""
 

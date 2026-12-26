@@ -121,8 +121,10 @@ class TimelineCapture:
         self.responses += 1
         self.pending += 1
         try:
-            # Reading the body yields to the collector, which can reach its stop condition meanwhile.
-            self.bodies.append(response.body().decode("utf-8", "replace"))
+            # Reading yields to the collector, which may drain meanwhile and replace ``self.bodies``. The list
+            # must therefore be looked up only after the read, or the body lands in the drained list.
+            body = response.body().decode("utf-8", "replace")
+            self.bodies.append(body)
         except PlaywrightError:
             # A body evicted before it is read cannot be recovered; the next scroll refetches more.
             self.lost += 1
