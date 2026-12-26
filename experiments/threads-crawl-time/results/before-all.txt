@@ -1,0 +1,51 @@
+messages matched to a target / in window: (27280, 27280)
+polls 115, targets 874, wall 37.6 h, busy 14.5 h
+
+kind      targets  seconds  s/target  messages  new  new/min  likes  comments  reposts
+seed         454     5745      12.7      2351  2287    23.9  61%  99%  26%
+keyword      305     2826       9.3      1334   367     7.8  61%  99%  21%
+feed         115    43554     378.7     23595 21195    29.2  71%  87%  42%
+
+stop reasons without the feed
+('seed', 'OLDER_THAN_SINCE', 'ok') 391 total 3645 s, median 7.9 s
+('keyword', 'OLDER_THAN_SINCE', 'ok') 271 total 1913 s, median 6.6 s
+('seed', 'NO_NEW_POSTS_OBSERVED', 'failed') 51 total 1749 s, median 33.5 s
+('keyword', 'NO_NEW_POSTS_OBSERVED', 'failed') 11 total 375 s, median 33.9 s
+('keyword', 'NO_NEW_POSTS_OBSERVED', 'ok') 7 total 272 s, median 38.2 s
+('keyword', 'ITEM_LIMIT_REACHED', 'ok') 16 total 266 s, median 16.1 s
+('seed', 'NO_NEW_POSTS_OBSERVED', 'ok') 6 total 223 s, median 36.4 s
+('seed', 'ITEM_LIMIT_REACHED', 'ok') 6 total 129 s, median 17.7 s
+
+feed interval, full length
+every    0 min, cut  601 s: runs 115, unique  23849 (100%), busy 100%, feed-only new/min  29.2, unique per busy hour  1647
+every   15 min, cut  601 s: runs  91, unique  19870 ( 83%), busy  86%, feed-only new/min  28.4, unique per busy hour  1595
+every   20 min, cut  601 s: runs  68, unique  16110 ( 68%), busy  68%, feed-only new/min  29.9, unique per busy hour  1634
+every   30 min, cut  601 s: runs  51, unique  12475 ( 52%), busy  55%, feed-only new/min  29.1, unique per busy hour  1563
+every   45 min, cut  601 s: runs  36, unique   9283 ( 39%), busy  42%, feed-only new/min  30.0, unique per busy hour  1536
+every   60 min, cut  601 s: runs  29, unique   8886 ( 37%), busy  39%, feed-only new/min  32.1, unique per busy hour  1587
+every   90 min, cut  601 s: runs  21, unique   7169 ( 30%), busy  32%, feed-only new/min  34.1, unique per busy hour  1567
+every  120 min, cut  601 s: runs  16, unique   5910 ( 25%), busy  27%, feed-only new/min  33.8, unique per busy hour  1487
+every  180 min, cut  601 s: runs  12, unique   5194 ( 22%), busy  25%, feed-only new/min  34.8, unique per busy hour  1450
+
+feed length, every poll
+every    0 min, cut   30 s: runs 115, unique   6818 ( 29%), busy  23%, feed-only new/min  71.9, unique per busy hour  2042
+every    0 min, cut   45 s: runs 115, unique   7988 ( 33%), busy  26%, feed-only new/min  62.6, unique per busy hour  2106
+every    0 min, cut   60 s: runs 115, unique   8770 ( 37%), busy  29%, feed-only new/min  55.2, unique per busy hour  2079
+every    0 min, cut   90 s: runs 115, unique  10266 ( 43%), busy  35%, feed-only new/min  47.4, unique per busy hour  2033
+every    0 min, cut  120 s: runs 115, unique  11746 ( 49%), busy  40%, feed-only new/min  43.5, unique per busy hour  2006
+every    0 min, cut  180 s: runs 115, unique  14206 ( 60%), busy  51%, feed-only new/min  38.6, unique per busy hour  1932
+every    0 min, cut  240 s: runs 115, unique  16566 ( 69%), busy  60%, feed-only new/min  36.3, unique per busy hour  1891
+every    0 min, cut  300 s: runs 115, unique  18561 ( 78%), busy  70%, feed-only new/min  34.3, unique per busy hour  1840
+every    0 min, cut  420 s: runs 115, unique  21360 ( 90%), busy  85%, feed-only new/min  31.5, unique per busy hour  1741
+every    0 min, cut  601 s: runs 115, unique  23849 (100%), busy 100%, feed-only new/min  29.2, unique per busy hour  1647
+
+expected time after the change, same posts
+seed+keyword now 8571 s; certain saving 1350 s (16%); at most 3340 s (39%)
+feed         now 43554 s; certain saving 0 s (0%); at most 13724 s (32%)
+
+repeat share of a feed run by gap since the previous run
+<5     min: runs  23, repeated 11%
+30+    min: runs   2, repeated 2%
+5-10   min: runs  28, repeated 11%
+15-30  min: runs  28, repeated 9%
+10-15  min: runs  20, repeated 11%
