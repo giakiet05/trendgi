@@ -312,6 +312,10 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 
 - 26/12: 84% thời gian là bảng tin For You chạy sau mỗi lô, nhưng nó cho 89% số bài và mỗi lượt chỉ lặp khoảng 10%, nên giãn nhịp là mất bài. Chờ theo thẻ bài và dừng sớm khi hết bài: replay offline không mất bài; kênh và từ khóa chắc chắn bớt 16%, nhiều nhất 39%. Chưa so chạy thật. [threads-crawl-time/REPORT.md](threads-crawl-time/REPORT.md)
 
+## Facebook không đăng nhập (26/12/2026)
+
+100 mục chạy thật với bản cũ: 516/517 bài đủ thích, bình luận, chia sẻ, nhưng mất 9,3% số bài do lỗi đọc response. Đã sửa: 10 kênh từng bị mất bài đọc được 78 bài thay vì 57. Thêm bước mở lại tối đa 50 bài đang tăng nhanh mỗi 24 giờ; mô phỏng cho tương tác ghi được tăng từ 44% lên 68%. Chưa chạy 24 giờ: [facebook-logged-out](facebook-logged-out/REPORT.md).
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

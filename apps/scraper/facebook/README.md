@@ -4,14 +4,27 @@ Collects public Facebook posts either **logged out** (default, [ADR-0025](../../
 
 ## How it collects
 
-- **Seed (Page):** opens `https://www.facebook.com/<page>` in one persistent Chrome profile, reads the first post from the server-rendered JSON, closes the dismissable login dialog and scrolls. Further posts arrive in `ProfileCometTimelineFeedRefetchQuery` GraphQL responses. Facebook shows a logged-out visitor roughly 6–11 newest posts per visit, then a login wall without a close button; that wall is the normal stop (`LOGIN_WALL`). Posts older than `FACEBOOK_MAX_AGE_HOURS` (pinned posts) are dropped.
+- **Seed (Page):** opens `https://www.facebook.com/<page>` in one persistent Chrome profile, reads the first post from the server-rendered JSON, closes the dismissable login dialog and scrolls. Further posts arrive in `ProfileCometTimelineFeedRefetchQuery` GraphQL responses. Facebook shows a logged-out visitor roughly 6–11 newest posts per visit, then a login wall without a close button; that wall is the normal stop (`LOGIN_WALL`). The last response often arrives together with the wall, so the collector waits up to 2 seconds for bodies still downloading. Posts older than `FACEBOOK_MAX_AGE_HOURS` (pinned posts) are dropped.
 - **Seed (public Group, [ADR-0040](../../../docs/adr/0040-facebook-public-group-seeds.md)):** a seed key `groups/<id or vanity>` opens `https://www.facebook.com/groups/<id>/?sorting_setting=CHRONOLOGICAL` (newest first) and reads the SSR post plus `GroupsCometFeed…` GraphQL responses while scrolling, with the same limits, pacing and stops as a Page. Logged out a Group shows about 7 posts before the login wall (probed 2026-12-02); signed in it scrolls to `FACEBOOK_SEED_LIMIT`. Posts carry surface `group_feed`; personal posters keep only a pseudonym, Pages posting into the Group keep their name. A private Group shows no posts and fails as `NO_POSTS_OBSERVED`; the scraper never asks to join one.
 - **Keyword:** Facebook search is unavailable logged out (HTTP 404) or throttled per IP, so the scraper searches `site:facebook.com <query>` on DuckDuckGo's HTML endpoint with a recency filter, keeps single-post permalinks (Page posts, public group posts, `permalink.php`, videos; reels are skipped), and opens each one logged out to read its server-rendered Story.
+- **Reopened posts (logged out only):** a busy Page's post is usually visible for one visit, so its counters would stay at that value. After the targets of a poll, the scraper opens a few permalinks once more: posts 24–48 hours old, last read before they were 12 hours old, with at least 20 interactions, fastest growing first (`refresh.py`). At most `FACEBOOK_REFRESH_PER_POLL` per poll and `FACEBOOK_REFRESH_PER_DAY` in any 24 hours. The new observation keeps the seed as its target and has surface `permalink`. Reels and videos are left out: a reel URL opens a carousel, and a watch page shows no share count. The list is `refresh-ledger.json` in `FACEBOOK_REPORT_ROOT` (IDs, URLs and counters only).
 - **Signed in (`session`):** Pages scroll past the logged-out wall up to `FACEBOOK_SEED_LIMIT`, and keywords use Facebook's posts search (`SearchCometResultsPaginatedResultsQuery`, relevance-ranked, so posts older than `FACEBOOK_MAX_AGE_HOURS` are dropped; `auto` falls back to DuckDuckGo when Facebook shows nothing). A missing `c_user` cookie, a login prompt, a login wall or a checkpoint stops the poll with `AUTH_REQUIRED` (`SESSION_MISSING` / `SESSION_EXPIRED`); the scraper never signs in by itself.
 - **Images:** photos and albums become `attachment` media (largest rendition), video posters and link previews `thumbnail` media; text-only posts have `media=[]` (COMPLETE); an album declaring more photos than rendered is PARTIAL. With `MEDIA_ARCHIVE_ENABLED=true` the shared archiver stores them for OCR.
 - **Parsing:** one parser maps `Story` nodes (`post_id`, `creation_time`, message, attachment title, `actors`, group, reaction/comment/share/view counts from the post's own summary) to `RawPostEvent`. Unobserved values stay null.
 - **Personal data:** authors with a `delegate_page` (Pages) and seed Pages (not seed Groups) keep their name, vanity and ID. Personal accounts keep only a salted one-way pseudonym (`anon:<hash>`) so the processor can still count distinct authors; no name is stored. Group name and ID are kept.
-- **Stops:** Facebook's throttle page (`FACEBOOK_THROTTLED`), HTTP 429, a login/checkpoint redirect (`AUTH_REQUIRED`) and a DuckDuckGo challenge or HTTP 202/403/429 (`SEARCH_BLOCKED`) stop the poll without retry. A removed or mistyped Page (`CONTENT_UNAVAILABLE`), a Page with no readable post, or a keyword whose permalinks never yield a post fail only that target.
+- **Stops:** Facebook's throttle page or HTTP 429 (both `FACEBOOK_THROTTLED`, the code the server backs off on) and a checkpoint (`AUTH_REQUIRED`) stop the poll without retry. After a throttled poll the delays between targets double (up to 8 times) and ease by a fifth with every clean poll.
+- **Refused searches:** a DuckDuckGo challenge or HTTP 202/403/429 fails the keyword with `SEARCH_BLOCKED`, and the remaining keywords fail with the same code without a request. Searches pause for 1 hour, then 2, 4 and at most 6 while refusals continue. Seeds go on.
+- **Failures of one target:** a Page with no readable post (`NO_POSTS_OBSERVED`, also private Groups and personal profiles) or a keyword whose permalinks never yield a post (`DETAILS_UNAVAILABLE`) fail alone. See below for targets that need sign-in.
+
+### Targets a logged-out visitor cannot see
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `NOT_PUBLIC` | Facebook answers "content unavailable": the target needs sign-in, was removed, is mistyped, or is withheld in Vietnam | Switch the seed off after three failures in a row |
+| `LOGIN_REQUIRED` | Facebook redirects this target to its login page | Same |
+| `FACEBOOK_THROTTLED` | Three targets in a row were redirected to login: the IP is gated, not the seeds | Do not switch seeds off; the server pauses the source |
+
+Facebook serves the same page for a Page that needs sign-in and for one that does not exist (compared on 2026-12-26: same text, same JSON keys, same error route), so the scraper cannot tell them apart. A seed that worked in session mode and now reports `NOT_PUBLIC` most likely needs sign-in. In session mode the codes stay `CONTENT_UNAVAILABLE` and `AUTH_REQUIRED`.
 
 ## Layout
 
@@ -22,6 +35,8 @@ src/facebook_scraper/
 ├── browser.py    # Persistent Chrome runtime, safe navigation, page-state classification
 ├── collector.py  # Page timeline and keyword collection with partial results on failure
 ├── search.py     # DuckDuckGo URL building and permalink normalization
+├── refresh.py    # Which recent posts to open once more, within a daily budget
+├── pacing.py     # Slower delays after a throttle, search pause after a refusal
 ├── parser.py     # SSR/GraphQL decoding and Story -> RawPostEvent mapping
 ├── service.py    # Poll orchestration, dedup, Kafka batches, health, JSONL mirrors
 ├── errors.py     # Stable error codes
@@ -34,10 +49,11 @@ src/facebook_scraper/
 All variables are optional; defaults in parentheses.
 
 - `FACEBOOK_SEED_LIMIT` (30), `FACEBOOK_KEYWORD_LIMIT` (20): ceilings per target; a logged-out Page rarely exceeds ~11.
-- `FACEBOOK_MAX_AGE_HOURS` (168): seed posts older than this are dropped; `0` disables. Keyword results rely on the search recency filter.
+- `FACEBOOK_MAX_AGE_HOURS` (168): seed posts older than this are dropped; `0` disables. Keyword results rely on the search recency filter. The shorter window of the shared target ledger (`SCRAPER_REFRESH_HOURS`) applies in session mode only: logged out every visible post is kept.
+- `FACEBOOK_REFRESH_PER_DAY` (50) and `FACEBOOK_REFRESH_PER_POLL` (5): posts opened once more for their counters; `0` disables.
 - `FACEBOOK_SEARCH_FRESHNESS` (`d`): DuckDuckGo date filter `d`, `w`, `m` or empty. `FACEBOOK_SEARCH_PAGES` (2) result pages per keyword. `FACEBOOK_SEARCH_REGION` (`vn-vi`).
-- Pacing ranges (min must not exceed max): `FACEBOOK_INITIAL_WAIT_*` (4–7 s), `FACEBOOK_SCROLL_WAIT_*` (2–4 s), `FACEBOOK_SCROLL_DELTA_*` (900–1500 px), `FACEBOOK_TARGET_DELAY_*` (10–25 s), `FACEBOOK_PERMALINK_DELAY_*` (5–10 s).
-- `FACEBOOK_MAX_SCROLLS` (25), `FACEBOOK_NO_PROGRESS_CHECKS` (3).
+- Pacing ranges (min must not exceed max): `FACEBOOK_INITIAL_WAIT_*` (2–3 s), `FACEBOOK_SCROLL_WAIT_*` (1–2 s), `FACEBOOK_SCROLL_DELTA_*` (900–1500 px), `FACEBOOK_TARGET_DELAY_*` (2–5 s), `FACEBOOK_KEYWORD_DELAY_*` (8–15 s), `FACEBOOK_PERMALINK_DELAY_*` (1.5–3 s). After every `FACEBOOK_BATCH_COOLDOWN_EVERY` (20) targets a longer pause of `FACEBOOK_BATCH_COOLDOWN_*` (45–90 s).
+- `FACEBOOK_MAX_SCROLLS` (60), `FACEBOOK_NO_PROGRESS_CHECKS` (3).
 - Budgets: `FACEBOOK_SEED_TIMEOUT_SECONDS` (180), `FACEBOOK_KEYWORD_TIMEOUT_SECONDS` (600), `FACEBOOK_POLL_TIMEOUT_SECONDS` (3600), `FACEBOOK_BROWSER_TIMEOUT_SECONDS` (30).
 - Browser: `FACEBOOK_HEADLESS` (`false`; the entrypoint starts Xvfb), `FACEBOOK_BROWSER_CHANNEL` (`chrome`), `FACEBOOK_TIMEZONE_ID` (`Asia/Ho_Chi_Minh`), `FACEBOOK_SESSION_DIR` (`/app/session`, keep it on a volume so the profile persists).
 - `FACEBOOK_AUTH_MODE` (`logged_out`) or `session`; `FACEBOOK_KEYWORD_SEARCH` (`auto`), `facebook` (session only) or `duckduckgo`; `FACEBOOK_LOGIN_TIMEOUT_SECONDS` (900); `FACEBOOK_DISABLE_GPU` (`false`; set `true` when the login window renders black on a host display).
