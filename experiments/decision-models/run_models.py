@@ -23,6 +23,8 @@ MATTER_RULE = (
     "or consequence of it. A post about a different event, case, product or competition that only shares the field does not "
     "count."
 )
+# SandBase passes each vendor's own field for the evidence through; its Gemini page shows `state`, which is rejected.
+EVIDENCE_FIELD = {"typesafe/jev-1.16": "state", "google/gemini-decision-2": "input"}
 RETRYABLE = {429, 500, 502, 503, 504}
 
 
@@ -59,10 +61,10 @@ def jobs(data):
     for model in JUDGES:
         for case in data["clusters"]:
             yield "cluster", case["id"], model, "/decisions", {
-                "model": model, "state": case["cluster_text"], "questions": criteria(case["questions"])}
+                "model": model, EVIDENCE_FIELD[model]: case["cluster_text"], "questions": criteria(case["questions"])}
             state = "\n".join([f"Topic subject: {case['topic']['subject']}", f"Topic matter: {case['topic']['matter']}", MATTER_RULE,
                                "Posts:", *(f"{n}. {text}" for n, text in enumerate(case["posts"], start=1))])
-            yield "posts", case["id"], model, "/decisions", {"model": model, "state": state, "questions": {
+            yield "posts", case["id"], model, "/decisions", {"model": model, EVIDENCE_FIELD[model]: state, "questions": {
                 f"post_{n}": {"type": "noul", "instructions": f"Post {n} counts as being about the topic's matter."}
                 for n in range(1, len(case["posts"]) + 1)}}
     for case in data["topics"]:

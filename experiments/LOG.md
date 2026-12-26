@@ -324,6 +324,10 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 
 6 run prod liền nhau: bài có topic ở cả hai run giữ đúng topic 89,6–93,5%; 6% lượt topic lớn mất hơn nửa số bài trong một run. Xem [REPORT](topic-run-stability/REPORT.md).
 
+## Chọn model chấm trên Sandbase (26/12/2026)
+
+- [decision-models](decision-models/REPORT.md): 60 cụm có nhãn. Jev 1.16 sai 3/57 cụm ở câu "một chuyện", Gemini Decision 2 sai 8 và từ chối 3 cụm, Gemma cũ sai 4. Chọn Jev; DeepSeek V4.1 Flash viết 10/10 JSON hợp lệ.
+
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
