@@ -64,7 +64,7 @@ Vẫn đúng khi tường đăng nhập cắt sớm. Phát lại 328 lượt cà
 | 8–20 bài/ngày | 123 | 94% |
 | Từ 20 bài/ngày | 79 | 82% |
 
-Không lượt nào có bài ghim làm sai số. Không cần sửa `scraper_shared`.
+Không lượt nào ở trên có bài ghim làm sai số, và 18 lượt probe với cửa sổ 168 giờ cũng không. Rủi ro còn lại: bài ghim 1–7 ngày tuổi khiến lượt cào trông như đã thấy đủ một ngày, nên số bài/ngày bị tính thấp. Chưa gặp nên chưa sửa `scraper_shared`.
 
 ## Tương tác bị sót bao nhiêu
 
