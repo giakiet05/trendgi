@@ -238,6 +238,20 @@ Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM,
 |---|---|---|---|
 | 05/12 | Solver `local` không chạy với rotate v2 từ 04/12: layout render 3.9-5.8 s, code cũ chỉ dò một lần (~1.5 s). Sửa: settle 10 s, tìm cả iframe, đo layout đã định vị, diagnostic DOM | 3 probe homeserver (profile prod, chờ tay = 0): 3/3 challenge tự giải, 11/11 target, 78 item; local 3/3 target. Unit 188/188 | [tiktok-captcha-settle](tiktok-captcha-settle/REPORT.md) |
 
+## Scraper News: chỉ gửi bài mới (26/12/2026)
+
+| Ngày | Thí nghiệm | Kết quả | Report |
+|---|---|---|---|
+| 26/12 | Nhớ bài đã gửi theo dấu vân tay tiêu đề và nội dung | Phát lại 32 lượt thật: 105.191 xuống 5.961 bài (bớt 94,3%). Chạy thật 10 báo: 3.295, rồi 8, rồi 5 bài | [news-send-new-only](news-send-new-only/REPORT.md) |
+
+## Hàng đợi cào: ngân sách YouTube và nhịp theo bài mới (plan v0.9.23 2.2)
+
+| Ngày | Thay đổi | Kết quả | Report |
+|---|---|---|---|
+| 26/12/2026 | Từ khóa nghỉ riêng khi bị 429, tối đa 90 lượt tìm YouTube/ngày, kênh im lặng 2–3 ngày/lần, rải hẹn sau lượt chạy tay | Mô phỏng 7 ngày trên bài thật: lượt cào kênh −12 đến −28%, giữ 100% bài kênh; YouTube 47 lượt tìm/ngày thay vì chạm trần 100, bài từ khóa 95,1% → 97,8%. Chưa chạy thật | [queue-budget](queue-budget/REPORT.md) |
+| 26/12/2026 | Facebook không đăng nhập: nhịp theo số bài nhìn thấy (2–48 giờ), tối đa 600 lượt/ngày | Mô phỏng 7 ngày, chung làn với Threads: bài sót 42,4% → 23,2%, lượt/ngày 430 → 541, Threads không đổi. Chưa chạy thật | [queue-budget mục 4](queue-budget/REPORT.md) |
+| 26/12/2026 | TikTok: tìm nguyên nhân captcha dày, thêm biến chỉnh lô, thời gian gom và quãng nghỉ ở server | Captcha theo đồng hồ: 0/1.148 mục bị hỏi trong 10 phút sau lần trước, 93/100 mục khi đã quá. Lô dưới 15 mục 18,7 captcha/100 mục, chạy một mạch 2,1. Kênh hỏng không còn làm cả lô nghỉ 5–10 phút. Chạy thật nghỉ 10 giây: không đạt, captcha/100 mục 6,9 xuống 5,2 nhưng 429 từ 3 lên 6 và mục/giờ 79 xuống 65. Scraper giữ bài khi gặp 429 cộng nghỉ 20 giây: đạt, mục/giờ 79 lên 135, captcha/100 mục 6,9 xuống 4,7 (170 mục). Khoảng tự chỉnh của server thu còn 20–30 giây | [tiktok-fewer-challenges](tiktok-fewer-challenges/REPORT.md) |
+
 ## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
 
 Chi tiết và phân tích đầy đủ: [seed-vs-keyword/REPORT.md](seed-vs-keyword/REPORT.md), script: [seed-vs-keyword/run_lab.py](seed-vs-keyword/run_lab.py). Chạy offline read-only trên 59 cửa sổ của `bt-66k-v09-valley-carve` (`30.970` bài qua lọc: `19.332` seed + `11.638` chỉ từ keyword, 35 query), dùng đúng thuật toán mặc định v0.9 (`valley_carve` + `merge_repeated_story_fragments` + SmartMatch, seed 42), không gọi LLM (42 tiêu chí gom cụm trên 14 nhãn).
@@ -331,6 +345,14 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
+
+## Scraper Threads: thời gian mỗi mục (26/12/2026)
+
+- 26/12: 84% thời gian là bảng tin For You chạy sau mỗi lô, nhưng nó cho 89% số bài và mỗi lượt chỉ lặp khoảng 10%, nên giãn nhịp là mất bài. Chờ theo thẻ bài và dừng sớm khi hết bài: chạy thật 9 lô, cùng kênh và từ khóa nhanh hơn 38% (95%: 31–44%), chưa thấy mất bài hay số tương tác. Bảng tin không nhanh hơn, nên cả Threads chỉ bớt khoảng 7%. [threads-crawl-time/REPORT.md](threads-crawl-time/REPORT.md)
+
+## Facebook không đăng nhập (26/12/2026)
+
+100 mục chạy thật với bản cũ: 516/517 bài đủ thích, bình luận, chia sẻ, nhưng mất 9,3% số bài do lỗi đọc response. Đã sửa: 10 kênh từng bị mất bài đọc được 78 bài thay vì 57. Thêm bước mở lại tối đa 50 bài đang tăng nhanh mỗi 24 giờ; mô phỏng cho tương tác ghi được tăng từ 44% lên 68%. Chưa chạy 24 giờ: [facebook-logged-out](facebook-logged-out/REPORT.md).
 
 ## Thí nghiệm trước v0.8
 

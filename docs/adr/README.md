@@ -60,3 +60,4 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0054](0054-documentation-site-starlight.md) | ADR-0054: Documentation site with Astro Starlight | Accepted |
 | [0055](0055-news-syndication-dampening-and-keyword-review-v3.md) | ADR-0055: News Syndication Dampening (Social Resonance Gate) and Keyword Review v3 | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0056](0056-topic-centred-pipeline.md) | ADR-0056: Topic-centred pipeline | Accepted |
+| [0057](0057-per-target-crawl-queue.md) | ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách | Proposed |

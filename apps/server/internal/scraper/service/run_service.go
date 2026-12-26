@@ -20,6 +20,7 @@ type RunRepository interface {
 	SaveProgress(context.Context, model.ScraperRun) (model.ScraperRun, error)
 	ListActive(context.Context) ([]model.ScraperRun, error)
 	List(context.Context, model.RunListOptions) (model.RunPage, error)
+	ListDays(context.Context, model.RunListOptions) (model.RunDayPage, error)
 }
 
 // RunConfigRepository supplies the current source configuration.
@@ -178,20 +179,60 @@ func (s *RunService) create(ctx context.Context, source model.Source, commandID 
 	if len(input.Targets) == 0 {
 		return model.ScraperRun{}, false, model.ErrNoActiveTargets
 	}
+	return s.start(ctx, model.ScraperRun{CommandID: commandID, Source: source, Trigger: trigger, ScheduledFor: scheduledFor,
+		TargetScope: scope, ConfigRevision: cfg.Revision, Input: input})
+}
+
+// CreateQueued starts one crawl-queue batch with exactly the given targets.
+//
+// Parameters:
+//   - source: scraper to run.
+//   - targets: seeds and keywords chosen by the queue.
+//   - tune: adjusts the effective runtime options of this batch only; nil keeps them.
+//
+// Returns the created run, or the same errors as CreateManual (ErrScraperRunAlreadyActive when the
+// source is busy).
+func (s *RunService) CreateQueued(ctx context.Context, source model.Source, targets []model.PollTarget, tune func(*model.RuntimeOverrides)) (model.ScraperRun, error) {
+	if len(targets) == 0 {
+		return model.ScraperRun{}, model.ErrNoActiveTargets
+	}
+	cfg, err := s.deps.Configs.FindBySource(ctx, source)
+	if err != nil {
+		return model.ScraperRun{}, err
+	}
+	if !cfg.IsEnabled {
+		return model.ScraperRun{}, model.ErrScraperDisabled
+	}
+	commandID, err := uuid.NewV7()
+	if err != nil {
+		return model.ScraperRun{}, fmt.Errorf("generate queued command ID: %w", err)
+	}
+	var options model.RuntimeOverrides
+	if effective := effectiveOptions(ctx, s.deps.Client, source, cfg.RuntimeOverrides); effective != nil {
+		options = *effective
+	}
+	if tune != nil {
+		tune(&options)
+	}
+	run, _, err := s.start(ctx, model.ScraperRun{CommandID: commandID.String(), Source: source, Trigger: model.TriggerScheduled,
+		TargetScope: model.RunTargetsAll, ConfigRevision: cfg.Revision, Queued: true, Input: model.PollInput{Targets: targets, Options: &options}})
+	return run, err
+}
+
+// start stores a run with frozen input and dispatches it unless the command was already stored.
+func (s *RunService) start(ctx context.Context, draft model.ScraperRun) (model.ScraperRun, bool, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return model.ScraperRun{}, false, fmt.Errorf("generate scraper run ID: %w", err)
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
-	run, created, err := s.deps.Runs.Create(ctx, model.ScraperRun{
-		ID: id.String(), CommandID: commandID, Source: source, Trigger: trigger, ScheduledFor: scheduledFor, TargetScope: scope,
-		Status: model.RunQueued, ConfigRevision: cfg.Revision, RequestedAt: now, UpdatedAt: now,
-		Revision: 1, Input: input, Counts: model.RunCounts{TargetsRequested: int64(len(input.Targets))},
-	})
+	draft.ID, draft.Status, draft.RequestedAt, draft.UpdatedAt, draft.Revision = id.String(), model.RunQueued, now, now, 1
+	draft.Counts = model.RunCounts{TargetsRequested: int64(len(draft.Input.Targets))}
+	run, created, err := s.deps.Runs.Create(ctx, draft)
 	if err != nil {
 		return model.ScraperRun{}, false, err
 	}
-	if run.Source != source || run.TargetScope.Effective() != scope {
+	if run.Source != draft.Source || run.TargetScope.Effective() != draft.TargetScope {
 		return model.ScraperRun{}, false, model.ErrIdempotencyKeyReused
 	}
 	if !created {
@@ -240,6 +281,14 @@ func (s *RunService) ListRuns(ctx context.Context, options model.RunListOptions)
 		return model.RunPage{}, err
 	}
 	return s.deps.Runs.List(ctx, options)
+}
+
+// ListRunDays validates filters and returns the history summed by local calendar day and source.
+func (s *RunService) ListRunDays(ctx context.Context, options model.RunListOptions) (model.RunDayPage, error) {
+	if err := model.ValidateRunListOptions(options); err != nil {
+		return model.RunDayPage{}, err
+	}
+	return s.deps.Runs.ListDays(ctx, options)
 }
 
 // Run reconciles persisted active runs immediately and on each tick until ctx
@@ -434,6 +483,7 @@ func (s *RunService) apply(ctx context.Context, run model.ScraperRun, snapshot m
 	}
 	if snapshot.Result != nil {
 		run.Counts, run.HealthStatus = snapshot.Result.RunCounts, &snapshot.Result.HealthStatus
+		run.TargetResults = snapshot.Result.Targets
 	}
 	if snapshot.Error != nil {
 		run.Error = &model.RunError{Code: "SCRAPER_EXECUTION_FAILED", Message: "The scraper could not finish the poll."}

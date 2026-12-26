@@ -77,7 +77,8 @@ class RuntimeOptions(BaseModel):
     target_delay_min_seconds: float | None = Field(default=None, ge=0, strict=True)
     target_delay_max_seconds: float | None = Field(default=None, ge=0, strict=True)
     worker_count: int | None = Field(default=None, gt=0, strict=True)
-    item_limit_per_feed: int | None = Field(default=None, gt=0, strict=True)
+    # Zero means no limit. It is also the scraper default, which the server sends back with every run.
+    item_limit_per_feed: int | None = Field(default=None, ge=0, strict=True)
     download_images: bool | None = Field(default=None, strict=True)
     fetch_transcript: bool | None = Field(default=None, strict=True)
     fetch_comments: bool | None = Field(default=None, strict=True)

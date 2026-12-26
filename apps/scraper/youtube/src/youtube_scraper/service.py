@@ -9,7 +9,7 @@ from contextvars import copy_context
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Any, Callable, Iterable, Protocol
 from uuid import uuid7
 
 from scraper_shared.api.commands import (
@@ -26,6 +26,7 @@ from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
+from scraper_shared.targets import TargetOutcomes
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
@@ -69,6 +70,7 @@ class PollResult:
     items_published: int
     output_dir: Path | None
     media_counts: dict[str, int] | None = None
+    targets: list[dict[str, Any]] | None = None
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -163,6 +165,7 @@ class YouTubeScraperService:
         events: dict[str, RawPostEvent] = {}
         failed = completed = 0
         completed_names: list[str] = []
+        outcomes = TargetOutcomes(names, keywords, settings.seed_limit)
         fatal: YouTubeError | None = None
         archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
@@ -240,6 +243,7 @@ class YouTubeScraperService:
                     for event in error.events:
                         validate_raw_post(event)
                         remember(event)
+                    outcomes.fail(name, error.code, error.events)
                     if not is_target_failure(error):
                         # Channels already running still finish and count; the error is raised once they have.
                         first_fatal = first_fatal or error
@@ -253,6 +257,7 @@ class YouTubeScraperService:
                 deadline.remaining()
                 completed += 1
                 completed_names.append(name)
+                outcomes.complete(name, found or [])
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
             if first_fatal is not None:
                 raise first_fatal
@@ -267,9 +272,10 @@ class YouTubeScraperService:
                     for event in error.events:
                         validate_raw_post(event)
                         remember(event)
+                    outcomes.fail(name, error.code, error.events)
                     if error.code == "RATE_LIMITED" and completed > 0:
-                        remaining_keywords = len(keyword_names) - kw_index
-                        failed += remaining_keywords
+                        # The remaining keywords stay NOT_ATTEMPTED.
+                        failed += 1
                         log_event(self._logger, logging.WARNING, "target_failed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events))
                         break
                     if not is_target_failure(error):
@@ -283,6 +289,7 @@ class YouTubeScraperService:
                 deadline.remaining()
                 completed += 1
                 completed_names.append(name)
+                outcomes.complete(name, found or [])
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.YOUTUBE, poll_id=poll_id, target_id=name, item_count=len(found or []))
         except PollCancelled:
             pool.shutdown(wait=True, cancel_futures=True)
@@ -292,7 +299,7 @@ class YouTubeScraperService:
             pool.shutdown(wait=True, cancel_futures=True)
             log_failure(error, source="youtube", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = len(names) - completed
+            failed = outcomes.failed
             log_event(self._logger, logging.ERROR, "collection_failed", source=Source.YOUTUBE, poll_id=poll_id, error_code=error.code)
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
@@ -311,7 +318,7 @@ class YouTubeScraperService:
             _write_jsonl(output_dir / "raw-youtube.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health,
-                                lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+                                lambda count: PollResult(poll_id, status, len(names), failed, count, output_dir, batches.counts.snapshot(), outcomes.snapshot()))
         acknowledged = result.items_published
         # Recorded only after delivery: a channel whose videos failed to publish keeps its full window.
         self._ledger.record([name for name in completed_names if name not in keywords], started_at)

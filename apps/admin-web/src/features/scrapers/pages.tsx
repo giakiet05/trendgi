@@ -20,6 +20,7 @@ import { RunButton } from './run-button';
 import { KeywordForm, SeedForm } from './target-forms';
 import { archiveRetentionRemaining, KeywordLifecycle, keywordTtlInfo, stopReasonNames } from './keyword-lifecycle';
 import { RunHistory } from './runs';
+import { crawlFilters, DisableMatching, SeedCrawlCells } from './seed-crawl';
 import { applyToEach, BulkBar, ConfirmDelete, useSelection, type BulkOutcome } from './bulk-actions';
 
 /** Show all configured sources while retaining explicit partial readiness failures. */
@@ -39,12 +40,13 @@ export function ScraperDetailPage() {
 function SourceDetail({ source }: { source: Source }) {
   const t = useT(), { mode } = usePreferences(), filters = useFilters(), summaries = useSummaries();
   const latestRun = summaries.data?.find(item => item.source === source)?.last_run;
+  const queue = summaries.data?.find(item => item.source === source)?.queue;
   const activeRun = latestRun && isActiveRun(latestRun.status) ? latestRun : null;
   const config = useQuery({ queryKey:['scraper',mode,source,'config'], queryFn:({signal}) => scraperApi(mode).config(source,signal) });
   const section = ['config','seeds','keywords','runs'].includes(filters.params.get('section') || '') ? filters.params.get('section')! : 'config';
   return <>
     <BackLink to="/admin/scrapers">All scrapers</BackLink>
-    <PageHeading title={sourceNames[source]} description="Changes apply only to commands submitted after saving." action={<RunButton key={`${mode}-${source}`} source={source} disabled={!config.data?.is_enabled || Boolean(activeRun)}/>}/>
+    <PageHeading title={sourceNames[source]} description="Changes apply only to commands submitted after saving." action={<RunButton key={`${mode}-${source}`} source={source} queue={queue} disabled={!config.data?.is_enabled || Boolean(activeRun)}/>}/>
     <nav className="source-navigation" aria-label={t('Select scraper')}>{sources.map(s => <Link className={s === source ? 'active' : ''} to={`/admin/scrapers/${s}`} key={s}><SourceBadge source={s}/></Link>)}</nav>
     <ErrorBox error={summaries.error}/>
     {activeRun && <Notice>{t('This source has an active run.')} <Link to={`/admin/scrapers/runs/${activeRun.id}`}>{t('Open active run to pause, resume or cancel')}</Link>.</Notice>}
@@ -55,7 +57,7 @@ function SourceDetail({ source }: { source: Source }) {
         <Tabs.Trigger value="keywords">{t('Keywords')}</Tabs.Trigger>
         <Tabs.Trigger value="runs">{t('Runs')}</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="config">{config.error instanceof ApiError && config.error.code === 'SCRAPER_NOT_FOUND' ? <Panel title="Not configured"><Notice>{t('This source has no config document in MongoDB. An operator must provision a document with the source as _id and run index bootstrap. The dashboard does not create default configurations.')}</Notice><Button variant="secondary" onClick={() => {void config.refetch();}}>{t('Check again')}</Button></Panel> : <QueryState query={config}>{config.data && <ConfigForm key={`${mode}-${source}`} config={config.data}/>}</QueryState>}</Tabs.Content>
+      <Tabs.Content value="config">{config.error instanceof ApiError && config.error.code === 'SCRAPER_NOT_FOUND' ? <Panel title="Not configured"><Notice>{t('This source has no config document in MongoDB. An operator must provision a document with the source as _id and run index bootstrap. The dashboard does not create default configurations.')}</Notice><Button variant="secondary" onClick={() => {void config.refetch();}}>{t('Check again')}</Button></Panel> : <QueryState query={config}>{config.data && !summaries.isPending && <ConfigForm key={`${mode}-${source}`} config={config.data}/>}</QueryState>}</Tabs.Content>
       <Tabs.Content value="seeds"><Targets source={source} kind="seeds" key={`${mode}-${source}-seeds`}/></Tabs.Content>
       <Tabs.Content value="keywords">{source === 'news' ? <Panel><Empty title="News does not support keywords" description="Use publisher seeds and RSS feeds to collect News content."/></Panel> : <KeywordsSection source={source} key={`${mode}-${source}-keywords`}/>}</Tabs.Content>
       <Tabs.Content value="runs"><RunHistory source={source}/></Tabs.Content>
@@ -141,7 +143,12 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
   const t = useT(), { mode } = usePreferences(), filters = useFilters(), client = useQueryClient();
   const [editing, setEditing] = useState<Seed | Keyword | 'new' | null>(null), [notice, setNotice] = useState('');
   const page = pageNumber(filters.params.get('page'));
+  // News reads feeds and has no per-seed crawl state.
+  const tracked = kind === 'seeds' && source !== 'news', summaries = useSummaries();
+  const queued = Boolean(summaries.data?.find(item => item.source === source)?.queue);
+  const crawl = tracked ? crawlFilters.find(option => option.value === filters.params.get('crawl'))?.value : undefined;
   const options = {
+    'filter[crawl]': crawl,
     'filter[is_active]': filters.params.get('active') || undefined,
     'filter[origin]': kind === 'keywords' ? filters.params.get('origin') || undefined : undefined,
     'filter[archived]': kind === 'keywords' ? 'false' : undefined,
@@ -179,18 +186,20 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
     onSuccess: archived => { void client.invalidateQueries({ queryKey: ['scraper', mode, source, 'keywords'] }); setNotice(t('Archived “{query}”.', { query: archived.query })); },
   });
 
-  return <Panel title={kind === 'seeds' ? 'Seed channels' : 'Keywords'} description={kind === 'seeds' ? 'Active channels are collected in every run.' : 'Active keywords are searched in every run. Expired keywords move to the Archive tab.'} action={<Button onClick={() => setEditing('new')}><Plus size={15}/>{t(kind === 'seeds' ? 'Add seed' : 'Add keyword')}</Button>}>
+  return <Panel title={kind === 'seeds' ? 'Seed channels' : 'Keywords'} description={kind === 'seeds' ? queued ? 'Active channels are crawled on their own due time; busy channels more often.' : 'Active channels are collected in every run.' : 'Active keywords are searched in every run. Expired keywords move to the Archive tab.'} action={<Button onClick={() => setEditing('new')}><Plus size={15}/>{t(kind === 'seeds' ? 'Add seed' : 'Add keyword')}</Button>}>
     <div className="filters">
       <Field label="Status"><select value={filters.params.get('active') || ''} onChange={e => filters.set('active', e.target.value)}><option value="">{t('All')}</option><option value="true">{t('Active')}</option><option value="false">{t('Inactive')}</option></select></Field>
+      {tracked && <Field label="Crawl result"><select value={crawl ?? ''} onChange={e => filters.set('crawl', e.target.value)}><option value="">{t('All')}</option>{crawlFilters.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select></Field>}
       {kind === 'keywords' && <Field label="Keyword origin"><select value={filters.params.get('origin') || ''} onChange={e => filters.set('origin', e.target.value)}><option value="">{t('All origins')}</option><option value="USER">{t('User')}</option><option value="TOPIC">{t('Topic')}</option></select></Field>}
       <Field label="Sort by"><select value={options.sort} onChange={e => filters.set('sort', e.target.value)}><option value={kind === 'seeds' ? 'display_name' : 'query'}>{t('Name A–Z')}</option><option value="-created_at">{t('Recently created')}</option><option value="-updated_at">{t('Recently updated')}</option></select></Field>
     </div>
     <ErrorBox error={toggle.error ?? archive.error ?? (deleting.length ? undefined : bulk.error ?? bulk.data?.error)}/>
     {notice && <Notice success>{notice}</Notice>}
+    {crawl && <DisableMatching key={crawl} source={source} filter={crawl} onDone={outcome => { refresh(); setNotice(t('Disabled {done} seeds.', { done: outcome.done }) + (outcome.failed ? ` ${t('{failed} failed.', { failed: outcome.failed })}` : '')); }}/>}
     <BulkBar count={selectedItems.length} busy={bulk.isPending} onClear={selection.clear}
       onAction={action => { setNotice(''); if (action === 'delete') { bulk.reset(); setDeleting(selectedItems); } else bulk.mutate({ action, targets: selectedItems }); }}/>
     <QueryState query={query}>{query.data && <>
-      {query.data.items.length ? <div className="table-wrap"><table className={kind === 'keywords' ? 'keywords-table' : undefined}>
+      {query.data.items.length ? <div className="table-wrap"><table className={`${kind}-table`}>
         <thead><tr>
           <th className="select-cell"><input type="checkbox" aria-label={t('Select all on this page')} checked={items.length > 0 && selectedItems.length === items.length}
             ref={element => { if (element) element.indeterminate = selectedItems.length > 0 && selectedItems.length < items.length; }}
@@ -199,7 +208,7 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
           <th>{t(kind === 'seeds' ? 'Target key' : 'Origin')}</th>
           <th>{t('Status')}</th>
           {kind === 'keywords' && <><th>{t('TTL')}</th><th>{t('Remaining')}</th></>}
-          <th>{t('Updated')}</th>
+          {tracked ? <><th>{t('Last crawl')}</th>{queued && <th>{t('Next crawl')}</th>}<th>{t('Posts per day')}</th></> : <th>{t('Updated')}</th>}
           <th><span className="sr-only">{t('Actions')}</span></th>
         </tr></thead>
         <tbody>{query.data.items.map(item => {
@@ -225,7 +234,7 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
               <td className="muted nowrap">{ttl.ttl}</td>
               <td className="muted nowrap" title={ttl.expiresAt ?? undefined}>{ttl.remaining}</td>
             </>}
-            <td className="muted nowrap"><Time value={item.updated_at}/></td>
+            {tracked && seed ? <SeedCrawlCells seed={seed} queued={queued}/> : <td className="muted nowrap"><Time value={item.updated_at}/></td>}
             <td><div className="row-actions">
               <Button variant="ghost" className="icon-button" title={t('Edit')} aria-label={`Edit ${label}`} onClick={() => setEditing(item)}><Pencil size={15}/></Button>
               <Button variant="secondary" className={item.is_active ? 'disable-target' : 'enable-target'} disabled={toggle.isPending} aria-label={`${item.is_active ? 'Disable' : 'Enable'} ${label}`} onClick={() => { setNotice(''); toggle.mutate(item); }}><Power size={15}/>{t(item.is_active ? 'Disable' : 'Enable')}</Button>

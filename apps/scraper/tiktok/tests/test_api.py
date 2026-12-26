@@ -175,7 +175,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         _code, snapshot = await request("GET", "/internal/polls/" + accepted["poll_id"])
         self.assertEqual((snapshot["state"], snapshot["error"]["code"]), ("FAILED", "SEARCH_RESULTS_UNVERIFIED"))
         self.assertEqual((snapshot["result"]["health_status"], snapshot["result"]["items_published"]), ("DEGRADED", 1))
-        self.assertEqual(snapshot["result"]["targets_failed"], 4)
+        self.assertEqual((snapshot["result"]["targets_failed"], snapshot["result"]["targets_not_attempted"]), (3, 1))
+        self.assertEqual(snapshot["result"]["targets"][0]["state"], "COMPLETED")
 
     async def test_repeated_manual_verification_resumes_or_preserves_partial_data(self) -> None:
         """Exercise real access/collector/service/worker behavior through both recovery outcomes."""

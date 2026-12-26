@@ -224,7 +224,7 @@ func validSnapshot(s model.PollSnapshot, source model.Source) bool {
 		if r.HealthStatus != "HEALTHY" && r.HealthStatus != "DEGRADED" && r.HealthStatus != "DOWN" {
 			return false
 		}
-		if r.TargetsRequested < 0 || r.TargetsFailed < 0 || r.TargetsFailed > r.TargetsRequested || r.ItemsPublished < 0 {
+		if r.TargetsRequested < 0 || r.TargetsFailed < 0 || r.TargetsNotAttempted < 0 || r.TargetsFailed+r.TargetsNotAttempted > r.TargetsRequested || r.ItemsPublished < 0 {
 			return false
 		}
 		if !validMediaCounts(r.MediaCounts) {

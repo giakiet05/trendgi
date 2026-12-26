@@ -12,16 +12,34 @@ export type TrendStatus = 'EMERGING' | 'RISING' | 'FALLING' | 'ENDED' | 'DISMISS
 
 /** Public schedule uses local wall-clock time; timestamps elsewhere remain UTC. */
 /** Scraper schedule; `target_scope` picks the target groups each scheduled run polls (missing = ALL, as older servers send). */
-export interface Schedule { is_enabled: boolean; timezone: string; anchor_time: string; interval_minutes: number; target_scope?: RunTargetScope }
+/** What starts a source's automatic runs: the crawl queue, or the schedule's daily times. */
+export type ScheduleMode = 'QUEUE' | 'SCHEDULE';
+/** `mode` is null until an admin chooses one; the server default then applies. */
+export interface Schedule { mode?: ScheduleMode | null; is_enabled: boolean; timezone: string; anchor_time: string; interval_minutes: number; target_scope?: RunTargetScope }
 export type RuntimeValues = Record<string, number | boolean>;
 export interface ScraperConfig { source: Source; is_enabled: boolean; schedule: Schedule; runtime_overrides: RuntimeValues | null; revision: number; created_at: string; updated_at: string }
 /** Safe startup defaults observed through the backend, not an active run snapshot. */
 export interface RuntimeConfig { source: Source; defaults: RuntimeValues; observed_at: string }
-export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; items_published: number }
-export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: 'MANUAL' | 'SCHEDULED'; scheduled_for?: string | null; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; paused_at?: string | null; paused_duration_ms?: number; counts: RunCounts; error: { code: string; message: string } | null; options?: RuntimeValues | null; targets?: { seeds: number; keywords: number } }
-export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null }
+export interface RunCounts { media_discovered?: number | null; media_stored?: number | null; media_failed?: number | null; media_bytes_stored?: number | null; items_media_incomplete?: number | null; targets_requested: number; targets_failed: number; targets_not_attempted?: number; rate_limit_pauses?: number; items_published: number }
+/** What started a scraper run: a person, a fixed time of the schedule, or a crawl queue batch. */
+export type RunTrigger = 'MANUAL' | 'SCHEDULED' | 'QUEUE';
+/** Display names of run triggers, matching the crawl mode names. */
+export const runTriggerNames: Record<RunTrigger, string> = { MANUAL: 'Manual', SCHEDULED: 'Fixed times', QUEUE: 'Continuous crawling' };
+export interface ScraperRun { control_revision?: number; control_action?: string; acknowledged_control_revision?: number; control_requested_at?: string | null; target_scope?: RunTargetScope; id: string; command_id: string; scraper_poll_id: string | null; source: Source; trigger: RunTrigger; scheduled_for?: string | null; status: RunStatus; health_status: Health | null; config_revision: number; requested_at: string; started_at: string | null; finished_at: string | null; paused_at?: string | null; paused_duration_ms?: number; counts: RunCounts; error: { code: string; message: string } | null; options?: RuntimeValues | null; targets?: { seeds: number; keywords: number } }
+/** Runs of one source requested on one local calendar day (`YYYY-MM-DD`, UTC+7), summed by the server. */
+export interface RunDay { day: string; source: Source; runs: number; active: number; completed: number; failed: number; cancelled: number; unknown: number; manual: number; scheduled: number; queued: number; targets_requested: number; targets_failed: number; targets_not_attempted: number; items_published: number; last_requested_at: string; duration_ms: number }
+/** Active targets of one kind in the crawl queue. */
+export interface QueueTargetCounts { active: number; due: number; crawled_last_day: number; failing: number }
+/** What the crawl queue is doing with one source (ADR-0057). */
+export interface QueueStatus { state: 'OFF' | 'STOPPED' | 'PAUSED' | 'RUNNING' | 'WAITING' | 'IDLE'; waiting_for: Source | null; paused_until: string | null; stopped_at: string | null; stop_reason: string | null; next_batch_at: string | null; seeds: QueueTargetCounts; keywords: QueueTargetCounts; target_delay_seconds: number | null; keywords_paused_until?: string | null; search_budget?: { used: number; limit: number; reset_at: string | null } | null }
+/** `queue` is null for sources that run on their schedule; for queued sources `next_run_at` is the next batch. */
+export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null; queue?: QueueStatus | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
-export interface Seed { id: string; source: Source; target_key: string; display_name: string; url?: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
+/** What the crawl queue remembers about one seed. */
+export interface SeedCrawl { last_attempt_at: string | null; last_success_at: string | null; next_due_at: string; interval_hours: number; posts_per_day: number | null; latest_published_at: string | null; consecutive_failures: number; last_error: string | null; dormant: boolean }
+/** Seeds selected by their crawls: the last one failed, no post was ever seen, or none for two weeks. */
+export type SeedCrawlFilter = 'FAILING' | 'SILENT' | 'DORMANT';
+export interface Seed { crawl?: SeedCrawl | null; id: string; source: Source; target_key: string; display_name: string; url?: string; is_active: boolean; channel_config: ChannelConfig | null; created_at: string; updated_at: string }
 /** Why the expiry sweep or an admin stopped or flagged a keyword (ADR-0033, plan v0.9 3.13). */
 export type KeywordStopReason = 'TTL' | 'TOPIC_INACTIVE' | 'EMPTY_CRAWLS' | 'REPLACED' | 'MANUAL' | 'ARCHIVED';
 /** Who supplied a keyword; `topic_name` is the topic's name at approval, or its current name for keywords approved before v0.9. */

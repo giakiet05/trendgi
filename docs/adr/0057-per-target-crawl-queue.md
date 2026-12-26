@@ -1,0 +1,40 @@
+# ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách
+
+- Status: Proposed (đã code, chưa chạy thử với nền tảng thật)
+- Date: 2026-12-24
+- Related: ADR-0007, ADR-0014, `docs/v0.9.22-plan.md` mục 2.5 và 2.6
+
+## Context
+
+Mỗi 6 giờ, một run cào toàn bộ target của một nguồn. Seed ít bài cũng bị cào 4 lần/ngày, scraper chết thì mất phần còn lại của poll, và máy rảnh phần lớn thời gian. Mục tiêu là tiến tới 1000 seed mỗi nguồn trên cùng phần cứng.
+
+## Options
+
+- **A. Giữ lịch, tăng số scraper hoặc account:** không đủ RAM trên `homeserver`, và thêm account để né giới hạn làm tăng rủi ro bị khóa.
+- **B. Scraper tự giữ hàng đợi:** phải nhân logic cho từng nguồn, và server mất quyền điều phối (ADR-0007).
+- **C. Server giữ hàng đợi, giao từng lô nhỏ qua API poll sẵn có (chọn).**
+
+## Decision
+
+- Mỗi target có một bản ghi `scraper_crawl_states` với giờ hẹn riêng. Server giao lô tối đa 25 target thành một run thường, nên log, pause, cancel và luật hết hạn từ khóa giữ nguyên.
+- Scraper báo kết quả từng target. Nhịp của seed tính từ số bài **đăng trong 24 giờ trước lúc cào**, là số bài mỗi ngày của seed. Lần cào bị cắt sớm thì suy ra từ khoảng thời gian thấy được. Số này không phụ thuộc lần cào trước cách bao lâu và không cần chờ pipeline.
+- TikTok một làn. Facebook và Threads chung một làn, thay phiên nhau. YouTube không dùng trình duyệt nên đứng riêng. News giữ lịch.
+- Run lỗi thì nguồn nghỉ, thời gian nghỉ tăng gấp đôi mỗi lần. Riêng TikTok còn tự chỉnh khoảng nghỉ giữa hai target.
+- Bật theo nguồn bằng `SCRAPER_QUEUE_SOURCES`, mặc định tắt. Bỏ biến này là quay về lịch cũ, không cần sửa dữ liệu.
+
+## Consequences
+
+- Tốt: seed đăng nhiều được cào dày hơn, scraper chết chỉ mất một lô, thêm seed không cần đổi lịch.
+- Đánh đổi: nhiều run nhỏ hơn trên trang admin; giờ neo và chu kỳ trong lịch bị bỏ qua với nguồn dùng hàng đợi, chỉ còn công tắc bật/tắt có tác dụng.
+- Bổ sung 25/12/2026: giữ cả hai cách chạy. Admin chọn cho từng nguồn bằng `schedule.mode`; `SCRAPER_QUEUE_SOURCES` chỉ còn là giá trị mặc định. Mỗi nguồn dùng một cách tại một thời điểm, và hai cách dùng chung làn trình duyệt.
+- Bổ sung 26/12/2026 (`experiments/queue-budget/REPORT.md`):
+  - **Từ khóa nghỉ riêng.** Nền tảng chỉ chặn tìm kiếm thì từ khóa của nguồn đó nghỉ, seed vẫn chạy. Mã lỗi cần chủ tài khoản xử lý vẫn dừng cả nguồn.
+  - **YouTube tối đa 90 lượt `search.list` mỗi ngày**, ngày bắt đầu lúc nửa đêm giờ Los Angeles. Đếm từ các run đã lưu, không dùng bộ đếm riêng, nên tính cả lượt chạy tay và không lệch khi server khởi động lại. Mỗi từ khóa một trang, không thử lại khi bị 429, vì vậy một từ khóa đúng bằng một lượt. Không xoay API key giữa nhiều project: chính sách YouTube cấm.
+  - **Nhịp từ khóa YouTube** là nhịp thưa nhất (6 giờ đến 3 ngày) mà dự kiến không quá 15 video mới. Từ khóa mới hoặc nóng thì tối đa 1 ngày.
+  - **Seed im lặng** 3 ngày thì 2 ngày một lần, 7 ngày thì 3 ngày một lần. Bỏ luật ép seed mới cào mỗi ngày trong tuần đầu.
+  - **Lượt chạy tay trên 25 target** được rải giờ hẹn từ 0,5 đến 1,5 lần nhịp.
+  - **Facebook theo số bài nhìn thấy.** Không đăng nhập, một lượt chỉ thấy 6–9 bài, nên seed còn đăng bài được cào lại sau 60% thời gian các bài đó bị thay hết, từ 2 đến 48 giờ.
+  - **Facebook tối đa 600 target mỗi ngày**, tính cả lượt chạy tay (`facebookTargetsPerDay`), vì cả hệ thống dùng một IP. Mỗi lô phải chờ đủ phần thời gian của nó trong ngày rồi lô sau mới chạy; mốc chờ lưu ở `next_batch_at`. Bật thêm seed thì phải xem lại con số này.
+  - **Facebook bị chặn thì chậm lại, không tắt hẳn.** Nghỉ 45 phút, tăng gấp đôi tới tối đa 6 giờ rồi tự chạy lại. Khoảng cách giữa các lô cũng gấp đôi (tối đa 4 lần, tức còn khoảng 150 target mỗi ngày), mỗi lô sạch giảm 10%. Không áp dụng luật ba lô bị chặn thì dừng chờ admin, vì không có tài khoản nào để mất. Facebook từ chối ở một từ khóa cũng tính cho cả nguồn, vì từ khóa tìm qua DuckDuckGo.
+  - **Seed xếp theo số lần nhịp đã trễ** thay vì số giờ trễ, để khi thiếu lượt thì seed thưa nhường seed dày.
+- Hạn chế: chỉ một server được chạy hàng đợi. Unique index một run mỗi nguồn vẫn chặn được cào trùng, nhưng hai server có thể mở hai trình duyệt trong cùng làn.
