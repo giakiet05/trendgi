@@ -80,7 +80,7 @@ Hiến tạng hết hẳn. **Mr Pips vẫn mất 8 trên 13**, nên vẫn cần 
 Các số dưới đây xem sau khi chấm, chỉ để đọc kết quả.
 
 - **10 lần lấy lại đến từ 7 chuyện**, trong đó một chuyện góp 4 lần (nhân viên gác chắn cứu người). Prod không mất lại cụm đúng nào. Bộ 66k ở nửa B mất 1 trên 148 (iPhone Duo 48 còn 47).
-- **Không chỉ do ca sát ngưỡng.** Bốn ca của chuyện gác chắn từ 0,16-0,25 lên 0,71-0,80. Nhưng 4 ca khác trong 10 vốn đã ở 0,62-0,69, nên có thể hỏi lại câu cũ cũng qua được. Mỗi câu chỉ hỏi một lần, dao động chưa đo.
+- **Không chỉ do ca sát ngưỡng.** Bốn ca của chuyện gác chắn từ 0,16-0,25 lên 0,71-0,80. Nhưng 5 ca khác trong 10 vốn đã ở 0,62-0,69, nên có thể hỏi lại câu cũ cũng qua được. Mỗi câu chỉ hỏi một lần, dao động chưa đo.
 - **Vẫn còn mất so với Gemma.** Ước cho cả chuỗi từ nửa B: câu cũ mất 18%, câu mới mất 12%. Mẫu nhỏ nên con số này thô.
 - **Nối sai:** 18 cụm sai chuyện của prod ở nửa B đều không được nối, cao nhất 0,55. 529 lượt so với topic của chuyện khác cao nhất 0,29. Cả 8 lần sai của câu cũ và 6 lần sai của câu mới đều là chuyện Binance ở bộ 66k. Biên an toàn có hẹp lại: cụm sai chuyện của prod được cho điểm cao hơn trước (trung bình 0,18 lên 0,33, cao nhất 0,44 lên 0,55).
 - **Phép thử 3 yếu:** chỉ 7 trên 19 cụm mới có nhãn khác chuyện với topic cũ gần nhất. Hai trong các cụm trùng được nối sớm vào đúng Đại hội Thể thao, là điều tốt.
