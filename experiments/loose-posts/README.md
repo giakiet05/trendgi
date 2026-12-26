@@ -65,3 +65,26 @@ Tiêu chí lật **không phân biệt được A4, A1 hay giữ như cũ**: vì
 - Trạng thái "đạt" ở các lần soát "chưa biết".
 
 Ba điểm này chỉ đợt backtest cuối mới trả lời được.
+
+## Chạy lại
+
+Script xuất data chạy trong container processor và chỉ đọc Mongo. File xuất không có nội dung bài nhưng có ID kênh, nên `$OUT` phải là thư mục ngoài repo.
+
+```bash
+docker exec -i overhaul-processor-1 python - overhaul3-prod < experiments/loose-posts/export_runs.py > "$OUT/prod.jsonl.gz"
+docker exec -i overhaul-processor-1 python - overhaul3-regroup --items < experiments/loose-posts/export_runs.py > "$OUT/66k.jsonl.gz"
+```
+
+Phần còn lại chạy trong một container tạm từ image của lab, dùng code pipeline của repo:
+
+```bash
+docker run --rm --network none -v "$PWD:/repo:ro" -v "$OUT:/data" -v "$PWD/experiments/loose-posts/results:/results" \
+  -e PYTHONPATH=/repo/apps/processor/src -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python overhaul-processor:latest \
+  /repo/experiments/loose-posts/analyze.py /data/prod.jsonl.gz /data/66k.jsonl.gz \
+  --reading /repo/experiments/pipeline-overhaul/results/overhaul3-prod-reading.json \
+  --labels /repo/experiments/ground-truth/sets/benchmark-66k-v2 --output /results
+```
+
+Test: cùng lệnh `docker run` trên, thay phần sau tên image bằng `-m unittest discover -s /repo/experiments/loose-posts`.
+
+`diagnose.py` được viết **sau khi** thấy kết quả lần đầu, chỉ để giải thích, không dùng để chọn. Cùng lúc đó sửa một lỗi ghép trend: trend đã bị gộp từng bị tính là một mảnh của trend sống sót.
