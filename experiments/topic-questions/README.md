@@ -1,6 +1,6 @@
 # Thử gói B (topic trùng) và gói C (cụm lẫn) bằng Jev 1.16
 
-Bước 7a của [plan v0.9.24](../../docs/v0.9.24-plan.md): dựng bộ thử, nhãn, script và tiêu chí. **Chưa gọi model lần nào.** Lần gọi thật (7b) ước tính 0,25 USD, chờ Kiệt duyệt. Trước khi gọi phải chốt hai điểm ở mục "Hai điểm phải chốt".
+Bước 7a của [plan v0.9.24](../../docs/v0.9.24-plan.md): dựng bộ thử, nhãn, script và tiêu chí. **Chưa gọi model lần nào.** Lần gọi thật (7b) ước tính 0,25 USD, chờ Kiệt duyệt. Tiêu chí giữ nguyên, xem mục "Hai điểm phải chốt".
 
 Tiêu chí ở mục "Tiêu chí đạt" viết ngày 27/12/2026, trước khi gán nhãn và trước khi có câu trả lời nào của Jev. Không đổi sau đó.
 
@@ -136,6 +136,8 @@ Tiêu chí đã viết trước nên không tự sửa. Hai điểm dưới đâ
 
 1. **Điều "cả gói C" không thể đạt, dù model đúng hết.** Mười một trend được gọi là "lẫn" theo cách đọc 14 bài trong 24 giờ, gồm cả bài lẻ. Bước soát thì đọc bài trong cụm của cả 7 ngày. Đọc theo kiểu đó thì ở run mở trend, cả mười trend có bài để đọc đều đúng chuyện hơn nửa. Đề xuất: bỏ điều này khỏi phần quyết định, báo kèm số liệu, và đo số trend lẫn ở đợt backtest.
 2. **Điều 2 của C1 (mất tối đa 5% cụm đúng) tính trên mẫu hay trên cả chuỗi?** Mẫu lấy hết 82 cụm nối thoáng nhưng chỉ lấy 90 trên 1.202 cụm còn lại, nên tỉ lệ mất trên mẫu bị thổi lên. Với đáp án cũ của Gemma: mất 16 trên 118 cụm, tức 13,6% trên mẫu, nhưng ước cho cả chuỗi chỉ 1,4%. Script báo cả hai. Khi chưa chốt thì dùng số trên mẫu, là số khắt khe hơn. Đề xuất: dùng số của cả chuỗi.
+
+**Đã chốt 27/12/2026, trước câu trả lời đầu tiên của Jev: giữ nguyên tiêu chí.** Điều "cả gói C" vẫn tính và báo là không đạt được bằng cách thử này. Điều 2 của C1 dùng số trên mẫu, báo kèm số ước cho cả chuỗi. Báo cáo so ba mức: Gemma với câu cũ (đã lưu), Jev với câu cũ, Jev với câu và luật mới.
 
 ## Phát hiện khi dựng bộ thử
 

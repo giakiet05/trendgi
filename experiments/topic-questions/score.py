@@ -299,7 +299,11 @@ def score_clusters(cases, labels, answers):
 
 
 def score_matter(cases, labels, answers):
-    """Score the second half of package C: the topics call 5 clears, with the old and the new question."""
+    """Score the second half of package C: the topics call 5 clears, with the old and the new question.
+
+    `gemma_old` is what the stored series decided. It read the loose posts too, so it only roughly separates the model
+    from the question.
+    """
 
     rows, posts, unanswered = [], collections.Counter(), 0
     for case in cases["topics"]:
@@ -311,7 +315,7 @@ def score_matter(cases, labels, answers):
             unanswered += 1
             continue
         posts.update((mark, value >= rules.POST_THRESHOLD) for mark, value in zip(marks, new) if mark is not None)
-        rows.append((case["series"], rules.truth_of(marks), rules.matter_old(old) == KEPT, rules.matter_new(new)[0] == KEPT))
+        rows.append((case["series"], rules.truth_of(marks), rules.matter_old(old) == KEPT, rules.matter_new(new)[0] == KEPT, case["gemma_outcome"] == KEPT))
 
     def counts(chosen):
         """Count the mistakes of both questions among some rows."""
@@ -319,7 +323,8 @@ def score_matter(cases, labels, answers):
         true, false = [row for row in chosen if row[1] is True], [row for row in chosen if row[1] is False]
         return {"true": len(true), "false": len(false), "unclear": len(chosen) - len(true) - len(false),
                 "cleared_wrongly": {"old": sum(row[2] for row in false), "new": sum(row[3] for row in false)},
-                "missed": {"old": sum(not row[2] for row in true), "new": sum(not row[3] for row in true)}}
+                "missed": {"old": sum(not row[2] for row in true), "new": sum(not row[3] for row in true)},
+                "gemma_old": {"cleared_wrongly": sum(row[4] for row in false), "missed": sum(not row[4] for row in true)}}
 
     every = counts(rows)
     wrong, missed = every["cleared_wrongly"], every["missed"]
