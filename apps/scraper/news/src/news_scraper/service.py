@@ -34,6 +34,7 @@ from trend_contracts import (
 
 from news_scraper.collector import FeedResult, collect_publisher, discover_feed_urls
 from news_scraper.config import PublisherSeed, ScraperSettings
+from news_scraper.ledger import ArticleLedger
 
 
 class EventPublisher(Protocol):
@@ -167,8 +168,12 @@ class NewsScraperService:
         logger: logging.Logger,
         clock: Callable[[], datetime] = _utc_now,
         id_factory: Callable[[], str] = _new_id,
+        ledger: ArticleLedger | None = None,
     ) -> None:
-        """Bind validated configuration and replaceable external boundaries."""
+        """Bind validated configuration and replaceable external boundaries.
+
+        Without a `ledger`, published articles are remembered only while this service lives.
+        """
 
         self._settings = settings
         self._seeds = seeds
@@ -176,6 +181,7 @@ class NewsScraperService:
         self._logger = logger
         self._clock = clock
         self._id_factory = id_factory
+        self._ledger = ledger or ArticleLedger()
 
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
@@ -214,8 +220,9 @@ class NewsScraperService:
         poll_id = poll_id or self._id_factory()
         # RSS feeds keep weeks of articles; Processing only reads the last cluster window, so older items
         # are not republished every poll. Items without a parseable date are kept.
-        cutoff = published_cutoff(settings.max_age_hours, self._clock())
-        skipped_old = 0
+        started_at = self._clock()
+        cutoff = published_cutoff(settings.max_age_hours, started_at)
+        skipped_old = skipped_unchanged = 0
         log_event(self._logger, logging.INFO, "poll_started", source="news", poll_id=poll_id)
         seen: set[str] = set()
         publishers_failed = feeds_discovered = feeds_collected = feed_failures = item_occurrences = 0
@@ -235,16 +242,18 @@ class NewsScraperService:
                 progress({"items_published": acknowledged})
 
         def publish_feed(feed: FeedResult) -> None:
-            """Publish first-seen canonical URLs immediately and retain no feed content afterward.
+            """Publish new or edited canonical URLs immediately and retain no feed content afterward.
 
             The earliest completed feed wins discovery metadata. Validation,
             delivery and diagnostic write failures stop the run with confirmed
-            counters; ambiguous delivery is never retried inside this run.
+            counters; ambiguous delivery is never retried inside this run. Such a batch stays out of the
+            ledger, so the next run publishes all of it again.
             """
-            nonlocal acknowledged, feeds_collected, item_occurrences, skipped_old
+            nonlocal acknowledged, feeds_collected, item_occurrences, skipped_old, skipped_unchanged
             feeds_collected += 1
             item_occurrences += len(feed.events)
             records: list[RawPostEvent] = []
+            unchanged: list[RawPostEvent] = []
             try:
                 for event in feed.events:
                     if is_older(event.get("published_at"), cutoff):
@@ -254,12 +263,14 @@ class NewsScraperService:
                     identity = event["external_id"]
                     if identity not in seen:
                         seen.add(identity)
-                        records.append(event)
+                        (unchanged if self._ledger.is_published(event) else records).append(event)
             except ValueError as error:
                 log_failure(error, source="news", stage="parse", poll_id=poll_id, target_id=feed.url, error_code="INVALID_EVENT")
                 failure = PollExecutionError("News feed events failed validation.")
                 failure.code, failure.outcome = "INVALID_EVENT", outcome(acknowledged)
                 raise failure from error
+            skipped_unchanged += len(unchanged)
+            self._ledger.record(unchanged, started_at, aged_by_publication=cutoff is not None)
             if not records:
                 notify()
                 return
@@ -272,6 +283,7 @@ class NewsScraperService:
                 failure = PollExecutionError("Kafka could not confirm all News feed items.")
                 failure.code, failure.outcome = "PUBLISH_FAILED", outcome(acknowledged)
                 raise failure from error
+            self._ledger.record(records, started_at, aged_by_publication=cutoff is not None)
             notify()
             if output_dir is not None:
                 try:
@@ -284,26 +296,30 @@ class NewsScraperService:
             log_event(self._logger, logging.INFO, "feed_published", source="news", poll_id=poll_id,
                       target_id=feed.url, item_count=len(records))
 
-        for name in selected_names:
-            checkpoint()
-            seed = seeds[name]
-            try:
-                with failure_scope("news", "discovery", poll_id=poll_id, target_id=name, timeout_seconds=settings.http_timeout_seconds):
-                    feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
-            except (OSError, ValueError, ElementTree.ParseError) as error:
-                publishers_failed += 1
-                log_event(self._logger, logging.ERROR, "publisher_failed", source="news", poll_id=poll_id,
-                          target_id=name, error_code=type(error).__name__)
-                continue
-            feeds_discovered += len(feed_urls)
-            checkpoint()
-            with failure_scope("news", "collection", poll_id=poll_id, target_id=name):
-                result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
-                                           settings.workers, self._logger, poll_id, on_feed=publish_feed)
-            feed_failures += result.feed_failures
-            checkpoint()
-            if result.feeds_collected == 0:
-                publishers_failed += 1
+        try:
+            for name in selected_names:
+                checkpoint()
+                seed = seeds[name]
+                try:
+                    with failure_scope("news", "discovery", poll_id=poll_id, target_id=name, timeout_seconds=settings.http_timeout_seconds):
+                        feed_urls = discover_feed_urls(seed, settings.http_timeout_seconds)
+                except (OSError, ValueError, ElementTree.ParseError) as error:
+                    publishers_failed += 1
+                    log_event(self._logger, logging.ERROR, "publisher_failed", source="news", poll_id=poll_id,
+                              target_id=name, error_code=type(error).__name__)
+                    continue
+                feeds_discovered += len(feed_urls)
+                checkpoint()
+                with failure_scope("news", "collection", poll_id=poll_id, target_id=name):
+                    result = collect_publisher(seed, feed_urls, settings.limit_per_feed, settings.http_timeout_seconds,
+                                               settings.workers, self._logger, poll_id, on_feed=publish_feed)
+                feed_failures += result.feed_failures
+                checkpoint()
+                if result.feeds_collected == 0:
+                    publishers_failed += 1
+        finally:
+            # Also after a failure or cancellation: articles Kafka already confirmed must not be sent again.
+            self._ledger.save(started_at, settings.max_age_hours)
 
         checkpoint()
         status = classify_poll_health(
@@ -336,6 +352,8 @@ class NewsScraperService:
         result = outcome(acknowledged, status)
         if skipped_old:
             log_event(self._logger, logging.INFO, "old_items_skipped", source="news", poll_id=poll_id, item_count=skipped_old)
+        if skipped_unchanged:
+            log_event(self._logger, logging.INFO, "unchanged_items_skipped", source="news", poll_id=poll_id, item_count=skipped_unchanged)
         items_published = result.items_published
         log_event(
             self._logger,

@@ -13,6 +13,7 @@ from scraper_shared.outcomes import PollExecutionError
 from trend_contracts import HealthStatus, Source
 
 from news_scraper.config import load_seeds, load_settings
+from news_scraper.ledger import ArticleLedger
 from news_scraper.service import NewsScraperService
 
 
@@ -47,7 +48,8 @@ def main() -> int:
                 delivery_timeout_seconds=settings.kafka_delivery_timeout_seconds,
             )
         )
-        result = NewsScraperService(settings, seeds, publisher, logger).run_poll(args.publisher, args.output_dir)
+        service = NewsScraperService(settings, seeds, publisher, logger, ledger=ArticleLedger(settings.ledger_path))
+        result = service.run_poll(args.publisher, args.output_dir)
         return 0 if result.status is HealthStatus.HEALTHY else 1
     except (OSError, ValueError, PublishError, PollExecutionError) as error:
         log_event(
