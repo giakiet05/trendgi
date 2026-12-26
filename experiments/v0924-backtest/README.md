@@ -20,10 +20,12 @@
 |---|---|---:|---|
 | 1 | Trend lẫn chuyện, prod | 11 | Tối đa 8 |
 | 2 | Topic thừa, prod | 10 | Tối đa 5 |
-| 3 | Kỳ vọng đạt, 66k | 57/70 | Không thấp hơn mức dao động do seed |
-| 4 | Sự kiện lớn có trend, 66k | 11/12 | Không thấp hơn mức dao động do seed |
+| 3 | Kỳ vọng đạt, 66k | 57/70 | Từ 52/70 |
+| 4 | Sự kiện lớn có trend, 66k | 11/12 | Từ 10/12 |
 
-Mức dao động lấy từ `experiments/seed-variance/REPORT.md`. Hụt thì ghi vào hạn chế, không chỉnh rồi chạy lại.
+Hai mức của bộ 66k là mốc cũ trừ mức dao động do seed: khoảng 5/70 cho cả chuỗi (quy đổi thô) và 1 sự kiện lớn, theo [báo cáo đo seed](../seed-variance/REPORT.md). Hụt thì ghi vào hạn chế, không chỉnh rồi chạy lại.
+
+France unrest, Halloween, iPhone Duo và hiến tạng gom cụm ổn định ở mọi seed, nên chuyện nào trong bốn chuyện này rớt là dấu hiệu thật, dù tổng điểm vẫn đạt.
 
 **Báo kèm, không có ngưỡng:** số trend sạch ở prod (mốc 34), chuyện sạch ở chuỗi cũ mà chuỗi mới không có trend, ARI và trend sai ở 66k, số topic của hai chuyện hiến tạng và Mr Pips, tiền LLM, thời gian mỗi run. Số trend sạch quan trọng: bớt trend lẫn bằng cách bớt mọi trend thì không phải là tốt hơn.
 
