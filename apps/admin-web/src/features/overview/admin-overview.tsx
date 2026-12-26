@@ -8,7 +8,7 @@ import { fetchAnalytics } from '../../data/analytics-api';
 import { scheduleApi, describeSchedule } from '../../data/schedule-api';
 import { fetchOverview, localDay, type DayPosts, type Overview, type OverviewRun } from '../../data/overview-api';
 import { useNow } from '../../data/live-events';
-import { isActiveRun, pipelineKindNames, sourceNames, sources, type IngestSchedule, type PipelineSummary, type ScraperSummary, type Source } from '../../data/contracts';
+import { isActiveRun, pipelineKindNames, sourceNames, sources, type IngestSchedule, type PipelineSummary, type ScraperSummary, type Source, runTriggerNames, type RunTrigger } from '../../data/contracts';
 import { Badge, PageHeading, Panel, QueryState, SourceBadge, Time, toneOf, type Tone } from '../../components/ui';
 import { palette } from '../../components/charts';
 import { ScraperCards, sourceHealth } from '../scrapers/tiles';
@@ -190,7 +190,7 @@ function RecentRuns({ runs }: { runs: OverviewRun[] }) {
   return <Panel title="Recent runs" description="Scraper and processing runs together, newest first.">
     <div className="table-wrap"><table><thead><tr><th>{t('What')}</th><th>{t('Run')}</th><th>{t('Status')}</th><th className="numeric">{t('Output')}</th><th className="numeric">{t('Duration')}</th><th>{t('When')}</th></tr></thead><tbody>
       {runs.slice(0, 8).map(run => <tr key={run.id}>
-        <td>{run.type === 'scraper' && run.source ? <SourceBadge source={run.source}/> : <strong>{t('Processing')}</strong>}<small className="block muted">{run.type === 'pipeline' ? `${t(pipelineKindNames[run.kind as keyof typeof pipelineKindNames] ?? run.kind)} · ` : ''}{t(run.trigger.toLowerCase())}</small></td>
+        <td>{run.type === 'scraper' && run.source ? <SourceBadge source={run.source}/> : <strong>{t('Processing')}</strong>}<small className="block muted">{run.type === 'pipeline' ? `${t(pipelineKindNames[run.kind as keyof typeof pipelineKindNames] ?? run.kind)} · ` : ''}{t(run.type === 'scraper' ? runTriggerNames[run.trigger as RunTrigger] ?? run.trigger : run.trigger.toLowerCase())}</small></td>
         <td><Link className="record-title mono" to={run.type === 'scraper' ? `/admin/scrapers/runs/${run.id}` : `/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link></td>
         <td><Badge value={run.status}/></td>
         <td className="numeric">{run.type === 'scraper' ? `${number(run.posts ?? 0)} ${t('posts')}` : run.failed_step ? t(stepLabel(run.failed_step)) : '—'}</td>

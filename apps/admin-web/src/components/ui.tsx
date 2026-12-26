@@ -43,12 +43,15 @@ export function Badge({ value, children }: { value?: string | null; children?: R
   return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? t(statusNames[value] || value) : t('Not available'))}</span>;
 }
 
-/** Relative time ("2 h ago") with the absolute UTC+7 timestamp on hover and for assistive technology. */
+/** Relative time ("2 h ago", or "in 5 min" for a future instant) with the absolute UTC+7 timestamp on hover and for assistive technology. */
 export function Time({ value, empty = '—' }: { value: string | null | undefined; empty?: string }) {
   const t = useT();
   if (!value || Number.isNaN(Date.parse(value))) return <span className="muted">{t(empty)}</span>;
-  const rel = ago(value);
-  const localized = rel === 'just now' ? t('just now')
+  const rel = ago(value), minutesAhead = Math.round((Date.parse(value) - Date.now()) / 60_000);
+  const localized = minutesAhead >= 1440 ? date(value)
+    : minutesAhead >= 60 ? t('in {n} h', { n: Math.floor(minutesAhead / 60) })
+    : minutesAhead >= 1 ? t('in {n} min', { n: minutesAhead })
+    : rel === 'just now' ? t('just now')
     : rel.endsWith(' min ago') ? t('{n} min ago', { n: rel.replace(' min ago', '') })
     : rel.endsWith(' h ago') ? t('{n} h ago', { n: rel.replace(' h ago', '') })
     : / days? ago$/.test(rel) ? t('{n} days ago', { n: rel.replace(/ days? ago$/, '') })

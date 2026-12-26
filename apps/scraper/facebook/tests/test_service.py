@@ -4,6 +4,7 @@ import json
 import logging
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 from uuid import uuid7
@@ -28,7 +29,7 @@ from trend_contracts import HealthStatus
 SETTINGS = ScraperSettings(
     target_delay_min_seconds=0, target_delay_max_seconds=0,
     keyword_delay_min_seconds=0, keyword_delay_max_seconds=0,
-    batch_cooldown_every=0,
+    batch_cooldown_every=0, block_media=False,
 )
 LOGGER = logging.getLogger("test.facebook")
 LOGGER.addHandler(logging.NullHandler())
@@ -273,9 +274,24 @@ class ServiceTests(unittest.TestCase):
                 service.run_poll()
         self.assertEqual(calls, ["thanhnien"])
         self.assertEqual(caught.exception.outcome.status, HealthStatus.DEGRADED)
-        self.assertEqual(caught.exception.outcome.targets_failed, 3)
+        self.assertEqual(caught.exception.outcome.targets_failed, 1)
+        self.assertEqual([(row["key"], row["state"], row["error_code"], row["item_count"]) for row in caught.exception.outcome.targets],
+                         [("thanhnien", "FAILED", "FACEBOOK_THROTTLED", 1), ("baotuoitre", "NOT_ATTEMPTED", None, 0),
+                          ("giá vàng", "NOT_ATTEMPTED", None, 0)])
         self.assertEqual([item["external_id"] for item in self.publisher.raw], [pid("seen")])
         self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
+
+    def test_media_is_blocked_only_while_nothing_archives_it(self) -> None:
+        """Block media for polls without an archiver, unless the switch is off."""
+
+        for archiver, enabled, expected in ((None, True, 1), (mock.Mock(archive=mock.Mock(return_value=0)), True, 0), (None, False, 0)):
+            service = FacebookScraperService(replace(SETTINGS, block_media=enabled), {"thanhnien": "thanhnien"}, FakePublisher(), LOGGER,
+                                             browser_runtime=FakeRuntime(), sampler=lambda low, high: low, archiver=archiver)
+            with self.subTest(archiver=archiver is not None, enabled=enabled), \
+                    mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]), \
+                    mock.patch("facebook_scraper.service.block_media") as block:
+                service.run_poll()
+                self.assertEqual(block.call_count, expected)
 
     def test_nothing_collected_is_down(self) -> None:
         """A poll where every target failed without items reports DOWN."""
@@ -354,7 +370,7 @@ class ServiceTests(unittest.TestCase):
             target_delay_min_seconds=2, target_delay_max_seconds=2,
             keyword_delay_min_seconds=10, keyword_delay_max_seconds=10,
             batch_cooldown_every=4, batch_cooldown_min_seconds=50, batch_cooldown_max_seconds=50,
-            interleave_keywords=True,
+            interleave_keywords=True, block_media=False,
         )
         publisher = FakePublisher()
         service = FacebookScraperService(

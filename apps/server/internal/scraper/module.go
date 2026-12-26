@@ -31,7 +31,9 @@ type Module struct {
 	runHandler           *handler.RunHandler
 	runService           *service.RunService
 	scheduleService      *service.ScheduleService
+	queueService         *service.QueueService
 	summaryHandler       *handler.SummaryHandler
+	queueHandler         *handler.QueueHandler
 }
 
 // scheduleCheckInterval is how often stored schedules are checked for a due slot.
@@ -122,6 +124,20 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create schedule service: %w", err)
 	}
+	queueSources, err := service.ParseQueueSources(cfg.QueueSources)
+	if err != nil {
+		return nil, fmt.Errorf("parse SCRAPER_QUEUE_SOURCES: %w", err)
+	}
+	queueRepository, err := scrapermongo.NewQueueRepository(database)
+	if err != nil {
+		return nil, fmt.Errorf("create crawl queue repository: %w", err)
+	}
+	queueService, err := service.NewQueueService(service.QueueDependencies{Configs: configRepository, Seeds: seedRepository, Keywords: keywordRepository,
+		Runs: queueRuns{RunRepository: plainRuns, queue: queueRepository}, States: queueRepository, Creator: runService, Logger: logger}, queueSources, scheduleCheckInterval)
+	if err != nil {
+		return nil, fmt.Errorf("create crawl queue service: %w", err)
+	}
+	scheduleService.WithQueue(queueService)
 	runHandler, err := handler.NewRunHandler(runService, logger)
 	if err != nil {
 		return nil, fmt.Errorf("create run handler: %w", err)
@@ -130,11 +146,16 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create scraper summary service: %w", err)
 	}
+	summaryService.WithQueue(queueService)
+	queueHandler, err := handler.NewQueueHandler(publishingQueue{QueueService: queueService, events: publisher}, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create crawl queue handler: %w", err)
+	}
 	summaryHandler, err := handler.NewSummaryHandler(summaryService, logger)
 	if err != nil {
 		return nil, fmt.Errorf("create scraper summary handler: %w", err)
 	}
-	return &Module{runtimeConfigHandler: runtimeHandler, configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler, runHandler: runHandler, runService: runService, scheduleService: scheduleService, summaryHandler: summaryHandler}, nil
+	return &Module{runtimeConfigHandler: runtimeHandler, configHandler: configHandler, seedChannelHandler: seedHandler, keywordHandler: keywordHandler, runHandler: runHandler, runService: runService, scheduleService: scheduleService, queueService: queueService, summaryHandler: summaryHandler, queueHandler: queueHandler}, nil
 }
 
 // Run tracks active scraper commands and starts scheduled runs until cancellation; the app owns its lifetime.
@@ -142,6 +163,7 @@ func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	loops.Go(func() { m.runService.Run(ctx) })
 	loops.Go(func() { m.scheduleService.Run(ctx) })
+	loops.Go(func() { m.queueService.Run(ctx) })
 	loops.Wait()
 }
 
@@ -151,7 +173,7 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	if scrapers == nil {
 		return errors.New("scraper route group is required")
 	}
-	if m == nil || m.runtimeConfigHandler == nil || m.configHandler == nil || m.seedChannelHandler == nil || m.keywordHandler == nil || m.runHandler == nil || m.summaryHandler == nil {
+	if m == nil || m.runtimeConfigHandler == nil || m.configHandler == nil || m.seedChannelHandler == nil || m.keywordHandler == nil || m.runHandler == nil || m.summaryHandler == nil || m.queueHandler == nil {
 		return errors.New("scraper module is not initialized")
 	}
 	sourceRoutes := scrapers.Group("/:source")
@@ -160,6 +182,9 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 	}
 	if err := scraperrouter.RegisterSummaryRoutes(scrapers, m.summaryHandler); err != nil {
 		return err
+	}
+	if err := scraperrouter.RegisterQueueRoutes(sourceRoutes, m.queueHandler); err != nil {
+		return fmt.Errorf("register crawl queue routes: %w", err)
 	}
 	if err := scraperrouter.RegisterConfigRoutes(sourceRoutes, m.configHandler); err != nil {
 		return fmt.Errorf("register scraper config routes: %w", err)
@@ -171,4 +196,20 @@ func (m *Module) RegisterRoutes(scrapers *gin.RouterGroup) error {
 		return fmt.Errorf("register keyword routes: %w", err)
 	}
 	return scraperrouter.RegisterRunRoutes(scrapers, m.runHandler)
+}
+
+// queueRuns combines the active-run reader with the crawl queue's settlement bookkeeping.
+type queueRuns struct {
+	*scrapermongo.RunRepository
+	queue *scrapermongo.QueueRepository
+}
+
+// Unsettled returns finished runs whose targets the queue has not rescheduled yet.
+func (r queueRuns) Unsettled(ctx context.Context, source model.Source, since time.Time) ([]model.ScraperRun, error) {
+	return r.queue.Unsettled(ctx, source, since)
+}
+
+// MarkSettled records that the queue rescheduled a run's targets.
+func (r queueRuns) MarkSettled(ctx context.Context, runID string, at time.Time) error {
+	return r.queue.MarkSettled(ctx, runID, at)
 }

@@ -2,6 +2,16 @@ package model
 
 import "time"
 
+// ScheduleMode selects what starts the automatic runs of a source.
+type ScheduleMode string
+
+const (
+	// ScheduleModeQueue crawls every target on its own due time through the crawl queue.
+	ScheduleModeQueue ScheduleMode = "QUEUE"
+	// ScheduleModeSlots crawls all targets together at the schedule's daily slots.
+	ScheduleModeSlots ScheduleMode = "SCHEDULE"
+)
+
 // Schedule defines the local daily anchor and interval for automatic polling.
 type Schedule struct {
 	IsEnabled       bool   `bson:"is_enabled"`
@@ -11,6 +21,16 @@ type Schedule struct {
 	// TargetScope selects the target groups each scheduled run polls; empty (configs saved before
 	// v0.8) means ALL.
 	TargetScope RunTargetScope `bson:"target_scope,omitempty"`
+	// Mode is empty until an admin chooses one; the server default (SCRAPER_QUEUE_SOURCES) then applies.
+	Mode ScheduleMode `bson:"mode,omitempty"`
+}
+
+// UsesQueue reports whether the crawl queue owns the source, given the server default for it.
+func (s Schedule) UsesQueue(byDefault bool) bool {
+	if s.Mode == "" {
+		return byDefault
+	}
+	return s.Mode == ScheduleModeQueue
 }
 
 // RuntimeOverrides contains optional source-specific runtime settings.

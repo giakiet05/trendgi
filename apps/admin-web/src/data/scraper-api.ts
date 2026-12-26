@@ -1,7 +1,7 @@
 import { v7 as uuid } from 'uuid';
 import { ApiError, queryString, request, requestPage } from './client';
 import { demoSnapshot, updateDemo } from './demo-store';
-import { isActiveRun, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
+import { isActiveRun, type QueueStatus, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type RunDay, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
 import type { RuntimeConfig, RunTargetScope, Schedule, Topic } from './contracts';
@@ -15,6 +15,8 @@ export interface ScraperApi {
   saveConfig(config: ScraperConfig): Promise<ScraperConfig>;
   /** Save only the schedule at `revision`, keeping the stored parameters and enabled state (plan v0.9 section 3.8). */
   saveSchedule(source: Source, revision: number, schedule: Schedule): Promise<ScraperConfig>;
+  /** Let the crawl queue start batches of a stopped source again. */
+  resumeQueue(source: Source): Promise<void>;
   seeds(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Seed>>;
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
   /** Permanently delete a seed; later runs stop collecting it. */
@@ -28,6 +30,8 @@ export interface ScraperApi {
   /** Permanently delete a keyword; it is no longer searched or listed. */
   deleteKeyword(source: Source, id: string): Promise<void>;
   runs(query: ListQuery, signal?: AbortSignal): Promise<Page<ScraperRun>>;
+  /** Runs summed by local day and source, newest day first; takes the filters of `runs`. */
+  runDays(query: ListQuery, signal?: AbortSignal): Promise<Page<RunDay>>;
   run(id: string, signal?: AbortSignal): Promise<ScraperRun>;
   control(id: string, action: RunControlAction, revision: number): Promise<ScraperRun>;
   start(source: Source, key: string, scope?: RunTargetScope): Promise<ScraperRun>;
@@ -42,6 +46,7 @@ const live: ScraperApi = {
   runtimeConfig: (source, signal) => resource(`${root}/${source}/runtime-config`, { signal }),
   saveConfig: config => resource(`${root}/${config.source}/config`, { method: 'PUT', body: JSON.stringify({ expected_revision: config.revision, is_enabled: config.is_enabled, schedule: config.schedule, runtime_overrides: config.runtime_overrides }) }),
   saveSchedule: (source, revision, schedule) => resource(`${root}/${source}/schedule`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, schedule }) }),
+  resumeQueue: async source => { await request(`${root}/${source}/queue/resume`, { method: 'POST' }); },
   seeds: (source, query, signal) => requestPage(`${root}/${source}/seed-channels?${queryString(query)}`, signal),
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   deleteSeed: async (source, id) => { await request(`${root}/${source}/seed-channels/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
@@ -51,6 +56,7 @@ const live: ScraperApi = {
   restoreKeyword: (source, id) => resource(`${root}/${source}/keywords/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
   deleteKeyword: async (source, id) => { await request(`${root}/${source}/keywords/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   runs: (query, signal) => requestPage(`${root}/runs?${queryString(query)}`, signal),
+  runDays: (query, signal) => requestPage(`${root}/runs/daily?${queryString(query)}`, signal),
   run: (id, signal) => resource(`${root}/runs/${id}`, { signal }),
   control: (id, action, revision) => resource(`${root}/runs/${id}/${action}`, { method: 'POST', body: JSON.stringify({expected_control_revision:revision}) }),
   start: (source, key, scope = 'ALL') => resource(`${root}/${source}/runs${scope === 'ALL' ? '' : scope === 'SEEDS' ? '/seeds' : '/keywords'}`, { method: 'POST', headers: { 'Idempotency-Key': key } }),
@@ -84,6 +90,49 @@ function demoTopicName(topics: Topic[], id: string): string | null {
   return topic ? topic.name_override || topic.analysis?.name || topic.name : null;
 }
 
+/** Whether a demo seed passes the crawl filter of the seed list. */
+function matchesCrawl(seed: Seed, filter: string | number | undefined): boolean {
+  const crawl = seed.crawl;
+  if (!filter) return true;
+  return filter === 'FAILING' ? (crawl?.consecutive_failures ?? 0) > 0 : filter === 'DORMANT' ? Boolean(crawl?.dormant) : Boolean(crawl?.last_success_at && !crawl.latest_published_at);
+}
+
+/** Local calendar day (`YYYY-MM-DD`, UTC+7) of an instant, as the server groups runs. */
+function localDay(value: string): string { return new Date(Date.parse(value) + 7 * 3_600_000).toISOString().slice(0, 10); }
+
+/** Demo runs matching the filters of the run list. */
+function demoRuns(query: ListQuery): ScraperRun[] {
+  return demoSnapshot().runs.filter(r => (!query['filter[source]'] || r.source === query['filter[source]']) && (!query['filter[status]'] || String(query['filter[status]']).split(',').includes(r.status))
+    && (!query['filter[trigger]'] || r.trigger === query['filter[trigger]']) && (!query['filter[day]'] || localDay(r.requested_at) === query['filter[day]']));
+}
+
+/** Sum demo runs by local day and source like the server. */
+function demoRunDays(runs: ScraperRun[]): (RunDay & { id: string })[] {
+  const days = new Map<string, RunDay & { id: string }>();
+  for (const run of runs) {
+    const day = localDay(run.requested_at), id = `${day}:${run.source}`;
+    const sum = days.get(id) ?? { id, day, source: run.source, runs: 0, active: 0, completed: 0, failed: 0, cancelled: 0, unknown: 0, manual: 0, scheduled: 0, queued: 0, targets_requested: 0, targets_failed: 0, targets_not_attempted: 0, items_published: 0, last_requested_at: run.requested_at, duration_ms: 0 };
+    sum.runs++;
+    sum[run.trigger === 'QUEUE' ? 'queued' : run.trigger === 'MANUAL' ? 'manual' : 'scheduled']++;
+    if (isActiveRun(run.status)) sum.active++;
+    else sum[run.status.toLowerCase() as 'completed' | 'failed' | 'cancelled' | 'unknown']++;
+    sum.targets_requested += run.counts.targets_requested; sum.targets_failed += run.counts.targets_failed; sum.targets_not_attempted += run.counts.targets_not_attempted ?? 0;
+    sum.items_published += run.counts.items_published;
+    if (run.requested_at > sum.last_requested_at) sum.last_requested_at = run.requested_at;
+    if (run.started_at && run.finished_at) sum.duration_ms += Math.max(0, Date.parse(run.finished_at) - Date.parse(run.started_at) - (run.paused_duration_ms ?? 0));
+    days.set(id, sum);
+  }
+  return [...days.values()];
+}
+
+/** Queue status of a demo source switched to continuous crawling; null while it runs on its schedule. */
+function demoQueue(source: Source): QueueStatus | null {
+  const state = demoSnapshot(), config = state.configs.find(c => c.source === source);
+  if (config?.schedule.mode !== 'QUEUE') return null;
+  const count = (items: { source: Source; is_active: boolean }[]) => ({ active: items.filter(item => item.source === source && item.is_active).length, due: 0, crawled_last_day: 0, failing: 0 });
+  return { state: config.is_enabled && config.schedule.is_enabled ? 'IDLE' : 'OFF', waiting_for: null, paused_until: null, stopped_at: null, stop_reason: null, next_batch_at: null, seeds: count(state.seeds), keywords: count(state.keywords), target_delay_seconds: null };
+}
+
 const demo: ScraperApi = {
   runtimeConfig: async source => {
     const defaults:Record<string,number|boolean>=source==='news'?{request_timeout_seconds:20,worker_count:8,item_limit_per_feed:0}:{seed_item_limit:100,keyword_item_limit:100,seed_timeout_seconds:180,keyword_timeout_seconds:300,poll_timeout_seconds:3600,download_images:true};
@@ -95,12 +144,15 @@ const demo: ScraperApi = {
   },
   summaries: async () => sources.map(source => {
     const state = demoSnapshot(), config = state.configs.find(c => c.source === source);
-    return { source, is_configured: !!config, is_enabled: config?.is_enabled ?? null, schedule: config?.schedule ?? null, revision: config?.revision ?? null, service_status: source === 'tiktok' ? 'NOT_READY' : 'READY', last_run: state.runs.filter(r => r.source === source).sort((a,b) => b.requested_at.localeCompare(a.requested_at))[0] || null };
+    return { source, is_configured: !!config, is_enabled: config?.is_enabled ?? null, schedule: config?.schedule ?? null, revision: config?.revision ?? null, service_status: source === 'tiktok' ? 'NOT_READY' : 'READY', last_run: state.runs.filter(r => r.source === source).sort((a,b) => b.requested_at.localeCompare(a.requested_at))[0] || null, queue: demoQueue(source) };
   }),
+  // The demo queue never stops, so there is nothing to resume.
+  resumeQueue: async () => {},
   config: async source => found(demoSnapshot().configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND'),
   saveConfig: async input => {
     const current=found(demoSnapshot().configs.find(c=>c.source===input.source),'SCRAPER_NOT_FOUND');
     if(current.revision!==input.revision)throw new ApiError('CONFIG_REVISION_CONFLICT','The configuration changed. Load the latest revision to compare.');
+    if(input.source==='news'&&input.schedule.mode==='QUEUE')invalid('schedule.mode','News reads feeds on its schedule; use SCHEDULE');
     if(input.source==='news'&&input.schedule.target_scope==='KEYWORDS')invalid('schedule.target_scope','News has no keyword targets; use ALL or SEEDS');
     if(configFingerprint(current)===configFingerprint(input))return current;
     let result = input;
@@ -118,7 +170,7 @@ const demo: ScraperApi = {
     });
     return result!;
   },
-  seeds: async (source, query) => demoPage(demoSnapshot().seeds.filter(s => s.source === source && (query['filter[is_active]'] === undefined || String(s.is_active) === query['filter[is_active]'])), query, 'display_name'),
+  seeds: async (source, query) => demoPage(demoSnapshot().seeds.filter(s => s.source === source && (query['filter[is_active]'] === undefined || String(s.is_active) === query['filter[is_active]']) && matchesCrawl(s, query['filter[crawl]'])), query, 'display_name'),
   saveSeed: async (source, raw, id) => {
     const input = validateSeed(source, raw), now = new Date().toISOString();
     let result: Seed;
@@ -200,7 +252,8 @@ const demo: ScraperApi = {
     });
     return result!;
   },
-  runs: async query => demoPage(demoSnapshot().runs.filter(r => (!query['filter[source]'] || r.source === query['filter[source]']) && (!query['filter[status]'] || String(query['filter[status]']).split(',').includes(r.status)) && (!query['filter[trigger]'] || r.trigger === query['filter[trigger]'])), query, '-requested_at'),
+  runs: async query => demoPage(demoRuns(query), query, '-requested_at'),
+  runDays: async query => demoPage(demoRunDays(demoRuns(query)), { ...query, sort: '-day' }, '-day'),
   run: async id => found(demoSnapshot().runs.find(r => r.id === id), 'SCRAPER_RUN_NOT_FOUND'),
   control: async (id, action, revision) => {
     let result: ScraperRun;

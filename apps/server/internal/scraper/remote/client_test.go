@@ -160,6 +160,25 @@ func TestSnapshotValidation(t *testing.T) {
 	if validSnapshot(s, model.SourceNews) {
 		t.Fatal("invalid counters accepted")
 	}
+	s.Result.TargetsFailed, s.Result.TargetsNotAttempted = 1, 2
+	if validSnapshot(s, model.SourceNews) {
+		t.Fatal("more outcomes than targets accepted")
+	}
+}
+
+// TestSnapshotDecodesTargetOutcomes reads the exact JSON a scraper sends for a stopped poll.
+func TestSnapshotDecodesTargetOutcomes(t *testing.T) {
+	var result model.PollResult
+	raw := `{"health_status":"DEGRADED","targets_requested":2,"targets_failed":0,"items_published":3,"targets_not_attempted":1,"rate_limit_pauses":1,
+		"targets":[{"kind":"SEED","key":"a","state":"COMPLETED","item_count":3,"posts_per_day":2,"latest_published_at":"2026-12-24T09:00:00.120000Z","error_code":null},
+		{"kind":"KEYWORD","key":"giá vàng","state":"NOT_ATTEMPTED","item_count":0,"posts_per_day":0,"latest_published_at":null,"error_code":null}]}`
+	if err := json.Unmarshal([]byte(raw), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.TargetsNotAttempted != 1 || result.RateLimitPauses != 1 || len(result.Targets) != 2 || result.Targets[0].PostsPerDay != 2 ||
+		result.Targets[0].LatestPublishedAt == nil || result.Targets[1].LatestPublishedAt != nil || result.Targets[1].Key != "giá vàng" {
+		t.Fatalf("result = %+v", result)
+	}
 }
 
 // testClient uses the supplied test endpoint for all four fixed sources.

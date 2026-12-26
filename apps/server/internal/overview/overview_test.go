@@ -49,7 +49,7 @@ func TestLoadAgainstMongo(t *testing.T) {
 	t.Cleanup(func() { _ = database.Drop(ctx); _ = client.Disconnect(ctx) })
 	at := func(hours int) time.Time { return now.Add(-time.Duration(hours) * time.Hour) }
 	if _, err := database.Collection(scraperRuns).InsertMany(ctx, []any{
-		bson.M{"_id": "s-new", "source": "news", "trigger": "SCHEDULED", "status": "COMPLETED", "requested_at": at(1), "started_at": at(1), "counts": bson.M{"items_published": 12}},
+		bson.M{"_id": "s-new", "source": "news", "trigger": "SCHEDULED", "queued": true, "status": "COMPLETED", "requested_at": at(1), "started_at": at(1), "counts": bson.M{"items_published": 12}},
 		bson.M{"_id": "s-old", "source": "tiktok", "trigger": "MANUAL", "status": "FAILED", "requested_at": at(72), "started_at": at(72), "counts": bson.M{"items_published": 3},
 			"error": bson.M{"code": "CHALLENGE_REQUIRED", "message": "captcha"}},
 	}); err != nil {
@@ -73,6 +73,9 @@ func TestLoadAgainstMongo(t *testing.T) {
 	}
 	ids := []string{}
 	for _, run := range overview.Runs {
+		if want := map[string]string{"s-new": "QUEUE", "s-old": "MANUAL", "p-1": "SCHEDULED"}[run.ID]; run.Trigger != want {
+			t.Fatalf("%s trigger = %q, want %q", run.ID, run.Trigger, want)
+		}
 		ids = append(ids, run.ID)
 	}
 	if fmt.Sprint(ids) != "[s-new p-1 s-old]" {

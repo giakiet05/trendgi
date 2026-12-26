@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Any, Callable, Iterable, Protocol
 from uuid import uuid7
 
 from playwright.sync_api import Page
@@ -27,6 +27,7 @@ from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
+from scraper_shared.targets import TargetOutcomes
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION,
@@ -71,6 +72,7 @@ class PollResult:
     items_published: int
     output_dir: Path | None
     media_counts: dict[str, int] | None = None
+    targets: list[dict[str, Any]] | None = None
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -183,6 +185,7 @@ class ThreadsScraperService:
         events: dict[str, RawPostEvent] = {}
         failed = 0
         completed = 0
+        outcomes = TargetOutcomes(requested_names, keywords, settings.seed_limit)
         feed_failed = False
         feed_completed = 0
         fatal: BrowserError | None = None
@@ -227,6 +230,7 @@ class ThreadsScraperService:
                         for event in error.events:
                             validate_raw_post(event)
                             remember(event)
+                        outcomes.fail(name, error.code, error.events)
                         if error.code == "POLL_TIMEOUT":
                             raise
                         if name in extra_feed_targets:
@@ -238,6 +242,7 @@ class ThreadsScraperService:
                             poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events),
                         )
                     except TargetUnavailableError as error:
+                        outcomes.fail(name, error.code)
                         if name in extra_feed_targets:
                             feed_failed = True
                         else:
@@ -246,7 +251,11 @@ class ThreadsScraperService:
                             self._logger, logging.ERROR, "target_failed", source=Source.THREADS,
                             poll_id=poll_id, target_id=name, error_code=error.code,
                         )
+                    except BrowserError as error:
+                        outcomes.fail(name, error.code)
+                        raise
                     else:
+                        outcomes.complete(name, found)
                         if name in extra_feed_targets:
                             feed_completed += 1
                         else:
@@ -263,7 +272,7 @@ class ThreadsScraperService:
         except BrowserError as error:
             log_failure(error, source="threads", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = requested_count - completed
+            failed = outcomes.failed
             log_event(
                 self._logger, logging.ERROR, "collection_failed", source=Source.THREADS,
                 poll_id=poll_id, error_code=error.code,
@@ -287,7 +296,7 @@ class ThreadsScraperService:
             _write_jsonl(output_dir / "raw-threads.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health,
-                                lambda count: PollResult(poll_id, health_status, requested_count, failed, count, output_dir, batches.counts.snapshot()))
+                                lambda count: PollResult(poll_id, health_status, requested_count, failed, count, output_dir, batches.counts.snapshot(), outcomes.snapshot()))
         acknowledged = result.items_published
         # Recorded only after delivery: a profile whose posts failed to publish keeps its full window.
         self._ledger.record([name for name in completed_names if name not in keywords and name not in FEED_TARGETS], started_at)

@@ -41,3 +41,41 @@ func TestConfigResponseLegacyScope(t *testing.T) {
 		t.Fatalf("scope = %q", response.Schedule.TargetScope)
 	}
 }
+
+// TestScheduleModeRoundTrip keeps an unset mode null and a chosen one as stored.
+func TestScheduleModeRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for body, want := range map[string]model.ScheduleMode{"": "", `,"mode":null`: "", `,"mode":"QUEUE"`: model.ScheduleModeQueue} {
+		schedule, err := decodeSchedule(json.RawMessage(`{"is_enabled":true,"timezone":"Asia/Ho_Chi_Minh","anchor_time":"06:00","interval_minutes":360` + body + `}`))
+		if err != nil || schedule.Mode != want {
+			t.Fatalf("%q: mode = %q, %v", body, schedule.Mode, err)
+		}
+		mode := NewConfigResponse(model.ScraperConfig{Schedule: schedule}).Schedule.Mode
+		if (mode == nil) != (want == "") || mode != nil && *mode != want {
+			t.Fatalf("%q: response mode = %v", body, mode)
+		}
+	}
+}
+
+// TestListFilters parses the crawl and day filters and rejects unusable values.
+func TestListFilters(t *testing.T) {
+	t.Parallel()
+
+	if query, err := ParseSeedChannelQuery("filter[crawl]=SILENT"); err != nil || query.Crawl != model.SeedCrawlSilent {
+		t.Fatalf("crawl = %+v, %v", query, err)
+	}
+	if query, err := ParseRunQuery("filter[day]=2026-12-25"); err != nil || query.Day != "2026-12-25" {
+		t.Fatalf("day = %+v, %v", query, err)
+	}
+	for _, raw := range []string{"filter[crawl]=", "filter[crawl]=silent"} {
+		if _, err := ParseSeedChannelQuery(raw); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+	for _, raw := range []string{"filter[day]=", "filter[day]=25/12/2026", "filter[day]=2026-02-30"} {
+		if _, err := ParseRunQuery(raw); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+}

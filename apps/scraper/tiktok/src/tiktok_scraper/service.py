@@ -9,7 +9,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Protocol, TypeVar
+from typing import Any, Callable, Iterable, Protocol, TypeVar
 from uuid import uuid7
 
 from playwright.sync_api import Page
@@ -27,6 +27,7 @@ from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
 from scraper_shared.outcomes import PollExecutionError
+from scraper_shared.targets import TargetOutcomes
 from scraper_shared.transcripts.enrichment import TranscriptEnricher
 from scraper_shared.validation import validate_raw_post, validate_source_health
 from trend_contracts import (
@@ -126,6 +127,8 @@ class PollResult:
     items_published: int
     output_dir: Path | None
     media_counts: dict[str, int] | None = None
+    targets: list[dict[str, Any]] | None = None
+    rate_limit_pauses: int = 0
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -233,13 +236,15 @@ class TikTokScraperService:
         events: dict[str, RawPostEvent] = {}
         failed = 0
         completed = 0
+        rate_limit_pauses = 0
+        outcomes = TargetOutcomes(names, keywords, settings.seed_limit)
         fatal: BrowserError | None = None
         report = {name: {"target_id": name, "state": "NOT_ATTEMPTED", "attempts": []} for name in names}
         report_path = settings.report_root / poll_id / "target-outcomes.jsonl"
         report_available = True
         archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
-                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), outcomes.failed, count, None, batches.counts.snapshot()))
 
         def save_report() -> None:
             """Persist safe per-target attempt history or stop on a diagnostic storage failure."""
@@ -271,21 +276,25 @@ class TikTokScraperService:
             consecutive: list[str] = []
 
             def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool]:
-                """Run one target, preserving partial items and at most one source-level recovery."""
+                """Run one target, preserving partial items.
 
-                nonlocal recovery_used, completed
+                A rate limit pauses the poll, longer each time, and retries the target once. Only an exhausted
+                pause budget, or a pause that does not fit the poll deadline, stops the poll.
+                """
+
+                nonlocal completed, rate_limit_pauses
                 if not retry:
                     controller.before_target()
-                seen: set[str] = set()
+                seen: dict[str, RawPostEvent] = {}
 
                 def observe(event: RawPostEvent, target_deadline: float | None = None) -> None:
                     """Remember one target's observed identity without changing poll deduplication."""
 
-                    seen.add(event["external_id"])
+                    seen.setdefault(event["external_id"], event)
                     remember(event, target_deadline)
 
                 while True:
-                    seen = set()
+                    seen = {}
                     entry = report[name]
                     if len(entry["attempts"]) >= 2:
                         raise SearchResultsUnverifiedError("TikTok target retry budget was exhausted")
@@ -318,6 +327,7 @@ class TikTokScraperService:
                     except PollExecutionError as failure:
                         entry["state"] = "PARTIAL" if seen else "FAILED"
                         entry["attempts"][-1].update(finished_at=utc_now(), error_code=failure.code, item_count=len(seen))
+                        outcomes.fail(name, failure.code, seen.values())
                         save_report()
                         raise
                     entry["attempts"][-1].update(finished_at=utc_now(), error_code=error.code if error else None,
@@ -329,22 +339,28 @@ class TikTokScraperService:
                     save_report()
                     if error is None:
                         completed += 1
+                        outcomes.complete(name, seen.values())
                         log_event(self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
                                   poll_id=poll_id, target_id=name, item_count=len(seen))
                         return True, False
+                    outcomes.fail(name, error.code, seen.values())
                     log_event(self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK,
                               poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(seen))
                     if isinstance(error, RateLimitedError):
-                        if recovery_used or len(entry["attempts"]) >= 2:
+                        if rate_limit_pauses >= settings.rate_limit_max_pauses:
                             raise error
-                        recovery_used = True
                         delay = error.retry_after_seconds
                         if delay is None:
-                            delay = sample_between(settings.recovery_pause_min_seconds, settings.recovery_pause_max_seconds, self._sampler)
+                            step = settings.rate_limit_pause_seconds * (rate_limit_pauses + 1)
+                            delay = sample_between(step * 0.9, step * 1.1, self._sampler)
                         if delay >= deadline.remaining():
                             raise error
+                        rate_limit_pauses += 1
                         controller.pause(delay, "RATE_LIMITED")
                         controller.fresh_page(recovery=True)
+                        if len(entry["attempts"]) >= 2:
+                            # The target was already retried: it fails alone and the poll moves on.
+                            return False, False
                         continue
                     if not isinstance(error, TargetUnavailableError) and not (
                         isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
@@ -378,6 +394,7 @@ class TikTokScraperService:
                         report[name]["state"] = "FAILED"
                         report[name]["attempts"].append({"started_at": utc_now(), "finished_at": utc_now(),
                                                          "error_code": "SEARCH_RESULTS_UNVERIFIED", "item_count": 0})
+                        outcomes.fail(name, "SEARCH_RESULTS_UNVERIFIED")
                         save_report()
                         log_event(self._logger, logging.WARNING, "target_failed", source=Source.TIKTOK, poll_id=poll_id,
                                   target_id=name, error_code="SEARCH_RESULTS_UNVERIFIED", item_count=0)
@@ -421,7 +438,7 @@ class TikTokScraperService:
                     poll_id=poll_id, error_code=error.code,
                 )
             finally:
-                failed = sum(entry["state"] != "COMPLETE" for entry in report.values())
+                failed = outcomes.failed
                 save_report()
 
         try:
@@ -430,7 +447,7 @@ class TikTokScraperService:
         except BrowserError as error:
             log_failure(error, source="tiktok", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = len(names) - completed
+            failed = outcomes.failed
             log_event(
                 self._logger, logging.ERROR, "collection_failed", source=Source.TIKTOK,
                 poll_id=poll_id, error_code=error.code,
@@ -454,7 +471,8 @@ class TikTokScraperService:
             _write_jsonl(output_dir / "raw-tiktok.jsonl", records)
             _write_jsonl(output_dir / "source-health.jsonl", [health])
         result = batches.finish(health,
-                                lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+                                lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot(),
+                                                         outcomes.snapshot(), rate_limit_pauses))
         acknowledged = result.items_published
         # Recorded only after delivery: a profile whose videos failed to publish keeps its full window.
         self._ledger.record([name for name, entry in report.items() if entry["state"] == "COMPLETE" and name not in keywords],

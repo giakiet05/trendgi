@@ -5,6 +5,7 @@ import { Badge, SourceBadge, Time, toneOf, type Tone } from '../../components/ui
 import { isActiveRun, sourceNames, type ScraperRun, type ScraperSummary } from '../../data/contracts';
 import { elapsed, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
+import { queueLabel, queueTones } from './queue-card';
 
 /** One-line verdict of a source: the most important problem wins, otherwise it is ready. */
 export interface SourceHealth { tone: Tone; label: string }
@@ -18,6 +19,7 @@ export function sourceHealth(item: ScraperSummary): SourceHealth {
   if (!item.is_configured) return { tone: 'amber', label: 'Not configured' };
   if (item.service_status === 'UNREACHABLE') return { tone: 'red', label: 'Service unreachable' };
   if (run && isActiveRun(run.status)) return { tone: 'blue', label: 'Collecting now' };
+  if (item.queue?.state === 'STOPPED') return { tone: 'red', label: 'Crawling stopped' };
   if (item.is_enabled === false) return { tone: 'neutral', label: 'Disabled' };
   if (item.service_status === 'NOT_READY') return { tone: 'amber', label: 'Service not ready' };
   if (run?.status === 'FAILED') return { tone: 'red', label: 'Last run failed' };
@@ -32,6 +34,27 @@ const serviceLabels: Record<ScraperSummary['service_status'], string> = { READY:
 
 /** Readable configuration state of a source: not configured, enabled or disabled. */
 function configLabel(item: ScraperSummary): string { return !item.is_configured ? 'Not configured' : item.is_enabled ? 'Enabled' : 'Disabled'; }
+
+/** Failed targets, plus the ones a stopped run never reached when there are any. */
+function failedLabel(t: ReturnType<typeof useT>, counts: ScraperRun['counts']): string {
+  const failed = t('{count} failed', { count: number(counts.targets_failed) });
+  return counts.targets_not_attempted ? `${failed} · ${t('{count} not run', { count: number(counts.targets_not_attempted) })}` : failed;
+}
+
+/** Targets of the latest run: succeeded ones, or only the total while the outcome is not known. */
+function targetsLabel(t: ReturnType<typeof useT>, run: ScraperRun): string {
+  const { targets_requested: requested, targets_failed: failed, targets_not_attempted: skipped = 0 } = run.counts;
+  return isActiveRun(run.status) || run.status === 'UNKNOWN' ? t('{count} in total', { count: number(requested) }) : `${number(requested - failed - skipped)} ok`;
+}
+
+/** What the source does next: the queue state of a queued source, otherwise its next slot and interval. */
+function NextRun({ item }: { item: ScraperSummary }) {
+  const t = useT();
+  if (item.queue) return <>{item.queue.state === 'IDLE' && item.next_run_at ? <Time value={item.next_run_at}/> : queueLabel(t, item.queue)}
+    <small className="block muted">{t('{count} due now', { count: number(item.queue.seeds.due + item.queue.keywords.due) })}</small></>;
+  return <>{item.next_run_at ? <Time value={item.next_run_at}/> : '—'}
+    <small className="block muted">{item.next_run_at && item.schedule ? t('every {interval}', { interval: intervalText(item.schedule.interval_minutes) }) : t('schedule off')}</small></>;
+}
 
 /** Short interval text, e.g. "6 h" or "90 min". */
 function intervalText(minutes: number): string { return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`; }
@@ -48,7 +71,6 @@ export function ScraperTable({ items }: { items: ScraperSummary[] }) {
     <thead><tr><th>{t('Source')}</th><th>{t('Service')}</th><th>{t('Configuration')}</th><th>{t('Last run')}</th><th className="numeric">{t('Posts')}</th><th>{t('Targets')}</th><th>{t('Next run')}</th></tr></thead>
     <tbody>{items.map(item => {
       const health = sourceHealth(item), run = item.last_run, active = run ? isActiveRun(run.status) : false;
-      const ok = run ? run.counts.targets_requested - run.counts.targets_failed : 0;
       return <RecordRow key={item.source} to={`/admin/scrapers/${item.source}`}>
         <td><Link className="record-title" to={`/admin/scrapers/${item.source}`} aria-label={sourceNames[item.source]}><SourceBadge source={item.source}/></Link>
           <small className={`tile-verdict ${health.tone}`}><span className={`health-dot ${health.tone}`}/>{t(health.label)}</small></td>
@@ -61,9 +83,8 @@ export function ScraperTable({ items }: { items: ScraperSummary[] }) {
           <small className="block muted"><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</small>
         </> : <span className="muted">{t('No run yet')}</span>}</td>
         <td className="numeric">{run ? <><strong>{number(run.counts.items_published)}</strong>{active && <small className="block muted">{t('so far')}</small>}</> : '—'}</td>
-        <td className="nowrap">{run ? <>{number(ok)} ok<small className="block muted">{t('{count} failed', { count: number(run.counts.targets_failed) })}</small></> : '—'}</td>
-        <td className="nowrap">{item.next_run_at ? <Time value={item.next_run_at}/> : '—'}
-          <small className="block muted">{item.next_run_at && item.schedule ? t('every {interval}', { interval: intervalText(item.schedule.interval_minutes) }) : t('schedule off')}</small></td>
+        <td className="nowrap">{run ? <>{targetsLabel(t, run)}<small className="block muted">{failedLabel(t, run.counts)}</small></> : '—'}</td>
+        <td className="nowrap"><NextRun item={item}/></td>
       </RecordRow>;
     })}</tbody>
   </table></div>;
@@ -84,7 +105,6 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
   return <div className="scraper-cards">{items.map(item => {
     const health = sourceHealth(item), run = item.last_run, active = run ? isActiveRun(run.status) : false;
     const service = serviceLabels[item.service_status], config = configLabel(item);
-    const ok = run ? run.counts.targets_requested - run.counts.targets_failed : 0;
     return <RecordCard className={`scraper-card tone-${health.tone}`} key={item.source} to={`/admin/scrapers/${item.source}`}>
       <div className="scraper-card-head">
         <Link className="record-title" to={`/admin/scrapers/${item.source}`}><SourceBadge source={item.source}/></Link>
@@ -98,8 +118,10 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
         {run && <TileRow label={active ? 'Current run' : 'Last run'} tone={active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}
           value={<Link to={`/admin/scrapers/runs/${run.id}`}>{t(active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase())}</Link>}
           detail={<><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</>}/>}
-        {run && <TileRow label="Targets" value={`${number(ok)} ok`} detail={t('{count} failed', { count: number(run.counts.targets_failed) })}/>}
-        <TileRow label="Next run" value={item.next_run_at ? <Time value={item.next_run_at}/> : '—'} detail={item.next_run_at && item.schedule ? t('every {interval}', { interval: intervalText(item.schedule.interval_minutes) }) : 'schedule off'}/>
+        {run && <TileRow label="Targets" value={targetsLabel(t, run)} detail={failedLabel(t, run.counts)}/>}
+        {item.queue ? <TileRow label="Next run" tone={queueTones[item.queue.state]} value={item.queue.state === 'IDLE' && item.next_run_at ? <Time value={item.next_run_at}/> : queueLabel(t, item.queue)}
+          detail={t('{count} due now', { count: number(item.queue.seeds.due + item.queue.keywords.due) })}/>
+          : <TileRow label="Next run" value={item.next_run_at ? <Time value={item.next_run_at}/> : '—'} detail={item.next_run_at && item.schedule ? t('every {interval}', { interval: intervalText(item.schedule.interval_minutes) }) : 'schedule off'}/>}
       </dl>
     </RecordCard>;
   })}</div>;

@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Any, Callable, Iterable, Protocol
 from uuid import uuid7
 
 from patchright.sync_api import Page
@@ -24,6 +24,7 @@ from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
+from scraper_shared.targets import TargetOutcomes
 from scraper_shared.validation import validate_source_health
 from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION,
@@ -36,6 +37,7 @@ from trend_contracts import (
 from facebook_scraper.browser import (
     BrowserRuntime,
     PersistentBrowserRuntime,
+    block_media,
     has_session,
     wait_for_session,
 )
@@ -77,6 +79,7 @@ class PollResult:
     items_published: int
     output_dir: Path | None
     media_counts: dict[str, int] | None = None
+    targets: list[dict[str, Any]] | None = None
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -256,10 +259,11 @@ class FacebookScraperService:
         events: dict[str, RawPostEvent | None] = {}
         failed = 0
         completed = 0
+        outcomes = TargetOutcomes(names, keywords, settings.seed_limit, always_cut=settings.auth_mode == "logged_out")
         fatal: BrowserError | None = None
         archiver = self._archiver if command is None or settings.download_images else None
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
-                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), outcomes.failed, count, None, batches.counts.snapshot()))
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
             """Deduplicate across targets, stream bounded batches and keep optional diagnostics."""
@@ -278,6 +282,9 @@ class FacebookScraperService:
             if settings.auth_mode == "session" and not has_session(page):
                 # Session mode never falls back to logged-out collection and never signs in again by itself.
                 raise AuthRequiredError("The Facebook profile holds no signed-in session; run --login", code="SESSION_MISSING")
+            if settings.block_media and archiver is None:
+                # Decoded images dominate Chrome's memory and nothing reads them when archiving is off.
+                block_media(page)
             for index, name in enumerate(names):
                 deadline.remaining()
                 if index:
@@ -305,6 +312,7 @@ class FacebookScraperService:
                 except (TargetUnavailableError, CrawlTimeoutError) as error:
                     for event in error.events:
                         remember(event)
+                    outcomes.fail(name, error.code, error.events)
                     if error.code == "POLL_TIMEOUT":
                         raise
                     failed += 1
@@ -314,9 +322,11 @@ class FacebookScraperService:
                 except BrowserError as error:
                     for event in error.events:
                         remember(event)
+                    outcomes.fail(name, error.code, error.events)
                     raise
                 completed += 1
                 completed_names.append(name)
+                outcomes.complete(name, found)
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.FACEBOOK, poll_id=poll_id,
                           target_id=name, item_count=len(found))
 
@@ -329,7 +339,7 @@ class FacebookScraperService:
         except BrowserError as error:
             log_failure(error, source="facebook", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = len(names) - completed
+            failed = outcomes.failed
             log_event(self._logger, logging.ERROR, "poll_stopped", source=Source.FACEBOOK, poll_id=poll_id, error_code=error.code)
 
         batches.flush()
@@ -345,7 +355,7 @@ class FacebookScraperService:
         if output_dir is not None:
             _write_jsonl(output_dir / "raw-facebook.jsonl", [event for event in events.values() if event is not None])
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-        result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+        result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot(), outcomes.snapshot()))
         # Recorded only after delivery: a Page whose posts failed to publish keeps its full window.
         self._ledger.record([name for name in completed_names if name not in keywords], started_at)
         log_event(self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,

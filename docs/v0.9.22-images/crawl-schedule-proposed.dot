@@ -1,0 +1,34 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="SERVER KIỂM TRA MỖI 30 GIÂY, SUỐT 24 GIỜ\nMỗi seed và từ khóa có giờ hẹn riêng.\nBa làn chạy song song: TikTok | Facebook và Threads thay phiên | YouTube", fillcolor="#f1f5f9", color="#64748b"]
+  pick [label="3. SERVER: LẤY MỘT LÔ TỐI ĐA 25 TARGET\l- Từ khóa trước, tối đa 5 mỗi lô (TikTok 1 mỗi ngày)\l- Rồi tới seed trễ hẹn lâu nhất\l"]
+  crawl [label="4. SCRAPER: CÀO LẦN LƯỢT CẢ LÔ\nGửi bài vào Kafka, báo kết quả từng target"]
+  idle [label="NGHỈ\nLần kiểm tra sau xét lại", fillcolor="#e2e8f0", color="#64748b"]
+  pause [label="CHO NGUỒN NÀY NGHỈ\l- Lỗi thường: 5 phút. Bị chặn: 45 phút\l- Hỏng tiếp thì nghỉ gấp đôi, tối đa 6 giờ\l- Mất tối đa một lô, làn khác vẫn chạy\l", fillcolor="#fecaca", color="#dc2626"]
+  retry [label="HẸN CÀO LẠI\l- Seed lỗi: sau 1 giờ, lỗi tiếp thì gấp đôi\l- Chưa tới lượt: giữ nguyên giờ hẹn\l", fillcolor="#e2e8f0", color="#64748b"]
+  next [label="HẸN LẦN SAU THEO SỐ BÀI MỖI NGÀY\l- Từ 40 bài: 6 giờ\l- Từ 20 đến dưới 40 bài: 12 giờ\l- Dưới 20 bài, hoặc seed mới thêm dưới 7 ngày: 24 giờ\l- Không có bài trong 14 ngày: 3 ngày\l- Từ khóa: 6 giờ, YouTube 12 giờ\l", fillcolor="#bbf7d0", color="#16a34a"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  free [label="1. Làn đang trống và\nnguồn không phải nghỉ?"]
+  due [label="2. Đủ 25 target đến hạn,\nhoặc có target đã chờ\n15 phút?"]
+  fail [label="5. Lô kết thúc\nvì lỗi?"]
+  each [label="6. Từng target:\ncào được không?"]
+  again [label="QUAY LẠI KIỂM TRA, LẤY LÔ KẾ TIẾP", shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#f1f5f9", color="#64748b"]
+
+  start -> free
+  free -> idle [label="  Không"]
+  free -> due [label="  Có"]
+  due -> idle [label="  Không"]
+  due -> pick [label="  Có"]
+  pick -> crawl -> fail
+  fail -> pause [label="  Có"]
+  fail -> each [label="  Không"]
+  pause -> each [label="  Target trong lô"]
+  each -> retry [label="  Không"]
+  each -> next [label="  Có"]
+  retry -> again
+  next -> again
+}
