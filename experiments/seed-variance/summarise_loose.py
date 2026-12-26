@@ -61,7 +61,7 @@ def compare_series(runs: dict[int, dict], jobs: list[dict], items: dict[int, lis
     by_pool, by_pair = defaultdict(list), defaultdict(lambda: defaultdict(list))
     fresh = defaultdict(int)
     cases: dict[tuple[int, str], dict[tuple[str, int], bool]] = defaultdict(dict)
-    stored_topics = []
+    stored_topics, lost = [], []
     for number, labels in sorted(table.items()):
         run = runs[number]
         recent, source, channel = packed(run["recent"], np.int8) > 0, packed(run["source"], np.int32), packed(run["channel"], np.int32)
@@ -89,11 +89,17 @@ def compare_series(runs: dict[int, dict], jobs: list[dict], items: dict[int, lis
                 old, new = labels[CURRENT, first], labels[CURRENT, second]
                 by_pair["all"][one, two] += fates(old, new, set(range(old.max() + 1)))
                 by_pair["hot"][one, two] += fates(old, new, hot[CURRENT, first])
+                # The same count of new clusters when only the seed changes, twenty ordered pairs instead of five seeds.
+                same = matched(old, new, old > -2)
+                fresh["new_other_seed_only"] += len(set(range(new.max() + 1)) - set(same))
+                fresh["new_hot_other_seed_only"] += len(hot[CURRENT, second] - set(same))
         stored = unpack(run["stored_second"])
         for seed in seeds:
             for pool in (CURRENT, WITH_LOOSE):
                 seen = labels[pool, seed]
                 stored_topics += [(pool, seed, value) for value in fates(stored, seen, set(run["stored_second_topics"]))]
+        outcome = dict(zip(sorted(run["stored_second_topics"]), fates(stored, labels[WITH_LOOSE, 42], set(run["stored_second_topics"])), strict=True))
+        lost += [{"run": number, "cluster": label, "outcome": value} for label, value in outcome.items() if value != "kept"]
         if items:
             names = truth_of(items[number], truth)
             for event in events:
@@ -112,6 +118,7 @@ def compare_series(runs: dict[int, dict], jobs: list[dict], items: dict[int, lis
     result["stored_topic_clusters"] = {pool: {"stored_seed": share_table(value for name, seed, value in stored_topics if name == pool and seed == 42),
                                               "other_seeds": share_table(value for name, seed, value in stored_topics if name == pool and seed != 42)}
                                        for pool in (CURRENT, WITH_LOOSE)}
+    result["stored_topic_clusters_changed_at_stored_seed"] = lost
     if items:
         result["events"] = events_table(cases, seeds)
     return result
