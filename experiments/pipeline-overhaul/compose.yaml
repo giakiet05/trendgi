@@ -3,7 +3,8 @@
 #
 #   docker compose -p overhaul -f experiments/pipeline-overhaul/compose.yaml --env-file ~/.config/trendgi/overhaul.env up -d --build
 #
-# OVERHAUL_LLM_* choose the models of the next runs; an empty OVERHAUL_LLM_PROVIDER turns the LLM off.
+# One model judges and another writes, both through SandBase with SANDBASE_API_KEY from the secrets file.
+# OVERHAUL_DECISION_* and OVERHAUL_RESPONSE_* choose others; an empty OVERHAUL_LLM_PROVIDER turns the LLM off.
 x-llm: &llm
   PROCESSING_ENABLED: "true"
   PROCESSING_ANALYSIS_MODE: full
@@ -16,13 +17,13 @@ x-llm: &llm
   EMBEDDING_MODAL_APP: trend-embed
   LLM_PROVIDER: ${OVERHAUL_LLM_PROVIDER-}
   LLM_MODEL: gpt-6-luna
-  LLM_DECISION_PROVIDER: ${OVERHAUL_LLM_BACKEND:-openai}
-  LLM_DECISION_MODEL: ${OVERHAUL_LLM_MODEL:-gpt-6-luna}
-  LLM_DECISION_BASE_URL: ${OVERHAUL_LLM_BASE_URL-}
-  LLM_RESPONSE_PROVIDER: ${OVERHAUL_LLM_BACKEND:-openai}
-  LLM_RESPONSE_MODEL: ${OVERHAUL_LLM_MODEL:-gpt-6-luna}
-  LLM_RESPONSE_BASE_URL: ${OVERHAUL_LLM_BASE_URL-}
-  LLM_REASONING_EFFORT: low
+  LLM_DECISION_PROVIDER: ${OVERHAUL_DECISION_PROVIDER:-jev}
+  LLM_DECISION_MODEL: ${OVERHAUL_DECISION_MODEL:-typesafe/jev-1.16}
+  LLM_DECISION_BASE_URL: ${OVERHAUL_DECISION_BASE_URL-https://api.sandbase.ai/v1/decisions}
+  LLM_RESPONSE_PROVIDER: ${OVERHAUL_RESPONSE_PROVIDER:-openai_compat}
+  LLM_RESPONSE_MODEL: ${OVERHAUL_RESPONSE_MODEL:-deepseek/deepseek-v4.1-flash}
+  LLM_RESPONSE_BASE_URL: ${OVERHAUL_RESPONSE_BASE_URL-https://api.sandbase.ai/v1}
+  LLM_REASONING_EFFORT: ${OVERHAUL_REASONING_EFFORT:-none}
   LLM_SERVICE_TIER: ${OVERHAUL_LLM_SERVICE_TIER-}
   LLM_MAX_OUTPUT_TOKENS: "4000"
   LLM_TIMEOUT_SECONDS: "180"
@@ -77,7 +78,7 @@ services:
     image: overhaul-processor
     build: {context: ../.., dockerfile: apps/processor/Dockerfile}
     restart: unless-stopped
-    # Only MODAL_TOKEN_* and OPENAI_API_KEY are used from this file; everything else is set below.
+    # Only MODAL_TOKEN_*, SANDBASE_API_KEY and OPENAI_API_KEY are used from this file; everything else is set below.
     env_file: [{path: "${OVERHAUL_SECRETS_FILE:?}"}]
     environment:
       <<: *llm
@@ -89,8 +90,8 @@ services:
       PROCESSOR_LOG_LEVEL: INFO
       # Series over the same history cluster the same documents; see remember_clusters.py for series run before this switch.
       PROCESSOR_CLUSTER_CACHE: "true"
-      LLM_DECISION_API_KEY: ${OVERHAUL_LLM_API_KEY-}
-      LLM_RESPONSE_API_KEY: ${OVERHAUL_LLM_API_KEY-}
+      LLM_DECISION_API_KEY: ${OVERHAUL_DECISION_API_KEY-}
+      LLM_RESPONSE_API_KEY: ${OVERHAUL_RESPONSE_API_KEY-}
     mem_limit: 6g
     stop_grace_period: 90s
     networks: [stack, mongo]

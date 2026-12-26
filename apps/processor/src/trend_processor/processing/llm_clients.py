@@ -19,6 +19,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -33,7 +34,10 @@ logger = logging.getLogger(__name__)
 GEMINI_DECISIONS_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 JEV_DECISIONS_DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 
-_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+# 520-524 come from a proxy in front of the provider (Cloudflare) and pass like a 502.
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504, 520, 521, 522, 523, 524})
+# Some gateways refuse the default agent of urllib.
+_USER_AGENT = "llm-decisions-client/1.0"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
@@ -432,7 +436,7 @@ class GeminiDecisionsClient(_RestDecisionsBase):
 
 
 class JevDecisionsClient(_RestDecisionsBase):
-    """Decisions API adapter targeting TypeSafe AI Jev (`POST /v1/systemone`)."""
+    """Decisions API adapter targeting TypeSafe AI Jev (`POST /v1/systemone`), also through a gateway with the same body."""
 
     def __init__(
         self,
@@ -462,7 +466,7 @@ class JevDecisionsClient(_RestDecisionsBase):
             Normalized `DecisionResponse`.
         """
 
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}", "User-Agent": _USER_AGENT}
         payload = {
             "model": model,
             "state": input,
@@ -669,7 +673,7 @@ class OpenAICompatResponsesClient:
             instructions: System instructions.
             input: User prompt containing evidence and scored Decisions verdicts.
             text_format: Pydantic model class to parse and validate.
-            reasoning: Ignored for generic Chat Completions providers.
+            reasoning: Only an effort of `none` is sent, to turn thinking off; other levels are not part of every provider.
             max_output_tokens: Mapped to `max_tokens`.
             store: Ignored for generic Chat Completions providers.
 
@@ -677,10 +681,11 @@ class OpenAICompatResponsesClient:
             Normalized `ParsedResponse` compatible with `_description`, `_briefing`, and `_reason`.
         """
 
-        _ = reasoning, store
+        _ = store
+        options = {"reasoning_effort": "none"} if (reasoning or {}).get("effort") == "none" else {}
         sdk = self._get_sdk()
         schema = _strict_json_schema(text_format)
-        completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens)
+        completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options)
         usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
         choices = getattr(completion, "choices", None) or []
         if not choices:
@@ -736,8 +741,12 @@ class OpenAICompatResponsesClient:
         schema_name: str,
         schema: dict[str, Any],
         max_tokens: int,
+        options: Mapping[str, Any],
     ) -> Any:
-        """Issue chat.completions.create using `json_schema` with automatic fallback to `json_object`."""
+        """Issue chat.completions.create using `json_schema` with automatic fallback to `json_object`.
+
+        `options` are extra request fields, sent only when the caller asked for them.
+        """
 
         if not self._use_json_object:
             try:
@@ -752,6 +761,7 @@ class OpenAICompatResponsesClient:
                         "json_schema": {"name": schema_name, "strict": True, "schema": schema},
                     },
                     max_tokens=max_tokens,
+                    **options,
                 )
             except Exception as exc:
                 status_code = getattr(exc, "status_code", None)
@@ -773,6 +783,7 @@ class OpenAICompatResponsesClient:
             ],
             response_format={"type": "json_object"},
             max_tokens=max_tokens,
+            **options,
         )
 
 
@@ -784,12 +795,22 @@ class SplitLLMClient:
     responses: Any
 
 
-def _resolve_decision_api_key(provider: str, env: Mapping[str, str]) -> str:
+def _is_sandbase(base_url: str | None) -> bool:
+    """Tell whether an endpoint belongs to the SandBase gateway, by its host name."""
+
+    host = urllib.parse.urlsplit(base_url or "").hostname or ""
+    return host == "sandbase.ai" or host.endswith(".sandbase.ai")
+
+
+def _resolve_decision_api_key(provider: str, base_url: str | None, env: Mapping[str, str]) -> str:
     """Resolve the Decisions API key from explicit override or provider-specific environment variable."""
 
     explicit = env.get("LLM_DECISION_API_KEY", "").strip()
     if explicit:
         return explicit
+    if _is_sandbase(base_url):
+        # Never fall back to another vendor's key: it would be sent to the gateway.
+        return env.get("SANDBASE_API_KEY", "").strip()
     if provider == "gemini":
         return env.get("GEMINI_API_KEY", "").strip()
     if provider == "jev":
@@ -806,6 +827,8 @@ def _resolve_response_api_key(provider: str, base_url: str | None, env: Mapping[
     explicit = env.get("LLM_RESPONSE_API_KEY", "").strip()
     if explicit:
         return explicit
+    if _is_sandbase(base_url):
+        return env.get("SANDBASE_API_KEY", "").strip()
     if provider == "openai_compat" and base_url:
         lower = base_url.lower()
         if "nvidia.com" in lower and env.get("NVIDIA_API_KEY", "").strip():
@@ -861,21 +884,21 @@ def build_llm_client(
         decisions_adapter: Any = _get_openai().decisions
     elif settings.decision_provider == "gemini":
         decisions_adapter = GeminiDecisionsClient(
-            api_key=_resolve_decision_api_key("gemini", source_env),
+            api_key=_resolve_decision_api_key("gemini", settings.decision_base_url, source_env),
             base_url=settings.decision_base_url,
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),
         )
     elif settings.decision_provider == "jev":
         decisions_adapter = JevDecisionsClient(
-            api_key=_resolve_decision_api_key("jev", source_env),
+            api_key=_resolve_decision_api_key("jev", settings.decision_base_url, source_env),
             base_url=settings.decision_base_url,
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),
         )
     elif settings.decision_provider == "openai_compat":
         decisions_adapter = LogprobDecisionsClient(
-            api_key=_resolve_decision_api_key("openai_compat", source_env),
+            api_key=_resolve_decision_api_key("openai_compat", settings.decision_base_url, source_env),
             base_url=settings.decision_base_url or "",
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),

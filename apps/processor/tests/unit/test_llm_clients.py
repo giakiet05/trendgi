@@ -16,6 +16,7 @@ from trend_processor.processing.llm_clients import (
     OpenAICompatResponsesClient,
     SplitLLMClient,
     _clean_json_text,
+    _is_sandbase,
     build_llm_client,
 )
 from trend_processor.processing.llm_common import (
@@ -271,6 +272,21 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         )
         self.assertEqual(formats_seen, ["json_schema", "json_object", "json_object"])
 
+    def test_thinking_is_only_ever_turned_off(self) -> None:
+        sent: list[dict] = []
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                sent.append(kwargs)
+                return SimpleNamespace(choices=[], usage=None)
+
+        adapter = OpenAICompatResponsesClient(api_key="k", base_url="https://api.sandbase.ai/v1",
+                                              sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions())))
+        for reasoning in ({"effort": "none"}, {"effort": "low"}, None):
+            adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning=reasoning)
+        self.assertEqual([request.get("reasoning_effort") for request in sent], ["none", None, None])
+        self.assertNotIn("reasoning_effort", sent[1])
+
     def test_clean_json_text_and_end_to_end_analyzers(self) -> None:
         self.assertEqual(_clean_json_text('Sure! {"a": 1} thanks'), '{"a": 1}')
 
@@ -347,6 +363,34 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         self.assertIsInstance(client, SplitLLMClient)
         self.assertIsInstance(client.decisions, GeminiDecisionsClient)
         self.assertIsInstance(client.responses, OpenAICompatResponsesClient)
+
+    def test_sandbase_serves_both_calls_with_its_own_key(self) -> None:
+        settings = LLMSettings.from_env({
+            **BASE_ENV,
+            "LLM_DECISION_PROVIDER": "jev",
+            "LLM_DECISION_MODEL": "typesafe/jev-1.16",
+            "LLM_DECISION_BASE_URL": "https://api.sandbase.ai/v1/decisions",
+            "LLM_RESPONSE_PROVIDER": "openai_compat",
+            "LLM_RESPONSE_BASE_URL": "https://api.sandbase.ai/v1",
+            "LLM_RESPONSE_MODEL": "deepseek/deepseek-v4.1-flash",
+        })
+        assert settings is not None
+        others = {"OPENAI_API_KEY": "openai", "TYPESAFE_API_KEY": "typesafe"}
+        client = build_llm_client(settings, env={**others, "SANDBASE_API_KEY": "sandbase"})
+        self.assertIsInstance(client.decisions, JevDecisionsClient)
+        self.assertEqual((client.decisions._api_key, client.responses._api_key), ("sandbase", "sandbase"))
+        with self.assertRaises(ValueError):
+            build_llm_client(settings, env=others)
+
+    def test_only_the_host_name_makes_an_address_sandbase(self) -> None:
+        self.assertTrue(_is_sandbase("https://api.sandbase.ai/v1"))
+        for address in (None, "", "https://example.com/sandbase.ai", "https://notsandbase.ai/v1"):
+            self.assertFalse(_is_sandbase(address))
+
+    def test_a_proxy_timeout_is_asked_again(self) -> None:
+        replies = [HttpResult(524, {}, "timeout"), HttpResult(200, {}, json.dumps({"answers": {}}))]
+        client = JevDecisionsClient(api_key="k", transport=lambda *_: replies.pop(0), sleep=lambda _: None, max_retries=1)
+        self.assertEqual(client.create(model="m", input="x", questions=QUESTIONS[:1]).answers[0].type, "refusal")
 
 
 if __name__ == "__main__":
