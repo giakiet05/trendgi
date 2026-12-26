@@ -10,6 +10,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from itertools import permutations
 from pathlib import Path
 
 import numpy as np
@@ -93,6 +94,28 @@ def topic_fates(stored: dict, jobs: list[dict]) -> dict:
             "kept_in_half_or_less": sum(value <= 0.5 for value in kept),
             "clusters_per_run": {seed: spread([int(unpack(job["labels"]).max()) + 1 for job in jobs if job["seed"] == seed])["mean"]
                                  for seed in sorted({job["seed"] for job in jobs})}}
+
+
+def every_pair(jobs: list[dict]) -> dict:
+    """Compare every seed with every other, on all clusters, to tell whether the stored seed is unusual.
+
+    Args:
+        jobs: Lines of `cluster_seeds.py` of one series.
+
+    Returns:
+        For each seed, the share of its clusters the other seeds kept, and its number of clusters over the runs.
+    """
+
+    runs: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
+    for job in jobs:
+        runs[job["run"]][job["seed"]] = unpack(job["labels"])
+    outcomes, clusters = defaultdict(list), Counter()
+    for by_seed in runs.values():
+        for seed, labels in by_seed.items():
+            clusters[seed] += int(labels.max()) + 1
+        for one, two in permutations(by_seed, 2):
+            outcomes[one].extend(fate(by_seed[one] == label, by_seed[two]) for label in range(by_seed[one].max() + 1))
+    return {seed: {"clusters": clusters[seed], "kept_by_other_seeds": share_table(outcomes[seed])["kept"]["share"]} for seed in sorted(outcomes)}
 
 
 def labelled_events(stored: dict, jobs: list[dict], truth: dict[str, str], limits: dict[str, dict], second_pass: bool) -> dict:
@@ -197,6 +220,7 @@ def main() -> None:
         "seconds": {"prod": spread([job["seconds"] for job in prod]), "labelled": spread([job["seconds"] for job in labelled])},
         "topic_clusters": {"prod": topic_fates(stored["overhaul3-prod"], prod),
                            "labelled": topic_fates(stored["overhaul3-regroup"], labelled)},
+        "all_clusters_every_pair_of_seeds": {"prod": every_pair(prod), "labelled": every_pair(labelled)},
         "next_run_same_seed": {name: share_table(values) for name, values in following.items()},
         "events_first_pass": labelled_events(stored["overhaul3-regroup"], labelled, truth, limits, second_pass=False),
         "events_both_passes": labelled_events(stored["overhaul3-regroup"], labelled, truth, limits, second_pass=True),
