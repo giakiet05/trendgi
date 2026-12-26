@@ -161,6 +161,8 @@ Tiêu chí đã viết trước nên không tự sửa. Hai điểm dưới đâ
 
 ## Chạy lại
 
+> **Chạy ở commit `6a3e2a7`.** Thử nghiệm này so với luật và câu hỏi của pipeline trước v0.9.24. Từ v0.9.24 pipeline đã đổi các câu hỏi đó, nên script và test ở đây không chạy được với code mới. Giữ nguyên để kết quả đã báo cáo còn dựng lại được.
+
 Bài gốc, dữ liệu chuỗi và câu trả lời thô nằm ngoài repo (repo công khai). `D` là một thư mục ngoài repo.
 
 ```bash
