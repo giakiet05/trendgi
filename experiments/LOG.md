@@ -349,6 +349,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 - [loose-posts](loose-posts/REPORT.md): bỏ hẳn bài lẻ. Mô phỏng bộ 66k 57 xuống 56 trên 70, ARI 0,864 xuống 0,833. Đã code.
 - [writer-prompt](writer-prompt/REPORT.md): prompt viết mới không đạt, giữ prompt cũ.
 - [topic-questions](topic-questions/REPORT.md): soát từng bài một đạt; gói so cặp nguyên gói không đạt vì gộp nhầm một cặp. Chỉ code phần soát từng bài và luật so cặp.
+- [topic-questions, câu nối topic](topic-questions/MATCH-QUESTION.md): câu mới cho Jev, chấm một lần trên nửa số chuyện để dành. Nối đúng ở prod 43 lên 53 trên 62, nối sai 8 xuống 6. Đạt, đã code.
 - [unsure-join](unsure-join/REPORT.md): dùng số bài chung khi Jev lưng chừng, không đạt, không code.
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)

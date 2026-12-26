@@ -53,21 +53,21 @@ Một lời gọi, tối đa 5 câu hỏi: hai câu về cụm, và mỗi topic 
   {
     "type": "choice",
     "name": "same_1",
-    "instructions": "Compare the new cluster with existing topic 1. Judge the main body of the cluster, not a few posts.",
+    "instructions": "Most posts of the new cluster are about the matter of existing topic 1. The matter and the anchor posts were written when the topic began, so the cluster may show a later stage of it. A post is about the matter when it covers the same event, case, product, show or competition, including new developments, reactions, consequences, confirmation or denial, and another side of it. A post is not about the matter when it only shares the field, a person, an organisation or a place with it.",
     "choices": [
-      {"value": "SAME", "description": "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter, and posts about another side of the same event count as the same."},
-      {"value": "NOT_SAME", "description": "Another matter, even if the field, people or place overlap; or a broad cluster in which the topic's specific matter is only a part."}
+      {"value": "YES", "description": "The statement is true."},
+      {"value": "NO", "description": "The statement is not true."}
     ]
   }
 ]
 ```
 
-`same_2` và `same_3` giống `same_1`, chỉ đổi số.
+`same_2` và `same_3` giống `same_1`, chỉ đổi số. Với Jev, các câu `same_*` gửi bằng kiểu `noul`. Câu này đổi ở v0.9.24, vì câu cũ (chọn `SAME` hay `NOT_SAME`) làm Jev bỏ lỡ nhiều cụm đúng ([số đo](../../experiments/topic-questions/MATCH-QUESTION.md)). Câu mới chỉ được đo với Jev.
 
 **Khác bản đã thử** ở hai chỗ, đều phải đo lại:
 
 - Topic cũ được mô tả bằng **danh tính gốc và 2 bài neo**. Bản đã thử dùng tên và tóm tắt mới nhất.
-- Bỏ câu "nếu topic là một lĩnh vực chung thì…" trong `SAME`, vì khi bật LLM sẽ không còn tạo topic chung.
+- Bỏ câu "nếu topic là một lĩnh vực chung thì…", vì khi bật LLM sẽ không còn tạo topic chung.
 
 ### Đầu vào mẫu
 
@@ -100,8 +100,8 @@ Existing topic 2:
 {
   "kind":        {"ONE_STORY": 0.99, "NAMED_OCCASION": 0.0, "ONE_FIELD": 0.01, "MIXED": 0.0},
   "advertising": {"ADVERTISING": 0.0, "NOT_ADVERTISING": 1.0},
-  "same_1":      {"SAME": 1.0, "NOT_SAME": 0.0},
-  "same_2":      {"SAME": 0.0, "NOT_SAME": 1.0}
+  "same_1":      {"YES": 1.0, "NO": 0.0},
+  "same_2":      {"YES": 0.0, "NO": 1.0}
 }
 ```
 
@@ -404,7 +404,7 @@ Bước 9b, phần B. Đầu vào của mỗi topic là `subject`, `matter`, 2 b
 }
 ```
 
-**Code làm gì tiếp:** `SAME` từ 0,70 thì gộp; tổng của hai đáp án kia từ 0,70 thì để riêng và không hỏi lại; còn lại thì run sau hỏi lại.
+**Code làm gì tiếp:** `SAME` từ 0,70 thì gộp. Hai topic chung từ nửa số bài thì cộng cả `PART` vào `SAME`. `DIFFERENT` từ 0,70 thì để riêng và không hỏi lại; còn lại thì run sau hỏi lại.
 
 ---
 
