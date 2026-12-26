@@ -373,7 +373,7 @@ func (s *QueueService) load(ctx context.Context, source model.Source) (sourceQue
 // startBatch starts the due targets of a source and reports whether its lane is now taken.
 func (s *QueueService) startBatch(ctx context.Context, queue sourceQueue) bool {
 	source, now := queue.state.Source, s.now().UTC().Truncate(time.Millisecond)
-	batch := selectBatch(source, queue.targets, queue.states, queue.hot, queue.limits, s.batchRule(source), now)
+	batch := selectBatch(queue.targets, queue.states, queue.hot, queue.limits, s.batchRule(source), now)
 	if len(batch) == 0 {
 		return false
 	}

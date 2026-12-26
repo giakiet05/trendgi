@@ -260,7 +260,7 @@ func TestDisabledOrPausedSourcesDoNotRun(t *testing.T) {
 	}
 }
 
-// TestSelectBatch covers waiting for a fuller batch, keyword priority and the TikTok daily probe.
+// TestSelectBatch covers waiting for a fuller batch, the keyword share of a batch and paused searches.
 func TestSelectBatch(t *testing.T) {
 	_, store := newQueue(t)
 	store.addDue(model.SourceThreads, 3, time.Minute)
@@ -268,10 +268,10 @@ func TestSelectBatch(t *testing.T) {
 	for id, state := range store.states {
 		targets[id] = model.PollTarget{Kind: state.Kind, TargetKey: state.Key}
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow); batch != nil {
+	if batch := selectBatch(targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow); batch != nil {
 		t.Fatalf("started a small fresh batch: %v", batch)
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow.Add(queueBatchWait)); len(batch) != 3 {
+	if batch := selectBatch(targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow.Add(queueBatchWait)); len(batch) != 3 {
 		t.Fatalf("overdue batch = %v", batch)
 	}
 	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok} {
@@ -284,9 +284,9 @@ func TestSelectBatch(t *testing.T) {
 			targets[seed.ID] = model.PollTarget{Kind: seed.Kind, TargetKey: seed.Key}
 			targets[keyword.ID] = model.PollTarget{Kind: keyword.Kind, Query: keyword.Key}
 		}
-		count := func() int {
+		count := func(limits searchLimits) int {
 			keywords := 0
-			batch := selectBatch(source, targets, states, nil, searchLimits{}, defaultBatchRule, queueNow)
+			batch := selectBatch(targets, states, nil, limits, defaultBatchRule, queueNow)
 			if len(batch) != queueBatchSize {
 				t.Fatalf("%s batch = %d", source, len(batch))
 			}
@@ -297,17 +297,12 @@ func TestSelectBatch(t *testing.T) {
 			}
 			return keywords
 		}
-		want := map[model.Source]int{model.SourceThreads: 5, model.SourceTikTok: 1}[source]
-		if got := count(); got != want {
+		if got := count(searchLimits{}); got != queueKeywordsPerRun {
 			t.Fatalf("%s keywords = %d", source, got)
 		}
-		if source == model.SourceTikTok {
-			// An already expired keyword still counts as today's probe.
-			attempt := queueNow.Add(-23 * time.Hour)
-			states["old"] = model.CrawlState{ID: "old", Kind: model.TargetKindKeyword, LastAttemptAt: &attempt, NextDueAt: queueNow.Add(time.Hour)}
-			if got := count(); got != 0 {
-				t.Fatalf("second probe within a day: %d", got)
-			}
+		until := queueNow.Add(time.Hour)
+		if got := count(searchLimits{pausedUntil: &until}); got != 0 {
+			t.Fatalf("%s keywords while searches rest = %d", source, got)
 		}
 	}
 }

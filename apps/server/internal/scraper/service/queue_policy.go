@@ -109,9 +109,10 @@ func keywordIsHot(keyword model.ScraperKeyword, now time.Time) bool {
 	return now.Sub(keyword.LiveSince()) < keywordNewFor || (keyword.LastHitAt != nil && now.Sub(*keyword.LastHitAt) < keywordHotFor)
 }
 
-// keywordInterval returns how often a source searches one keyword. TikTok search is currently blocked, so
-// it is only probed. YouTube allows few searches a day: a keyword rests for one to three days, at most one
-// while it is hot, and less only when more videos appear than one search returns.
+// keywordInterval returns how often a source searches one keyword. TikTok search is slow and
+// may be blocked again, so each keyword is searched once a day. YouTube allows few searches a day: a keyword
+// rests for one to three days, at most one while it is hot, and less only when more videos appear than one
+// search returns.
 func keywordInterval(state model.CrawlState, hot bool) time.Duration {
 	switch state.Source {
 	case model.SourceYouTube:
@@ -300,7 +301,6 @@ func searchesUsed(runs []model.ScraperRun) int {
 // that are latest for their own pace.
 //
 // Parameters:
-//   - source: source the targets belong to.
 //   - targets: active targets by crawl state ID.
 //   - states: crawl states of the source, including inactive targets.
 //   - hot: hot keywords by crawl state ID.
@@ -309,17 +309,7 @@ func searchesUsed(runs []model.ScraperRun) int {
 //   - now: current time.
 //
 // Returns nil while fewer than a full batch is due and nothing has waited longer than the gathering time.
-func selectBatch(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) []model.PollTarget {
-	keywordQuota := limits.allowed(now)
-	if source == model.SourceTikTok {
-		// One probe a day until TikTok search works again.
-		keywordQuota = min(keywordQuota, 1)
-		for _, state := range states {
-			if state.Kind == model.TargetKindKeyword && state.LastAttemptAt != nil && now.Sub(*state.LastAttemptAt) < queueDailyInterval {
-				keywordQuota = 0
-			}
-		}
-	}
+func selectBatch(targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) []model.PollTarget {
 	var keywords, seeds []model.CrawlState
 	for id := range targets {
 		state, known := states[id]
@@ -353,7 +343,7 @@ func selectBatch(source model.Source, targets map[string]model.PollTarget, state
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	chosen := slices.Clone(keywords[:min(len(keywords), keywordQuota)])
+	chosen := slices.Clone(keywords[:min(len(keywords), limits.allowed(now))])
 	chosen = append(chosen, seeds[:min(len(seeds), rule.size-len(chosen))]...)
 	waited := slices.ContainsFunc(chosen, func(state model.CrawlState) bool { return now.Sub(state.NextDueAt) >= rule.wait })
 	if len(chosen) < rule.size && !waited {
@@ -504,9 +494,10 @@ func isBlockCode(code string) bool {
 	return code == "RATE_LIMITED" || code == "FACEBOOK_THROTTLED" || code == "CHALLENGE_REQUIRED" || strings.HasPrefix(code, "ACCESS_DENIED")
 }
 
-// isSearchBlockCode reports whether a code of a keyword means the platform refuses searches for now.
+// isSearchBlockCode reports whether a code of a keyword means the platform refuses searches for now. TikTok
+// shows a blocked search as empty results, which its scraper reports as SEARCH_RESULTS_UNVERIFIED.
 func isSearchBlockCode(code string) bool {
-	return isBlockCode(code) || code == "SEARCH_BLOCKED" || code == "QUOTA_EXCEEDED"
+	return isBlockCode(code) || code == "SEARCH_BLOCKED" || code == "SEARCH_RESULTS_UNVERIFIED" || code == "QUOTA_EXCEEDED"
 }
 
 // onlySearchBlocked reports whether the platform refused the keywords of a run but none of its seeds, so

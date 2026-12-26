@@ -126,17 +126,18 @@ func TestOnlySearchBlocked(t *testing.T) {
 		codes  [][2]string // kind, error code
 		want   bool
 	}{
-		"youtube search limited":     {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}}, true},
-		"search quota used up":       {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "QUOTA_EXCEEDED"}}, true},
-		"facebook search page":       {model.SourceFacebook, model.RunCompleted, [][2]string{{keyword, "SEARCH_BLOCKED"}, {seed, "CONTENT_UNAVAILABLE"}}, true},
-		"facebook refused a post":    {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "FACEBOOK_THROTTLED"}}, false},
-		"a seed was limited too":     {model.SourceYouTube, model.RunCompleted, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "RATE_LIMITED"}}, false},
-		"seeds failed as well":       {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "REQUEST_FAILED"}}, false},
-		"account needs its owner":    {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "CHALLENGE_REQUIRED"}}, false},
-		"keyword failed on its own":  {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "TARGET_TIMEOUT"}}, false},
-		"nothing reported":           {model.SourceYouTube, model.RunUnknown, nil, false},
-		"only seeds were limited":    {model.SourceYouTube, model.RunFailed, [][2]string{{seed, "RATE_LIMITED"}}, false},
-		"tiktok challenge on search": {model.SourceTikTok, model.RunCompleted, [][2]string{{keyword, "CHALLENGE_REQUIRED"}}, true},
+		"youtube search limited":      {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}}, true},
+		"search quota used up":        {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "QUOTA_EXCEEDED"}}, true},
+		"facebook search page":        {model.SourceFacebook, model.RunCompleted, [][2]string{{keyword, "SEARCH_BLOCKED"}, {seed, "CONTENT_UNAVAILABLE"}}, true},
+		"facebook refused a post":     {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "FACEBOOK_THROTTLED"}}, false},
+		"a seed was limited too":      {model.SourceYouTube, model.RunCompleted, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "RATE_LIMITED"}}, false},
+		"seeds failed as well":        {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "RATE_LIMITED"}, {seed, "REQUEST_FAILED"}}, false},
+		"account needs its owner":     {model.SourceFacebook, model.RunFailed, [][2]string{{keyword, "CHALLENGE_REQUIRED"}}, false},
+		"keyword failed on its own":   {model.SourceYouTube, model.RunFailed, [][2]string{{keyword, "TARGET_TIMEOUT"}}, false},
+		"nothing reported":            {model.SourceYouTube, model.RunUnknown, nil, false},
+		"only seeds were limited":     {model.SourceYouTube, model.RunFailed, [][2]string{{seed, "RATE_LIMITED"}}, false},
+		"tiktok search shows nothing": {model.SourceTikTok, model.RunCompleted, [][2]string{{keyword, "SEARCH_RESULTS_UNVERIFIED"}, {seed, "CONTENT_UNAVAILABLE"}}, true},
+		"tiktok challenge on search":  {model.SourceTikTok, model.RunCompleted, [][2]string{{keyword, "CHALLENGE_REQUIRED"}}, true},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

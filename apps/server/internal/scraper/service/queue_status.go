@@ -67,7 +67,7 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if source == model.SourceTikTok {
 		status.TargetDelaySeconds = s.tiktokTargetDelay(queue)
 	}
-	next := nextBatchAt(source, targets, states, hot, limits, s.batchRule(source), now)
+	next := nextBatchAt(targets, states, hot, limits, s.batchRule(source), now)
 	if next != nil && isAfter(queue.NextBatchAt, *next) {
 		next = queue.NextBatchAt
 	}
@@ -142,7 +142,7 @@ func laneOccupant(source model.Source, active []model.ScraperRun) model.Source {
 // nextBatchAt returns the earliest time selectBatch would pick a batch, now when one is ready, or nil
 // without targets. A batch only becomes possible when a target falls due, has waited long enough, or
 // keyword searches are allowed again; once possible it stays so, which allows a binary search over those times.
-func nextBatchAt(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) *time.Time {
+func nextBatchAt(targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) *time.Time {
 	times := []time.Time{now}
 	add := func(at time.Time) {
 		if at.After(now) {
@@ -153,17 +153,12 @@ func nextBatchAt(source model.Source, targets map[string]model.PollTarget, state
 		add(states[id].NextDueAt)
 		add(states[id].NextDueAt.Add(rule.wait))
 	}
-	for _, state := range states {
-		if source == model.SourceTikTok && state.Kind == model.TargetKindKeyword && state.LastAttemptAt != nil {
-			add(state.LastAttemptAt.Add(queueDailyInterval))
-		}
-	}
 	if limits.pausedUntil != nil {
 		add(*limits.pausedUntil)
 	}
 	add(limits.resetAt)
 	slices.SortFunc(times, time.Time.Compare)
-	index := sort.Search(len(times), func(i int) bool { return selectBatch(source, targets, states, hot, limits, rule, times[i]) != nil })
+	index := sort.Search(len(times), func(i int) bool { return selectBatch(targets, states, hot, limits, rule, times[i]) != nil })
 	if index == len(times) {
 		return nil
 	}

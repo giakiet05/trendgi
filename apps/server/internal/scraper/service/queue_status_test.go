@@ -120,24 +120,14 @@ func TestNextBatchAtMatchesSelectBatch(t *testing.T) {
 				state.NextDueAt = queueNow.Add(test.first + time.Duration(index)*test.step)
 				states[state.ID], targets[state.ID] = state, model.PollTarget{Kind: state.Kind, TargetKey: state.Key}
 			}
-			got := nextBatchAt(model.SourceYouTube, targets, states, nil, searchLimits{}, defaultBatchRule, queueNow)
+			got := nextBatchAt(targets, states, nil, searchLimits{}, defaultBatchRule, queueNow)
 			if got == nil || !got.Equal(queueNow.Add(test.want)) {
 				t.Fatalf("next = %v, want %v", got, queueNow.Add(test.want))
 			}
-			if selectBatch(model.SourceYouTube, targets, states, nil, searchLimits{}, defaultBatchRule, *got) == nil || selectBatch(model.SourceYouTube, targets, states, nil, searchLimits{}, defaultBatchRule, got.Add(-time.Second)) != nil {
+			if selectBatch(targets, states, nil, searchLimits{}, defaultBatchRule, *got) == nil || selectBatch(targets, states, nil, searchLimits{}, defaultBatchRule, got.Add(-time.Second)) != nil {
 				t.Fatal("the estimate is not the first moment a batch starts")
 			}
 		})
-	}
-	// TikTok searches one keyword a day, so a due keyword waits for the last search to be a day old.
-	searched := queueNow.Add(-20 * time.Hour)
-	old := newCrawlState(model.SourceTikTok, model.TargetKindKeyword, "old", queueNow)
-	old.LastAttemptAt, old.NextDueAt = &searched, queueNow.Add(48*time.Hour)
-	due := newCrawlState(model.SourceTikTok, model.TargetKindKeyword, "due", queueNow.Add(-time.Hour))
-	got := nextBatchAt(model.SourceTikTok, map[string]model.PollTarget{due.ID: {Kind: due.Kind, Query: due.Key}},
-		map[string]model.CrawlState{old.ID: old, due.ID: due}, nil, searchLimits{}, defaultBatchRule, queueNow)
-	if got == nil || got.Before(queueNow.Add(4*time.Hour)) || got.After(queueNow.Add(4*time.Hour+queueBatchWait)) {
-		t.Fatalf("keyword quota: next = %v", got)
 	}
 }
 
