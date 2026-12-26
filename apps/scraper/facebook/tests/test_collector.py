@@ -280,9 +280,11 @@ class SeedCollectorTests(unittest.TestCase):
 
             page.wait_for_timeout = wait
             capture.responses = capture.pending = 1
-            with self.subTest(ready_after=ready_after), mock.patch("facebook_scraper.collector.TimelineCapture", return_value=capture):
+            with self.subTest(ready_after=ready_after), mock.patch("facebook_scraper.collector.TimelineCapture", return_value=capture), \
+                    mock.patch("facebook_scraper.collector.log_event") as log:
                 self.assertGreaterEqual(len(self.collect(page)), expected)
                 self.assertLessEqual(len(waits), 40)
+                self.assertEqual("response_bodies_lost" in [call.args[2] for call in log.call_args_list], ready_after is None)
 
     def test_failed_prompt_dismissal_does_not_stop_the_target(self) -> None:
         """A close button that cannot be clicked is ignored; posts already seen are kept."""

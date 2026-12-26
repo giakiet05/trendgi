@@ -338,9 +338,9 @@ def collect_page(
                                   lambda: emitter.cutoff is not None and emitter.old_streak >= OLD_POST_STREAK)
             # The last response often arrives together with the wall, after the loop's last drain.
             emit_stories(capture.settle(page, budget))
-            if capture.lost:
+            if unread := capture.lost + capture.pending:
                 log_event(logger, logging.WARNING, "response_bodies_lost", source=Source.FACEBOOK, poll_id=poll_id, target_id=seed,
-                          item_count=capture.lost)
+                          item_count=unread)
             # error_code carries the stop reason; the shared formatter only emits allowlisted fields.
             logger.info("page_collection_stopped", extra={
                 "source": Source.FACEBOOK, "poll_id": poll_id, "target_id": seed, "item_count": len(emitter.events),
