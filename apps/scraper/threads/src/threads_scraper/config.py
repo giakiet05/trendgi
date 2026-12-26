@@ -31,6 +31,7 @@ class ScraperSettings:
     feed_limit: int = 300
     feed_max_age_hours: int = 48
     feed_timeout_seconds: float = 600
+    feed_interval_minutes: float = 0
     relevance_window: int = 30
     download_images: bool = False
     seed_timeout_seconds: float = 180
@@ -125,6 +126,7 @@ def load_settings() -> ScraperSettings:
         feed_limit=int(_number("THREADS_FEED_LIMIT", "300", 1, integer=True)),
         feed_max_age_hours=int(_number("THREADS_FEED_MAX_AGE_HOURS", "48", 0, integer=True)),
         feed_timeout_seconds=float(_number("THREADS_FEED_TIMEOUT_SECONDS", "600", 0.1)),
+        feed_interval_minutes=float(_number("THREADS_FEED_INTERVAL_MINUTES", "0", 0)),
         relevance_window=int(_number("THREADS_RELEVANCE_WINDOW", "30", 0, integer=True)),
         seed_timeout_seconds=float(_number("THREADS_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("THREADS_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),

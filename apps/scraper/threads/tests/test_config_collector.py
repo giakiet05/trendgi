@@ -16,7 +16,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
 from threads_scraper.collector import (
     CARD_POLL_SECONDS,
-    CARD_SIGNATURE_JS,
+    CARD_SETTLE_SECONDS,
+    CARD_STATE_JS,
     OLD_CARD_STREAK,
     _wait_for_cards,
     collect_feed,
@@ -87,6 +88,7 @@ class ConfigTests(unittest.TestCase):
             ("THREADS_SEED_TIMEOUT_SECONDS", "0"), ("THREADS_KEYWORD_TIMEOUT_SECONDS", "inf"),
             ("THREADS_POLL_TIMEOUT_SECONDS", "nan"), ("THREADS_NO_PROGRESS_CHECKS", "0"),
             ("THREADS_SCROLL_WAIT_SECONDS", "0"), ("THREADS_TARGET_IDLE_SECONDS", "0"),
+            ("THREADS_FEED_INTERVAL_MINUTES", "-1"),
         ]:
             with self.subTest(name=name), patch.dict(os.environ, {name: value}, clear=True):
                 with self.assertRaises(ValueError):
@@ -111,14 +113,14 @@ class ConfigTests(unittest.TestCase):
             "THREADS_SEED_TIMEOUT_SECONDS": "12", "THREADS_KEYWORD_TIMEOUT_SECONDS": "45",
             "THREADS_POLL_TIMEOUT_SECONDS": "120", "THREADS_NO_PROGRESS_CHECKS": "3",
             "THREADS_SCROLL_WAIT_SECONDS": "0.25", "THREADS_MAX_AGE_HOURS": "0", "THREADS_RELEVANCE_WINDOW": "12",
-            "THREADS_TARGET_IDLE_SECONDS": "7.5",
+            "THREADS_TARGET_IDLE_SECONDS": "7.5", "THREADS_FEED_INTERVAL_MINUTES": "30",
         }
         with patch.dict(os.environ, values, clear=True):
             settings = load_settings()
         self.assertEqual((settings.seed_limit, settings.keyword_limit), (42, 250))
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (12, 45, 120))
         self.assertEqual((settings.no_progress_checks, settings.scroll_wait_seconds), (3, 0.25))
-        self.assertEqual(settings.target_idle_seconds, 7.5)
+        self.assertEqual((settings.target_idle_seconds, settings.feed_interval_minutes), (7.5, 30))
         self.assertEqual((settings.max_age_hours, settings.relevance_window), (0, 12))
 
     def test_keyword_configuration_normalizes_and_validates_queries(self) -> None:
@@ -139,7 +141,7 @@ class ConfigTests(unittest.TestCase):
 
 
 def scroll_count(page: MagicMock) -> int:
-    """Count scrolls only; card-signature looks also go through `page.evaluate`."""
+    """Count scrolls only; card-state looks also go through `page.evaluate`."""
 
     return sum("scrollTo" in call.args[0] for call in page.evaluate.call_args_list)
 
@@ -280,7 +282,7 @@ class CollectorTests(unittest.TestCase):
             now[0] += milliseconds / 1000
 
         self.page.wait_for_timeout.side_effect = advance
-        self.page.evaluate.return_value = ""
+        self.page.evaluate.return_value = ["", 0]
         with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
             with self.assertRaises(CrawlTimeoutError) as caught:
                 collect_keyword(self.page, "sample", self.settings, poll_deadline=Deadline.after(1))
@@ -390,7 +392,7 @@ class CardWaitTests(unittest.TestCase):
     """Check that waits follow the page instead of a fixed clock, without cutting slow pages short."""
 
     def setUp(self) -> None:
-        """Provide a page whose card signature follows a scripted sequence."""
+        """Provide a page whose card state follows a scripted sequence."""
 
         self.page = MagicMock()
         self.budget = Deadline.after(60)
@@ -403,33 +405,47 @@ class CardWaitTests(unittest.TestCase):
     def test_returns_once_new_cards_are_stable(self) -> None:
         """Stop at the second equal look after the list changed."""
 
-        self.page.evaluate.side_effect = ["", "3|c", "3|c"]
+        self.page.evaluate.side_effect = [["", 0], ["3|c", 90], ["3|c", 90]]
         self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
         self.assertEqual(self.waited(), CARD_POLL_SECONDS * 3)
 
     def test_keeps_waiting_while_the_list_is_still_growing(self) -> None:
         """Do not read a list that changed between two looks."""
 
-        self.page.evaluate.side_effect = ["3|c", "5|e", "8|h", "8|h"]
+        self.page.evaluate.side_effect = [["3|c", 90], ["5|e", 150], ["8|h", 240], ["8|h", 240]]
         self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 4)
+
+    def test_waits_for_counters_that_render_after_their_card(self) -> None:
+        """Do not read a card while its text is still changing, or a late reply counter becomes zero."""
+
+        self.page.evaluate.side_effect = [["3|c", 90], ["3|c", 96], ["3|c", 96]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
 
     def test_unchanged_page_uses_the_whole_wait(self) -> None:
         """Give a slow page the same time as the former fixed wait."""
 
-        self.page.evaluate.return_value = "3|c"
-        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, "3|c"), 1.5)
+        self.page.evaluate.return_value = ["3|c", 90]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, ["3|c", 90]), 1.5)
         self.assertEqual(self.waited(), 1.5)
+
+    def test_cards_at_the_end_of_the_wait_get_time_to_settle(self) -> None:
+        """Extend the wait briefly when cards turn up in the last look, but never without a bound."""
+
+        self.page.evaluate.side_effect = [["", 0], ["3|c", 90], ["3|c", 96], ["3|c", 96]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, CARD_POLL_SECONDS * 2), CARD_POLL_SECONDS * 4)
+        self.page.evaluate.side_effect = ([f"{index}|x", index] for index in range(100))
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1), 1 + CARD_SETTLE_SECONDS)
 
     def test_recycled_nodes_with_the_same_count_are_a_change(self) -> None:
         """Notice new posts when the feed replaces nodes and keeps the link count."""
 
-        self.page.evaluate.side_effect = ["9|z", "9|z"]
-        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, "9|a"), CARD_POLL_SECONDS * 2)
+        self.page.evaluate.side_effect = [["9|z", 300], ["9|z", 300]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, ["9|a", 300]), CARD_POLL_SECONDS * 2)
 
     def test_redirect_during_the_wait_is_not_a_failure(self) -> None:
         """Keep waiting when a client-side redirect destroys the script context."""
 
-        self.page.evaluate.side_effect = [PlaywrightError("Execution context was destroyed"), "3|c", "3|c"]
+        self.page.evaluate.side_effect = [PlaywrightError("Execution context was destroyed"), ["3|c", 90], ["3|c", 90]]
         self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
 
     def test_feed_keeps_its_longer_idle_allowance(self) -> None:
@@ -455,13 +471,13 @@ class CardWaitTests(unittest.TestCase):
         self.links.evaluate_all.return_value = [sample_card()]
         looks = [0]
 
-        def evaluate(script: str) -> str | None:
+        def evaluate(script: str) -> list | None:
             """Return a list identity that changes every second look, so each wait ends early."""
 
-            if script != CARD_SIGNATURE_JS:
+            if script != CARD_STATE_JS:
                 return None
             looks[0] += 1
-            return f"1|{looks[0] // 2}"
+            return [f"1|{looks[0] // 2}", 90]
 
         self.page.evaluate.side_effect = evaluate
         collect_profile(self.page, "example", self.settings)

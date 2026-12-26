@@ -38,11 +38,14 @@ OLD_CARD_STREAK = 5
 FIRST_CARDS_WAIT_SECONDS = 2.5
 # Interval between two looks at the page while waiting for cards.
 CARD_POLL_SECONDS = 0.25
-# Identity of the rendered card list. The last link is included because long feeds recycle DOM nodes,
-# which can keep the count unchanged while new posts appear.
-CARD_SIGNATURE_JS = """() => {
+# Extra time for cards that turned up right at the end of a wait to finish rendering.
+CARD_SETTLE_SECONDS = 0.5
+# Two values: which cards are rendered, and how much text the page holds. The last link is part of the first
+# because long feeds recycle DOM nodes, which can keep the count unchanged while new posts appear. The text
+# length catches counters that render after their card: an empty reply counter would be read as zero replies.
+CARD_STATE_JS = """() => {
     const links = document.querySelectorAll('a[href*="/post/"]');
-    return links.length ? `${links.length}|${links[links.length - 1].href}` : '';
+    return [links.length ? `${links.length}|${links[links.length - 1].href}` : '', document.body?.textContent.length ?? 0];
 }"""
 # Distinctive Vietnamese characters (excluding accents shared with French/Spanish like é, è, ê, à, ô).
 # Used to filter non-Vietnamese posts surfaced by the algorithmic Home / For You feed.
@@ -57,43 +60,47 @@ def _is_vietnamese_text(text: str | None) -> bool:
     return bool(text and _VI_DISTINCTIVE_RE.search(text))
 
 
-def _card_signature(page: Page) -> object | None:
-    """Return the identity of the rendered card list, or None when the page is between two documents.
+def _card_state(page: Page) -> list | None:
+    """Return the rendered card list identity and text length, or None between two documents.
 
     A client-side redirect destroys the script context mid-wait. That is not a failure of the wait: the scan
     that follows checks page access and raises the real error if the page did not recover.
     """
 
     try:
-        return page.evaluate(CARD_SIGNATURE_JS)
+        return page.evaluate(CARD_STATE_JS)
     except PlaywrightTimeoutError:
         raise
     except PlaywrightError as error:
-        logging.getLogger("scraper.threads").debug("card signature unavailable", extra={"exception_type": type(error).__name__})
+        logging.getLogger("scraper.threads").debug("card state unavailable", extra={"exception_type": type(error).__name__})
         return None
 
 
-def _wait_for_cards(page: Page, budget: Deadline, maximum: float, previous: object = "") -> float:
-    """Wait until the rendered card list differs from `previous` and stops changing, at most `maximum` seconds.
+def _wait_for_cards(page: Page, budget: Deadline, maximum: float, previous: list | None = None) -> float:
+    """Wait until other cards than in `previous` are rendered and settled, or `maximum` seconds passed.
 
-    Two equal looks in a row are required so a list that is still rendering is not read half-filled.
+    Settled means two equal looks in a row, so a card whose text or counters are still rendering is not read.
+    Cards that turn up in the last moment get up to `CARD_SETTLE_SECONDS` more.
 
     @param page: Page showing a profile, search or feed.
     @param budget: Target deadline bounding every wait.
-    @param maximum: Longest total wait in seconds.
-    @param previous: Card signature seen before the navigation or scroll.
+    @param maximum: Longest wait in seconds for other cards to turn up.
+    @param previous: Card state before the scroll, or None after a navigation.
     @returns: Seconds waited, which the caller counts as idle time when no new post turns up.
     @raises CrawlTimeoutError: When the target or poll deadline expires while waiting.
     """
 
+    known_cards = previous[0] if previous is not None else ""
     waited = 0.0
-    last = previous
-    while waited < maximum:
-        step = min(CARD_POLL_SECONDS, maximum - waited)
+    last = None
+    rendering = False
+    while waited < maximum or (rendering and waited < maximum + CARD_SETTLE_SECONDS):
+        step = min(CARD_POLL_SECONDS, maximum - waited) if waited < maximum else CARD_POLL_SECONDS
         budget.wait(page, step)
         waited += step
-        current = _card_signature(page)
-        if current is not None and current != previous and current == last:
+        current = _card_state(page)
+        rendering = current is not None and current[0] != known_cards
+        if rendering and current == last:
             break
         last = current
     return waited
@@ -352,9 +359,9 @@ def _collect_cards(
                     target_id=target_id, item_count=len(events),
                 )
             # Experiment evidence showed new cards after several unchanged scrolls.
-            signature = _card_signature(page)
+            before_scroll = _card_state(page)
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            waited = _wait_for_cards(page, budget, settings.scroll_wait_seconds, signature)
+            waited = _wait_for_cards(page, budget, settings.scroll_wait_seconds, before_scroll)
     except PlaywrightTimeoutError as failure:
         try:
             budget.remaining()

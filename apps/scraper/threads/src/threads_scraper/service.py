@@ -118,6 +118,8 @@ class ThreadsScraperService:
         self._browser_factory = browser_factory
         self._sleep = sleep
         self._ledger = ledger or TargetLedger(None)
+        # Kept in memory: a restart costs at most one extra feed run.
+        self._feed_started_at: float | None = None
 
     def session_signed_in(self) -> bool:
         """Report whether the persistent profile has a confirmed authentication marker."""
@@ -139,6 +141,20 @@ class ThreadsScraperService:
 
         return self._seeds.keys() | self._keywords.keys() | (FEED_TARGETS.keys() if self._settings.feed_enabled else set())
 
+    def _feed_due(self, settings: ScraperSettings) -> bool:
+        """Tell whether a poll should also read the feed.
+
+        @param settings: Effective settings of the poll.
+        @returns: False when the feed is disabled or its last run started less than
+            `feed_interval_minutes` ago; an interval of 0 reads the feed in every poll.
+        """
+
+        if not settings.feed_enabled:
+            return False
+        if self._feed_started_at is None:
+            return True
+        return time.monotonic() - self._feed_started_at >= settings.feed_interval_minutes * 60
+
     def prepare_command(self, command: PollCommand) -> PollCommand:
         """Validate backend targets and freeze effective defaults before queueing."""
 
@@ -159,7 +175,7 @@ class ThreadsScraperService:
             settings = command_settings(settings, command, Source.THREADS)
             seeds, keywords = profile_targets(command)
 
-        feed_names = ["feed:for_you"] if settings.feed_enabled else []
+        feed_names = ["feed:for_you"] if self._feed_due(settings) else []
         if selected_targets is not None:
             requested_names = list(dict.fromkeys(selected_targets))
             names = requested_names
@@ -210,6 +226,7 @@ class ThreadsScraperService:
                         deadline.remaining()
                     try:
                         if name in FEED_TARGETS:
+                            self._feed_started_at = time.monotonic()
                             found = collect_feed(page, settings, feed=FEED_TARGETS[name], poll_deadline=deadline,
                                                  on_event=remember, on_batch=batches.flush, poll_id=poll_id)
                         elif name in keywords:
