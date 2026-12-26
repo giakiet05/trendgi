@@ -39,7 +39,7 @@ from trend_processor.steps.match_topics import topic_centroid
 from trend_processor.worker.schemas import ProcessingParameters
 
 IDENTITY = "597763011bd251f5"
-WAIT_SECONDS, WAIT_ROUNDS = 30, 40
+WAIT_SECONDS, WAIT_ROUNDS = 30, 240
 # Second-pass label of a post that never reached the second pass; -1 means it did and found no cluster.
 NOT_ASKED = -2
 
@@ -61,7 +61,7 @@ def wait_for_memory(needed: int) -> int:
         Free memory when the job may start.
 
     Raises:
-        MemoryError: The machine stayed short of memory for twenty minutes.
+        MemoryError: The machine stayed short of memory for two hours.
     """
 
     for _ in range(WAIT_ROUNDS):
