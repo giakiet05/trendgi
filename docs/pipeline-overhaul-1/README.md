@@ -6,6 +6,8 @@ Mỗi file trả lời: đang chạy thế nào, kẹt ở đâu, sửa theo hư
 
 Tiến độ từng bước: [checklist.md](checklist.md). Kế hoạch làm toàn bộ: [goal.md](goal.md). Đợt sửa thứ hai: [goal-2.md](goal-2.md), [kết quả](goal-2-report.md). Đợt sửa thứ ba: [goal-3.md](goal-3.md), [kết quả](goal-3-report.md).
 
+Việc bổ sung, chưa code: [xếp hạng trend có tính tương tác](trend-ranking.md).
+
 **Muốn xem nhanh toàn bộ luật đang chạy: [rules.md](rules.md).**
 
 Flowchart nằm trong `images/`. Sửa file `.dot` rồi chạy `dot -Tpng -Gdpi=100 <tên>.dot -o <tên>.png`.
