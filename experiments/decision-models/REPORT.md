@@ -43,6 +43,7 @@ DeepSeek V4.1 Flash bản miễn phí, `reasoning_effort: none`, 10 topic, nguy�
 - 57 cụm chỉ thuộc 11 chuyện, lặp qua 8 run. 5 trong 8 cụm Gemini sai là cùng một topic iPhone Duo, nên khoảng cách ở M2 không chắc như con số.
 - Nhãn do LLM và luật từ khóa gán, có thể sai ở bài mơ hồ.
 - Đáp án Gemma lấy từ lần chạy cũ, mỗi câu một request; prompt và bài giống hệt.
+- Input viết của DeepSeek có sẵn các diễn biến mà pipeline đã ghi từ những run trước. Lần viết đầu thật không có phần này, nên phần tóm tắt có thể trông tốt hơn thực tế.
 - Chưa đo lời gọi 4 (cảm xúc, từ khóa) và 6 (so cặp).
 - Chưa có cụm nào của data prod vì không có nhãn.
 
