@@ -4,6 +4,8 @@
 
 Chạy 27/12/2026, `typesafe/jev-1.16` qua Sandbase. 1.912 lời gọi, 6.271.680 token vào, **0,263 USD** tính theo giá niêm yết. Mọi câu đều có trả lời. Nhãn và tiêu chí commit trước câu trả lời đầu tiên (`10fea51`, `cb6e64b`), không sửa sau đó. Nhãn do một mô hình đọc, chưa người nào soát.
 
+**Cập nhật cùng ngày:** đã thử một cách hỏi khác cho rủi ro này, đạt tiêu chí và lấy lại hơn nửa số lần nối đúng ở nửa dùng để chấm. Xem [MATCH-QUESTION.md](MATCH-QUESTION.md).
+
 ## Kết quả theo tiêu chí viết sẵn
 
 | Tiêu chí | Kết quả | |

@@ -50,3 +50,49 @@ python3 match_question.py ask B $D/texts.json $D/match-answers --max-usd 0.20
 python3 match_question.py ask aside $D/texts.json $D/match-answers --max-usd 0.20
 python3 match_question.py score B $D/answers $D/match-answers
 ```
+
+---
+
+# Kết quả
+
+**Đạt cả năm tiêu chí.** Gọi ngày 27/12/2026, sau commit tiêu chí `050520c`. Nửa B chấm một lần, câu chữ và luật không sửa sau khi gọi. 369 lời gọi, 1.531.608 token vào, **0,064 USD** theo giá niêm yết. Mọi câu đều có trả lời.
+
+| Tiêu chí, nửa B | Câu cũ | Câu mới | |
+|---|---:|---:|---|
+| 1. Nối đúng ở prod (trên 62), cần thêm ít nhất 7 | 43 | 53 | Đạt: lấy lại 10 trên 19 |
+| 2. Nối sai, cả hai chuỗi, tối đa thêm 1 | 8 | 6 | Đạt |
+| 3. Topic mới bị nuốt vào chuyện khác | 0 | 0 | Đạt |
+| 4a. Câu "một chuyện" xếp sai so với nhãn | 25 | 25 | Đạt |
+| 4b. Câu "quảng cáo" đổi bên | | 0 ca | Đạt |
+| 5. Token vào | 1.181.482 | 1.167.049 | Đạt: giảm 1,2% |
+
+## Hai chuyện để riêng, không tính vào kết luận
+
+| Chuyện, bộ 66k | Cụm đúng | Câu cũ nối được | Câu mới nối được |
+|---|---:|---:|---:|
+| Cục Trẻ em lấy ý kiến hiến tạng | 52 | 8 | 52 |
+| Mr Pips lừa đảo | 13 | 3 | 5 |
+
+Hiến tạng hết hẳn. **Mr Pips vẫn mất 8 trên 13**, nên vẫn cần đếm riêng ở backtest.
+
+## Chắc tới đâu
+
+Các số dưới đây xem sau khi chấm, chỉ để đọc kết quả.
+
+- **10 lần lấy lại đến từ 7 chuyện**, trong đó một chuyện góp 4 lần (nhân viên gác chắn cứu người). Prod không mất lại cụm đúng nào. Bộ 66k ở nửa B mất 1 trên 148 (iPhone Duo 48 còn 47).
+- **Không chỉ do ca sát ngưỡng.** Bốn ca của chuyện gác chắn từ 0,16-0,25 lên 0,71-0,80. Nhưng 4 ca khác trong 10 vốn đã ở 0,62-0,69, nên có thể hỏi lại câu cũ cũng qua được. Mỗi câu chỉ hỏi một lần, dao động chưa đo.
+- **Vẫn còn mất so với Gemma.** Ước cho cả chuỗi từ nửa B: câu cũ mất 18%, câu mới mất 12%. Mẫu nhỏ nên con số này thô.
+- **Nối sai:** 18 cụm sai chuyện của prod ở nửa B đều không được nối, cao nhất 0,55. 529 lượt so với topic của chuyện khác cao nhất 0,29. Cả 8 lần sai của câu cũ và 6 lần sai của câu mới đều là chuyện Binance ở bộ 66k. Biên an toàn có hẹp lại: cụm sai chuyện của prod được cho điểm cao hơn trước (trung bình 0,18 lên 0,33, cao nhất 0,44 lên 0,55).
+- **Phép thử 3 yếu:** chỉ 7 trên 19 cụm mới có nhãn khác chuyện với topic cũ gần nhất. Hai trong các cụm trùng được nối sớm vào đúng Đại hội Thể thao, là điều tốt.
+- **Câu "một chuyện" vẫn dao động nhẹ** dù không đổi chữ nào: 4 trên 284 ca đổi bên, đều nằm trong khoảng 0,59-0,78. Một ca trong đó làm mất một topic đúng ở một run (Bầu cử giữa kỳ Mỹ, run 54: 0,78 xuống 0,68, từ tạo mới thành bị bỏ). Tiêu chí không bắt lỗi kiểu này.
+- Nhãn do một mô hình đọc, chưa người nào soát. Bài thử giữ nguyên cụm và topic của chuỗi cũ, nên backtest mới cho biết hậu quả thật.
+
+## Đề xuất
+
+Dùng câu mới cho lời gọi 1 khi chạy Jev, giữ ngưỡng 0,70. Khi đưa vào code phải đổi hai chỗ: `questions_for` hỏi kiểu `noul` cho từng topic, và `LLMClusterJudge` đọc `noul` thay cho xác suất SAME; nhớ tăng `PROMPT_VERSION`. Nếu backtest chạy một model không có kiểu `noul` thì kết quả này không áp dụng.
+
+Kết quả đầy đủ: [results/match.json](results/match.json).
+
+## Dòng cho LOG.md
+
+- [topic-questions, câu nối topic](topic-questions/MATCH-QUESTION.md): đổi câu "có phải topic cũ không" của Jev thành câu đúng/sai "đa số bài có thuộc chuyện này không". Tiêu chí viết trước, chấm trên nửa số chuyện chưa dùng: đạt, lấy lại 10 trên 19 lần nối đúng bị mất ở prod, nối sai 8 xuống 6, token không tăng. Hiến tạng 8 lên 52 trên 52 run, Mr Pips mới 5 trên 13. 0,064 USD.
