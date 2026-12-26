@@ -1,0 +1,960 @@
+{
+ "B": {
+  "overhaul3-prod": {
+   "old": {
+    "left_over": 11,
+    "merged": {
+     "SAME": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)"
+     ]
+    },
+    "asked": 30,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 16,
+    "asked_per_run_max": 4
+   },
+   "new": {
+    "left_over": 1,
+    "merged": {
+     "PART": [
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "birth: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)"
+     ],
+     "DIFFERENT": [
+      "birth: Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880) <- Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)"
+     ],
+     "SAME": [
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0cb190) <- Đại hội Thể thao toàn quốc 2026 (e3c956)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)"
+     ]
+    },
+    "asked": 119,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 9
+   },
+   "new_without_watched": {
+    "left_over": 1,
+    "merged": {
+     "PART": [
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "birth: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)"
+     ],
+     "DIFFERENT": [
+      "birth: Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880) <- Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)"
+     ],
+     "SAME": [
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0cb190) <- Đại hội Thể thao toàn quốc 2026 (e3c956)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)"
+     ]
+    },
+    "asked": 61,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 26,
+    "asked_per_run_max": 5
+   },
+   "new_without_same_name": {
+    "left_over": 1,
+    "merged": {
+     "PART": [
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "birth: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)"
+     ],
+     "DIFFERENT": [
+      "birth: Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880) <- Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)"
+     ],
+     "SAME": [
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0cb190) <- Đại hội Thể thao toàn quốc 2026 (e3c956)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)"
+     ]
+    },
+    "asked": 92,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 8
+   },
+   "new_without_part_rule": {
+    "left_over": 3,
+    "merged": {
+     "PART": [
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)"
+     ],
+     "SAME": [
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)"
+     ]
+    },
+    "asked": 190,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 16
+   },
+   "new_without_births": {
+    "left_over": 1,
+    "merged": {
+     "SAME": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)",
+      "pair: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "pair: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)"
+     ],
+     "PART": [
+      "pair: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (e3c956)"
+     ]
+    },
+    "asked": 103,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 8
+   },
+   "new_counting_cluster_posts_only": {
+    "left_over": 1,
+    "merged": {
+     "PART": [
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "birth: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)"
+     ],
+     "DIFFERENT": [
+      "birth: Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880) <- Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)"
+     ],
+     "SAME": [
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0cb190) <- Đại hội Thể thao toàn quốc 2026 (e3c956)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)"
+     ]
+    },
+    "asked": 119,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 9
+   }
+  },
+  "overhaul3-regroup": {
+   "old": {
+    "left_over": null,
+    "merged": {},
+    "asked": 1,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 1,
+    "asked_per_run_max": 1
+   },
+   "new": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   },
+   "new_without_watched": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 2,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 2,
+    "asked_per_run_max": 1
+   },
+   "new_without_same_name": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   },
+   "new_without_part_rule": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   },
+   "new_without_births": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "pair: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   },
+   "new_counting_cluster_posts_only": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   }
+  },
+  "births": [
+   {
+    "id": "overhaul3-prod:2:65",
+    "older": "Thành phố Hồ Chí Minh đón Giáng sinh (427a16)",
+    "newer": "Thành phố Hồ Chí Minh đón Giáng sinh (2c19bf)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "UNSURE",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:3:54",
+    "older": "Thành phố Hồ Chí Minh đón Giáng sinh (2c19bf)",
+    "newer": "Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09)",
+    "asked": true,
+    "label": "PART",
+    "old_joins": false,
+    "new": "UNSURE",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:4:56",
+    "older": "Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09)",
+    "newer": "Nhà thờ Đức Bà Sài Gòn thắp đèn Giáng sinh (eb812f)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "UNSURE",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:4:126",
+    "older": "Lê Văn Luân sát hại chị dâu và cháu ruột (f7b79b)",
+    "newer": "Phạm Hùng Cường nổ súng tại Hải Phòng (ef714c)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:5:27",
+    "older": "Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09)",
+    "newer": "Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+    "asked": true,
+    "label": "PART",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:6:92",
+    "older": "Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+    "newer": "Lễ hội Đèn lồng quốc tế Hội An 2026 (9c46c3)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:7:46",
+    "older": "Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880)",
+    "newer": "Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:7:125",
+    "older": "V.League 2026/27 vòng 10 (a1afc0)",
+    "newer": "UEFA Champions League diễn ra sôi động (d3b7ea)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:8:142",
+    "older": "Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)",
+    "newer": "Người phụ nữ gãy chân khi chơi pickleball (f9873e)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": true,
+    "new": "UNSURE",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:11:110",
+    "older": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa)",
+    "newer": "Máy bay TP-150 ra mắt (1b95df)",
+    "asked": true,
+    "label": "PART",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:12:55",
+    "older": "Đại hội Thể thao toàn quốc 2026 (7aabc4)",
+    "newer": "Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+    "asked": true,
+    "label": "PART",
+    "old_joins": true,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:13:50",
+    "older": "Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+    "newer": "Đại hội Thể thao toàn quốc 2026 (9147d4)",
+    "asked": true,
+    "label": "PART",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:13:104",
+    "older": "Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75)",
+    "newer": "Nhân viên gác chắn cứu người trước mũi tàu (57ba5d)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:15:88",
+    "older": "Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880)",
+    "newer": "Giải Pickleball VTV Cup 2026 (c6f652)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:19:73",
+    "older": "Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+    "newer": "Đại hội Thể thao toàn quốc 2026 (0e549c)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:19:132",
+    "older": "Lời thề non sông diễn ra (1f7e8a)",
+    "newer": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+    "asked": false,
+    "label": "PART",
+    "old_joins": false,
+    "new": "UNSURE",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:20:66",
+    "older": "Đại hội Thể thao toàn quốc 2026 (0e549c)",
+    "newer": "Đại hội Thể thao toàn quốc 2026 (0cb190)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:20:141",
+    "older": "Festival OCOP Việt Nam 2026 diễn ra (36638b)",
+    "newer": "Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:20:150",
+    "older": "Gadi Eisenkot lập chính phủ mới (c2ee8b)",
+    "newer": "Giám đốc FBI thăm Nga (d7bd87)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:21:24",
+    "older": "Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75)",
+    "newer": "Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:21:79",
+    "older": "Đại hội Thể thao toàn quốc 2026 (0cb190)",
+    "newer": "Đại hội Thể thao toàn quốc 2026 (e3c956)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:21:141",
+    "older": "Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+    "newer": "Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:21:143",
+    "older": "Bữa ăn 16 người giá 4,8 triệu đồng tại Phan Thiết (041b56)",
+    "newer": "Tranh chấp di sản cố nghệ sĩ Vũ Linh (301a77)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:22:115",
+    "older": "Thành phố Hồ Chí Minh đón Giáng sinh (427a16)",
+    "newer": "Lễ Giáng sinh 2026 (82f834)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:22:131",
+    "older": "Donald Trump điều chỉnh chính sách với Ukraine (a57c2a)",
+    "newer": "Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624)",
+    "asked": false,
+    "label": "PART",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:23:131",
+    "older": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+    "newer": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:23:147",
+    "older": "Lễ Giáng sinh 2026 (82f834)",
+    "newer": "Tết Nguyên đán Đinh Mùi 2027 (6f6e90)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:24:112",
+    "older": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+    "newer": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:24:135",
+    "older": "Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624)",
+    "newer": "Nga Ukraine đàm phán hòa bình (e1e45b)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:24:149",
+    "older": "Nhà máy Prva Iskra Baric bị nổ (8195e7)",
+    "newer": "Liang Jie Cai bị hành hung tử vong (deb3c9)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:25:159",
+    "older": "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh (de2452)",
+    "newer": "Nổ khí gas tại khu tập thể Vĩnh Hồ (d191f7)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:26:27",
+    "older": "Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75)",
+    "newer": "Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": false,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-prod:26:149",
+    "older": "SpaceSpeakers tổ chức KOSMIK Live Concert (d56792)",
+    "newer": "UPRIZE tổ chức concert Hiện Diện (996ac5)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-prod:27:177",
+    "older": "Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75)",
+    "newer": "Tập đoàn Điện lực Việt Nam tổ chức Tuần lễ hồng EVN (771fec)",
+    "asked": true,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-regroup:29:22",
+    "older": "California Fitness & Yoga đóng cửa hàng loạt (296795)",
+    "newer": "Đường lên đỉnh Olympia 2026 (65a186)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-regroup:51:43",
+    "older": "BIGBANG tổ chức concert tại Hà Nội (2529c1)",
+    "newer": "Gala Không Một Mình 2026 diễn ra (3b6d32)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   },
+   {
+    "id": "overhaul3-regroup:53:51",
+    "older": "Máy bay Learjet 60 rơi tại Florida (03c32b)",
+    "newer": "Máy bay Learjet 60 rơi tại Florida (c011bc)",
+    "asked": true,
+    "label": "SAME",
+    "old_joins": true,
+    "new": "MERGED",
+    "new_described": "MERGED"
+   },
+   {
+    "id": "overhaul3-regroup:54:33",
+    "older": "Pháp xảy ra bạo loạn (e08410)",
+    "newer": "Bầu cử giữa kỳ Mỹ (a71731)",
+    "asked": false,
+    "label": "DIFFERENT",
+    "old_joins": false,
+    "new": "DIFFERENT",
+    "new_described": "DIFFERENT"
+   }
+  ],
+  "criteria": {
+   "1_left_over_at_most_5": [
+    1,
+    true
+   ],
+   "2_no_different_pair_merged": [
+    [
+     "birth: Pickleball tại Đại hội Thể thao toàn quốc 2026 (384880) <- Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27)"
+    ],
+    false
+   ]
+  }
+ },
+ "C1": {
+  "unanswered": 0,
+  "unclear": 17,
+  "wrong_joined_first_clustering": {
+   "old": 1,
+   "new": 0
+  },
+  "right_joined": {
+   "old": 80,
+   "new": 77
+  },
+  "right_joins_lost_in_whole_series_estimate": 0.0186,
+  "benchmark_runs_lost_of": {
+   "Pháp xảy ra bạo loạn": [
+    0,
+    56
+   ],
+   "BIGBANG tổ chức concert tại Hà Nội": [
+    0,
+    56
+   ],
+   "Cục Trẻ em lấy ý kiến hiến tạng": [
+    0,
+    8
+   ],
+   "Apple ra mắt iPhone Duo": [
+    1,
+    48
+   ],
+   "Quán Nhà Haha ra mắt": [
+    0,
+    33
+   ],
+   "California Fitness & Yoga đóng cửa hàng loạt": [
+    0,
+    38
+   ],
+   "Halloween 2026 tại Việt Nam": [
+    0,
+    34
+   ],
+   "Đường lên đỉnh Olympia 2026": [
+    0,
+    27
+   ],
+   "Mr Pips lừa đảo": [
+    0,
+    3
+   ],
+   "Binance bị hack": [
+    0,
+    5
+   ],
+   "Bầu cử giữa kỳ Mỹ": [
+    0,
+    5
+   ],
+   "ECCO Việt Nam giải thể": [
+    0,
+    2
+   ]
+  },
+  "criteria": {
+   "1_wrong_joins_halved": [
+    {
+     "old": 1,
+     "new": 0
+    },
+    true
+   ],
+   "2_right_joins_lost_at_most_5_percent": [
+    0.0375,
+    true
+   ],
+   "3_no_story_loses_over_10_percent_of_runs": [
+    {},
+    true
+   ]
+  }
+ },
+ "C1_gemma": {
+  "unanswered": 0,
+  "unclear": 17,
+  "wrong_joined_first_clustering": {
+   "old": 26,
+   "new": 2
+  },
+  "right_joined": {
+   "old": 118,
+   "new": 102
+  },
+  "right_joins_lost_in_whole_series_estimate": 0.0144,
+  "benchmark_runs_lost_of": {
+   "Pháp xảy ra bạo loạn": [
+    0,
+    58
+   ],
+   "BIGBANG tổ chức concert tại Hà Nội": [
+    0,
+    56
+   ],
+   "Cục Trẻ em lấy ý kiến hiến tạng": [
+    0,
+    52
+   ],
+   "Apple ra mắt iPhone Duo": [
+    0,
+    51
+   ],
+   "Quán Nhà Haha ra mắt": [
+    0,
+    33
+   ],
+   "California Fitness & Yoga đóng cửa hàng loạt": [
+    1,
+    39
+   ],
+   "Halloween 2026 tại Việt Nam": [
+    0,
+    34
+   ],
+   "Đường lên đỉnh Olympia 2026": [
+    0,
+    28
+   ],
+   "Mr Pips lừa đảo": [
+    0,
+    13
+   ],
+   "Binance bị hack": [
+    0,
+    5
+   ],
+   "Bầu cử giữa kỳ Mỹ": [
+    0,
+    5
+   ],
+   "ECCO Việt Nam giải thể": [
+    0,
+    2
+   ]
+  },
+  "criteria": {
+   "1_wrong_joins_halved": [
+    {
+     "old": 26,
+     "new": 2
+    },
+    true
+   ],
+   "2_right_joins_lost_at_most_5_percent": [
+    0.1356,
+    false
+   ],
+   "3_no_story_loses_over_10_percent_of_runs": [
+    {},
+    true
+   ]
+  }
+ },
+ "C5": {
+  "unanswered": 0,
+  "all": {
+   "true": 244,
+   "false": 44,
+   "unclear": 18,
+   "cleared_wrongly": {
+    "old": 6,
+    "new": 3
+   },
+   "missed": {
+    "old": 7,
+    "new": 3
+   },
+   "gemma_old": {
+    "cleared_wrongly": 5,
+    "missed": 29
+   }
+  },
+  "overhaul3-prod": {
+   "true": 153,
+   "false": 34,
+   "unclear": 18,
+   "cleared_wrongly": {
+    "old": 2,
+    "new": 1
+   },
+   "missed": {
+    "old": 6,
+    "new": 3
+   },
+   "gemma_old": {
+    "cleared_wrongly": 3,
+    "missed": 21
+   }
+  },
+  "overhaul3-regroup": {
+   "true": 91,
+   "false": 10,
+   "unclear": 0,
+   "cleared_wrongly": {
+    "old": 4,
+    "new": 2
+   },
+   "missed": {
+    "old": 1,
+    "new": 0
+   },
+   "gemma_old": {
+    "cleared_wrongly": 2,
+    "missed": 8
+   }
+  },
+  "posts": {
+   "right_yes": 6230,
+   "wrong_no": 159,
+   "wrong_yes": 124,
+   "right_no": 2248
+  },
+  "criteria": {
+   "1_wrongly_cleared_halved": [
+    {
+     "old": 6,
+     "new": 3
+    },
+    true
+   ],
+   "2_missed_grows_at_most_5_percent": [
+    {
+     "old": 7,
+     "new": 3
+    },
+    true
+   ]
+  }
+ },
+ "C": {
+  "trends": {
+   "clean": 34,
+   "mixed": 11
+  },
+  "blocked": {
+   "clean": [
+    [
+     "TECHFEST Việt Nam 2026 diễn ra (078041)",
+     [
+      "opening"
+     ]
+    ]
+   ],
+   "mixed": []
+  },
+  "criteria": {
+   "at_least_3_mixed_blocked": [
+    0,
+    false
+   ],
+   "at_most_1_clean_blocked": [
+    1,
+    true
+   ]
+  }
+ }
+}
