@@ -70,5 +70,14 @@ Con số 57/70 và 11/12 của bộ 66k chỉ đo được bằng backtest, nên
 ## Nhãn
 
 - **Bộ 66k:** nhãn của `experiments/ground-truth/sets/benchmark-66k-v2`. Một cụm đúng chuyện khi hơn nửa số bài mang nhãn chuyện của topic. Topic không có chuyện tương ứng trong bộ nhãn thì không chấm.
-- **Data prod:** một người đọc (Claude), chưa ai soát. Cách đọc ghi ở phần "Cách gán nhãn".
+- **Data prod:** một người đọc (mô hình ngôn ngữ, không phải người thật), chưa ai soát. Cách đọc ghi ở phần "Cách gán nhãn". Bảng ngắn để soát: [labels/REVIEW.md](labels/REVIEW.md).
 - **Ca mơ hồ** được đánh dấu và loại khỏi phần chấm. Với cụm và topic: mơ hồ là khi các bài không chắc đủ để lật kết quả "hơn nửa".
+
+## Cách gán nhãn
+
+Nhãn commit trước khi có câu trả lời nào của Jev. Người đọc có thấy câu trả lời cũ của Gemma và kết luận "sạch/lẫn" của lần đọc trước khi dựng bộ thử, nên nhãn không hoàn toàn mù.
+
+- **Bài (`labels/posts.json`):** 3.668 cặp topic và bài của 69 topic prod. 2.013 bài được đọc từng bài, phần lớn chỉ đọc 75 đến 110 ký tự đầu, ca khó đọc 260 ký tự. 1.655 bài còn lại có từ khóa rất riêng của chuyện (ví dụ "hormuz", "than nhon", "vinfuture") nên được nhận là đúng chuyện mà không đọc.
+- Một bài đúng chuyện khi nó nói về `matter` của topic, kể cả phản ứng và hệ quả trực tiếp. Bài cùng lĩnh vực nhưng khác việc là không đúng. Bài không đủ chữ để biết là "không rõ".
+- **Cặp (`labels/pairs.json`):** 86 cặp topic, đọc tên, `matter` và khoảng 12 bài mỗi bên. Khóa `duplicates` là 8 nhóm trùng của prod, dùng để đếm topic thừa.
+- **Bộ 66k (`labels/benchmark.json`):** chép từ bộ nhãn có sẵn bằng `build_labels.py`. Bài không có trong bộ nhãn thì tính là "không rõ".
