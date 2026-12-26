@@ -1,0 +1,267 @@
+{
+ "levels": [
+  "gemma, old rule",
+  "jev, old rule",
+  "jev, new rule"
+ ],
+ "prod_right_joined": [
+  118,
+  80,
+  77
+ ],
+ "prod_wrong_joined_first_clustering": [
+  26,
+  1,
+  0
+ ],
+ "prod_right_joins_lost_in_whole_series_estimate": {
+  "model": 0.1573,
+  "model_and_rule": 0.1729
+ },
+ "benchmark_runs_with_a_right_join": {
+  "Pháp xảy ra bạo loạn": [
+   58,
+   56,
+   56
+  ],
+  "BIGBANG tổ chức concert tại Hà Nội": [
+   56,
+   56,
+   56
+  ],
+  "Cục Trẻ em lấy ý kiến hiến tạng": [
+   52,
+   8,
+   8
+  ],
+  "Apple ra mắt iPhone Duo": [
+   51,
+   48,
+   47
+  ],
+  "Quán Nhà Haha ra mắt": [
+   33,
+   33,
+   33
+  ],
+  "California Fitness & Yoga đóng cửa hàng loạt": [
+   39,
+   38,
+   38
+  ],
+  "Halloween 2026 tại Việt Nam": [
+   34,
+   34,
+   34
+  ],
+  "Đường lên đỉnh Olympia 2026": [
+   28,
+   27,
+   27
+  ],
+  "Mr Pips lừa đảo": [
+   13,
+   3,
+   3
+  ],
+  "Binance bị hack": [
+   5,
+   5,
+   5
+  ],
+  "Bầu cử giữa kỳ Mỹ": [
+   5,
+   5,
+   5
+  ],
+  "ECCO Việt Nam giải thể": [
+   2,
+   2,
+   2
+  ]
+ },
+ "pair_label_to_likeliest_answer": {
+  "SAME -> SAME": 104,
+  "PART -> PART": 140,
+  "DIFFERENT -> DIFFERENT": 368,
+  "SAME -> PART": 12,
+  "SAME -> DIFFERENT": 5,
+  "PART -> DIFFERENT": 8,
+  "None -> DIFFERENT": 2
+ },
+ "package_b": {
+  "call 6 only": {
+   "overhaul3-prod": {
+    "left_over": 1,
+    "merged": {
+     "SAME": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)",
+      "pair: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "pair: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)"
+     ],
+     "PART": [
+      "pair: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (e3c956)"
+     ]
+    },
+    "asked": 103,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 8
+   },
+   "overhaul3-regroup": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "pair: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   }
+  },
+  "call 6 only, without same name": {
+   "overhaul3-prod": {
+    "left_over": 1,
+    "merged": {
+     "SAME": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)",
+      "pair: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "pair: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "pair: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)"
+     ],
+     "PART": [
+      "pair: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (e3c956)"
+     ]
+    },
+    "asked": 76,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 26,
+    "asked_per_run_max": 7
+   },
+   "overhaul3-regroup": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "pair: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   }
+  },
+  "call 6 only, without watched": {
+   "overhaul3-prod": {
+    "left_over": 7,
+    "merged": {
+     "SAME": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "pair: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "pair: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)"
+     ],
+     "PART": [
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc 2026 (e3c956)"
+     ]
+    },
+    "asked": 41,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 21,
+    "asked_per_run_max": 4
+   },
+   "overhaul3-regroup": {
+    "left_over": null,
+    "merged": {},
+    "asked": 1,
+    "asked_births": 0,
+    "asked_unanswered": 0,
+    "runs": 1,
+    "asked_per_run_max": 1
+   }
+  },
+  "births asked with a written identity": {
+   "overhaul3-prod": {
+    "left_over": 1,
+    "merged": {
+     "SAME": [
+      "birth: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Thành phố Hồ Chí Minh đón Giáng sinh (2c19bf)",
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Nhà thờ Đức Bà Sài Gòn thắp đèn Giáng sinh (eb812f)",
+      "birth: Người phụ nữ Hải Phòng chấn thương khi chơi pickleball (478d27) <- Người phụ nữ gãy chân khi chơi pickleball (f9873e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (0e549c)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0e549c) <- Đại hội Thể thao toàn quốc 2026 (0cb190)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (36638b) <- Festival OCOP Việt Nam 2026 diễn ra (d9c7d8)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu hỏa (67eecc)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (0cb190) <- Đại hội Thể thao toàn quốc 2026 (e3c956)",
+      "birth: Festival OCOP Việt Nam 2026 diễn ra (d9c7d8) <- Festival OCOP Việt Nam 2026 diễn ra (61eedf)",
+      "birth: Thành phố Hồ Chí Minh đón Giáng sinh (427a16) <- Lễ Giáng sinh 2026 (82f834)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2)",
+      "birth: Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (b56ce2) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (175b20)",
+      "birth: Donald Trump thúc đẩy đàm phán Nga Ukraine (54c624) <- Nga Ukraine đàm phán hòa bình (e1e45b)",
+      "birth: Ông Thân Nhơn cứu người trước mũi tàu hỏa (e1df75) <- Ông Thân Nhơn cứu người trước mũi tàu (147310)",
+      "pair: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra (f1c706)"
+     ],
+     "PART": [
+      "birth: Thành phố Hồ Chí Minh đón Giáng sinh (2c19bf) <- Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09)",
+      "birth: Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh (bc7e09) <- Thành phố Hồ Chí Minh đón Giáng sinh (654eb3)",
+      "birth: Triển lãm Quốc phòng quốc tế Việt Nam 2026 (f7dfaa) <- Máy bay TP-150 ra mắt (1b95df)",
+      "birth: Đại hội Thể thao toàn quốc 2026 (7aabc4) <- Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e)",
+      "birth: Bóng chuyền Đại hội Thể thao toàn quốc 2026 (c0a12e) <- Đại hội Thể thao toàn quốc 2026 (9147d4)",
+      "pair: Lời thề non sông diễn ra (1f7e8a) <- Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến (e25f9f)"
+     ]
+    },
+    "asked": 117,
+    "asked_births": 29,
+    "asked_unanswered": 0,
+    "runs": 27,
+    "asked_per_run_max": 9
+   },
+   "overhaul3-regroup": {
+    "left_over": null,
+    "merged": {
+     "SAME": [
+      "birth: Máy bay Learjet 60 rơi tại Florida (03c32b) <- Máy bay Learjet 60 rơi tại Florida (c011bc)"
+     ]
+    },
+    "asked": 5,
+    "asked_births": 1,
+    "asked_unanswered": 0,
+    "runs": 5,
+    "asked_per_run_max": 1
+   }
+  }
+ }
+}

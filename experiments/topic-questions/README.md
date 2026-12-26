@@ -1,6 +1,6 @@
 # Thử gói B (topic trùng) và gói C (cụm lẫn) bằng Jev 1.16
 
-Bước 7a của [plan v0.9.24](../../docs/v0.9.24-plan.md): dựng bộ thử, nhãn, script và tiêu chí. **Chưa gọi model lần nào.** Lần gọi thật (7b) ước tính 0,25 USD, chờ Kiệt duyệt. Tiêu chí giữ nguyên, xem mục "Hai điểm phải chốt".
+Bước 7a của [plan v0.9.24](../../docs/v0.9.24-plan.md): dựng bộ thử, nhãn, script và tiêu chí. Đã gọi Jev ngày 27/12/2026 (bước 7b), kết quả ở [REPORT.md](REPORT.md). Các mục dưới đây viết trước khi gọi.
 
 Tiêu chí ở mục "Tiêu chí đạt" viết ngày 27/12/2026, trước khi gán nhãn và trước khi có câu trả lời nào của Jev. Không đổi sau đó.
 
@@ -181,4 +181,4 @@ python3 score.py $D/answers
 
 ## Dòng cho LOG.md
 
-- [topic-questions](topic-questions/README.md): bộ thử gói B (topic trùng) và gói C (cụm lẫn) cho Jev 1.16, 639 lượt so cặp, 697 cụm, 311 lượt soát topic, nhãn đọc tay. Chưa gọi model; ước tính 0,25 USD. Một tiêu chí của gói C không đạt được dù model đúng hết, phải chốt lại trước khi gọi.
+Xem cuối [REPORT.md](REPORT.md).
