@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import Counter
+from collections.abc import Mapping
 from datetime import datetime, timezone
 
 from pymongo import ReplaceOne, UpdateOne
@@ -18,6 +19,11 @@ from trend_processor.processing.dynamics import (
     topic_dynamics,
 )
 from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.engagement import (
+    EngagedPost,
+    post_scores,
+    topic_engagement,
+)
 from trend_processor.processing.manual import (
     EDIT_FIELDS,
     edited_by_user,
@@ -28,15 +34,21 @@ from trend_processor.processing.trend_rules import (
     EMERGING,
     OpenDecision,
     count_window,
+    day_window,
     decide_open,
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.steps.topic_pairs import close_pairs, live_topics
-from trend_processor.steps.trend_inputs import load_posts, outages, trends_open_before
+from trend_processor.steps.trend_inputs import (
+    RunPosts,
+    load_posts,
+    outages,
+    trends_open_before,
+)
 from trend_processor.storage.mongo import OBSERVATIONS, connect
-from trend_processor.storage.observations import latest_metrics
+from trend_processor.storage.observations import ItemMetrics, latest_metrics
 from trend_processor.storage.processing import (
     LOOKUP_BATCH,
     TOPIC_OBSERVATIONS,
@@ -108,6 +120,9 @@ class DetectTrendsStep:
                     and not edited_by_user(topic) and may_open(topic, evaluated_at) and decide(topic_id).opens]
             waiting = self._look_alikes(db, born, params, evaluated_at, run_id)
             context.checkpoint()
+            metrics = latest_metrics(db[OBSERVATIONS], sorted({row["content_item_id"] for row in posts.items}), evaluated_at)
+            engagement = self._engagement(posts, metrics, evaluated_at)
+            context.checkpoint()
             observations, trends, opened_ids = [], [], set()
             for topic_id in topic_ids:
                 own = posts.topics.get(topic_id, [])
@@ -129,7 +144,7 @@ class DetectTrendsStep:
                     "trend_status": None, "low_streak": None, "peak_posts": None, "peak_at": None}
                 observations.append(ReplaceOne({"_id": f"{run_id}:{topic_id}"}, {
                     "run_id": run_id, "topic_id": topic_id, "namespace": namespace, "observed_at": evaluated_at, **numbers,
-                    "posts": len(own),
+                    "engagement_24h": engagement.get(topic_id, {"score": None, "posts": 0}), "posts": len(own),
                     "sources": dict(sorted(Counter(post.source for post in own).items())), "down_sources": down,
                     "trend_id": trend_id, **state, "end_reason": None,
                     "opening": None if decision is None else {"opens": opened, "reason": decision.reason, "threshold": decision.threshold,
@@ -152,7 +167,7 @@ class DetectTrendsStep:
                 for chunk in chunked(operations, LOOKUP_BATCH):
                     db[collection].bulk_write(chunk, ordered=False)
             context.checkpoint()
-            self._describe_spread(db, posts.rows, evaluated_at)
+            self._describe_spread(db, posts.rows, metrics, evaluated_at)
         logger.info("trends detected", extra={"run_id": run_id, "step": "DETECT_TRENDS", "counts": dict(counts), "down_sources": down})
         return StepResult(dict(counts), {"down_sources": down})
 
@@ -181,11 +196,32 @@ class DetectTrendsStep:
         return {pair.drop for pair in pairs if pair.drop in new and pair.keep not in new}
 
     @staticmethod
-    def _describe_spread(db: Database, rows: dict[str, list[dict]], evaluated_at: datetime) -> None:
+    def _engagement(posts: RunPosts, metrics: Mapping[str, ItemMetrics], evaluated_at: datetime) -> dict[str, dict]:
+        """Score the engagement of the posts each topic published in the last 24 hours, for ranking only.
+
+        Args:
+            posts: Posts of the run; a topic's posts are compared with all of them, not only with those of topics.
+            metrics: Numbers known at the evaluation time per content item.
+            evaluated_at: Evaluation time T.
+
+        Returns:
+            Average score and number of scored posts per topic ID.
+        """
+
+        scores = post_scores(EngagedPost(row["content_item_id"], row["source"], row["published_at"], found.read_at, found.interactions)
+                             for row in posts.items if (found := metrics.get(row["content_item_id"])) and found.read_at is not None)
+        start, end = day_window(evaluated_at)
+        result = {}
+        for topic_id, own in posts.rows.items():
+            found = topic_engagement((row["content_item_id"] for row in own if start < row["published_at"] <= end), scores)
+            result[topic_id] = {"score": found.score, "posts": found.posts}
+        return result
+
+    @staticmethod
+    def _describe_spread(db: Database, rows: Mapping[str, list[dict]], metrics: Mapping[str, ItemMetrics], evaluated_at: datetime) -> None:
         """Store engagement and spread numbers on the topics of this run, for display only."""
 
-        items = sorted({row["content_item_id"] for own in rows.values() for row in own})
-        metrics, channels = latest_metrics(db[OBSERVATIONS], items), item_channels(db, items)
+        channels = item_channels(db, sorted({row["content_item_id"] for own in rows.values() for row in own}))
         operations = []
         for topic_id, own in rows.items():
             members = []

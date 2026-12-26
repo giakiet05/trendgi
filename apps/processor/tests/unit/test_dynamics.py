@@ -130,11 +130,43 @@ class EngagementSummaryTests(unittest.TestCase):
             {"content_item_id": "i2", "collected_at": "2026-11-01T11:00:00Z", "metrics": {"views": 500}},
             {"content_item_id": "i3", "collected_at": "2026-11-01T11:00:00Z", "metrics": None},
         ])
-        metrics = latest_metrics(collection, ["i1", "i2", "i3"])
-        self.assertEqual(metrics["i1"], ItemMetrics(interactions=15.0, views=250))
+        metrics = latest_metrics(collection, ["i1", "i2", "i3"], T)
+        self.assertEqual(metrics["i1"], ItemMetrics(interactions=15.0, views=250, read_at=T))
         self.assertEqual(metrics["i2"], ItemMetrics(interactions=None, views=500))
         self.assertNotIn("i3", metrics)
         self.assertEqual(latest_interactions(collection, ["i1", "i2", "i3"]), {"i1": 15.0})
+
+    def test_reads_after_the_evaluation_time_are_ignored(self) -> None:
+        """A replayed run sees the numbers of its own time; a read exactly at that time counts."""
+
+        collection = _FakeCollection([
+            {"content_item_id": "i1", "collected_at": "2026-11-01T12:00:00Z", "metrics": {"likes": 5, "views": 50}},
+            # A read half a second later sorts before the one above as text.
+            {"content_item_id": "i1", "collected_at": "2026-11-01T12:00:00.500000Z", "metrics": {"likes": 900, "views": 9000}},
+            {"content_item_id": "i2", "collected_at": "2026-11-02T12:00:00Z", "metrics": {"likes": 7}},
+        ])
+        self.assertEqual(latest_metrics(collection, ["i1", "i2"], T), {"i1": ItemMetrics(interactions=5.0, views=50, read_at=T)})
+        self.assertEqual(latest_interactions(collection, ["i1", "i2"]), {"i1": 900.0, "i2": 7.0})
+
+    def test_each_number_comes_from_its_latest_read_with_a_value(self) -> None:
+        """A read that missed the likes does not erase the likes read before."""
+
+        collection = _FakeCollection([
+            {"content_item_id": "i1", "collected_at": "2026-11-01T08:00:00Z", "metrics": {"likes": 100, "comments": 2, "views": None}},
+            {"content_item_id": "i1", "collected_at": "2026-11-01T10:00:00Z", "metrics": {"likes": None, "comments": 6}},
+        ])
+        self.assertEqual(latest_metrics(collection, ["i1"], T)["i1"], ItemMetrics(interactions=106.0, views=None, read_at=T - timedelta(hours=2)))
+
+    def test_threads_post_without_likes_counts_them_as_zero(self) -> None:
+        """Threads leaves out the likes of an unliked post; with nothing read at all the post has no interactions."""
+
+        collection = _FakeCollection([
+            {"content_item_id": "quiet", "collected_at": "2026-11-01T10:00:00Z", "metrics": {"likes": None, "comments": 0, "reposts": None}},
+            {"content_item_id": "unread", "collected_at": "2026-11-01T10:00:00Z", "metrics": {"likes": None, "comments": None, "reposts": None}},
+        ])
+        metrics = latest_metrics(collection, ["quiet", "unread"], T)
+        self.assertEqual(metrics["quiet"].interactions, 0.0)
+        self.assertNotIn("unread", metrics)
 
 
 if __name__ == "__main__":

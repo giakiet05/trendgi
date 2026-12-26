@@ -1,9 +1,7 @@
 package publication
 
 import (
-	"cmp"
 	"net/url"
-	"slices"
 	"strings"
 	"unicode"
 )
@@ -68,51 +66,6 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementPending, "high_risk_review"}
 	}
 	return Decision{PlacementRanked, "rules"}
-}
-
-// RankEntry is one topic's position in the "Hot nhất" ranking.
-type RankEntry struct {
-	TopicID      string
-	Rank         int
-	PreviousRank *int
-	Items        int64
-}
-
-// RankHot orders topics by their posts of the last 24 hours and compares with the previous evaluation.
-//
-// Ties keep a stable order by topic ID. Every current topic is ranked, a trend with no posts in the latest
-// window included (last). A topic with no posts in the previous evaluation has no PreviousRank (shown as "new").
-//
-// @param current posts of the last 24 hours per topic at the latest evaluation, already limited to eligible topics.
-// @param previous the same counts at the previous evaluation (may be empty).
-// @returns the entries, best first.
-func RankHot(current, previous map[string]int64) []RankEntry {
-	order := func(counts map[string]int64, keepZero bool) []string {
-		ids := make([]string, 0, len(counts))
-		for id, items := range counts {
-			if items > 0 || keepZero {
-				ids = append(ids, id)
-			}
-		}
-		slices.SortFunc(ids, func(a, b string) int {
-			return cmp.Or(cmp.Compare(counts[b], counts[a]), cmp.Compare(a, b))
-		})
-		return ids
-	}
-	previousRank := map[string]int{}
-	for index, id := range order(previous, false) {
-		previousRank[id] = index + 1
-	}
-	ids := order(current, true)
-	entries := make([]RankEntry, 0, len(ids))
-	for index, id := range ids {
-		entry := RankEntry{TopicID: id, Rank: index + 1, Items: current[id]}
-		if rank, ok := previousRank[id]; ok {
-			entry.PreviousRank = &rank
-		}
-		entries = append(entries, entry)
-	}
-	return entries
 }
 
 // ShortIDLength is how many hex characters of the topic UUID appear in public URLs.

@@ -22,11 +22,13 @@ class RunPosts:
         rows: `run_documents` rows with a topic, per topic ID.
         topics: The same posts reduced to what the trend rules count.
         everything: Every post of the run, with or without a topic.
+        items: The `run_documents` rows of those same posts.
     """
 
     rows: Mapping[str, list[dict]]
     topics: Mapping[str, list[Post]]
     everything: list[Post]
+    items: list[dict]
 
 
 def load_posts(db: Database, run_id: str) -> RunPosts:
@@ -34,15 +36,16 @@ def load_posts(db: Database, run_id: str) -> RunPosts:
 
     rows: dict[str, list[dict]] = {}
     topics: dict[str, list[Post]] = {}
-    everything = []
+    everything, items = [], []
     for row in db[RUN_DOCUMENTS].find({"run_id": run_id}, projection={
             "document_id": 1, "content_item_id": 1, "source": 1, "channel": 1, "published_at": 1, "topic_id": 1, "assigned_by": 1}).sort("_id", 1):
         post = Post(row["source"], row.get("channel"), row["published_at"])
         everything.append(post)
+        items.append(row)
         if row.get("topic_id"):
             rows.setdefault(row["topic_id"], []).append(row)
             topics.setdefault(row["topic_id"], []).append(post)
-    return RunPosts(rows, topics, everything)
+    return RunPosts(rows, topics, everything, items)
 
 
 def outages(posts: RunPosts, job_input: JobInput) -> dict[str, str]:

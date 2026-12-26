@@ -237,7 +237,7 @@ type EvidenceRecord struct {
 type Evaluations struct {
 	At           time.Time
 	PreviousAt   *time.Time
-	Current      map[string]int64
-	Previous     map[string]int64
+	Current      map[string]Activity
+	Previous     map[string]Activity
 	HasEvaluated bool
 }
