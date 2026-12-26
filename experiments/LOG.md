@@ -238,6 +238,12 @@ Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM,
 |---|---|---|---|
 | 05/12 | Solver `local` không chạy với rotate v2 từ 04/12: layout render 3.9-5.8 s, code cũ chỉ dò một lần (~1.5 s). Sửa: settle 10 s, tìm cả iframe, đo layout đã định vị, diagnostic DOM | 3 probe homeserver (profile prod, chờ tay = 0): 3/3 challenge tự giải, 11/11 target, 78 item; local 3/3 target. Unit 188/188 | [tiktok-captcha-settle](tiktok-captcha-settle/REPORT.md) |
 
+## Scraper News: chỉ gửi bài mới (26/12/2026)
+
+| Ngày | Thí nghiệm | Kết quả | Report |
+|---|---|---|---|
+| 26/12 | Nhớ bài đã gửi theo dấu vân tay tiêu đề và nội dung | Phát lại 32 lượt thật: 105.191 xuống 5.961 bài (bớt 94,3%). Chạy thật 10 báo: 3.295, rồi 8, rồi 5 bài | [news-send-new-only](news-send-new-only/REPORT.md) |
+
 ## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
 
 Chi tiết và phân tích đầy đủ: [seed-vs-keyword/REPORT.md](seed-vs-keyword/REPORT.md), script: [seed-vs-keyword/run_lab.py](seed-vs-keyword/run_lab.py). Chạy offline read-only trên 59 cửa sổ của `bt-66k-v09-valley-carve` (`30.970` bài qua lọc: `19.332` seed + `11.638` chỉ từ keyword, 35 query), dùng đúng thuật toán mặc định v0.9 (`valley_carve` + `merge_repeated_story_fragments` + SmartMatch, seed 42), không gọi LLM (42 tiêu chí gom cụm trên 14 nhãn).
