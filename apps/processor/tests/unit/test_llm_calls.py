@@ -41,7 +41,6 @@ from trend_processor.processing.llm_common import (
     writing_identity,
 )
 from trend_processor.processing.topic_review import (
-    FLAGS,
     LLMTopicReviewer,
     PastKeyword,
     ReviewInput,
@@ -266,32 +265,31 @@ class TopicWriterTests(unittest.TestCase):
 
 
 class TopicReviewTests(unittest.TestCase):
-    """Sentiment, risk and five questions per keyword in one call."""
+    """Sentiment, risk and one question per keyword in one call."""
 
     def test_question_count(self) -> None:
-        """Three keywords ask 17 questions, none asks two."""
+        """Three keywords ask five questions, none asks two."""
 
-        self.assertEqual((len(questions_for(3)), len(questions_for(0))), (17, 2))
+        self.assertEqual((len(questions_for(3)), len(questions_for(0))), (5, 2))
 
     def test_verdicts(self) -> None:
-        """The score is P(APPROVE) in percent; flags are YES or NO; sentiment and risk are labels only."""
+        """The score is P(APPROVE) in percent; sentiment and risk are labels only."""
 
-        fake = FakeDecisions({"decision_1": 0.85, "novel_1": 0.2, "decision_2": 0.3, "sentiment": 0.9, "risk": 0.4})
+        fake = FakeDecisions({"decision_1": 0.85, "decision_2": 0.3, "sentiment": 0.9, "risk": 0.4})
         result = LLMTopicReviewer(SETTINGS, client(fake)).review(ReviewInput(["a b", "c d"], "Tên", "Tóm tắt", "bài"))
         first, second = result.keywords
-        self.assertEqual((first.query, first.decision, first.score, first.flags["novel"], first.flags["specific"]), ("a b", "APPROVE", 85, False, True))
+        self.assertEqual((first.query, first.decision, first.score), ("a b", "APPROVE", 85))
         self.assertEqual((second.decision, second.score), ("REJECT", 30))
         self.assertEqual((result.sentiment, result.risk, result.complete), ("POSITIVE", "MEDIUM", True))
 
     def test_partial_refusal(self) -> None:
         """A refused question leaves its own answer empty and keeps the result out of the cache."""
 
-        for name in ("risk", "decision_1", "safe_1"):
+        for name in ("risk", "decision_1"):
             with self.subTest(name=name):
                 result = LLMTopicReviewer(SETTINGS, client(FakeDecisions({name: None}))).review(ReviewInput(["a"], "Tên", None, "bài"))
                 self.assertFalse(result.complete)
                 self.assertIsNone(encode_review(result))
-        self.assertEqual(len(result.keywords[0].flags), len(FLAGS) - 1)
 
     def test_rendering(self) -> None:
         """Order of keywords does not matter except for the proposed ones; empty parts say so."""

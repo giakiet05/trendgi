@@ -1629,9 +1629,9 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `decision` | `string` | R; null allowed | — | — | — | APPROVE or REJECT recommendation, not an approval side effect. |
 | `score` | `int32/int64` | R; null allowed | — | — | — | Review score from 0 to 100. |
 | `reason` | `string` | R; null allowed | — | — | — | Explanation for the recommendation. |
-| `flags` | `document<string, bool>` | R | — | — | — | Named review issue flags. |
+| `flags` | `document<string, bool>` | O | — | — | — | Named review issue flags; only in reviews made before v0.9.24. |
 | `approve_probability` | `double` | R; null allowed | — | — | — | Calibrated APPROVE probability. |
-| `flag_probabilities` | `document<string, double>` | R | — | — | — | Probability for each review issue flag. |
+| `flag_probabilities` | `document<string, double>` | O | — | — | — | Probability for each review issue flag; only in reviews made before v0.9.24. |
 | `judgement_status` | `document<string, string>` | R | — | — | — | Per-question judgement status. |
 | `reason_status` | `string` | R; null allowed | — | — | — | Status of the explanation generation call. |
 | `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |

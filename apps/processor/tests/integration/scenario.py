@@ -19,7 +19,6 @@ from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
 from trend_processor.processing.topic_inspector import Inspection, TopicView
 from trend_processor.processing.topic_review import (
-    FLAGS,
     KeywordVerdict,
     ReviewInput,
     ReviewResult,
@@ -161,7 +160,7 @@ class FakeModel:
         """Approve every keyword."""
 
         self.calls["review"] += 1
-        keywords = tuple(KeywordVerdict(query, "APPROVE", 90, dict.fromkeys(FLAGS, True), dict.fromkeys(FLAGS, 0.9)) for query in item.queries)
+        keywords = tuple(KeywordVerdict(query, "APPROVE", 90) for query in item.queries)
         return ReviewResult("NEUTRAL", "LOW", keywords, USAGE)
 
 
