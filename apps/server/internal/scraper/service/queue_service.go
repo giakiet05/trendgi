@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,8 +72,10 @@ type QueueService struct {
 	waitingSlots map[model.Source]bool
 	// searchZone is the timezone whose midnight resets the YouTube search quota.
 	searchZone *time.Location
-	interval   time.Duration
-	now        func() time.Time
+	// tiktok overrides the pace of TikTok batches; zero fields keep the defaults.
+	tiktok   TikTokPace
+	interval time.Duration
+	now      func() time.Time
 }
 
 // ParseQueueSources reads a comma-separated source list.
@@ -111,6 +114,35 @@ func NewQueueService(deps QueueDependencies, sources []model.Source, interval ti
 		return nil, fmt.Errorf("load YouTube quota timezone: %w", err)
 	}
 	return &QueueService{deps: deps, sources: sources, waitingSlots: map[model.Source]bool{}, searchZone: zone, interval: interval, now: time.Now}, nil
+}
+
+// TikTokPace tunes TikTok batches so that settings can be compared live
+// (experiments/tiktok-fewer-challenges). Zero fields keep the default behaviour.
+type TikTokPace struct {
+	// BatchSize is the largest batch.
+	BatchSize int
+	// BatchWait is how long a due target waits for the batch to fill up.
+	BatchWait time.Duration
+	// TargetDelay pins the average pause between targets. The adaptive pause is then still tracked, but not used.
+	TargetDelay time.Duration
+}
+
+// WithTikTokPace sets the pace of TikTok batches; call it before Run.
+func (s *QueueService) WithTikTokPace(pace TikTokPace) { s.tiktok = pace }
+
+// batchRule returns the batch size and gathering time of a source.
+func (s *QueueService) batchRule(source model.Source) batchRule {
+	rule := defaultBatchRule
+	if source == model.SourceTikTok {
+		rule.size = cmp.Or(s.tiktok.BatchSize, rule.size)
+		rule.wait = cmp.Or(s.tiktok.BatchWait, rule.wait)
+	}
+	return rule
+}
+
+// tiktokTargetDelay returns the average pause of the next TikTok batch in seconds: pinned, or adaptive.
+func (s *QueueService) tiktokTargetDelay(state model.SourceQueueState) float64 {
+	return cmp.Or(s.tiktok.TargetDelay.Seconds(), tiktokDelay(state))
 }
 
 // Queued reports whether the queue, and not the schedule's slots, crawls the configured source.
@@ -341,13 +373,13 @@ func (s *QueueService) load(ctx context.Context, source model.Source) (sourceQue
 // startBatch starts the due targets of a source and reports whether its lane is now taken.
 func (s *QueueService) startBatch(ctx context.Context, queue sourceQueue) bool {
 	source, now := queue.state.Source, s.now().UTC().Truncate(time.Millisecond)
-	batch := selectBatch(source, queue.targets, queue.states, queue.hot, queue.limits, now)
+	batch := selectBatch(source, queue.targets, queue.states, queue.hot, queue.limits, s.batchRule(source), now)
 	if len(batch) == 0 {
 		return false
 	}
 	var tune func(*model.RuntimeOverrides)
 	if source == model.SourceTikTok {
-		delay := tiktokDelay(queue.state)
+		delay := s.tiktokTargetDelay(queue.state)
 		tune = func(options *model.RuntimeOverrides) {
 			low, high := delay*0.7, delay*1.3
 			options.TargetDelayMinSeconds, options.TargetDelayMaxSeconds = &low, &high

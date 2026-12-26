@@ -137,6 +137,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.Scraper
 	if err != nil {
 		return nil, fmt.Errorf("create crawl queue service: %w", err)
 	}
+	queueService.WithTikTokPace(service.TikTokPace{BatchSize: cfg.TikTokBatchSize, BatchWait: cfg.TikTokBatchWait, TargetDelay: cfg.TikTokTargetDelay})
 	scheduleService.WithQueue(queueService)
 	runHandler, err := handler.NewRunHandler(runService, logger)
 	if err != nil {

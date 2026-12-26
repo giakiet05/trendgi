@@ -67,6 +67,17 @@ const (
 	tiktokMaxDelay   = 120.0
 )
 
+// batchRule decides when a source has enough due targets to start a batch.
+type batchRule struct {
+	// size is the largest batch; that many due targets start at once.
+	size int
+	// wait is how long a due target waits for the batch to fill up.
+	wait time.Duration
+}
+
+// defaultBatchRule applies to every source whose batches are not tuned.
+var defaultBatchRule = batchRule{size: queueBatchSize, wait: queueBatchWait}
+
 // newCrawlState schedules a target the queue has not seen: keywords at once because their topic is hot,
 // seeds spread over a day by a stable hash so they do not all become due together.
 func newCrawlState(source model.Source, kind, key string, now time.Time) model.CrawlState {
@@ -285,10 +296,11 @@ func searchesUsed(runs []model.ScraperRun) int {
 //   - states: crawl states of the source, including inactive targets.
 //   - hot: hot keywords by crawl state ID.
 //   - limits: pause and daily budget of keyword searches.
+//   - rule: batch size and gathering time.
 //   - now: current time.
 //
-// Returns nil while fewer than a full batch is due and nothing has waited longer than queueBatchWait.
-func selectBatch(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, now time.Time) []model.PollTarget {
+// Returns nil while fewer than a full batch is due and nothing has waited longer than the gathering time.
+func selectBatch(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) []model.PollTarget {
 	keywordQuota := limits.allowed(now)
 	if source == model.SourceTikTok {
 		// One probe a day until TikTok search works again.
@@ -333,9 +345,9 @@ func selectBatch(source model.Source, targets map[string]model.PollTarget, state
 		return strings.Compare(a.ID, b.ID)
 	})
 	chosen := slices.Clone(keywords[:min(len(keywords), keywordQuota)])
-	chosen = append(chosen, seeds[:min(len(seeds), queueBatchSize-len(chosen))]...)
-	waited := slices.ContainsFunc(chosen, func(state model.CrawlState) bool { return now.Sub(state.NextDueAt) >= queueBatchWait })
-	if len(chosen) < queueBatchSize && !waited {
+	chosen = append(chosen, seeds[:min(len(seeds), rule.size-len(chosen))]...)
+	waited := slices.ContainsFunc(chosen, func(state model.CrawlState) bool { return now.Sub(state.NextDueAt) >= rule.wait })
+	if len(chosen) < rule.size && !waited {
 		return nil
 	}
 	batch := make([]model.PollTarget, 0, len(chosen))

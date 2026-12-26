@@ -268,10 +268,10 @@ func TestSelectBatch(t *testing.T) {
 	for id, state := range store.states {
 		targets[id] = model.PollTarget{Kind: state.Kind, TargetKey: state.Key}
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, queueNow); batch != nil {
+	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow); batch != nil {
 		t.Fatalf("started a small fresh batch: %v", batch)
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, queueNow.Add(queueBatchWait)); len(batch) != 3 {
+	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, defaultBatchRule, queueNow.Add(queueBatchWait)); len(batch) != 3 {
 		t.Fatalf("overdue batch = %v", batch)
 	}
 	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok} {
@@ -286,7 +286,7 @@ func TestSelectBatch(t *testing.T) {
 		}
 		count := func() int {
 			keywords := 0
-			batch := selectBatch(source, targets, states, nil, searchLimits{}, queueNow)
+			batch := selectBatch(source, targets, states, nil, searchLimits{}, defaultBatchRule, queueNow)
 			if len(batch) != queueBatchSize {
 				t.Fatalf("%s batch = %d", source, len(batch))
 			}

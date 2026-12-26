@@ -271,6 +271,10 @@ services:
       # Sources crawled by the crawl queue instead of schedule slots, e.g. "facebook,threads,tiktok,youtube";
       # empty keeps the schedules (docs/v0.9.22-plan.md 2.5). The schedule's on/off switch still applies.
       SCRAPER_QUEUE_SOURCES: ${SCRAPER_QUEUE_SOURCES:-}
+      # Pace of TikTok batches (experiments/tiktok-fewer-challenges); an empty target delay stays adaptive.
+      SCRAPER_QUEUE_TIKTOK_BATCH_SIZE: ${SCRAPER_QUEUE_TIKTOK_BATCH_SIZE:-25}
+      SCRAPER_QUEUE_TIKTOK_BATCH_WAIT: ${SCRAPER_QUEUE_TIKTOK_BATCH_WAIT:-15m}
+      SCRAPER_QUEUE_TIKTOK_TARGET_DELAY: ${SCRAPER_QUEUE_TIKTOK_TARGET_DELAY:-}
       PROCESSOR_URL: http://processor:8000
       # Dashboard sign-in (plan v0.8 3.15, ADR-0030): OIDC with Google by default. The callback is
       # AUTH_PUBLIC_URL + /api/v1/auth/callback and must be registered on the OAuth client.
