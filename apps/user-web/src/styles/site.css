@@ -103,8 +103,6 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--border-subtle); }
 .share-row { margin-bottom: 12px; }
 .share-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: var(--text-secondary); }
-.chart { width: 100%; height: auto; display: block; }
-.chart-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
 
 /* Topic page */
 .crumbs { font-size: 13px; color: var(--muted); padding-top: 20px; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -472,26 +470,6 @@ h2 { font-size: 18px; margin: 0 0 12px; }
   height:100%;
   border-radius:999px;
   background:var(--primary, #2563eb);
-}
-
-.sentiment-bar {
-  display:flex;
-  height:10px;
-  border-radius:999px;
-  overflow:hidden;
-  background:var(--border);
-  margin-bottom:10px;
-}
-
-.seg-pos { background:#16a34a; }
-.seg-neu { background:#94a3b8; }
-.seg-neg { background:#dc2626; }
-
-.sentiment-legend {
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  font-size:13px;
 }
 
 .spread-grid {

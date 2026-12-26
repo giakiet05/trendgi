@@ -1,14 +1,50 @@
 ---
 title: "Topic matching"
-description: "Which earlier topic does today's cluster continue: counting shared posts and 6 hard cases."
+description: "Which earlier topic is today's cluster: the LLM filters clusters and recognises topics, and how it works with the LLM off."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+A cluster lives for one run; the next run starts from scratch. A topic lives long and keeps a fixed ID. For each cluster this step answers two questions: **is it one story**, and **is that story old or new**.
 
-A cluster lives for one run only; the next run groups again from scratch. A topic lives long and keeps a fixed ID, because trends attach to that ID. Two consecutive runs use overlapping 7-day windows, so a new cluster usually contains many old posts. The system **counts shared posts** to tell which cluster continues which topic.
+## With the LLM on
 
-It sounds simple, but many cases go wrong easily. Each tab below is one case, and one rule that handles it.
+Each cluster costs exactly **one call**. The LLM reads 30 posts of the cluster and the identities of up to 3 nearest topics, then answers questions with fixed choices.
 
-<Figure name="matching" />
+Read from the top and stop at the first row that is true:
 
-<Figure name="matching-tech" />
+| Order | If the cluster | Then |
+|---|---|---|
+| 1 | Is mostly not Vietnamese (counted, no LLM) | Drop the cluster |
+| 2 | Is the same story as an existing topic | Join the best match |
+| 3 | Is neither one story nor a named occasion | Drop the cluster |
+| 4 | Is mostly advertising | Drop the cluster |
+| 5 | Is the same story as a topic [taken down](/en/system/topics/) in the last 7 days | Check that topic again instead of making a new one (one more call) |
+| 6 | Is anything else | Create a new topic |
+
+Each answer needs a probability of **at least 0.7**.
+
+A **named occasion** is something with its own name, a start and an end, that an ordinary week does not have: Halloween, a tournament, a storm. People post about it from many places, so it is not one story in the strict sense, but readers still expect to see it. Subjects that come up every week, such as gold prices or football news, do not count.
+
+## Why compare with an identity instead of a name?
+
+Every topic keeps a **founding identity** written once when it was born: *who or what*, *what happened*, and a few anchor posts. It never changes, so a topic cannot drift from one story to another over many runs.
+
+## With the LLM off
+
+The system counts shared posts. A cluster joins a topic when **at least 70% of the cluster** already belongs to that topic and the cluster holds **at least 25% of the topic's posts**. Mixed clusters are not filtered here, so topics made in this mode are marked *unconfirmed*. When the LLM is on again, they must pass the filter before they get a permanent name.
+
+If one LLM call fails during a run, that cluster only joins a topic when both rules hold; otherwise it waits for the next run.
+
+## Loose posts
+
+A post outside every cluster still counts for a topic when its similarity to that topic is at least **0.70** and at least **0.05** above the second-best topic.
+
+## Every decision is recorded
+
+The run detail page shows the decision for each cluster:
+
+| Code | Meaning |
+|---|---|
+| `JOINED` | Joined an existing topic |
+| `CREATED` | Became a new topic |
+| `DROPPED` | Dropped, with the reason `NOT_VIETNAMESE`, `NOT_ONE_STORY` or `ADVERTISING` |
+| `SKIPPED` | Left for the next run because of `LLM_FAILED` |

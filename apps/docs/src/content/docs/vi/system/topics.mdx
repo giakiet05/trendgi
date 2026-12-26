@@ -1,56 +1,64 @@
 ---
 title: "Chủ đề"
-description: "Chủ đề là câu chuyện sống qua nhiều lượt và giữ mã cố định: tên, loại, lĩnh vực, bài thuộc về nó và trạng thái."
+description: "Chủ đề là câu chuyện sống qua nhiều lượt và giữ mã cố định: danh tính gốc, tên, lĩnh vực, bài thuộc về nó và số liệu mỗi lượt."
 ---
 
-**Chủ đề** (topic) là một câu chuyện hệ thống theo dõi qua nhiều lượt, ví dụ "ECCO giải thể nhà máy Bàu Bàng". Khác với nhóm chỉ sống trong một lượt, chủ đề **giữ một mã cố định**: mỗi lượt nó nhận nhóm nối tiếp mình, và trend gắn vào mã đó.
+**Chủ đề** (topic) là một câu chuyện hệ thống theo dõi qua nhiều lượt, ví dụ "Đoàn Lê Anh Đức vô địch Đường lên đỉnh Olympia 2026". Khác với nhóm chỉ sống trong một lượt, chủ đề **giữ một mã cố định**. Chủ đề là trung tâm của hệ thống: tên, tóm tắt, cảm xúc, rủi ro đều nằm ở chủ đề; [trend](/vi/system/trends/) chỉ là khoảng thời gian nó nóng.
 
 | Bản ghi | Collection | Nội dung |
 |---|---|---|
-| Chủ đề | `topics` | Trạng thái hiện tại: tên, tóm tắt, loại, lĩnh vực, từ khoá |
-| Gán bài | `topic_assignments` | Bài nào thuộc chủ đề nào, ở lượt nào |
-| Bản chụp chủ đề | `topic_observations` | Số liệu của chủ đề sau mỗi lượt |
-| Phân tích LLM | `topic_analyses` | Mỗi lần LLM đọc lại chủ đề |
+| Chủ đề | `topics` | Danh tính, tên, lĩnh vực, nội dung mới nhất |
+| Gán bài | `topic_assignments` | Bài nào thuộc chủ đề nào |
+| Số liệu | `topic_observations` | Số bài, kênh, nguồn 24 giờ sau mỗi lượt |
+| Phân tích LLM | `topic_analyses` | Mỗi lần LLM viết lại chủ đề |
+| Lần kiểm tra | `topic_checks` | Mỗi lần LLM kiểm tra lại chủ đề và kết quả |
 
-## Một chủ đề có gì
+## Danh tính không đổi
 
-| Phần | Ý nghĩa |
+Lần đầu được viết, chủ đề nhận một danh tính gốc rồi **khoá lại**:
+
+| Phần | Ví dụ |
 |---|---|
-| Tên và tóm tắt | Do LLM viết bằng tiếng Việt. Người dùng có thể đặt tên khác (`name_override`) |
-| Loại | `EVENT` (vụ việc cụ thể), `GENERAL` (thường trực, như bóng đá, giá vàng) hoặc `NOISE` (lộn xộn). Chỉ `EVENT` mới thành trend |
-| Lĩnh vực | Thời sự, Drama, Kinh tế – Tài chính, Công nghệ, Giải trí, Thể thao, Đời sống – Sức khoẻ hoặc Khác |
-| Độ mạch lạc | Các bài có thật sự cùng một chuyện không: `COHERENT`, `MIXED`, `INCOHERENT` |
-| Từ khoá | Những từ hay gặp trong chủ đề mà ít gặp ở chủ đề khác |
-| Bài đại diện | Vài bài gần tâm chủ đề nhất, kèm vài bài mẫu |
-| Tương tác | Tổng lượt xem, tương tác, chia theo nền tảng |
+| Ai hoặc cái gì (`subject`) | Đoàn Lê Anh Đức |
+| Chuyện gì (`matter`) | Vô địch Đường lên đỉnh Olympia 2026 |
+| Bài neo | Vài bài tiêu biểu của chuyện lúc đó |
+| Tên và lĩnh vực | Hiện cho người đọc |
 
-Loại và lĩnh vực do LLM chấm; người dùng có thể sửa (`category_override`, `domain_override`). Khi người sửa, giá trị của người thắng. Chủ đề loại `NOISE` thì không hiện lĩnh vực.
+Ở các lượt sau, nhóm mới được so với danh tính này, không so với bản tóm tắt đang thay đổi. Nhờ vậy một chủ đề không trôi sang chuyện khác.
 
-## Gán bài: chủ đề có những bài nào
+## Nội dung có thể đổi
 
-Mỗi lượt, mỗi bài trong nhóm được nối vào chủ đề có một dòng trong `topic_assignments`, gồm mã lượt, mã chủ đề, mã bài, nguồn và thời điểm đăng. Đếm các dòng này cho ra số bài của chủ đề trong một lượt, chia theo nguồn hay theo ngày.
+Tóm tắt, diễn biến theo ngày, thực thể, cảm xúc, rủi ro và gợi ý hành động được viết lại khi câu chuyện có đủ nhiều bài mới. Xem [LLM phân tích](/vi/concepts/llm-analysis/).
 
-Vì ghi theo từng lượt, có thể hỏi "ở lượt lúc 14:00 ngày 05/12, chủ đề này có những bài nào", không chỉ hỏi về hiện tại.
+## Đã xác nhận và chưa xác nhận
 
-## Bản chụp và phân tích LLM
+Chủ đề **đã xác nhận** là chủ đề LLM chấm đúng là một chuyện. Chủ đề sinh ra khi tắt LLM là **chưa xác nhận**: mang tạm tiêu đề của một bài, không có tóm tắt, và phải tăng nhanh mới mở được trend.
 
-- **Bản chụp chủ đề** (`topic_observations`): sau mỗi lượt, hệ thống chấm chủ đề một lần: số bài, số kênh, tỷ lệ bài ngoài kênh seed, có đủ dữ liệu không, đang tăng hay giảm, và kết quả phát hiện trend. Xem [Phát hiện trend](/vi/concepts/detection/).
-- **Phân tích LLM** (`topic_analyses`): LLM chỉ đọc lại chủ đề mới hoặc chủ đề đổi nhiều bài. Mỗi lần đọc thêm một bản ghi; bản mới nhất được chép lên chủ đề (`analysis`). Xem [LLM phân tích](/vi/concepts/llm-analysis/).
+## Kiểm tra lại, gỡ và gộp
 
-## Trạng thái chủ đề
+Bước `REVIEW_TOPICS` chạy ở mỗi lượt, sau khi nối nhóm vào chủ đề. Câu thứ nhất được hỏi cho **mọi chủ đề ở mọi lượt**; chủ đề vừa tạo thì hỏi ngay trong lượt đó, sau khi LLM viết xong danh tính gốc.
+
+| Câu hỏi | Khi nào hỏi | Kết quả |
+|---|---|---|
+| Bài hiện tại còn đúng chuyện gốc không? | Mọi lượt, khi chủ đề có từ 10 bài | Hơn một nửa đúng chuyện là **đạt**, được mở trend. Từ một phần ba tới một nửa thì tạm ngừng nhận bài lẻ và chưa mở trend mới. Dưới một phần ba thì gỡ: chủ đề chưa từng đạt bị gỡ ngay, chủ đề đã từng đạt phải trượt hai lượt liền |
+| Hai chủ đề có cùng một chuyện không? | Hai chủ đề rất giống nhau, hoặc từng chung nhiều bài | Cùng chuyện thì gộp vào chủ đề có trước |
+
+Hệ thống nhớ chủ đề bị gỡ trong 7 ngày. Gặp lại nhóm bài gần giống và cùng chuyện thì nó soát lại chủ đề cũ thay vì tạo chủ đề mới: đạt thì khôi phục với tên và ID cũ, chưa đạt thì vẫn gỡ.
+
+Không có gì bị xoá. Trang chủ đề trên trang quản trị ghi lại mọi lần kiểm tra, và quản trị viên có thể khôi phục chủ đề đã bị gỡ hoặc gộp. Trend đã đóng thì không tự mở lại. Trên trang công khai, link của chủ đề đã gộp tự chuyển sang chủ đề còn lại.
+
+## Trạng thái hoạt động
 
 | Trạng thái | Khi nào |
 |---|---|
 | `ACTIVE` | Có nhóm nối tiếp trong 24 giờ qua |
-| `DORMANT` (ngủ) | 24 giờ không có nhóm nối tiếp, hoặc bị nhập vào một chủ đề trùng |
-| `ARCHIVED` (cất kho) | Ngủ thêm 7 ngày nữa |
+| `DORMANT` | 24 giờ không có nhóm nối tiếp |
+| `ARCHIVED` | Ngủ thêm 7 ngày |
 
-Chủ đề có nhóm nối tiếp trở lại thì quay về `ACTIVE`. Trạng thái này **chỉ để hiển thị**: việc nối nhóm và phát hiện trend không dùng nó. Chủ đề **không bao giờ bị xoá**, vì xoá rồi tạo lại sẽ ra mã mới và làm gãy lịch sử.
+Trạng thái này **chỉ để hiển thị**. Chủ đề **không bao giờ bị xoá**; được bàn lại thì chủ đề thức dậy với cùng mã.
 
-**Chủ đề trùng:** khi hai chủ đề kể cùng một chuyện và bài mới nhất của chủ đề cũ đã chảy sang chủ đề kia, chủ đề cũ chuyển sang ngủ và ghi `absorbed_into` (bị nhập vào chủ đề nào, ở lượt nào, bao nhiêu phần trăm bài). Nhờ vậy console không hiện hai chủ đề giống nhau.
-
-**Chủ đề của kiểm thử lịch sử** nằm trong một vùng tên riêng (`namespace`), tách khỏi chủ đề thật, nên chạy backtest không làm bẩn dữ liệu live.
+**Chủ đề của kiểm thử lịch sử** nằm trong `namespace` riêng, không lẫn với chủ đề thật.
 
 ## Xem trên console ở đâu
 
-Trang **Xu hướng** liệt kê chủ đề và trend. Trang chi tiết chủ đề có tên, tóm tắt, từ khoá, bài đại diện, biểu đồ số bài theo ngày và lịch sử phân tích. Từ đây người dùng ẩn chủ đề, sửa loại, lĩnh vực hoặc tên (xem [Thao tác của người](/vi/system/manual-actions/)).
+Trang **Chủ đề** liệt kê chủ đề; trang chi tiết có nội dung, bài mỗi ngày, các trend của nó, bài neo và bài tiêu biểu. Từ đó người dùng ẩn chủ đề, đổi tên hoặc lĩnh vực (xem [Thao tác của người](/vi/system/manual-actions/)).

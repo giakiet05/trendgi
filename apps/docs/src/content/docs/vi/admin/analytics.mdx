@@ -1,6 +1,6 @@
 ---
 title: "Phân tích và thao tác tay"
-description: "Công cụ quản trị cho mục Phân tích: đổi lĩnh vực và loại chủ đề, đổi tên, yêu cầu phân tích lại, lịch sử thao tác tay và xuất nhãn trend CSV."
+description: "Công cụ quản trị cho mục Phân tích: đổi lĩnh vực, đổi tên, yêu cầu phân tích lại, lịch sử thao tác tay và xuất nhãn trend CSV."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -19,9 +19,9 @@ Mọi thao tác dưới đây chỉ khả dụng với vai trò `ADMIN` và **kh
 | Thao tác | Nơi thực hiện | Tác dụng |
 |---|---|---|
 | **Ẩn / Hiện lại chủ đề** | Trang chi tiết chủ đề | Ẩn chủ đề khỏi danh sách mặc định và trang công khai; kèm lý do (`Spam`, `Trùng lặp`, `Ngoài phạm vi`, `Khác`). Nếu chủ đề có trend đang mở, trend đó bị đóng theo |
-| **Đổi loại / lĩnh vực chủ đề** | Trang chi tiết chủ đề | Ghi đè phân loại `EVENT` / `GENERAL` / `NOISE` hoặc lĩnh vực |
-| **Đổi tên** | Trang chi tiết chủ đề hoặc trend | Ghi đè tên hiển thị (tối đa 160 ký tự), giữ nguyên khi LLM phân tích lại. Trên trang trend, đổi tên sẽ đổi tên chủ đề gắn với trend đó. Có nút quay lại tên tự sinh |
-| **Phân tích lại (Reanalyze)** | Trang chi tiết chủ đề hoặc trend | Gắn cờ yêu cầu LLM phân tích lại ở lượt xử lý kế tiếp (không gọi LLM tức thời) |
+| **Đổi lĩnh vực** | Trang chi tiết chủ đề | Ghi đè lĩnh vực do LLM chọn |
+| **Đổi tên** | Trang chi tiết chủ đề hoặc trend | Ghi đè tên hiển thị của chủ đề (tối đa 160 ký tự). Trên trang trend, đổi tên cũng là đổi tên chủ đề gắn với trend đó. Có nút quay lại tên tự sinh |
+| **Phân tích lại (Reanalyze)** | Trang chi tiết chủ đề | Yêu cầu LLM viết lại chủ đề ở lượt xử lý kế tiếp (không gọi LLM tức thời) |
 | **Loại / Khôi phục trend** | Trang chi tiết trend | Đặt `dismissed_by = "USER"` kèm lý do (`Báo động giả`, `Không phải sự kiện`, `Trùng lặp`, `Khác`). Hệ thống không bao giờ ghi đè trend đã bị người loại |
 | **Gắn nhãn chất lượng** | Trang chi tiết trend | Gán `CONFIRMED` hoặc `FALSE_ALARM` để đánh giá độ chính xác; không làm đổi trạng thái vòng đời trend |
 

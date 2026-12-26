@@ -169,7 +169,7 @@ func (r *RunRepository) LatestEvaluatedAt(ctx context.Context, namespace string,
 	if namespace != "" {
 		scope = namespace
 	}
-	filter := bson.M{"status": model.RunCompleted, "steps.name": model.StepEvaluateTrends,
+	filter := bson.M{"status": model.RunCompleted, "steps.name": model.StepUpdateTrends,
 		"sealed.evaluated_at": bson.M{"$ne": nil}, "parameters.topic_namespace": scope}
 	if since != nil {
 		filter["finished_at"] = bson.M{"$gt": *since}

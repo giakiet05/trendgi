@@ -13,12 +13,11 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
   expect(body.data.map((item: { source: string }) => item.source).sort()).toEqual(['facebook', 'news', 'threads', 'tiktok', 'youtube']);
   await page.goto('/admin/scrapers');
   await expect(page.getByLabel('Scraper data source')).toHaveValue('hybrid');
-  await expect(page.locator('.scraper-card')).toHaveCount(4);
-  await expect(page.locator('.scraper-card a.record-title')).toHaveCount(4);
+  await expect(page.locator('table').first().locator('tbody tr')).toHaveCount(5);
+  await expect(page.locator('table').first().locator('tbody a.record-title')).toHaveCount(5);
   await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
-  await page.locator('.scraper-card').first().hover();
-  await page.screenshot({path:testInfo.outputPath('clickable-scraper-card.png'),fullPage:true});
-  await page.locator('.scraper-card').first().locator('.tile-figure').click();
+  await page.screenshot({path:testInfo.outputPath('scraper-table.png'),fullPage:true});
+  await page.locator('table').first().locator('tbody a.record-title').first().click();
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   for (const source of ['threads', 'tiktok', 'youtube', 'news']) {
     const config = await page.request.get(`/api/v1/admin/scrapers/${source}/config`);
@@ -30,7 +29,7 @@ test('deployed dashboard reads real scraper APIs and keeps analytics demo', asyn
     expect(seeds.status()).toBe(200);
     expect((await seeds.json()).meta.page).toBeDefined();
     await page.goto(`/admin/scrapers/${source}`);
-    await expect(page.getByRole('button', { name: 'Save configuration' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Save parameters' })).toBeDisabled();
     await expect(page.getByText(/Revision \d+ · Updated \d{2}\/\d{2}\/\d{4},/)).toBeVisible();
     const runNow=page.getByRole('button',{name:'Run now'});
     if(await runNow.isEnabled()){

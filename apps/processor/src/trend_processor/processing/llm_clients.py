@@ -1,18 +1,20 @@
 """Pluggable LLM adapters for split Decisions + Response/Writer calls (ADR-0039).
 
 Supports independent provider selection for:
-- Decisions API (`openai`, `gemini` via `gemini-decision-1`, `jev` via TypeSafe AI System One)
+- Decisions API (`openai`, `gemini` via `gemini-decision-1`, `jev` via TypeSafe AI System One, `openai_compat` for a
+  self-hosted chat server that returns logprobs)
 - Response/Writer API (`openai` Responses API, `openai_compat` Chat Completions for NVIDIA NIM,
   Gemini Flash OpenAI-compatible endpoint, Groq, OpenRouter, vLLM, etc.)
 
-All adapters expose the exact duck-typed surface expected by `topic_analysis`, `trend_analysis`,
-and `keyword_review`: `client.decisions.create(...)` and `client.responses.parse(...)`.
+All adapters expose the exact duck-typed surface expected by `cluster_judge`, `topic_writer`
+and `topic_review`: `client.decisions.create(...)` and `client.responses.parse(...)`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -56,7 +58,7 @@ class TokenOutputDetails:
 
 @dataclass(frozen=True)
 class LLMUsage:
-    """Token usage container compatible with `topic_analysis.sum_usage`."""
+    """Token usage container compatible with `llm_common.sum_usage`."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -77,7 +79,7 @@ class DecisionAnswer:
     """Normalized answer for one Decisions question compatible with `judgement_from`.
 
     Attributes:
-        name: Question identifier (e.g. `coherence`, `scope`, `sentiment`).
+        name: Question identifier (e.g. `kind`, `sentiment`).
         type: `choice` when answered, `refusal` otherwise.
         choice: Winning choice value, or None when refused.
         confidence: Winning confidence/probability in `[0, 1]`, or None when refused.
@@ -162,7 +164,7 @@ def _parse_decision_answers(
 ) -> tuple[DecisionAnswer, ...]:
     """Normalize dict- or list-shaped provider decision answers into `DecisionAnswer` tuples.
 
-    Handles both Gemini Decisions (`{"coherence": {"value": ..., "probabilities": {...}}}`) and
+    Handles both Gemini Decisions (`{"one_story": {"value": ..., "probabilities": {...}}}`) and
     Jev / OpenAI-like (`[{"name": ..., "choice": ..., "probabilities": [...]}]`) shapes.
 
     Args:
@@ -477,6 +479,73 @@ class JevDecisionsClient(_RestDecisionsBase):
         )
 
 
+class LogprobDecisionsClient:
+    """Decisions adapter for OpenAI-compatible servers without that API, such as a self-hosted vLLM.
+
+    Every question becomes one chat request answered with a single letter; the probability of each choice is read from
+    the letter's logprob. The evidence comes first, so the questions about one text share the server's prefix cache.
+    """
+
+    # Below this share the model wanted to say something other than a letter, so its probabilities mean nothing.
+    MIN_LETTER_MASS = 0.5
+
+    def __init__(self, *, api_key: str, base_url: str, timeout_seconds: float = 120.0, max_retries: int = 4,
+                 sdk_client: Any | None = None) -> None:
+        """Wire the endpoint; tests inject `sdk_client`."""
+
+        if sdk_client is None:
+            if not api_key:
+                raise ValueError("LLM_DECISION_API_KEY is required when LLM_DECISION_PROVIDER=openai_compat")
+            from openai import OpenAI
+
+            sdk_client = OpenAI(api_key=api_key, base_url=base_url.rstrip("/"), timeout=timeout_seconds, max_retries=max_retries)
+        self._sdk = sdk_client
+
+    def create(self, *, model: str, input: str, questions: Sequence[Mapping[str, Any]]) -> DecisionResponse:
+        """Answer every question about one text.
+
+        Args:
+            model: Served model ID.
+            input: Evidence text.
+            questions: Internal question definitions.
+
+        Returns:
+            Answers with normalized probabilities; a question whose answer was not a letter is a refusal.
+        """
+
+        answers, input_tokens, cached_tokens, output_tokens = [], 0, 0, 0
+        for question in questions:
+            answer, usage = self._answer(model, input, question)
+            answers.append(answer)
+            input_tokens += usage.input_tokens
+            cached_tokens += usage.input_tokens_details.cached_tokens
+            output_tokens += usage.output_tokens
+        return DecisionResponse(tuple(answers), LLMUsage(input_tokens, output_tokens, TokenInputDetails(cached_tokens)))
+
+    def _answer(self, model: str, text: str, question: Mapping[str, Any]) -> tuple[DecisionAnswer, LLMUsage]:
+        """Ask one question and turn the letter probabilities into choice probabilities."""
+
+        choices = {chr(ord("A") + index): choice for index, choice in enumerate(question["choices"])}
+        options = "\n".join(f"{letter}. {choice['value']}: {choice['description']}" for letter, choice in choices.items())
+        completion = self._sdk.chat.completions.create(
+            model=model, temperature=0, max_tokens=1, logprobs=True, top_logprobs=20,
+            messages=[{"role": "user", "content": f"{text}\n\nQuestion: {question['instructions']}\n{options}\nAnswer with one letter only."}])
+        usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
+        mass = dict.fromkeys(choices, 0.0)
+        logprobs = completion.choices[0].logprobs if completion.choices else None
+        for entry in logprobs.content[0].top_logprobs if logprobs and logprobs.content else ():
+            letter = entry.token.strip()
+            if letter in mass:
+                mass[letter] += math.exp(entry.logprob)
+        total = sum(mass.values())
+        if total < self.MIN_LETTER_MASS:
+            logger.warning("decision answer is not a letter", extra={"question": question["name"], "letter_mass": round(total, 3)})
+            return DecisionAnswer(name=str(question["name"]), type="refusal"), usage
+        probabilities = tuple(ChoiceProbability(str(choices[letter]["value"]), value / total) for letter, value in mass.items())
+        best = max(probabilities, key=lambda entry: entry.probability)
+        return DecisionAnswer(str(question["name"]), "choice", best.value, best.probability, probabilities), usage
+
+
 def _strict_json_schema(model_cls: type[BaseModel]) -> dict[str, Any]:
     """Build a strict JSON Schema dictionary from a Pydantic model for OpenAI-compatible `json_schema`."""
 
@@ -725,6 +794,9 @@ def _resolve_decision_api_key(provider: str, env: Mapping[str, str]) -> str:
         return env.get("GEMINI_API_KEY", "").strip()
     if provider == "jev":
         return env.get("TYPESAFE_API_KEY", "").strip()
+    if provider == "openai_compat":
+        # Never fall back to the OpenAI key: it would be sent to whatever server the base URL names.
+        return ""
     return env.get("OPENAI_API_KEY", "").strip()
 
 
@@ -798,6 +870,13 @@ def build_llm_client(
         decisions_adapter = JevDecisionsClient(
             api_key=_resolve_decision_api_key("jev", source_env),
             base_url=settings.decision_base_url,
+            timeout_seconds=timeout,
+            max_retries=max(max_retries, 4),
+        )
+    elif settings.decision_provider == "openai_compat":
+        decisions_adapter = LogprobDecisionsClient(
+            api_key=_resolve_decision_api_key("openai_compat", source_env),
+            base_url=settings.decision_base_url or "",
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),
         )

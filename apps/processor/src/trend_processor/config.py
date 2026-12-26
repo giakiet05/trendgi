@@ -41,6 +41,7 @@ class EmbeddingSettings:
         batch_size: Encoder batch size.
         chunk_size: Documents per encode call and per bulk write.
         modal_app: Deployed Modal app name.
+        concurrency: Encode calls in flight at once; the local encoder always runs one.
         trust_remote_code: Let the model run custom code from its repository; does not change vectors.
         profile: Embedding profile the model fields come from; empty when built by hand (tests).
     """
@@ -53,6 +54,7 @@ class EmbeddingSettings:
     batch_size: int
     chunk_size: int
     modal_app: str = "trend-embed"
+    concurrency: int = 1
     trust_remote_code: bool = False
     profile: str = ""
 
@@ -88,6 +90,8 @@ class EmbeddingSettings:
             batch_size=_positive_int(env.get("EMBEDDING_BATCH_SIZE", "32"), "EMBEDDING_BATCH_SIZE"),
             chunk_size=_positive_int(env.get("EMBEDDING_CHUNK_SIZE", "1024"), "EMBEDDING_CHUNK_SIZE"),
             modal_app=env.get("EMBEDDING_MODAL_APP", "trend-embed").strip() or "trend-embed",
+            # Overlapping calls only help a remote GPU that waits for uploads; a local model shares one device.
+            concurrency=_positive_int(env.get("EMBEDDING_CONCURRENCY", "4"), "EMBEDDING_CONCURRENCY") if provider == "modal" else 1,
         )
         return with_profile(base, load_profiles().default)
 
@@ -133,7 +137,7 @@ def embedding_for(settings: EmbeddingSettings, profile: str | None) -> Embedding
     return settings if not profile else with_profile(settings, profile)
 
 
-VALID_DECISION_PROVIDERS = ("openai", "gemini", "jev")
+VALID_DECISION_PROVIDERS = ("openai", "gemini", "jev", "openai_compat")
 VALID_RESPONSE_PROVIDERS = ("openai", "openai_compat")
 VALID_SERVICE_TIERS = ("auto", "default", "flex", "priority")
 _DEFAULT_DECISION_MODELS = {
@@ -144,7 +148,7 @@ _DEFAULT_DECISION_MODELS = {
 
 @dataclass(frozen=True)
 class LLMSettings:
-    """Language model settings shared by ANALYZE_TOPICS, ANALYZE_TRENDS and keyword review.
+    """Language model settings shared by MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS.
 
     Supports splitting the Decisions API (calibrated classification) and Response/Writer API
     across different providers while preserving backwards compatibility with the default
@@ -158,10 +162,10 @@ class LLMSettings:
         timeout_seconds: Per-request timeout.
         reanalyze_jaccard: Re-analyze a topic when the Jaccard similarity of its members to the
             analyzed run drops below this value.
-        incoherent_flag_min: Flag a topic as incoherent when P(INCOHERENT) reaches this value.
-        concurrency: LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS (`LLM_CONCURRENCY`).
+        concurrency: LLM requests in flight at once in each of those steps (`LLM_CONCURRENCY`).
         cache: Reuse stored answers for identical evidence (`LLM_CACHE`, default true); false measures LLM noise.
-        decision_provider: Provider for the Decisions call (`openai`, `gemini`, or `jev`).
+        decision_provider: Provider for the Decisions call (`openai`, `gemini`, `jev`, or `openai_compat`
+            for a self-hosted server that returns logprobs).
         decision_model: Model ID for the Decisions call; defaults to `model` or provider default.
         decision_base_url: Optional custom base URL for the Decisions endpoint.
         response_provider: Provider for the Response/Writer call (`openai` or `openai_compat`).
@@ -175,7 +179,6 @@ class LLMSettings:
     max_output_tokens: int
     timeout_seconds: int
     reanalyze_jaccard: float
-    incoherent_flag_min: float
     concurrency: int = 4
     cache: bool = True
     decision_provider: str = "openai"
@@ -215,6 +218,12 @@ class LLMSettings:
         if d_model == r_model:
             return d_model
         return f"{d_model}+{r_model}"
+
+    def describe(self) -> dict[str, str]:
+        """Return the provider and model of each call, without any URL or key."""
+
+        return {"decision_provider": self.decision_provider, "decision_model": self.resolved_decision_model,
+                "response_provider": self.response_provider, "response_model": self.resolved_response_model}
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> LLMSettings | None:
@@ -264,6 +273,8 @@ class LLMSettings:
             raise ValueError(f"LLM_SERVICE_TIER must be one of {', '.join(VALID_SERVICE_TIERS)}")
         if response_provider == "openai_compat" and not response_base_url:
             raise ValueError("LLM_RESPONSE_BASE_URL is required when LLM_RESPONSE_PROVIDER=openai_compat")
+        if decision_provider == "openai_compat" and not decision_base_url:
+            raise ValueError("LLM_DECISION_BASE_URL is required when LLM_DECISION_PROVIDER=openai_compat")
         for url_name, url_val in (("LLM_DECISION_BASE_URL", decision_base_url), ("LLM_RESPONSE_BASE_URL", response_base_url)):
             if url_val and not (url_val.startswith("http://") or url_val.startswith("https://")):
                 raise ValueError(f"{url_name} must start with http:// or https://")
@@ -276,7 +287,6 @@ class LLMSettings:
             max_output_tokens=_positive_int(_required(env, "LLM_MAX_OUTPUT_TOKENS"), "LLM_MAX_OUTPUT_TOKENS"),
             timeout_seconds=_positive_int(_required(env, "LLM_TIMEOUT_SECONDS"), "LLM_TIMEOUT_SECONDS"),
             reanalyze_jaccard=_fraction(_required(env, "LLM_REANALYZE_JACCARD"), "LLM_REANALYZE_JACCARD"),
-            incoherent_flag_min=_fraction(_required(env, "LLM_INCOHERENT_FLAG_MIN"), "LLM_INCOHERENT_FLAG_MIN"),
             concurrency=_positive_int(env.get("LLM_CONCURRENCY", "4"), "LLM_CONCURRENCY"),
             cache=_flag(env.get("LLM_CACHE", "true"), "LLM_CACHE"),
             decision_provider=decision_provider,
@@ -391,6 +401,7 @@ class Settings:
         llm: Topic analysis model; None makes ANALYZE_TOPICS skip.
         ocr: OCR engine; None makes EXTRACT_OCR skip.
         media: Image storage access; required with `ocr`.
+        cluster_cache: Copy the clusters of an earlier run with the same input (`PROCESSOR_CLUSTER_CACHE`, lab only).
     """
 
     mongo: MongoTarget
@@ -406,8 +417,7 @@ class Settings:
     llm: LLMSettings | None = None
     ocr: OcrSettings | None = None
     media: MediaSettings | None = None
-    clustering_engine: str = "auto"
-    spark_clustering_min_docs: int = 5000
+    cluster_cache: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -450,11 +460,7 @@ class Settings:
             llm=LLMSettings.from_env(env),
             ocr=OcrSettings.from_env(env),
             media=MediaSettings.from_env(env),
-            clustering_engine=_clustering_engine(env.get("PROCESSOR_CLUSTERING_ENGINE", "auto")),
-            spark_clustering_min_docs=_non_negative_int(
-                env.get("PROCESSOR_SPARK_CLUSTERING_MIN_DOCS", "5000"),
-                "PROCESSOR_SPARK_CLUSTERING_MIN_DOCS",
-            ),
+            cluster_cache=_flag(env.get("PROCESSOR_CLUSTER_CACHE", "false"), "PROCESSOR_CLUSTER_CACHE"),
         )
 
 
@@ -507,27 +513,6 @@ def _positive_int(value: str, name: str) -> int:
     if number < 1:
         raise ValueError(f"{name} must be a positive integer")
     return number
-
-
-def _non_negative_int(value: str, name: str) -> int:
-    """Parse a non-negative integer setting or raise ValueError naming the variable."""
-
-    try:
-        number = int(value)
-    except ValueError as error:
-        raise ValueError(f"{name} must be a non-negative integer") from error
-    if number < 0:
-        raise ValueError(f"{name} must be a non-negative integer")
-    return number
-
-
-def _clustering_engine(value: str) -> str:
-    """Parse `PROCESSOR_CLUSTERING_ENGINE` (`auto`, `spark`, or `local`)."""
-
-    engine = value.strip().lower() or "auto"
-    if engine not in ("auto", "spark", "local"):
-        raise ValueError("PROCESSOR_CLUSTERING_ENGINE must be auto, spark, or local")
-    return engine
 
 
 def _flag(value: str, name: str) -> bool:

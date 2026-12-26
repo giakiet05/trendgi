@@ -21,7 +21,7 @@ describe('keyword origin', () => {
     const topic = demoSnapshot().topics.find(t => t.id === keyword.origin.topic_id)!;
     mount();
     const row = (await screen.findByText(keyword.query, { selector: '.record-title' })).closest('tr')!;
-    const link = within(row).getByRole('link', { name: topic.name_override || topic.analysis?.name || topic.name });
+    const link = within(row).getByRole('link', { name: topic.name_override || topic.name });
     expect(link).toHaveAttribute('href', `/admin/topics/${topic.id}`);
     expect(within(row).queryByText('View Topic')).not.toBeInTheDocument();
   });

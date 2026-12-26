@@ -1,6 +1,6 @@
 # Topic matching
 
-> 23/12/2026. Luồng chính **đã chốt**, chưa code. Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
+> 23/12/2026. Luồng chính **đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
 
 **Tóm tắt.** Matching hiện chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Hướng mới: hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn hiện tại.
 
@@ -92,7 +92,7 @@ Bước này có hơn 10 tham số và nhiều lớp vá lên nhau: ưu tiên b�
 1. **Danh tính gốc của topic không đổi.** Chuyện khác thì tạo topic mới.
 2. **Chuyện riêng có cụm riêng thì có topic riêng.** U17 World Cup không vào "Bóng đá". Cùng lĩnh vực không phải lý do để nối.
 3. **Mảnh vỡ của cùng một chuyện vào chung một topic.**
-4. **Chỉ giữ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này.
+4. **Topic mới chỉ sinh từ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này. Topic lỡ sinh sai do [bước review](review-topics.md) gỡ.
 5. **Càng ít bước LLM càng tốt**, và phải chạy được khi tắt LLM.
 
 ### Luồng mới
@@ -114,13 +114,21 @@ Một lời gọi Decisions API cho mỗi cụm, đọc 30 bài ngẫu nhiên v�
 
 | Câu hỏi | Vì sao cần |
 |---|---|
-| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1 |
+| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1. Từ 24/12/2026, dịp có tên cũng được nhận: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có (Halloween, một giải đấu, một cơn bão) |
 | Phần lớn bài có phải quảng cáo không? | Chặn các đợt bán hàng cũng là "một chuyện" |
 | Cùng chuyện với topic cũ nào? | Nhận ra mảnh ít trùng bài |
 
+**Bốc bài mẫu:** mỗi bài có một số thứ tự ngẫu nhiên cố định tính từ ID, lấy 30 bài có số nhỏ nhất. Cụm ít đổi thì LLM đọc gần như cùng 30 bài, nên câu trả lời không dao động chỉ vì bốc trúng bài khác. Đã thử 20 và 15 bài: tiết kiệm token nhưng bỏ sót 5/58 cụm chuyện thật, nên giữ 30 ([số đo](../../experiments/pipeline-overhaul/prompts/REPORT-goal-3.md)).
+
+**Topic vừa bị gỡ:** cụm sắp thành topic mới được so thêm một lần với các topic bị gỡ trong 7 ngày gần nhất có chung bài. Xem [bước review](review-topics.md#phần-a-gỡ-topic-sai).
+
+**Thứ tự xét** (đổi ngày 24/12/2026): câu "cùng chuyện với topic cũ nào" xét **trước**, rồi mới tới "một chuyện" và "quảng cáo". Cụm chắc từ 70% là cùng chuyện với topic cũ thì nối luôn, kể cả khi câu "một chuyện" thấp. Lý do: Halloween và biểu tình Pháp là chuyện thật, nhưng câu "một chuyện" dao động giữa các run nên cụm của chúng bị bỏ qua và topic mất bài. Topic nối theo đường này sai thì [bước review](review-topics.md) gỡ.
+
+**Chuyện rộng có tên riêng và thời gian thì được làm topic,** ví dụ "Halloween 2026". "Tin bóng đá" thì không, vì không có tên riêng hay thời gian.
+
 **Ranh giới quảng cáo:** bỏ khi phần lớn bài do bên bán, nhãn hàng hoặc đối tác đăng để mời mua. Giữ khi báo chí hoặc công chúng bàn về thương hiệu, như Shark Thủy hay một vụ tẩy chay.
 
-**Khi bỏ một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
+**Khi bỏ qua một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
 
 ### Nhánh B: tắt LLM
 
@@ -139,6 +147,19 @@ Nhánh này chặn được giai đoạn "bị nuốt" ở mục 3.1, nhưng **k
 ### Topic đã lưu trữ
 
 Bỏ mốc 30 ngày: topic nào cũng được xét để nối lại. "Lưu trữ" chỉ còn nghĩa là ẩn khỏi danh sách. LLM vẫn chỉ nhận 3 topic gần nhất nên không tốn thêm lời gọi.
+
+### Gom lại phần bị bỏ
+
+> 25/12/2026: **mặc định bật** (`matching.regroup_leftovers`) sau khi chuỗi 59 run đạt đủ tiêu chí ([kết quả](goal-3-report.md#bật-gom-lại-phần-bị-bỏ)). Cần bật LLM.
+
+Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi các cụm chính đã xét xong, code gom thêm một lần phần còn lại.
+
+![Gom lại phần bị bỏ](images/regroup-proposed.png)
+
+- **Topic tốt không mất bài:** bài của nó không nằm trong phần gom lại. Cụm con cùng chuyện thì được nối thêm vào.
+- **Ít tốn LLM:** chỉ hỏi cụm đủ nóng để mở trend, hoặc cụm giữ ít nhất 25% số bài của một topic cũ. Nhờ vế sau, topic nhỏ không mất cụm khi nguội đi.
+- **Không tạo hai topic cho một chuyện:** cụm con được so với cả topic vừa tạo trong cùng run.
+- **Số đo:** thêm 12 chuyện thật ở 4 run data prod ([REPORT](../../experiments/pipeline-overhaul/REPORT-leftovers.md)).
 
 ### Gắn bài lẻ
 

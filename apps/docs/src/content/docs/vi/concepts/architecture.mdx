@@ -30,13 +30,13 @@ TrendGi là một monorepo gồm vài dịch vụ, mỗi dịch vụ một việ
 Dịch vụ ngoài:
 
 - **Modal (GPU):** tính vector cho bài viết.
-- **LLM:** đặt tên, phân loại chủ đề, viết bản tin trend. Nhà cung cấp chọn qua cấu hình.
+- **LLM:** lọc nhóm, nhận lại chủ đề, viết nội dung chủ đề. Nhà cung cấp chọn qua biến môi trường.
 - **OCR:** đọc chữ trong ảnh, tuỳ chọn.
 
 ## Ai sở hữu dữ liệu nào
 
 - **Server** sở hữu: cấu hình scraper, từ khoá, kênh seed, lịch, lượt chạy (`pipeline_runs`), đề xuất từ khoá, phân quyền, cấu hình trang công khai, trạng thái sao lưu.
-- **Processor** sở hữu: lần quan sát, bài gốc, document, vector, bài trong lượt, nhóm, gán bài, chủ đề, trend và các bản chụp.
+- **Processor** sở hữu: lần quan sát, bài gốc, document, vector, bài trong lượt, nhóm, gán bài, chủ đề, trend và số liệu mỗi lượt.
 
 Một collection chỉ có một bên ghi. Nhờ vậy khi có lỗi, biết ngay phải tìm ở đâu.
 

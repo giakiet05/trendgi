@@ -37,7 +37,7 @@ function DataFlow({ data }: { data: PipelineSummary }) {
     <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
     <li><Boxes size={18}/><strong>{number(data.items)}</strong><span>{t('content items')}</span><small>{t('unique source + external ID')}</small></li>
     <li aria-hidden="true" className="flow-arrow"><ArrowRight size={18}/></li>
-    <li><FileText size={18}/><strong>{latest ? number(latest.documents) : '0'}</strong><span>{t('analysis documents')}{latest ? ` (${latest.version})` : ''}</span><small>{latest ? t('{empty} empty · {short} short, kept and flagged', { empty: number(latest.empty_text), short: number(latest.short_text) }) : t('no documents built yet')}</small></li>
+    <li><FileText size={18}/><strong>{latest ? number(latest.documents) : '0'}</strong><span>{t('analysis documents')}{latest ? ` (${latest.version})` : ''}</span><small>{latest ? t('junk posts are left out') : t('no documents built yet')}</small></li>
   </ol>;
 }
 

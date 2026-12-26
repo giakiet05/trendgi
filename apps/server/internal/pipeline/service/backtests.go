@@ -63,9 +63,13 @@ func (s *Service) CreateBacktest(ctx context.Context, name string, from, to time
 	if err != nil {
 		return model.BacktestSeries{}, err
 	}
+	models, err := s.backtestModels(ctx, parameters)
+	if err != nil {
+		return model.BacktestSeries{}, err
+	}
 	series := model.BacktestSeries{ID: s.newID(), Name: name, From: from, To: to, StepHours: stepHours, Status: model.BacktestRunning,
 		NextAt: &from, RunIDs: []string{}, ParameterOverrides: overrides, Parameters: parameters, ConfigRevision: revision,
-		Overrides: applied, CreatedAt: now, UpdatedAt: now, Revision: 1}
+		Overrides: applied, Models: models, CreatedAt: now, UpdatedAt: now, Revision: 1}
 	if err := s.options.Backtests.Create(ctx, series); err != nil {
 		return model.BacktestSeries{}, err
 	}
@@ -88,12 +92,6 @@ func (s *Service) backtestSnapshot(ctx context.Context, overrides map[string]any
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	if parameters.AnalysisMode == "" {
-		parameters.AnalysisMode = "full"
-	}
-	if parameters.DiscoveryScope == "" {
-		parameters.DiscoveryScope = "all"
-	}
 	var applied []model.ConfigChange
 	if len(overrides) > 0 {
 		parameters, applied, err = model.ApplyConfigChanges(parameters, overrides)
@@ -102,6 +100,23 @@ func (s *Service) backtestSnapshot(ctx context.Context, overrides map[string]any
 		}
 	}
 	return &parameters, revision, applied, nil
+}
+
+// backtestModels returns the language models the worker would use for a series; nil when the series runs without the LLM.
+//
+// A series that wants the LLM is refused while the worker has none, because its runs would silently fall back.
+func (s *Service) backtestModels(ctx context.Context, parameters *model.ProcessingParameters) (*model.LanguageModels, error) {
+	if parameters.AnalysisMode == "none" {
+		return nil, nil
+	}
+	models, err := s.worker.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if models == nil {
+		return nil, model.NewValidationError("analysis_mode", "needs an LLM configured on the processor; use none to run without it")
+	}
+	return models, nil
 }
 
 // ListBacktests returns the most recent series, newest first.
@@ -254,6 +269,18 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 	if err != nil {
 		return err
 	}
+	if series.Parameters.IsRetired() {
+		return s.stopBacktest(ctx, series, model.BacktestFailed, "the series was created before the pipeline overhaul and cannot continue")
+	}
+	models, err := s.backtestModels(ctx, series.Parameters)
+	if err != nil {
+		// The worker is restarting or lost its LLM settings; the next pass asks again.
+		return err
+	}
+	if series.Models != nil && models != nil && *series.Models != *models {
+		return s.stopBacktest(ctx, series, model.BacktestPaused, fmt.Sprintf("the processor now uses %s and %s, but the series was created with %s and %s",
+			models.DecisionModel, models.ResponseModel, series.Models.DecisionModel, series.Models.ResponseModel))
+	}
 	parameters, err := model.CloneProcessingParameters(*series.Parameters)
 	if err != nil {
 		return err
@@ -271,12 +298,26 @@ func (s *Service) startBacktestRun(ctx context.Context, series model.BacktestSer
 		return err
 	}
 	series.RunIDs = append(series.RunIDs, created.ID)
-	series.ActiveRunID, series.UpdatedAt = created.ID, s.now()
+	series.ActiveRunID, series.UpdatedAt, series.Error = created.ID, s.now(), ""
 	if _, err := s.options.Backtests.Save(ctx, series); err != nil {
 		return err
 	}
 	s.logger.InfoContext(ctx, "backtest series run created", "series_id", series.ID, "run_id", created.ID, "evaluated_at", at)
 	s.advanceBestEffort(ctx, created)
+	return nil
+}
+
+// stopBacktest pauses or fails a series with a reason the dashboard shows.
+func (s *Service) stopBacktest(ctx context.Context, series model.BacktestSeries, status, reason string) error {
+	now := s.now()
+	series.Status, series.Error, series.UpdatedAt = status, reason, now
+	if status == model.BacktestFailed {
+		series.NextAt, series.FinishedAt = nil, &now
+	}
+	if _, err := s.options.Backtests.Save(ctx, series); err != nil {
+		return err
+	}
+	s.logger.WarnContext(ctx, "backtest series stopped", "series_id", series.ID, "status", status, "reason", reason)
 	return nil
 }
 

@@ -10,8 +10,8 @@ A topic is not automatically a trend. TrendGi evaluates temporal activity, colle
 
 - **Collect across five sources:** manage seeds, keywords, schedules and optional enrichment; inspect progress and pause, resume or cancel runs.
 - **Build a traceable text pipeline:** preserve observations, derive versioned documents, reuse embeddings and apply configurable relevance and source-selection rules.
-- **Discover and follow topics:** choose graph-based `valley_carve` or HDBSCAN clustering, continue topic identities across runs and inspect cluster maps.
-- **Track event episodes:** compare activity with seasonal baselines, follow lifecycle states and renewed waves, and retain story/evidence history.
+- **Discover and follow topics:** cluster posts with HDBSCAN, keep only clusters about one story, give each story a fixed identity and inspect cluster maps.
+- **Track trends:** open a trend when a topic is hot on several platforms, follow it up and down, and keep the history of every hot period.
 - **Analyze selected evidence:** optional OCR and structured LLM analysis enrich topics and trends; explicit user decisions remain distinct from model suggestions.
 - **Operate and publish:** use the admin console for pipeline/backtests, access control and backup/restore; publish eligible results through the server-rendered public site.
 

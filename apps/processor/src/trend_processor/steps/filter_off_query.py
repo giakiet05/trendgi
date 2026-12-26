@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from pymongo import UpdateOne
 from pymongo.database import Database
 
 from trend_processor.config import Settings
@@ -16,11 +15,9 @@ from trend_processor.processing.relevance import (
     query_relevance,
 )
 from trend_processor.steps.base import StepContext, StepError, StepResult
-from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import load_matrix, require_embedding
-from trend_processor.storage.mongo import ITEMS, connect
+from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
-    OFF_QUERY,
     QUERY_EMBEDDINGS,
     RUN_DOCUMENTS,
     EligibleDocument,
@@ -85,7 +82,6 @@ class FilterOffQueryStep:
             off = [document for document, excluded in zip(documents, mask, strict=True) if excluded]
             scored = {document.id: float(score) for document, score in zip(documents, scores, strict=True) if not np.isnan(score)}
             mark_query_relevance(db[RUN_DOCUMENTS], run_id, scored, [document.id for document in off])
-            self._mark_items(db, off, run_id, job_input)
         counts = {"documents_scored": len(scored), "documents_off_query": len(off), "documents_kept": len(documents) - len(off)}
         logger.info("off-query documents filtered", extra={"run_id": run_id, "step": "FILTER_OFF_QUERY", "counts": counts})
         return StepResult(counts, {})
@@ -110,13 +106,3 @@ class FilterOffQueryStep:
         if len(vectors) != len(needed):
             raise StepError("EMBEDDINGS_MISSING", f"{len(needed) - len(vectors)} search queries have no vector; retry EMBED_DOCUMENTS.")
         return query_relevance(embeddings, queries, vectors)
-
-    @staticmethod
-    def _mark_items(db: Database, off: list[EligibleDocument], run_id: str, job_input: JobInput) -> None:
-        """Clear the topic membership of excluded items so an earlier run's topic does not linger."""
-
-        operations = [UpdateOne({"_id": document.content_item_id}, {"$set": {"topic_membership": {
-            "topic_id": None, "run_id": run_id, "evaluated_at": job_input.evaluated_at, "excluded_reason": OFF_QUERY}}})
-            for document in off]
-        for chunk in chunked(operations, 1000):
-            db[ITEMS].bulk_write(chunk, ordered=False)

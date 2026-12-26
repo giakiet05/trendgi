@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useUpdateTopicDomain } from '../../data/analytics-api';
 import type { Topic, TopicDomain } from '../../data/contracts';
+import { topicDomain, topicName } from '../../data/topics';
 import { Badge, Button, ErrorBox, Modal } from '../../components/ui';
 import { useT } from '../../lib/i18n';
-import { topicCategory, topicTitle } from './parts';
 
-/** Filter value of topics that are not NOISE but carry no domain yet (analyzed before topic-analysis-v9, or refused). */
+/** Filter value of topics without a domain yet: the LLM is off, or has not written them. */
 export const UNCLASSIFIED_DOMAIN = 'UNCLASSIFIED';
 
 /**
@@ -34,34 +34,9 @@ export function domainLabel(domain: string | null | undefined): string {
   return topicDomains.find(entry => entry.value === domain)?.label ?? domain;
 }
 
-/**
- * Effective domain of a topic (ADR-0047): the human override, then the LLM answer; none while the topic is NOISE.
- * @param topic Topic with its analysis and overrides.
- * @returns The domain code, or null for NOISE and unclassified topics.
- */
-export function topicDomain(topic: Pick<Topic, 'analysis' | 'category_override' | 'domain_override'>): TopicDomain | null {
-  if (topicCategory(topic) === 'NOISE') return null;
-  return topic.domain_override?.value ?? topic.analysis?.domain ?? null;
-}
-
-/**
- * Whether a topic passes the `domain` filter.
- * @param topic Topic to test; a trend whose topic is no longer listed passes only the empty filter.
- * @param filter A domain code, `UNCLASSIFIED`, or empty for no filter.
- * @returns True when the filter is empty, matches the effective domain, or asks for unclassified topics without one.
- */
-export function matchesDomain(topic: Pick<Topic, 'analysis' | 'category_override' | 'domain_override'> | undefined, filter: string | null): boolean {
-  if (!filter) return true;
-  if (!topic) return false;
-  const domain = topicDomain(topic);
-  return filter === UNCLASSIFIED_DOMAIN ? domain === null && topicCategory(topic) !== 'NOISE' : domain === filter;
-}
-
-/** Neutral badge naming a topic's effective domain; nothing for NOISE topics, "Unclassified" when missing. */
-export function DomainBadge({ topic }: { topic: Pick<Topic, 'analysis' | 'category_override' | 'domain_override'> }) {
+/** Neutral badge naming a domain; "Unclassified" when missing. @param domain Effective domain code. */
+export function DomainBadge({ domain }: { domain: string | null | undefined }) {
   const t = useT();
-  if (topicCategory(topic) === 'NOISE') return null;
-  const domain = topicDomain(topic);
   return <Badge value={domain ? 'DOMAIN' : 'UNKNOWN'}>{t(domainLabel(domain))}</Badge>;
 }
 
@@ -72,11 +47,11 @@ export function DomainBadge({ topic }: { topic: Pick<Topic, 'analysis' | 'catego
  */
 export function DomainModal({ topic, onClose }: { topic: Topic; onClose: () => void }) {
   const t = useT(), update = useUpdateTopicDomain();
-  const current = topicDomain(topic), llm = topic.analysis?.domain ?? null;
+  const current = topicDomain(topic), llm = topic.domain;
   const [selected, setSelected] = useState<TopicDomain>(current ?? llm ?? 'NEWS');
   const save = (domain: TopicDomain | null) => update.mutate({ topicId: topic.id, domain }, { onSuccess: onClose });
   return <Modal open onOpenChange={open => { if (!open) onClose(); }} title="Change domain"
-    description={`${topicTitle(topic)} · ${llm ? t('LLM chose {domain}', { domain: t(domainLabel(llm)) }) : t('No LLM domain yet')}`}>
+    description={`${topicName(topic)} · ${llm ? t('LLM chose {domain}', { domain: t(domainLabel(llm)) }) : t('No LLM domain yet')}`}>
     <div className="category-options" role="radiogroup" aria-label={t('Choose topic domain')}>
       {topicDomains.map(choice => (
         <label key={choice.value} className={`category-option ${selected === choice.value ? 'selected' : ''}`}>
@@ -97,27 +72,19 @@ export function DomainModal({ topic, onClose }: { topic: Topic; onClose: () => v
 }
 
 /**
- * Domain row of the topic detail page: effective domain, edit button, override note and the LLM probabilities.
- * NOISE topics show why they have no domain instead of an edit button.
+ * Domain row of the topic detail page: effective domain, edit button and where it came from. The LLM chooses the
+ * domain once, together with the name; only a user changes it afterwards.
  * @param topic Topic shown on the page.
  */
 export function DomainReview({ topic }: { topic: Topic }) {
   const t = useT(), [editing, setEditing] = useState(false);
-  const noise = topicCategory(topic) === 'NOISE', llm = topic.analysis?.domain ?? null;
-  const odds = Object.entries(topic.analysis?.domain_probabilities ?? {}).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).slice(0, 3)
-    .map(([domain, probability]) => `${t(domainLabel(domain))} ${Math.round((probability ?? 0) * 100)}%`).join(' · ');
   return <div className="detail-pair">
     <span>{t('Domain')}</span>
-    <div className="category-review-col">
-      <div className="category-review">
-        {noise ? <small className="muted">{t('Noise topics carry no domain.')}</small> : <>
-          <DomainBadge topic={topic}/>
-          <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title={t('Change the domain of this topic')}><Pencil size={13}/>{t('Change domain')}</Button>
-          {topic.domain_override && <span className="reviewed-tag">{t('Edited')}</span>}
-          <small className="muted">{topic.domain_override ? t('Human override · LLM: {domain}', { domain: t(domainLabel(llm)) }) : t(llm ? 'Classified by LLM' : 'Not classified yet')}</small>
-        </>}
-      </div>
-      {odds && <p className="category-hint">{t('LLM probabilities')}: {odds}</p>}
+    <div className="category-review">
+      <DomainBadge domain={topicDomain(topic)}/>
+      <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title={t('Change the domain of this topic')}><Pencil size={13}/>{t('Change domain')}</Button>
+      {topic.domain_override && <span className="reviewed-tag">{t('Edited')}</span>}
+      <small className="muted">{topic.domain_override ? t('Human override · LLM: {domain}', { domain: t(domainLabel(topic.domain)) }) : t(topic.domain ? 'Classified by LLM' : 'Not classified yet')}</small>
     </div>
     {editing && <DomainModal topic={topic} onClose={() => setEditing(false)}/>}
   </div>;

@@ -1,0 +1,307 @@
+"""A small news world on a real MongoDB: seed posts of named stories, run the processing steps with fake models."""
+
+from __future__ import annotations
+
+import hashlib
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta, timezone
+from uuid import uuid7
+
+import numpy as np
+from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
+from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
+from trend_processor.processing.cluster_judge import ClusterInput, JudgeResult
+from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.llm_cache import MATTER_KIND
+from trend_processor.processing.llm_common import CallIdentity
+from trend_processor.processing.matching import ClusterVerdict
+from trend_processor.processing.topic_inspector import Inspection, TopicView
+from trend_processor.processing.topic_review import (
+    FLAGS,
+    KeywordVerdict,
+    ReviewInput,
+    ReviewResult,
+)
+from trend_processor.processing.topic_writer import Identity, TopicEvidence, Writing
+from trend_processor.steps.analyze_topics import AnalyzeTopicsStep
+from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.cluster_documents import ClusterDocumentsStep
+from trend_processor.steps.detect_trends import DetectTrendsStep
+from trend_processor.steps.embed_documents import EmbedDocumentsStep
+from trend_processor.steps.filter_off_query import FilterOffQueryStep
+from trend_processor.steps.match_topics import MatchTopicsStep
+from trend_processor.steps.review_topics import ReviewTopicsStep
+from trend_processor.steps.select_documents import SelectDocumentsStep
+from trend_processor.steps.update_trends import UpdateTrendsStep
+from trend_processor.storage.mongo import (
+    DOCUMENTS,
+    ITEMS,
+    OBSERVATIONS,
+    connect,
+    ensure_indexes,
+)
+from trend_processor.storage.processing import ensure_processing_indexes
+from trend_processor.worker.schemas import JobInput
+
+T = datetime(2026, 12, 1, 5, tzinfo=timezone.utc)
+DAY = timedelta(days=1)
+SOURCES = ("news", "tiktok", "youtube", "threads")
+USAGE = {"input_tokens": 10, "cached_tokens": 0, "output_tokens": 5, "reasoning_tokens": 0}
+LLM_ENV = {"LLM_PROVIDER": "openai", "LLM_MODEL": "fake", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "1000",
+           "LLM_TIMEOUT_SECONDS": "10", "LLM_REANALYZE_JACCARD": "0.7"}
+# Each story has a direction; stories sharing the first word are neighbours, like two scandals of one celebrity.
+DIRECTIONS = {"vang": 0, "bao": 1, "hauhoang": 2, "vleague": 3, "u17": 4, "qc": 5, "english": 6}
+VOLATILE = {"updated_at", "analyzed_at", "created_at"}
+
+
+def story_of(text: str) -> str:
+    """Return the story a post was seeded for."""
+
+    return text.split(" ", 1)[0]
+
+
+def direction(story: str) -> np.ndarray:
+    """Return the vector direction of a story; `hauhoang-lyhon` and `hauhoang-phim` differ only a little."""
+
+    family = story.split("-", 1)[0]
+    vector = np.zeros(12, dtype=np.float32)
+    vector[DIRECTIONS[family]] = 1
+    if "-" in story:
+        vector[8 + int(hashlib.sha256(story.encode()).hexdigest(), 16) % 4] = 0.15
+    return vector
+
+
+class FakeEmbedder:
+    """Posts of one story share a direction plus a little noise seeded by their text."""
+
+    provider = "fake"
+
+    def __init__(self, settings: EmbeddingSettings) -> None:
+        """Remember the encoder identity."""
+
+        self.identity = identity_of(settings)
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        """Return normalized float32 vectors."""
+
+        rows = []
+        for text in texts:
+            seed = int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
+            vector = direction(story_of(text)) + np.random.default_rng(seed).normal(0, 0.01, 12).astype(np.float32)
+            rows.append(vector / np.linalg.norm(vector))
+        return np.stack(rows)
+
+
+@dataclass
+class FakeModel:
+    """Judge, writer and reviewer that read the seeded story names, so every answer is what a perfect model would say.
+
+    Attributes:
+        fail_judge: Raise on every cluster judgement.
+        fail_writer: Raise on every writing call.
+        fail_inspector: Raise on every REVIEW_TOPICS question.
+        matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
+        calls: Calls made per kind.
+    """
+
+    fail_judge: bool = False
+    fail_writer: bool = False
+    fail_inspector: bool = False
+    matter_share: dict[str, float] = field(default_factory=dict)
+    calls: Counter[str] = field(default_factory=Counter)
+    identity: CallIdentity = CallIdentity("fake", "fake", "", "v1")
+
+    def judge(self, cluster: ClusterInput) -> JudgeResult:
+        """Judge a cluster by the story most of its posts carry."""
+
+        self.calls["judge"] += 1
+        if self.fail_judge:
+            raise RuntimeError("provider down")
+        story, count = Counter(story_of(post) for post in cluster.posts).most_common(1)[0]
+        same = {topic.topic_id: 0.95 if topic.anchors and story_of(topic.anchors[0]) == story else 0.05 for topic in cluster.topics}
+        return JudgeResult(ClusterVerdict(0.95 if count >= 0.8 * len(cluster.posts) else 0.1, 0.95 if story == "qc" else 0.05, same), USAGE)
+
+    def matter(self, topic: TopicView) -> Inspection:
+        """Answer how much of a topic is about its matter."""
+
+        self.calls["matter"] += 1
+        if self.fail_inspector:
+            raise RuntimeError("provider down")
+        share = self.matter_share.get(topic.subject, 1.0)
+        answer = "MORE_THAN_HALF" if share > 0.5 else "THIRD_TO_HALF" if share >= 1 / 3 else "UNDER_THIRD"
+        return Inspection({value: 0.95 if value == answer else 0.025 for value in ("MORE_THAN_HALF", "THIRD_TO_HALF", "UNDER_THIRD")}, USAGE)
+
+    def pair(self, first: TopicView, second: TopicView) -> Inspection:
+        """`vang` and `vang-ban2` are one story told twice; other neighbours are different stories."""
+
+        self.calls["pair"] += 1
+        if self.fail_inspector:
+            raise RuntimeError("provider down")
+        same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
+        return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
+
+    def write(self, evidence: TopicEvidence) -> Writing:
+        """Name a topic after its story, once."""
+
+        self.calls["write"] += 1
+        if self.fail_writer:
+            raise RuntimeError("provider down")
+        story = story_of(evidence.posts[0].text)
+        advice = {"rationale": "Lý do", "actions": ["Việc"]}
+        content = {"summary": f"Tóm tắt {story}, {evidence.size} bài", "search_queries": [f"tìm {story}"],
+                   "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
+                   "selected_posts": [{"post_index": 1, "display_title": "Tiêu đề"}], "marketing": {"stance": "RIDE", **advice},
+                   "social_management": {"stance": "MONITOR", **advice}}
+        identity = None if evidence.identity else Identity(story, f"Chuyện {story}", f"Tên {story} ({evidence.size})", "NEWS")
+        return Writing("OK", identity=identity, content=content, usage=USAGE)
+
+    def review(self, item: ReviewInput) -> ReviewResult:
+        """Approve every keyword."""
+
+        self.calls["review"] += 1
+        keywords = tuple(KeywordVerdict(query, "APPROVE", 90, dict.fromkeys(FLAGS, True), dict.fromkeys(FLAGS, 0.9)) for query in item.queries)
+        return ReviewResult("NEUTRAL", "LOW", keywords, USAGE)
+
+
+@dataclass
+class RunOutcome:
+    """One finished run: its ID and the result of every step."""
+
+    run_id: str
+    steps: dict[str, StepResult]
+
+    def counts(self, step: str) -> dict[str, int]:
+        """Return the counters of a step."""
+
+        return self.steps[step].counts
+
+
+class Scenario:
+    """Seed posts and run SELECT_DOCUMENTS to UPDATE_TRENDS on an isolated database."""
+
+    # `reduction: none` keeps the toy vectors as they are, so every run is exact and fast.
+    PARAMETERS = {"min_cluster_size": 20, "min_samples": 2, "reduction": "none", "query_relevance_min": None}
+
+    def __init__(self, database: str) -> None:
+        """Start from an empty database."""
+
+        settings = Settings.from_env()
+        self.model = FakeModel()
+        self.settings = replace(settings, mongo=replace(settings.mongo, database=database), llm=LLMSettings.from_env(LLM_ENV),
+                                embedding=EmbeddingSettings("local", "fake-model", "rev1", "", 512, 8, 16))
+        self.client = connect(self.settings.mongo)
+        self.client.drop_database(database)
+        self.db = self.client[database]
+        ensure_indexes(self.db)
+        ensure_processing_indexes(self.db)
+        self.seeded = 0
+        self.crawled: set[datetime] = set()
+
+    def close(self) -> None:
+        """Drop the database."""
+
+        self.client.drop_database(self.settings.mongo.database)
+        self.client.close()
+
+    def posts(self, story: str, count: int, *, at: datetime = T, spread_hours: float = 20, channels: int = 12,
+              sources: tuple[str, ...] = SOURCES) -> list[str]:
+        """Seed posts of one story published in the hours before `at`; return their document IDs."""
+
+        documents, items, observations = [], [], []
+        for index in range(count):
+            self.seeded += 1
+            key, source = f"{self.seeded:05d}", sources[index % len(sources)]
+            published = at - timedelta(hours=0.5 + spread_hours * index / count)
+            text = f"{story} here is the post number {key}" if story == "english" else f"{story} đây là bài đăng số {key} kể về diễn biến mới nhất"
+            channel = f"{source}:kenh-{index % channels}"
+            documents.append({"_id": f"doc-{key}", "content_item_id": f"item-{key}", "preprocessing_version": PREPROCESSING_VERSION, "source": source,
+                              "channel": channel, "published_at": published, "collected_at": published, "analysis_text": text,
+                              "parts": {"title": None, "text": text}})
+            items.append({"_id": f"item-{key}", "source": source, "external_id": key})
+            observations.append({"_id": f"obs-{key}", "content_item_id": f"item-{key}", "source": source,
+                                 "collected_at": published.isoformat().replace("+00:00", "Z"),
+                                 "author": {"external_id": f"kenh-{index % channels}", "username": None}, "metrics": {"likes": index, "views": 100},
+                                 "discovery": {"scope": "seed", "query": None}, "kafka": {"topic": f"raw-{source}", "partition": 0, "offset": self.seeded}})
+        self.db[DOCUMENTS].insert_many(documents)
+        self.db[ITEMS].insert_many(items)
+        self.db[OBSERVATIONS].insert_many(observations)
+        return [document["_id"] for document in documents]
+
+    def job(self, at: datetime = T, *, last_success: dict[str, datetime] | None = None, **parameters: object) -> JobInput:
+        """Return the input of one run."""
+
+        return JobInput.model_validate({"kind": "INGEST", "evaluated_at": at, "parameters": {**self.PARAMETERS, **parameters},
+                                        "source_last_success": last_success})
+
+    @staticmethod
+    def context(run_id: str, is_cancelled: Callable[[], bool] = lambda: False) -> StepContext:
+        """Return a job context."""
+
+        return StepContext(job_id=str(uuid7()), run_id=run_id, is_cancelled=is_cancelled)
+
+    def handlers(self) -> dict[str, Callable[[JobInput, StepContext], StepResult]]:
+        """Return the nine processing steps wired with fakes, in order."""
+
+        return {
+            "SELECT_DOCUMENTS": SelectDocumentsStep(self.settings, embedder_factory=FakeEmbedder),
+            "EMBED_DOCUMENTS": EmbedDocumentsStep(self.settings, FakeEmbedder),
+            "FILTER_OFF_QUERY": FilterOffQueryStep(self.settings),
+            "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
+            "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
+            "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
+            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 3),
+            "DETECT_TRENDS": DetectTrendsStep(self.settings),
+            "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
+        }
+
+    def run(self, at: datetime = T, *, run_id: str | None = None, until: str = "UPDATE_TRENDS", last_success: dict[str, datetime] | None = None,
+            **parameters: object) -> RunOutcome:
+        """Run the processing steps in order, up to and including `until`.
+
+        Every evaluation time gets a foreign cluster once: HDBSCAN never returns a single cluster, and foreign posts
+        join no topic.
+        """
+
+        if at not in self.crawled:
+            self.crawled.add(at)
+            self.posts("english", 25, at=at, spread_hours=5)
+        outcome = RunOutcome(run_id or str(uuid7()), {})
+        job = self.job(at, last_success=last_success, **parameters)
+        for name, step in self.handlers().items():
+            outcome.steps[name] = step(job, self.context(outcome.run_id))
+            if name == until:
+                break
+        return outcome
+
+    def on_matter(self, **shares: float) -> None:
+        """Change how much of each story is about its matter, and forget the answers given before the change."""
+
+        self.model.matter_share = {story.replace("_", "-"): share for story, share in shares.items()}
+        self.db["llm_analysis_cache"].delete_many({"kind": MATTER_KIND})
+
+    def topic(self, story: str) -> dict:
+        """Return the only topic whose latest central post belongs to a story."""
+
+        found = [row for row in self.db["topics"].find({"namespace": None})
+                 if story_of(self.db[DOCUMENTS].find_one({"_id": row["representative_document_ids"][0]})["analysis_text"]) == story]
+        if len(found) != 1:
+            raise AssertionError(f"{len(found)} topics for {story}")
+        return found[0]
+
+    def trends(self, topic_id: str) -> list[dict]:
+        """Return the trends of a topic, oldest first."""
+
+        return list(self.db["trends"].find({"topic_id": topic_id}).sort("started_at", 1))
+
+    def snapshot(self) -> dict[str, dict]:
+        """Return everything the pipeline derived, without wall-clock fields, to compare two attempts."""
+
+        def strip(value: object) -> object:
+            if isinstance(value, dict):
+                return {key: strip(entry) for key, entry in value.items() if key not in VOLATILE}
+            return [strip(entry) for entry in value] if isinstance(value, list) else value
+
+        names = ("topics", "topic_assignments", "topic_observations", "topic_analyses", "topic_checks", "trends", "run_documents", "run_clusters", "keyword_proposals")
+        return {name: {row["_id"]: strip(row) for row in self.db[name].find()} for name in names}

@@ -23,7 +23,7 @@ The core is a polyglot monorepo: five Python scraper services, one Python Proces
 | Backup worker | MongoDB/media backup and restore with Google Drive through rclone | Separate credentials, storage and explicit restore controls |
 | Optional Redis | Reconstructible cache of selected API reads | Failures fall back to MongoDB; Redis is not analytical truth |
 
-The compose processing defaults select `valley_carve`, shared-item topic matching, source-share capping and lifecycle v2. HDBSCAN and legacy lifecycle settings remain available for configured runs and replay. A schema fallback is not necessarily the active deployment default: use the run's stored parameter snapshot.
+Processing clusters with HDBSCAN, keeps one fixed identity per topic and opens trends on 24-hour counts ([ADR-0056](adr/0056-topic-centred-pipeline.md)). The parameters stored on a run are what it used.
 
 ## 3. System views
 
@@ -110,7 +110,7 @@ The Backend persists an attempt before `POST /internal/jobs`. An identical resen
 
 [Compose](../deploy/compose.yaml) describes app services and versioned processing settings. [The build overlay](../deploy/compose.override.yaml) describes image builds; [the local overlay](../deploy/compose.dev.yaml) adds infrastructure and tools. Use [the deployment guide](../deploy/README.md) for exact profiles and setup. Deployment environment values and live MongoDB configuration are not inspected by this documentation review.
 
-Spark ingestion supports local and cluster execution. The implemented distributed `valley_carve` path is selected by worker engine settings, Spark master and workload size; it is not evidence that every step runs distributed or that a particular deployment is faster. See [ADR-0050](adr/0050-spark-distributed-valley-carve-clustering.md).
+Spark runs ingestion and document building, locally or on a cluster. Processing steps run in one worker process; the distributed Valley Carve path was removed by [ADR-0056](adr/0056-topic-centred-pipeline.md).
 
 Latency, batch-time, memory and quality numbers in the SRS are targets unless a named experiment or verification record reports a measurement. A readiness response or successful build does not prove an end-to-end crawl or analytical result.
 

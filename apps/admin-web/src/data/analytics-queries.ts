@@ -1,22 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { usePreferences, useDemo } from '../app/context';
 import { request } from './client';
 import { useActiveNamespace, type AnalyticsData } from './analytics-api';
-import type { Item, PageMeta, TopicCategory, TopicDomain, Source } from './contracts';
+import { demoInsights, demoList } from './demo-lists';
+import type { Item, PageMeta, RiskLevel, Sentiment, Source, TopicDay, TopicDomain, TrendStatus } from './contracts';
 
-/** List-only API DTO: no evidence, observations, story or full analysis payload. */
+/** List row of a topic or a trend; no observations, story or full analysis payload. Fields of one kind only are optional. */
 export interface AnalyticsListItem {
-  id: string; topic_id?: string; name: string; category?: TopicCategory | 'UNANALYZED'; domain: TopicDomain | null;
-  size: number | null; items_24h?: number | null; sources: Partial<Record<Source, number>>; keywords?: { term: string; weight: number }[];
-  quality: string | null; flagged: boolean | null; noise_reason: string | null;
-  hidden?: { reason: string; note: string }; reviewed: boolean;
-  status?: string; open_trend_id?: string; wave?: number; on_story: string | null;
-  label?: { value: string; note: string }; score: number | null;
-  engagement?: { views_total: number | null; interactions_total: number | null };
-  updated_at: string; sparkline?: number[];
+  id: string; name: string; domain: TopicDomain | null; sentiment: Sentiment | null; risk: RiskLevel | null;
+  size: number; posts_24h: number; previous_posts_24h: number; channels_24h: number; sources: Partial<Record<Source, number>>;
+  engagement?: { views_total: number | null; interactions_total: number | null } | null; updated_at: string;
+  /** Topics only: `status` is then the status of the open trend. */
+  confirmed?: boolean; archived?: boolean; hidden?: { reason: string; note: string } | null; /** Why the review step took it down, or null. */ removed?: string | null; open_trend_id?: string | null; sparkline?: number[];
+  status?: TrendStatus | null;
+  /** Trends only. */
+  topic_id?: string; peak_posts?: number; started_at?: string | null; ended_at?: string | null; end_reason?: string | null; label?: { value: string; note: string } | null;
 }
 
-/** Page metadata includes global matching category counts, not counts of the current page. */
+/** `counts` holds the matching rows per tab over all pages (topics), or their total (trends). */
 export interface AnalyticsList { items: AnalyticsListItem[]; page: PageMeta; counts: Record<string, number> }
 
 /** Fetch one server-filtered page; page size and namespace are explicit cache-key dimensions. */
@@ -32,9 +33,28 @@ export async function fetchAnalyticsList(collection: 'topics' | 'trends', params
 }
 
 /** Use the complete list query as its frontend key; focus/reconnect rechecks backend freshness. */
-export function useAnalyticsList(collection: 'topics' | 'trends', params: URLSearchParams, size: number) {
-  const namespace = useActiveNamespace();
-  return useQuery({ queryKey: ['analytics', 'list', collection, namespace, params.toString(), size], queryFn: ({ signal }) => fetchAnalyticsList(collection, params, size, namespace, signal), staleTime: 0, refetchOnWindowFocus: true });
+export function useAnalyticsList(collection: 'topics' | 'trends', params: URLSearchParams, size: number): { data: AnalyticsList | undefined; query: Pick<UseQueryResult<unknown>, 'isPending' | 'error' | 'refetch'> } {
+  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['analytics', 'list', collection, namespace, params.toString(), size], enabled: mode === 'hybrid', queryFn: ({ signal }) => fetchAnalyticsList(collection, params, size, namespace, signal), staleTime: 0, refetchOnWindowFocus: true });
+  return { data: mode === 'demo' ? demoList(demo, collection, params, size) : query.data, query };
+}
+
+/** Namespace-wide figures and the short rankings of the Insights page. */
+export interface Insights {
+  counts: Record<string, number>; posts: number; trends: number; rising: number; emerging: number; sources: Partial<Record<Source, number>>; sentiment: Record<string, number>; daily: TopicDay[];
+  topics: AnalyticsListItem[]; leaderboard: AnalyticsListItem[]; updated_at: string | null; highlight: { row: AnalyticsListItem; summary: string | null; activity: { at: string; posts: number }[] } | null;
+}
+
+/** Read the aggregates of a namespace; null reads live data. */
+export async function fetchInsights(namespace: string | null, signal?: AbortSignal): Promise<Insights> {
+  return (await request<Insights>(`/api/v1/admin/analytics/insights${namespace ? `?namespace=${encodeURIComponent(namespace)}` : ''}`, { signal })).data;
+}
+
+/** Aggregates of the Insights page, from the server or the demo store. */
+export function useInsights() {
+  const { mode } = usePreferences(), demo = useDemo(), namespace = useActiveNamespace();
+  const query = useQuery({ queryKey: ['analytics', 'insights', namespace], enabled: mode === 'hybrid', staleTime: 0, refetchOnWindowFocus: true, queryFn: ({ signal }) => fetchInsights(namespace, signal) });
+  return { data: mode === 'demo' ? demoInsights(demo) : query.data, query };
 }
 
 /** Load detail only for its route ID; demo retains its synthetic dataset without a network request. */

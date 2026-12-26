@@ -25,7 +25,6 @@ const (
 	pageSize        = 20
 	evidenceLimit   = 5
 	relatedLimit    = 3
-	volumeWindow    = 7 * 24 * time.Hour
 	actionApprove   = "publication_approve"
 	actionHide      = "publication_hide"
 	actionRestore   = "publication_restore"
@@ -41,7 +40,8 @@ type entry struct {
 	open     *TrendRecord
 	latest   *TrendRecord
 	decision Decision
-	items    int64
+	// posts24h counts the posts of the 24 hours before the latest evaluation; nil when the topic was not in it.
+	posts24h *int64
 	rank     *RankEntry
 }
 
@@ -152,7 +152,10 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	}
 	snap := &snapshot{rules: rules, evals: evals, byID: map[string]*entry{}, byShort: map[string]*entry{}}
 	for _, topic := range topics {
-		e := &entry{topic: topic, trends: byTopic[topic.ID], items: evals.Current[topic.ID]}
+		e := &entry{topic: topic, trends: byTopic[topic.ID]}
+		if posts, ok := evals.Current[topic.ID]; ok {
+			e.posts24h = &posts
+		}
 		for i := range e.trends {
 			if e.latest == nil {
 				e.latest = &e.trends[i]
@@ -161,11 +164,9 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 				e.open = &e.trends[i]
 			}
 		}
-		facts := Facts{Category: topic.Category(), Hidden: topic.Hidden, Absorbed: topic.AbsorbedInto != nil, Domain: topic.Domain,
-			Mode: ModeOf(topic.Publication), HasOpenTrend: e.open != nil, HadTrend: len(e.trends) > 0}
-		if e.open != nil {
-			facts.OpenTrendRisk = e.open.Risk
-		}
+		facts := Facts{Written: topic.Written(), Rated: topic.Risk != nil, Hidden: topic.Hidden, Absorbed: topic.AbsorbedInto != nil, Domain: topic.Domain,
+			Mode: ModeOf(topic.Publication), HasOpenTrend: e.open != nil, HadTrend: len(e.trends) > 0,
+			OpenTrendRisk: topic.Risk}
 		e.decision = Visible(facts, rules)
 		snap.entries = append(snap.entries, e)
 		snap.byID[topic.ID] = e
@@ -190,7 +191,7 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	}
 	slices.SortStableFunc(rankedEntries, compareFeatured)
 	for idx, e := range rankedEntries {
-		rank := RankEntry{TopicID: e.topic.ID, Rank: idx + 1, PreviousRank: prevRankByID[e.topic.ID], Items: e.items}
+		rank := RankEntry{TopicID: e.topic.ID, Rank: idx + 1, PreviousRank: prevRankByID[e.topic.ID], Items: e.hot()}
 		e.rank = &rank
 		snap.ranked = append(snap.ranked, e)
 	}
@@ -201,56 +202,20 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	return snap, nil
 }
 
-// statusTier groups trends into 4 priority tiers: 0 = STABLE/RISING, 1 = FALLING, 2 = CANDIDATE, 3 = ENDED/none.
-func statusTier(e *entry) int {
-	if e.open == nil {
-		return 3
-	}
-	switch normalizeTrendStatus(e.open.Status) {
-	case "STABLE", "RISING":
-		return 0
-	case "FALLING":
-		return 1
-	case "CANDIDATE":
-		return 2
-	default:
-		return 3
-	}
-}
-
-// multiSourceTier prioritizes multi-platform trends (2+ active platforms -> 0) over single-platform trends (1).
-func multiSourceTier(e *entry) int {
-	active := 0
-	for _, count := range e.topic.Sources {
-		if count > 0 {
-			active++
-		}
-	}
-	if active >= 2 {
+// hot is the entry's 24-hour post count, zero when it was not part of the latest evaluation.
+func (e *entry) hot() int64 {
+	if e.posts24h == nil {
 		return 0
 	}
-	return 1
+	return *e.posts24h
 }
 
-// compareFeatured orders entries by transparent tiered ranking (plan v0.9.14 Phase 5):
-// status tier -> multi-platform tier -> items desc -> interactions desc -> last_seen_at desc -> ID asc.
+// compareFeatured orders entries for the ranking and the default archive order: topics with an open trend first,
+// then posts of the last 24 hours, interactions, latest activity and topic ID.
 func compareFeatured(a, b *entry) int {
-	if c := cmp.Compare(statusTier(a), statusTier(b)); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(multiSourceTier(a), multiSourceTier(b)); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(b.items, a.items); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(interactionsOrNeg(b.card().Engagement), interactionsOrNeg(a.card().Engagement)); c != 0 {
-		return c
-	}
-	if c := b.topic.LastSeenAt.Compare(a.topic.LastSeenAt); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.topic.ID, b.topic.ID)
+	return cmp.Or(cmp.Compare(boolRank(a.open == nil), boolRank(b.open == nil)), cmp.Compare(b.hot(), a.hot()),
+		cmp.Compare(interactionsOrNeg(b.topic.Engagement), interactionsOrNeg(a.topic.Engagement)),
+		b.topic.LastSeenAt.Compare(a.topic.LastSeenAt), cmp.Compare(a.topic.ID, b.topic.ID))
 }
 
 // boolRank orders false before true.
@@ -276,90 +241,38 @@ func optionalTime(t *time.Time) *string {
 	return &text
 }
 
-// items24hFromDynamics sums post counts across the latest 24 hours of dynamics windows.
-func items24hFromDynamics(d *PublicDynamics) *int64 {
-	if d == nil || len(d.Windows) == 0 {
-		return nil
-	}
-	wh := d.WindowHours
-	if wh <= 0 {
-		wh = 6
-	}
-	n := max(1, int(24/wh))
-	start := max(0, len(d.Windows)-n)
-	var sum int64
-	for _, w := range d.Windows[start:] {
-		sum += w.Posts
-	}
-	return &sum
-}
-
-// totalTopicItems returns the cumulative post count of a topic/episode so "Tổng bài viết"
-// never shows only the latest 6-hour window or falls below the 24-hour count.
-func totalTopicItems(e *entry, items24h *int64) int64 {
+// totalItems counts every post of the topic. Sources only count its latest cluster, so the larger of the
+// recorded totals is the one that covers the topic's whole life.
+func (e *entry) totalItems() int64 {
 	var total int64
-	for _, n := range e.topic.Sources {
-		if n > 0 {
-			total += n
-		}
+	for _, posts := range e.topic.Sources {
+		total += posts
 	}
-	if e.topic.Engagement != nil && e.topic.Engagement.PostsTotal > total {
-		total = e.topic.Engagement.PostsTotal
+	if e.topic.Engagement != nil {
+		total = max(total, e.topic.Engagement.PostsTotal)
 	}
-	if e.latest != nil && e.latest.Dynamics != nil && e.latest.Dynamics.Posts > total {
-		total = e.latest.Dynamics.Posts
+	if e.topic.Dynamics != nil {
+		total = max(total, e.topic.Dynamics.Posts)
 	}
-	if e.items > total {
-		total = e.items
-	}
-	if items24h != nil && *items24h > total {
-		total = *items24h
-	}
-	return total
-}
-
-// displayName returns the public title of an entry.
-// When an archived topic has no open trend and reverted to GENERAL after its trend ended
-// (unlocked name_lock, plan v0.9.18), preserve the ended trend's event title instead of
-// exposing the generic container label on public archive pages.
-func (e *entry) displayName() string {
-	if e.topic.NameOverride != nil && strings.TrimSpace(*e.topic.NameOverride) != "" {
-		return *e.topic.NameOverride
-	}
-	if e.open == nil && e.latest != nil && e.topic.Category() == "GENERAL" {
-		if title := strings.TrimSpace(e.latest.Title); title != "" {
-			return title
-		}
-	}
-	return e.topic.DisplayName()
+	return max(total, e.hot())
 }
 
 // card builds the public card of an entry.
 func (e *entry) card() PublicTopicCard {
-	name := e.displayName()
-	var items24h *int64
-	if e.latest != nil {
-		items24h = items24hFromDynamics(e.latest.Dynamics)
-	}
+	name := e.topic.DisplayName()
 	card := PublicTopicCard{ShortID: ShortID(e.topic.ID), Slug: Slug(name), Name: name, Domain: e.topic.Domain, Pinned: isPinned(e),
-		Items: totalTopicItems(e, items24h), Items24h: items24h, Sources: e.topic.Sources, Engagement: e.topic.Engagement, LastSeenAt: timeText(e.topic.LastSeenAt), Summary: e.topic.Summary}
+		Items: e.totalItems(), Items24h: e.posts24h, Sentiment: e.topic.Sentiment, Risk: e.topic.Risk, Sources: e.topic.Sources, Engagement: e.topic.Engagement,
+		LastSeenAt: timeText(e.topic.LastSeenAt), Development: e.topic.Development, Summary: e.topic.Summary}
 	if e.rank != nil {
 		rank := e.rank.Rank
 		card.Rank, card.PreviousRank = &rank, e.rank.PreviousRank
 	}
-	if e.open != nil {
-		card.Trend = &PublicTrendBadge{Status: normalizeTrendStatus(e.open.Status), Wave: max(1, int64(len(e.open.Waves)))}
-		card.Development = e.open.Development
-	}
-	if e.latest != nil {
-		if e.latest.Summary != nil {
-			card.Summary = e.latest.Summary
-		}
-		if e.latest.LatestScore != nil {
-			card.Score = e.latest.LatestScore.Score
-		}
-		card.Sentiment = e.latest.SentimentChoice
-		card.Risk = e.latest.Risk
+	switch {
+	case e.open != nil:
+		card.Trend = &PublicTrendBadge{Status: e.open.Status, Number: len(e.trends), StartedAt: timeText(e.open.StartedAt)}
+	case e.latest != nil:
+		ended := e.latest.End()
+		card.EndedAt = optionalTime(&ended)
 	}
 	return card
 }
@@ -393,6 +306,24 @@ func (s *Service) uncachedHotRanking(ctx context.Context, source, domain string)
 	return ranking, nil
 }
 
+// maxMergeHops bounds the chain followed when a surviving topic was itself merged later.
+const maxMergeHops = 10
+
+// mergedInto follows merges to the topic that survives; nil when the chain leaves the snapshot or is too long.
+func (s *snapshot) mergedInto(e *entry) *entry {
+	for range maxMergeHops {
+		if e.topic.AbsorbedInto == nil {
+			return e
+		}
+		next, found := s.byID[*e.topic.AbsorbedInto]
+		if !found {
+			return nil
+		}
+		e = next
+	}
+	return nil
+}
+
 // Topic returns a public topic page by short id.
 //
 // An absorbed topic whose target is public returns only RedirectTo; anything not public is ErrTopicNotFound.
@@ -409,7 +340,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		return PublicTopic{}, ErrTopicNotFound
 	}
 	if e.topic.AbsorbedInto != nil {
-		if target, found := snap.byID[*e.topic.AbsorbedInto]; found && target.decision.Placement.IsPublic() {
+		if target := snap.mergedInto(e); target != nil && target.decision.Placement.IsPublic() {
 			link := target.link()
 			return PublicTopic{RedirectTo: &link}, nil
 		}
@@ -418,86 +349,42 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 	if !e.decision.Placement.IsPublic() {
 		return PublicTopic{}, ErrTopicNotFound
 	}
-	keywords := e.topic.Keywords
-	if len(keywords) > 12 {
-		keywords = keywords[:12]
+	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), StoryEvents: []PublicStoryEvent{},
+		Timeline: []PublicTimelineStep{}, Guidance: e.topic.Guidance, Dynamics: e.topic.Dynamics, Trends: trendPeriods(e), Daily: []PublicDailyCount{},
+		Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: related(snap, e)}
+	texts := make([]string, 0, len(e.topic.Events))
+	for _, event := range e.topic.Events {
+		page.StoryEvents = append(page.StoryEvents, PublicStoryEvent{Date: event.Date, Text: event.Text, Major: event.Major, FirstSeenAt: timeText(event.FirstSeenAt)})
+		texts = append(texts, event.Text)
 	}
-	if keywords == nil {
-		keywords = []string{}
+	page.Entities = PublicEntities(e.topic.Entities, page.Name, texts)
+	documents := make([]string, 0, len(e.topic.SelectedPosts)+len(e.topic.DocumentIDs))
+	titles := map[string]string{}
+	for _, post := range e.topic.SelectedPosts {
+		documents = append(documents, post.DocumentID)
+		titles[post.DocumentID] = post.DisplayTitle
 	}
-	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), Keywords: keywords, KeyEvents: e.topic.KeyPoints,
-		Timeline: []PublicTimelineStep{}, StoryEvents: []PublicStoryEvent{}, Entities: []string{}, Recommendations: []string{}, Waves: waves(e), Volume: []PublicPoint{}, Daily: []PublicDailyCount{},
-		ZSeries: []PublicZPoint{}, Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: s.related(snap, e)}
-	if e.latest != nil {
-		page.PreTrendShare = e.latest.PreTrendShare
-		page.EndLevel = e.latest.EndLevel
-		if len(e.latest.KeyEvents) > 0 {
-			page.KeyEvents = e.latest.KeyEvents
-		}
-		for _, ev := range e.latest.StoryEvents {
-			page.StoryEvents = append(page.StoryEvents, PublicStoryEvent{
-				Date:        ev.Date,
-				Text:        ev.Text,
-				Major:       ev.Major,
-				FirstSeenAt: timeText(ev.FirstSeenAt),
-			})
-		}
-		page.SentimentBreakdown = e.latest.Sentiment
-		page.LatestScore = e.latest.LatestScore
-		page.Guidance = e.latest.Guidance
-		if len(e.latest.Recommendations) > 0 {
-			page.Recommendations = e.latest.Recommendations
-		}
-		page.Dynamics = e.latest.Dynamics
-		page.Entities = PublicEntities(e.latest.Entities, page.Name, page.KeyEvents)
-	}
-	if page.KeyEvents == nil {
-		page.KeyEvents = []string{}
-	}
-	points, err := s.store.Volume(ctx, e.topic.ID, s.now().Add(-volumeWindow))
+	// The posts the LLM picked come first; social posts without a title show the one it wrote.
+	evidence, err := s.store.Evidence(ctx, documents, evidenceLimit)
 	if err != nil {
 		return PublicTopic{}, err
 	}
-	for _, point := range points {
-		page.Volume = append(page.Volume, PublicPoint{At: timeText(point.At), Items: point.Items})
-	}
-	documents := []string{}
-	if e.latest != nil {
-		documents = append(documents, e.latest.EvidenceIDs...)
+	for i, post := range evidence {
+		if title := titles[post.DocumentID]; title != "" && (post.Title == nil || strings.TrimSpace(*post.Title) == "") {
+			evidence[i].Title = &title
+		}
 	}
 	documents = append(documents, e.topic.DocumentIDs...)
-	var evidence []EvidenceRecord
-	if e.latest != nil && len(e.latest.SelectedEvidence) > 0 {
-		// Prefer LLM-curated representative posts and apply display titles to titleless social posts (plan v0.9.18).
-		curatedIDs := make([]string, 0, len(e.latest.SelectedEvidence))
-		displayTitles := make(map[string]string, len(e.latest.SelectedEvidence))
-		for _, sel := range e.latest.SelectedEvidence {
-			curatedIDs = append(curatedIDs, sel.DocumentID)
-			if sel.DisplayTitle != "" {
-				displayTitles[sel.DocumentID] = sel.DisplayTitle
-			}
-		}
-		curated, err := s.store.Evidence(ctx, curatedIDs, evidenceLimit)
-		if err != nil {
-			return PublicTopic{}, err
-		}
-		for i := range curated {
-			hasTitle := curated[i].Title != nil && strings.TrimSpace(*curated[i].Title) != ""
-			if !hasTitle {
-				if generated, ok := displayTitles[curated[i].DocumentID]; ok && generated != "" {
-					titleCopy := generated
-					curated[i].Title = &titleCopy
-				}
-			}
-		}
-		evidence = curated
-	}
 	if len(evidence) == 0 {
 		candidates, err := s.store.Evidence(ctx, documents, evidenceLimit*3)
 		if err != nil {
 			return PublicTopic{}, err
 		}
-		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, keywords, page.KeyEvents, evidenceLimit)
+		terms := []string{}
+		if e.topic.Subject != nil {
+			terms = append(terms, *e.topic.Subject)
+		}
+		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, evidenceLimit)
 	}
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
@@ -512,37 +399,17 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		page.Comments = comments
 	}
 	if reader, ok := s.store.(detailReader); ok {
-		daily, err := reader.DailyCounts(ctx, e.topic.ID, e.topic.LastRunID)
-		if err != nil {
+		if page.Daily, err = reader.DailyCounts(ctx, e.topic.ID); err != nil {
 			return PublicTopic{}, err
 		}
-		page.Daily = daily
-		if e.latest != nil {
-			zSeries, err := reader.ZSeries(ctx, e.latest.ID)
-			if err != nil {
-				return PublicTopic{}, err
-			}
-			page.ZSeries = zSeries
-			timeline, err := reader.Timeline(ctx, e.latest.ID)
-			if err != nil {
-				return PublicTopic{}, err
-			}
-			page.Timeline = timeline
-		}
-	}
-	if reader, ok := s.store.(lifecycleReader); ok && e.latest != nil {
-		lifecycle, err := reader.LifecycleSeries(ctx, e.topic.ID, e.latest.ID, e.latest.CreatedAt)
-		if err != nil {
+		if page.Lifecycle, err = reader.LifecycleSeries(ctx, e.topic.ID); err != nil {
 			return PublicTopic{}, err
 		}
-		page.Lifecycle = lifecycle
+		if page.Timeline, err = reader.Timeline(ctx, e.topic.ID); err != nil {
+			return PublicTopic{}, err
+		}
 	}
 	return page, nil
-}
-
-// lifecycleReader is optionally implemented by stores that provide pre-trend + trend lifecycle curves.
-type lifecycleReader interface {
-	LifecycleSeries(ctx context.Context, topicID, trendID string, createdAt time.Time) ([]PublicLifecyclePoint, error)
 }
 
 // commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).
@@ -550,66 +417,57 @@ type commentReader interface {
 	TopComments(ctx context.Context, documentIDs []string, limit int) ([]PublicComment, error)
 }
 
-// detailReader is optionally implemented by stores that provide daily per-source counts, z-score and timeline history.
+// detailReader is optionally implemented by stores that provide a topic's daily counts, activity curve and content history.
 type detailReader interface {
-	DailyCounts(ctx context.Context, topicID, runID string) ([]PublicDailyCount, error)
-	ZSeries(ctx context.Context, trendID string) ([]PublicZPoint, error)
-	Timeline(ctx context.Context, trendID string) ([]PublicTimelineStep, error)
+	DailyCounts(ctx context.Context, topicID string) ([]PublicDailyCount, error)
+	LifecycleSeries(ctx context.Context, topicID string) ([]PublicLifecyclePoint, error)
+	Timeline(ctx context.Context, topicID string) ([]PublicTimelineStep, error)
 }
 
 // link is the public link of an entry.
 func (e *entry) link() PublicTopicLink {
-	name := e.displayName()
+	name := e.topic.DisplayName()
 	return PublicTopicLink{ShortID: ShortID(e.topic.ID), Slug: Slug(name), Name: name}
 }
 
-// waves lists every heating-up episode of the topic's usable trends, oldest first.
-func waves(e *entry) []PublicWave {
-	ordered := slices.Clone(e.trends)
-	slices.SortFunc(ordered, func(a, b TrendRecord) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	result := []PublicWave{}
-	for _, trend := range ordered {
-		episodes := trend.Waves
-		if len(episodes) == 0 {
-			episodes = []WaveRecord{{Wave: 1, StartedAt: trend.CreatedAt}}
+// trendPeriods lists every time the topic was hot, oldest first.
+func trendPeriods(e *entry) []PublicTrendPeriod {
+	result := make([]PublicTrendPeriod, 0, len(e.trends))
+	for _, trend := range slices.Backward(e.trends) {
+		period := PublicTrendPeriod{Number: len(result) + 1, Status: trend.Status, StartedAt: timeText(trend.StartedAt), PeakPosts: trend.PeakPosts, PeakAt: optionalTime(trend.PeakAt)}
+		if !trend.IsOpen() {
+			ended := trend.End()
+			period.Status, period.EndedAt = statusEnded, optionalTime(&ended)
 		}
-		for i, wave := range episodes {
-			last := i == len(episodes)-1
-			status := "ENDED"
-			var ended *string
-			if last && trend.IsOpen() {
-				status = trend.Status
-			} else if last {
-				ended = optionalTime(&trend.UpdatedAt)
-			}
-			result = append(result, PublicWave{Number: int64(len(result) + 1), Status: status, StartedAt: timeText(wave.StartedAt),
-				PeakAt: optionalTime(wave.PeakAt), EndedAt: ended})
-		}
+		result = append(result, period)
 	}
 	return result
 }
 
-// related lists up to relatedLimit ranked topics sharing a keyword with e, busiest first.
-func (s *Service) related(snap *snapshot, e *entry) []PublicTopicLink {
-	terms := map[string]bool{}
-	for _, keyword := range e.topic.Keywords {
-		terms[strings.ToLower(keyword)] = true
+// related lists up to relatedLimit ranked topics that share a named entity with e, then topics of the same
+// domain, hottest first in each group.
+func related(snap *snapshot, e *entry) []PublicTopicLink {
+	entities := map[string]bool{}
+	for _, entity := range e.topic.Entities {
+		entities[strings.ToLower(strings.TrimSpace(entity))] = true
 	}
-	candidates := []*entry{}
+	shared, sameDomain := []*entry{}, []*entry{}
 	for _, other := range snap.ranked {
-		if other == e {
-			continue
-		}
-		for _, keyword := range other.topic.Keywords {
-			if terms[strings.ToLower(keyword)] {
-				candidates = append(candidates, other)
-				break
-			}
+		switch {
+		case other == e:
+		case slices.ContainsFunc(other.topic.Entities, func(entity string) bool { return entities[strings.ToLower(strings.TrimSpace(entity))] }):
+			shared = append(shared, other)
+		case e.topic.Domain != nil && other.topic.Domain != nil && *e.topic.Domain == *other.topic.Domain:
+			sameDomain = append(sameDomain, other)
 		}
 	}
-	slices.SortStableFunc(candidates, func(a, b *entry) int { return cmp.Compare(b.items, a.items) })
+	slices.SortStableFunc(shared, compareFeatured)
+	slices.SortStableFunc(sameDomain, compareFeatured)
 	links := []PublicTopicLink{}
-	for _, candidate := range candidates[:min(relatedLimit, len(candidates))] {
+	for _, candidate := range append(shared, sameDomain...) {
+		if len(links) == relatedLimit {
+			break
+		}
 		links = append(links, candidate.link())
 	}
 	return links
@@ -644,12 +502,7 @@ func (s *Service) uncachedArchive(ctx context.Context, filter ArchiveFilter, pag
 		if !e.decision.Placement.IsPublic() || len(e.trends) == 0 || !snap.rules.ArchiveEnabled {
 			continue
 		}
-		start := e.trends[len(e.trends)-1].CreatedAt
-		for _, trend := range e.trends {
-			if trend.CreatedAt.After(start) {
-				start = trend.CreatedAt
-			}
-		}
+		start := e.latest.StartedAt
 		if filter.Month != "" && start.In(vietnam).Format("2006-01") != filter.Month {
 			continue
 		}
@@ -666,7 +519,7 @@ func (s *Service) uncachedArchive(ctx context.Context, filter ArchiveFilter, pag
 		if filter.Risk != "" && (card.Risk == nil || *card.Risk != filter.Risk) {
 			continue
 		}
-		if query != "" && !matchesArchiveQuery(card.Name, e.topic.Keywords, query) {
+		if query != "" && !matchesArchiveQuery(e.topic, query) {
 			continue
 		}
 		rows = append(rows, dated{e, card, start})
@@ -674,12 +527,6 @@ func (s *Service) uncachedArchive(ctx context.Context, filter ArchiveFilter, pag
 	slices.SortStableFunc(rows, func(a, b dated) int {
 		switch filter.Sort {
 		case "recent":
-			return b.start.Compare(a.start)
-		case "score":
-			as, bs := scoreOrNeg(a.card.Score), scoreOrNeg(b.card.Score)
-			if c := cmp.Compare(bs, as); c != 0 {
-				return c
-			}
 			return b.start.Compare(a.start)
 		case "interactions":
 			ai, bi := interactionsOrNeg(a.card.Engagement), interactionsOrNeg(b.card.Engagement)
@@ -692,7 +539,7 @@ func (s *Service) uncachedArchive(ctx context.Context, filter ArchiveFilter, pag
 				return c
 			}
 			return b.start.Compare(a.start)
-		default: // "", "featured": unified status tier -> TrendScore -> items -> recency
+		default: // "", "featured": the same order as the ranking
 			return compareFeatured(a.entry, b.entry)
 		}
 	})
@@ -715,25 +562,15 @@ func matchesPublicStatus(e *entry, status string) bool {
 	}
 }
 
-// matchesArchiveQuery checks whether a lowercased query appears in a topic name or its keywords.
-func matchesArchiveQuery(name string, keywords []string, query string) bool {
-	if strings.Contains(strings.ToLower(name), query) {
-		return true
-	}
-	for _, kw := range keywords {
-		if strings.Contains(strings.ToLower(kw), query) {
-			return true
+// matchesArchiveQuery checks whether a lowercased query appears in a topic's name, identity or entities.
+func matchesArchiveQuery(topic TopicRecord, query string) bool {
+	texts := append([]string{topic.DisplayName()}, topic.Entities...)
+	for _, text := range []*string{topic.Subject, topic.Matter} {
+		if text != nil {
+			texts = append(texts, *text)
 		}
 	}
-	return false
-}
-
-// scoreOrNeg returns the TrendScore or -1 when missing so unranked items sort last.
-func scoreOrNeg(score *float64) float64 {
-	if score == nil {
-		return -1
-	}
-	return *score
+	return slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(strings.ToLower(text), query) })
 }
 
 // interactionsOrNeg returns total interactions or -1 when unmeasured so unmeasured items sort last.
@@ -758,14 +595,14 @@ func (s *Service) uncachedDay(ctx context.Context, day time.Time, page int) (Pub
 			continue
 		}
 		for _, trend := range e.trends {
-			if trend.CreatedAt.Before(end) && !trend.UpdatedAt.Before(start) {
+			if trend.StartedAt.Before(end) && !trend.End().Before(start) {
 				active = append(active, e)
 				break
 			}
 		}
 	}
 	slices.SortStableFunc(active, func(a, b *entry) int {
-		return cmp.Or(cmp.Compare(b.items, a.items), cmp.Compare(a.topic.ID, b.topic.ID))
+		return cmp.Or(cmp.Compare(b.totalItems(), a.totalItems()), cmp.Compare(a.topic.ID, b.topic.ID))
 	})
 	cards := make([]PublicTopicCard, 0, len(active))
 	for _, e := range active {
@@ -818,10 +655,10 @@ const (
 func (e *entry) row() AdminTopicRow {
 	card := e.card()
 	row := AdminTopicRow{ID: e.topic.ID, ShortID: card.ShortID, Slug: card.Slug, Name: card.Name, Domain: e.topic.Domain,
-		Category: e.topic.Category(), Decision: e.decision, Publication: e.topic.Publication, Rank: card.Rank, PreviousRank: card.PreviousRank,
-		Items: e.items, Sources: e.topic.Sources, Development: card.Development, Summary: card.Summary, LastSeenAt: card.LastSeenAt, Trend: card.Trend}
+		Decision: e.decision, Publication: e.topic.Publication, Rank: card.Rank, PreviousRank: card.PreviousRank,
+		Items: e.hot(), Sources: e.topic.Sources, Development: card.Development, Summary: card.Summary, LastSeenAt: card.LastSeenAt, Trend: card.Trend}
 	if e.open != nil {
-		row.OpenTrend = &AdminTrendInfo{ID: e.open.ID, Status: e.open.Status, Risk: e.open.Risk}
+		row.OpenTrend = &AdminTrendInfo{ID: e.open.ID, Status: e.open.Status, Risk: e.topic.Risk}
 	}
 	return row
 }
@@ -844,7 +681,7 @@ func (s *Service) AdminTopics(ctx context.Context, view AdminView) ([]AdminTopic
 		return nil, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:AdminTopics:"+string(key), 30*time.Second, func(c context.Context) ([]AdminTopicRow, error) {
-		return s.uncachedAdminTopics(c, view)
+		return s.uncachedAdminTopics(withCallerNamespace(c, ctx), view)
 	})
 }
 
@@ -887,7 +724,7 @@ func (s *Service) AdminTopic(ctx context.Context, topicID string) (AdminTopicRow
 		return AdminTopicRow{}, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:AdminTopic:"+string(key), 30*time.Second, func(c context.Context) (AdminTopicRow, error) {
-		return s.uncachedAdminTopic(c, topicID)
+		return s.uncachedAdminTopic(withCallerNamespace(c, ctx), topicID)
 	})
 }
 
@@ -913,7 +750,7 @@ func (s *Service) Summary(ctx context.Context) (AdminSummary, error) {
 		return AdminSummary{}, err
 	}
 	return apicache.Read(ctx, s.cache, "publication:Summary:"+string(key), 30*time.Second, func(c context.Context) (AdminSummary, error) {
-		return s.uncachedSummary(c)
+		return s.uncachedSummary(withCallerNamespace(c, ctx))
 	})
 }
 
@@ -944,9 +781,9 @@ func (s *Service) uncachedSummary(ctx context.Context) (AdminSummary, error) {
 			}
 		case PlacementPending:
 			summary.Pending++
-			if e.open != nil && (oldest == nil || e.open.CreatedAt.Before(*oldest)) {
-				created := e.open.CreatedAt
-				oldest = &created
+			if e.open != nil && (oldest == nil || e.open.StartedAt.Before(*oldest)) {
+				started := e.open.StartedAt
+				oldest = &started
 			}
 		}
 		if mode == ModeHidden {

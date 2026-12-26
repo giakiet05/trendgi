@@ -1,6 +1,6 @@
 # Chọn bài để phân tích
 
-> 23/12/2026. **Đã chốt**, chưa code. Bước trong pipeline: `SELECT_DOCUMENTS`.
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `SELECT_DOCUMENTS`.
 
 **Tóm tắt.** Bước này lấy các bài đăng trong 7 ngày và chốt danh sách cho cả run. Bỏ giới hạn mỗi nguồn tối đa 35%. Không gọi LLM.
 

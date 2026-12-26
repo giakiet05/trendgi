@@ -11,7 +11,7 @@ The home page answers *what is trending in Vietnam today?*
 
 - A **domain filter** at the top: All, Current affairs, Drama, Economy & finance, Technology, Entertainment, Sports, Life & health.
 - **Four figures**: open trends, strongly rising trends, total posts, total interactions.
-- **Hottest topics** (Chủ đề hot nhất): a ranking of ongoing trends, in the same order as the console leaderboard (stage, platforms, posts, interactions).
+- **Hottest topics**: a ranking of ongoing trends by 24-hour posts.
 - A button to **Explore** for every trend.
 
 The top line shows the date and time of the latest update. The site updates per processing run, not by the second.
@@ -21,7 +21,7 @@ The top line shows the date and time of the latest update. The site updates per 
 The **Explore** page (`/luu-tru`) lists every topic that ever became a trend, ongoing or ended. Filter by:
 
 - **Domain**.
-- **Status**: Ongoing, Emerging, Rising, Stable, Cooling down, Ended.
+- **Status**: rising, falling, ended.
 - **Sentiment**: Positive, Neutral, Negative.
 - **Risk**: low, medium, high.
 
@@ -31,9 +31,9 @@ Sort by **Most notable**, **Newest**, **Most engagement** or **Most posts**.
 
 Each topic has its own address, `/chu-de/<name>-<short id>`, which you can share. The page has:
 
-- **What is happening?** and **Key points**: the story's summary.
+- **What is happening?**: the story's summary.
 - **Development**: main events, grouped by day.
-- **Status & lifecycle** and **Waves**.
+- **Status** and the chart of 24-hour posts, with every time the topic was hot.
 - **Discussion level**, **Spread**, posts per window and per day.
 - **Platform split**, **Engagement by platform**, **Sentiment split**.
 - **Suggested actions** for marketing and social media management.
@@ -57,7 +57,7 @@ The public site **only shows**:
 
 The public site **does not show**:
 
-- Hidden topics, dismissed trends, Noise topics.
+- Hidden topics, dismissed trends, and topics the LLM has not confirmed.
 - Full post content (only a short excerpt and the original link).
 - Personal details of non-Page authors, test data, or internal actions.
 

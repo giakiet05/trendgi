@@ -130,6 +130,35 @@ func (c *WorkerClient) OffsetsAt(ctx context.Context, target string) ([]model.Pa
 	return body.Partitions, nil
 }
 
+// Models returns the language models the worker calls, or nil when it runs without one.
+//
+// Errors wrap ErrWorkerUnavailable when the worker cannot answer.
+func (c *WorkerClient) Models(ctx context.Context) (*model.LanguageModels, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/internal/models", nil)
+	if err != nil {
+		return nil, fmt.Errorf("build models request: %w", err)
+	}
+	response, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("send models request: %w", errors.Join(model.ErrWorkerUnavailable, err))
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if err != nil || len(data) > maxResponseBytes || response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("models response status %d: %w", response.StatusCode, model.ErrWorkerUnavailable)
+	}
+	var body struct {
+		LLM *model.LanguageModels `json:"llm"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
+		return nil, fmt.Errorf("decode models: %w", errors.Join(model.ErrWorkerUnavailable, err))
+	}
+	return body.LLM, nil
+}
+
 // request bounds the response and maps stable worker error codes to domain errors.
 // Remote error text is deliberately excluded from returned errors and logs.
 func (c *WorkerClient) request(ctx context.Context, method, path string, body []byte) (model.JobSnapshot, error) {

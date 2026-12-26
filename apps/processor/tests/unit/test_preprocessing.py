@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 
 from fixtures import news_event, observation, raw_event, transcript
 from trend_processor.preprocessing.cleaning import (
-    EXCLUDING_FLAGS,
     clean_transcript,
     content_words,
     drop_boilerplate_lines,
@@ -32,7 +31,6 @@ from trend_processor.preprocessing.selection import (
     latest_observation,
     summarize_item,
 )
-from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
 
 BUILT_AT = datetime(2026, 11, 11, 8, tzinfo=timezone.utc)
 
@@ -258,7 +256,7 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(result.transcript_borrowed)
         self.assertEqual(document["observation_id"], new["_id"])
         self.assertIn("Giá vàng hôm nay giảm mạnh.", document["analysis_text"])
-        self.assertIn(("transcript", old["_id"]), [(part["part"], part["observation_id"]) for part in document["text_parts"]])
+        self.assertEqual(document["parts"]["sources"]["transcript"], old["_id"])
         self.assertEqual(document["_id"], document_id(old["content_item_id"], "v2"))
         self.assertEqual(document["char_length"], len(document["analysis_text"]))
 
@@ -270,22 +268,29 @@ class SelectionTests(unittest.TestCase):
         emptied["content"] = {**emptied["content"], "title": None, "text": "  "}
         new = observation(emptied, 1)
         result = build_document(old["content_item_id"], [old, new], version="v2", run_id="r", built_at=BUILT_AT)
-        self.assertEqual(result.document["analysis_text"], "")
-        self.assertEqual(result.document["flags"], {"empty_text": True, "short_text": False, "bot_author": False,
-                                                   "reply": False, "low_content": False})
+        self.assertEqual((result.document["analysis_text"], result.junk), ("", ("empty_text",)))
         self.assertFalse(result.transcript_borrowed)
 
-    def test_short_text_is_flagged_not_dropped(self) -> None:
-        """Short documents are kept with a flag."""
+    def test_short_text_is_junk(self) -> None:
+        """A text too short to mean anything is reported, so the caller does not store it."""
 
         event = news_event()
         event["content"] = {**event["content"], "title": "Bão", "text": None}
         result = build_document("i", [observation(event)], version="v2", run_id="r", built_at=BUILT_AT)
         self.assertEqual(result.document["analysis_text"], "Bão")
-        self.assertTrue(result.document["flags"]["short_text"])
-        self.assertTrue(result.document["flags"]["low_content"])
-        self.assertFalse(result.document["flags"]["empty_text"])
+        self.assertEqual(result.junk, ("short_text", "low_content"))
 
+    def test_content_hash_ignores_who_built_it(self) -> None:
+        """Rebuilding the same text in another run gives the same hash, so nothing is rewritten."""
+
+        history = [observation(news_event())]
+        first = build_document("i", history, version="v3", run_id="r1", built_at=BUILT_AT).document
+        again = build_document("i", history, version="v3", run_id="r2", built_at=datetime(2026, 12, 1, tzinfo=timezone.utc)).document
+        self.assertEqual(first["content_sha256"], again["content_sha256"])
+        edited = news_event()
+        edited["content"] = {**edited["content"], "title": "Bão số 9 suy yếu"}
+        self.assertNotEqual(first["content_sha256"], build_document("i", [observation(edited)], version="v3", run_id="r1",
+                                                                    built_at=BUILT_AT).document["content_sha256"])
 
 
 def threads_event(text: str, username: str = "fan.page", **overrides: object) -> dict:
@@ -334,34 +339,29 @@ class CleaningTests(unittest.TestCase):
         self.assertFalse(is_reply("threads", "Cảm ơn @bigbang đã đến Hà Nội"))
         self.assertFalse(is_reply("tiktok", "@bạn_quay\nđêm diễn"))
 
-    def test_document_flags_and_removed_hashtags(self) -> None:
-        """Channel signatures and generic tags are removed; junk documents are flagged, not dropped."""
+    def test_junk_and_removed_hashtags(self) -> None:
+        """Channel signatures and generic tags are removed; junk rules are reported."""
 
         caption = "Đêm diễn BIGBANG tại Mỹ Đình quá cháy, khán giả hát theo #theanh28 #xuhuong #bigbang"
         event = raw_event(source="tiktok", content={**raw_event()["content"], "title": None, "text": caption, "tags": None})
         obs = observation(event)
         channel = f"tiktok:{event['author']['external_id']}"
-        document = build_document(obs["content_item_id"], [obs], version="v2", run_id="r", built_at=BUILT_AT,
-                                  signatures={channel: frozenset({"theanh28"})}).document
+        result = build_document(obs["content_item_id"], [obs], version="v2", run_id="r", built_at=BUILT_AT,
+                                signatures={channel: frozenset({"theanh28"})})
+        document = result.document
         self.assertEqual(document["analysis_text"], "Đêm diễn BIGBANG tại Mỹ Đình quá cháy, khán giả hát theo #bigbang")
-        self.assertEqual(document["removed_hashtags"], ["theanh28", "xuhuong"])
+        self.assertTrue(result.hashtags_removed)
         self.assertEqual(document["channel"], channel)
-        self.assertFalse(any(document["flags"][name] for name in EXCLUDING_FLAGS))
-        # Kept documents carry their keyword tokens, segmented once here (plan v0.7 section 3.12).
-        self.assertEqual(document["keyword_tokens"], encode_tokens(document["analysis_text"]))
-        self.assertEqual(document["keyword_version"], keyword_tokens_version())
-
+        self.assertEqual(result.junk, ())
         bot = observation(threads_event("Người trong ảnh là Đoàn Lê Anh Đức, tân vô địch Olympia năm thứ 26", "meta.ai"))
         reply = observation(threads_event("@zi_kakaka\nai đúng ai sai thì tự biết thôi nha mọi người"))
         hollow = observation(threads_event("nghe mà hân hoan #theanh28", "news.page"))
-        flags = {name: build_document(o["content_item_id"], [o], version="v2", run_id="r", built_at=BUILT_AT,
-                                      signatures={"threads:news.page": frozenset({"theanh28"})}).document["flags"]
-                 for name, o in (("bot", bot), ("reply", reply), ("hollow", hollow))}
-        self.assertTrue(flags["bot"]["bot_author"])
-        self.assertTrue(flags["reply"]["reply"])
-        self.assertTrue(flags["hollow"]["low_content"])
-        skipped = build_document(bot["content_item_id"], [bot], version="v2", run_id="r", built_at=BUILT_AT).document
-        self.assertEqual((skipped["keyword_tokens"], skipped["keyword_version"]), (None, None))
+        junk = {name: build_document(o["content_item_id"], [o], version="v2", run_id="r", built_at=BUILT_AT,
+                                     signatures={"threads:news.page": frozenset({"theanh28"})}).junk
+                for name, o in (("bot", bot), ("reply", reply), ("hollow", hollow))}
+        self.assertIn("bot_author", junk["bot"])
+        self.assertIn("reply", junk["reply"])
+        self.assertIn("low_content", junk["hollow"])
 
     def test_ocr_signature_lines_are_removed(self) -> None:
         """OCR lines compare case-insensitively; a channel's signature lines leave the text, other lines stay."""

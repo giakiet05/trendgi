@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	defaultAlertCooldown     = 60 * time.Minute
-	firstDigestGraceWindow   = 15 * time.Minute
-	defaultSendTimeout       = 25 * time.Second
+	defaultAlertCooldown   = 60 * time.Minute
+	firstDigestGraceWindow = 15 * time.Minute
+	defaultSendTimeout     = 25 * time.Second
 )
 
 // Options lets tests inject deterministic clocks, cooldowns and URLs.
@@ -342,32 +342,41 @@ func (s *Service) handlePipelineCompleted(ctx context.Context, runID string) {
 	if err != nil || !live {
 		return
 	}
-	hotTrends, err := s.reader.ListLiveHotTrends(ctx)
+	open, err := s.reader.ListOpenTrends(ctx)
 	if err != nil {
-		s.logger.WarnContext(ctx, "failed to load live hot trends", "run_id", runID, "error", err)
+		s.logger.WarnContext(ctx, "failed to load open trends", "run_id", runID, "error", err)
 		return
 	}
 	prev := settings.LastNotifiedTrends
-	if prev == nil {
-		prev = map[string]string{}
-	}
-	nextMap := make(map[string]string, len(hotTrends))
-	fresh := make([]NewTrendAlert, 0)
-	for _, trend := range hotTrends {
+	nextMap := make(map[string]string, len(open))
+	fresh := make([]TrendAlert, 0)
+	for _, trend := range open {
 		nextMap[trend.ID] = trend.Status
-		lastStatus, seen := prev[trend.ID]
-		if !seen || (lastStatus == "RISING" && trend.Status == "STABLE") {
+		if _, seen := prev[trend.ID]; !seen {
 			fresh = append(fresh, trend)
 		}
 	}
-	if len(fresh) == 0 {
-		// Prune closed trends from the dedup map when the active set shrinks.
-		if len(nextMap) != len(prev) {
-			_ = s.store.RecordNotifiedTrends(ctx, nextMap)
+	gone := make([]string, 0)
+	for id := range prev {
+		if _, still := nextMap[id]; !still {
+			gone = append(gone, id)
+		}
+	}
+	ended, err := s.reader.ListCooledTrends(ctx, gone)
+	if err != nil {
+		s.logger.WarnContext(ctx, "failed to load ended trends", "run_id", runID, "error", err)
+		return
+	}
+	if len(fresh) == 0 && len(ended) == 0 {
+		// Trends closed by an admin leave the dedup map without a message.
+		if len(gone) > 0 {
+			if err := s.store.RecordNotifiedTrends(ctx, nextMap); err != nil {
+				s.logger.WarnContext(ctx, "failed to prune notified trends", "error", err)
+			}
 		}
 		return
 	}
-	msg := FormatNewTrendMessage(fresh, s.opts.PublicURL, s.opts.Now())
+	msg := FormatTrendMessage(fresh, ended, s.opts.PublicURL, s.opts.Now())
 	report := s.dispatch(ctx, settings, msg, false)
 	if anySent(report) {
 		if err := s.store.RecordNotifiedTrends(ctx, nextMap); err != nil {

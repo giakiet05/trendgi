@@ -54,14 +54,14 @@ func newIntegrationRepository(t *testing.T) *DocumentRepository {
 	}
 	insert(itemsCollection, bson.M{"_id": itemA, "source": "news", "external_id": "a", "content_type": "article", "canonical_url": "https://x.vn/a",
 		"published_at": nil, "author_external_id": "vnexpress", "first_seen_at": base, "last_seen_at": base.Add(time.Minute),
-		"observation_count": int32(2), "latest_observation_id": "obs-a2", "topic_membership": nil})
+		"observation_count": int32(2), "latest_observation_id": "obs-a2"})
 	insert(documentsCollection,
 		bson.M{"_id": docA, "content_item_id": itemA, "preprocessing_version": "v1", "observation_id": "obs-a2", "source": "news",
-			"published_at": nil, "collected_at": base.Add(time.Minute), "analysis_text": "Giá vàng (SJC) tăng mạnh", "text_parts": bson.A{bson.M{"part": "title", "observation_id": "obs-a2"}},
-			"char_length": int32(24), "flags": bson.M{"empty_text": false, "short_text": false}, "built_by_run_id": completedRun, "built_at": base},
+			"published_at": nil, "collected_at": base.Add(time.Minute), "analysis_text": "Giá vàng (SJC) tăng mạnh", "parts": bson.M{"title": "Giá vàng (SJC) tăng mạnh", "hashtags": bson.A{}, "sources": bson.M{"title": "obs-a2"}},
+			"char_length": int32(24), "built_by_run_id": completedRun, "built_at": base},
 		bson.M{"_id": docB, "content_item_id": itemB, "preprocessing_version": "v1", "observation_id": "obs-b1", "source": "tiktok",
-			"published_at": base, "collected_at": base, "analysis_text": "", "text_parts": bson.A{},
-			"char_length": int32(0), "flags": bson.M{"empty_text": true, "short_text": false}, "built_by_run_id": completedRun, "built_at": base},
+			"published_at": base, "collected_at": base, "analysis_text": "", "parts": nil,
+			"char_length": int32(0), "built_by_run_id": completedRun, "built_at": base},
 	)
 	insert(observationsCollection,
 		bson.M{"_id": "obs-a1", "content_item_id": itemA, "url": "https://x.vn/a", "published_at": nil, "collected_at": "2026-11-11T08:00:00Z",
@@ -91,7 +91,7 @@ func TestDocumentRepositorySummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("summary: %v", err)
 	}
-	if summary.Items != 1 || summary.Observations != 2 || len(summary.Documents) != 1 || summary.Documents[0].Documents != 2 || summary.Documents[0].EmptyText != 1 {
+	if summary.Items != 1 || summary.Observations != 2 || len(summary.Documents) != 1 || summary.Documents[0].Documents != 2 {
 		t.Fatalf("summary = %+v", summary)
 	}
 }
@@ -110,9 +110,6 @@ func TestDocumentRepositoryFiltersAndDetail(t *testing.T) {
 	}
 	if page := query(model.DocumentListOptions{}); page.TotalItems != 2 || page.Items[0].ID != docA {
 		t.Fatalf("default order = %+v", page)
-	}
-	if page := query(model.DocumentListOptions{Flag: "empty_text"}); page.TotalItems != 1 || page.Items[0].ID != docB {
-		t.Fatalf("flag filter = %+v", page)
 	}
 	if page := query(model.DocumentListOptions{Search: "(sjc)"}); page.TotalItems != 1 || page.Items[0].ID != docA {
 		t.Fatalf("regex metacharacters must match literally, case-insensitively: %+v", page)

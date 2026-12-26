@@ -290,7 +290,7 @@ services:
       - backend
       - infra
 
-  # Disposable MongoDB for `trend-processor lab` experiments; holds copies only, never pipeline data.
+  # Disposable MongoDB for experiments; holds copies only, never pipeline data.
   # No auth and no published port: reachable from the backend network only.
   lab-mongo:
     image: mongo:7.0

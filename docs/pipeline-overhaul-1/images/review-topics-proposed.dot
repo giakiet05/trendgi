@@ -1,0 +1,48 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="MATCH_TOPICS xong, LLM đang bật\n(LLM tắt thì bỏ qua cả bước này)", fillcolor="#f1f5f9", color="#64748b"]
+  sign [label="A1. CODE: LẤY MỌI TOPIC CÓ TỪ 10 BÀI TRONG RUN\lTopic vừa tạo thì soát ở cuối ANALYZE_TOPICS,\lngay sau khi viết xong danh tính gốc.\lBỏ qua topic người dùng đã sửa tay\l"]
+  judge [label="A2. LLM CHẤM (DECISIONS API, 1 lời gọi mỗi topic)\nĐọc danh tính gốc và 30 bài ngẫu nhiên, trả lời:\n- Bao nhiêu bài nói đúng chuyện gốc?\n(hơn một nửa, 1/3 tới một nửa, dưới 1/3)", fillcolor="#fed7aa", color="#ea580c"]
+  archive [label="GỠ TOPIC\nĐóng trend, không nhận thêm bài, nhớ trong 7 ngày.\nCụm cùng chuyện mà sạch lên thì topic quay lại", fillcolor="#e2e8f0", color="#64748b"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  good [label="A3. LLM chắc ít nhất 70%\nlà hơn một nửa?"]
+  bad [label="A4. LLM chắc ít nhất 70%\nlà dưới 1/3?"]
+  passed [label="A5. Topic đã từng đạt, và\nđây là lần đầu dưới 1/3?"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
+  keep [label="ĐẠT\nNhận bài như bình thường,\nđược mở trend"]
+  hold [label="THEO DÕI\nTạm ngừng nhận bài lẻ,\nchưa mở trend mới, run sau hỏi lại"]
+
+  start -> sign -> judge -> good
+  good -> keep [label="  Có"]
+  good -> bad [label="  Không"]
+  bad -> hold [label="  Không"]
+  bad -> passed [label="  Có"]
+  passed -> hold [label="  Đúng"]
+  passed -> archive [label="  Không"]
+
+  all [label="ĐÃ XÉT HẾT MỌI TOPIC\nTopic bị gỡ không đi tiếp", fillcolor="#f1f5f9", color="#64748b"]
+  pair [label="B1. CODE: TÌM CẶP TOPIC GIỐNG NHAU\l- Độ giống từ 0,85, hoặc từng chung 30% số bài\l- Bỏ qua cặp LLM đã nói là khác chuyện\l- Bỏ qua topic người dùng đã sửa tay\l", fillcolor="#bfdbfe", color="#2563eb"]
+  compare [label="B3. LLM CHẤM (DECISIONS API, 1 lời gọi mỗi cặp)\nĐọc danh tính gốc và bài mẫu của hai topic, trả lời:\n- Cùng một chuyện, một cái là phần của\ncái kia, hay khác chuyện?", fillcolor="#fed7aa", color="#ea580c"]
+  found [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B2. Có cặp nào?"]
+  same [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B4. LLM chắc ít nhất 70%\nlà cùng một chuyện?"]
+  merge [label="GỘP VÀO TOPIC CŨ HƠN\nChuyển bài và diễn biến sang,\ngiữ trend mở sớm hơn, link cũ dẫn về.\nKhôi phục được trên admin"]
+  apart [label="ĐỂ RIÊNG\nChắc là không cùng chuyện thì không hỏi lại,\nchưa chắc thì run sau hỏi lại", fillcolor="#e2e8f0", color="#64748b"]
+  next [label="Sang ANALYZE_TOPICS", fillcolor="#f1f5f9", color="#64748b"]
+
+  archive -> all
+  keep -> all
+  hold -> all
+  all -> pair -> found
+  found -> compare [label="  Có"]
+  found -> next [label="  Không"]
+  compare -> same
+  same -> merge [label="  Có"]
+  same -> apart [label="  Không"]
+  merge -> next
+  apart -> next
+}

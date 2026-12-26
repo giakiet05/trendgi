@@ -105,7 +105,7 @@ func (f *fakeKeywords) SaveLifecycle(_ context.Context, keyword scrapermodel.Scr
 func newService(t *testing.T) (*Service, *fakeProposals, *fakeKeywords) {
 	t.Helper()
 	proposals := &fakeProposals{items: map[string]model.KeywordProposal{proposalID: {
-		ID: proposalID, TopicID: "topic-1", Query: "bão yagi", Status: model.StatusPending, TopicName: "Bão Yagi", Coherence: "COHERENT",
+		ID: proposalID, TopicID: "topic-1", Query: "bão yagi", Status: model.StatusPending, TopicName: "Bão Yagi",
 	}}}
 	keywords := &fakeKeywords{items: map[string]scrapermodel.ScraperKeyword{
 		key(scrapermodel.SourceTikTok, "bão yagi"): {ID: "existing-tiktok", Source: scrapermodel.SourceTikTok, Query: "bão yagi", IsActive: true},

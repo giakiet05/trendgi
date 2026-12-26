@@ -45,10 +45,10 @@ func TestEditRoutes(t *testing.T) {
 		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":" Giá vàng "}`, 200, `"override":" Giá vàng "`},
 		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":null}`, 200, `"override":null`},
 		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":"  "}`, 422, "name"},
-		{http.MethodPut, "/api/v1/admin/analytics/trends/trend-1/title", `{"title":"` + strings.Repeat("a", 161) + `"}`, 422, "title"},
-		{http.MethodPut, "/api/v1/admin/analytics/trends/trend-1/title", `{"title":"Olympia chung kết"}`, 200, "Olympia"},
+		{http.MethodPut, "/api/v1/admin/analytics/topics/topic-1/name", `{"name":"` + strings.Repeat("a", 161) + `"}`, 422, "name"},
+		{http.MethodPut, "/api/v1/admin/analytics/trends/trend-1/title", `{"title":"Olympia chung kết"}`, 404, ""},
 		{http.MethodPost, "/api/v1/admin/analytics/topics/topic-1/reanalyze", ``, 200, "requested_at"},
-		{http.MethodPost, "/api/v1/admin/analytics/trends/trend-1/reanalyze", ``, 200, "trend-1"},
+		{http.MethodPost, "/api/v1/admin/analytics/trends/trend-1/reanalyze", ``, 404, ""},
 	} {
 		if status, body := call(tc.method, tc.path, tc.body); status != tc.status || !strings.Contains(body, tc.contains) {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, status, body)
@@ -70,10 +70,10 @@ func TestEditsPersistAgainstMongo(t *testing.T) {
 	database := client.Database(fmt.Sprintf("analytics_edits_test_%d", time.Now().UnixNano()))
 	t.Cleanup(func() { _ = database.Drop(ctx); _ = client.Disconnect(ctx) })
 	base := time.Date(2026, 11, 23, 8, 0, 0, 0, time.UTC)
-	if _, err := database.Collection("topics").InsertOne(ctx, bson.M{"_id": "topic-x", "name": "x", "created_at": base, "last_seen_at": base, "size": int32(3), "keywords": bson.A{}}); err != nil {
+	if _, err := database.Collection("topics").InsertOne(ctx, bson.M{"_id": "topic-x", "name": "x", "created_at": base, "last_seen_at": base, "size": int32(3), "namespace": nil}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Collection("trends").InsertOne(ctx, bson.M{"_id": "trend-x", "topic_id": "topic-x", "title": "x", "status": "RISING", "created_at": base, "updated_at": base}); err != nil {
+	if _, err := database.Collection("trends").InsertOne(ctx, bson.M{"_id": "trend-x", "topic_id": "topic-x", "status": "RISING", "started_at": base, "updated_at": base}); err != nil {
 		t.Fatal(err)
 	}
 	repository, err := NewRepository(database)
@@ -81,41 +81,39 @@ func TestEditsPersistAgainstMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	repository.now = func() time.Time { return base }
-	name, title := "Giá vàng tăng", "Giá vàng lập đỉnh"
-	if _, err := repository.Rename(ctx, ActionSubjectTopic, "missing", &name); !errors.Is(err, ErrTopicNotFound) {
+	name := "Giá vàng tăng"
+	if _, err := repository.Rename(ctx, "missing", &name); !errors.Is(err, ErrTopicNotFound) {
 		t.Fatalf("missing topic: %v", err)
 	}
 	empty := " "
-	if _, err := repository.Rename(ctx, ActionSubjectTrend, "trend-x", &empty); !errors.Is(err, ErrInvalidActionValue) {
-		t.Fatalf("empty title: %v", err)
+	if _, err := repository.Rename(ctx, "topic-x", &empty); !errors.Is(err, ErrInvalidActionValue) {
+		t.Fatalf("empty name: %v", err)
 	}
-	if _, err := repository.Rename(ctx, ActionSubjectTopic, "topic-x", &name); err != nil {
+	if _, err := repository.Rename(ctx, "topic-x", &name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.Rename(ctx, ActionSubjectTrend, "trend-x", &title); err != nil {
+	if _, err := repository.RequestReanalysis(ctx, "topic-x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.RequestReanalysis(ctx, ActionSubjectTrend, "trend-x"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repository.RequestReanalysis(ctx, ActionSubjectTopic, "missing"); !errors.Is(err, ErrTopicNotFound) {
+	if _, err := repository.RequestReanalysis(ctx, "missing"); !errors.Is(err, ErrTopicNotFound) {
 		t.Fatalf("missing reanalysis: %v", err)
 	}
 	snapshot, err := repository.Snapshot(ctx, "")
 	if err != nil || len(snapshot.Topics) != 1 || len(snapshot.Trends) != 1 {
 		t.Fatalf("snapshot: %v %+v", err, snapshot)
 	}
-	if topic := snapshot.Topics[0]; topic.NameOverride == nil || *topic.NameOverride != name || topic.Name != "x" {
+	if topic := snapshot.Topics[0]; topic.NameOverride == nil || *topic.NameOverride != name || topic.Name != "x" ||
+		topic.ReanalyzeRequestedAt == nil || *topic.ReanalyzeRequestedAt != format(base) {
 		t.Fatalf("topic override: %+v", topic)
 	}
-	if trend := snapshot.Trends[0]; trend.TitleOverride == nil || *trend.TitleOverride != title || trend.ReanalyzeRequestedAt == nil || *trend.ReanalyzeRequestedAt != format(base) {
-		t.Fatalf("trend override: %+v", trend)
+	if trend := snapshot.Trends[0]; trend.Name != name {
+		t.Fatalf("a trend shows its topic's name: %+v", trend)
 	}
-	if _, err := repository.Rename(ctx, ActionSubjectTopic, "topic-x", nil); err != nil {
+	if _, err := repository.Rename(ctx, "topic-x", nil); err != nil {
 		t.Fatal(err)
 	}
 	actions, err := repository.ListActions(ctx, "topic-x")
-	if err != nil || len(actions) != 2 || actions[0].Action != ActionRename {
+	if err != nil || len(actions) != 3 || actions[0].Action != ActionRename {
 		t.Fatalf("history: %v %+v", err, actions)
 	}
 	if snapshot, _ := repository.Snapshot(ctx, ""); snapshot.Topics[0].NameOverride != nil {

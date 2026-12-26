@@ -5,6 +5,7 @@ package publication
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -122,98 +123,67 @@ func ModeOf(p *Publication) Mode {
 
 // TopicRecord is the slice of a live topic the publication rules and public DTO need.
 type TopicRecord struct {
-	ID               string
-	Name             string
-	NameOverride     *string
-	AnalysisName     *string
-	Summary          *string
-	KeyPoints        []string
-	Scope            *string
-	Flagged          bool
-	CategoryOverride *string
-	Hidden           bool
-	AbsorbedInto     *string
-	// Domain is the effective domain: `domain_override`, then `analysis.domain`; nil for NOISE or unclassified topics.
+	ID           string
+	Name         string
+	NameOverride *string
+	Subject      *string
+	Matter       *string
+	Summary      *string
+	Development  *string
+	Entities     []string
+	Events       []StoryEventRecord
+	Sentiment    *string
+	Risk         *string
+	Guidance     *PublicGuidance
+	Dynamics     *PublicDynamics
+	// SelectedPosts are the representative posts the LLM picked, best first.
+	SelectedPosts []CuratedEvidenceRecord
+	Hidden        bool
+	// AbsorbedInto is the topic this one was merged into; its public links redirect there.
+	AbsorbedInto *string
+	// Domain is the effective domain: `domain_override`, then `domain`; nil when no LLM classified the topic.
 	Domain      *string
-	Keywords    []string
 	Sources     map[string]int64
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
-	Lifecycle   *string
-	LastRunID   string
 	DocumentIDs []string
 	Publication *Publication
 	Engagement  *PublicEngagement
 }
 
-// DisplayName is the topic name admins see: manual override, then the LLM name, then the keyword name.
+// DisplayName is the topic name everyone sees: the manual override, then the locked name.
 func (t TopicRecord) DisplayName() string {
-	if t.NameOverride != nil && *t.NameOverride != "" {
+	if t.NameOverride != nil && strings.TrimSpace(*t.NameOverride) != "" {
 		return *t.NameOverride
-	}
-	if t.AnalysisName != nil && *t.AnalysisName != "" {
-		return *t.AnalysisName
 	}
 	return t.Name
 }
 
-// Category is EVENT, GENERAL, NOISE or UNANALYZED, with the human override first (same rule as the dashboard).
-func (t TopicRecord) Category() string {
-	if t.CategoryOverride != nil && *t.CategoryOverride != "" {
-		return *t.CategoryOverride
-	}
-	if t.Scope == nil && !t.Flagged {
-		return "UNANALYZED"
-	}
-	if t.Flagged {
-		return "NOISE"
-	}
-	switch *t.Scope {
-	case "NOISE", "COMMERCIAL", "CHITCHAT":
-		return "NOISE"
-	case "EVENT", "GENERAL":
-		return *t.Scope
-	}
-	return "UNANALYZED"
-}
+// Written reports whether the topic has content to show on a page.
+func (t TopicRecord) Written() bool { return t.Summary != nil && strings.TrimSpace(*t.Summary) != "" }
 
-// TrendRecord is the slice of a trend the public site needs.
+// TrendRecord is one period in which a topic was hot. Its name and content belong to the topic.
 type TrendRecord struct {
-	ID              string
-	TopicID         string
-	Title           string
-	Status          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Waves           []WaveRecord
-	Summary         *string
-	Development     *string
-	KeyEvents       []string
-	StoryEvents     []StoryEventRecord
-	Entities        []string
-	SentimentChoice *string
-	Sentiment       *PublicSentiment
-	Risk            *string
-	Guidance        *PublicGuidance
-	Recommendations []string
-	LatestScore     *PublicTrendScore
-	Dynamics        *PublicDynamics
-	PreTrendShare    *float64
-	EndLevel         *float64
-	EvidenceIDs      []string
-	SelectedEvidence []CuratedEvidenceRecord
-	Dismissed        bool
-	FalseAlarm       bool
+	ID         string
+	TopicID    string
+	Status     string
+	StartedAt  time.Time
+	UpdatedAt  time.Time
+	EndedAt    *time.Time
+	PeakPosts  int64
+	PeakAt     *time.Time
+	Dismissed  bool
+	FalseAlarm bool
 }
 
-// CuratedEvidenceRecord is one LLM-curated representative post stored on `trends.analysis.selected_evidence`.
+// CuratedEvidenceRecord is one LLM-curated representative post stored on `topics.analysis.selected_posts`.
 type CuratedEvidenceRecord struct {
 	DocumentID   string
 	Source       string
 	DisplayTitle string
 }
 
-// StoryEventRecord is one deduplicated dated development stored on `trends.story_events`.
+// StoryEventRecord is one deduplicated dated development stored on `topics.events`.
 type StoryEventRecord struct {
 	Date        *string
 	Text        string
@@ -221,29 +191,30 @@ type StoryEventRecord struct {
 	FirstSeenAt time.Time
 }
 
-// WaveRecord is one heating-up episode of a trend.
-type WaveRecord struct {
-	Wave      int64
-	StartedAt time.Time
-	PeakAt    *time.Time
-}
-
-// normalizeTrendStatus maps legacy PEAKED status strings to STABLE.
-func normalizeTrendStatus(status string) string {
-	if status == "PEAKED" {
-		return "STABLE"
-	}
-	return status
-}
-
-// openStatuses are trend statuses of an episode that is still going on.
-var openStatuses = map[string]bool{"CANDIDATE": true, "RISING": true, "STABLE": true, "PEAKED": true, "FALLING": true}
+// Trend statuses written by the pipeline.
+const (
+	// statusEmerging is a trend in its first runs, before its direction is judged.
+	statusEmerging = "EMERGING"
+	statusRising   = "RISING"
+	statusFalling  = "FALLING"
+	statusEnded    = "ENDED"
+)
 
 // IsOpen reports whether the trend is still going on and was not rejected by a human.
-func (t TrendRecord) IsOpen() bool { return openStatuses[t.Status] && t.Usable() }
+func (t TrendRecord) IsOpen() bool {
+	return (t.Status == statusEmerging || t.Status == statusRising || t.Status == statusFalling) && t.Usable()
+}
 
 // Usable reports whether the trend may be shown: not dismissed and not labelled a false alarm.
 func (t TrendRecord) Usable() bool { return !t.Dismissed && !t.FalseAlarm && t.Status != "DISMISSED" }
+
+// End is when the trend stopped: its recorded end, or its last update for one still open.
+func (t TrendRecord) End() time.Time {
+	if t.EndedAt != nil {
+		return *t.EndedAt
+	}
+	return t.UpdatedAt
+}
 
 // EvidenceRecord is one content item behind a topic, read from its latest observation.
 type EvidenceRecord struct {
@@ -262,13 +233,7 @@ type EvidenceRecord struct {
 	Reposts      *int64
 }
 
-// VolumePoint is the topic's item count at one evaluation.
-type VolumePoint struct {
-	At    time.Time
-	Items int64
-}
-
-// Evaluations holds item counts per topic at the latest and the previous evaluation.
+// Evaluations holds the posts of the last 24 hours per topic at the latest and the previous evaluation.
 type Evaluations struct {
 	At           time.Time
 	PreviousAt   *time.Time

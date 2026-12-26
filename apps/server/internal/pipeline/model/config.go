@@ -16,14 +16,12 @@ var ErrConfigRevisionConflict = errors.New("processing config revision conflict"
 
 // ConfigField describes one processing parameter the dashboard may edit (v0.5 plan Q3).
 //
-// Key is the parameter's path in the run snapshot, e.g. `detection.z_threshold`. VisibleWhen maps other keys to
+// Key is the parameter's path in the run snapshot, e.g. `trend.open_min_posts`. VisibleWhen maps other keys to
 // the value they must hold for the form to show this field (ADR-0048); a hidden field keeps its stored value and
-// PUT still accepts it, so switching the clustering method back and forth loses nothing. Subgroup names a
-// collapsible section inside the group.
+// PUT still accepts it, so switching an option back and forth loses nothing.
 type ConfigField struct {
 	Key         string            `json:"key"`
 	Group       string            `json:"group"`
-	Subgroup    string            `json:"subgroup,omitempty"`
 	Label       string            `json:"label"`
 	Description string            `json:"description"`
 	Kind        string            `json:"kind"` // integer, number, enum or multiselect
@@ -72,85 +70,85 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 	return ConfigField{Key: key, Group: group, Label: label, Kind: "enum", Description: description, Options: options}
 }
 
+// Form groups, in the order the dashboard shows them.
+const (
+	groupAnalysis   = "analysis"
+	groupData       = "data"
+	groupKeywords   = "keywords"
+	groupEmbedding  = "embedding"
+	groupClustering = "clustering"
+	groupMatching   = "matching"
+	groupReview     = "review"
+	groupTrendOpen  = "trend_open"
+	groupTrendClose = "trend_close"
+	groupOutage     = "outage"
+)
+
+// shownWhen shows a field only while another field holds a value.
+func shownWhen(f ConfigField, key, value string) ConfigField {
+	f.VisibleWhen = map[string]string{key: value}
+	return f
+}
+
 // ConfigFields lists the editable parameters with their accepted ranges, grouped as the form shows them.
 //
-// The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles
-// never invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment and
-// the v0.2 TrendScore weights are retired, so neither is listed.
-var ConfigFields = slices.Concat([]ConfigField{
-	choice("analysis_mode", "analysis", "LLM analysis", "none skips topic and trend analysis; topics_only analyzes topics; full analyzes both. Trend detection still runs in every mode.", "none", "topics_only", "full"),
-	{Key: "data_sources", Group: "data", Label: "Sources", Description: "Sources included in discovery and trend statistics. Omitted means every source; select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
-	choice("discovery_scope", "data", "Discovery scope", "all includes every discovery; seed_only excludes items discovered only through keywords.", "all", "seed_only"),
-	field("source_max_share", "data", "Source share cap", "number", "Largest share of a run's documents one source may keep; the excess of the largest sources is dropped by a stable per-post hash so clustering is not dominated by one platform. 1 turns the cap off (ADR-0045).", 0.2, 1),
-	choice("keyword_review_mode", "keywords", "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal with a reason, the Proposals page sorts by that score, and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
-	choice("compose_recipe", "embedding", "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (trend_contracts/compose_recipes.json, ADR-0035). A new recipe encodes the cluster window again under its own vectors.", LoadComposeRecipes().Names...),
-	choice("embedding_profile", "embedding", "Embedding profile", "Encoder of the run (trend_contracts/embedding_profiles.json). A new profile encodes the cluster window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
-	field("max_item_age_hours", "clustering", "Item age limit (hours)", "integer", "Items older than this are not clustered.", 1, 2160),
-	field("cluster_window_hours", "clustering", "Cluster window (hours)", "integer", "How far back each run clusters documents.", 1, 2160),
-	choice("clustering_method", "clustering", "Clustering method", "hdbscan: UMAP + HDBSCAN (legacy). valley_carve: two-scale density-valley graph clustering on centered 1024-D embeddings + TF-IDF SNN graph (ADR-0042). The fields below follow the chosen method; the other method's values are kept.", "hdbscan", "valley_carve"),
-	hdbscanOnly(field("min_cluster_size", "clustering", "Minimum cluster size", "integer", "HDBSCAN min_cluster_size: smaller groups become outliers.", 2, 5000)),
-	hdbscanOnly(choice("reduction", "clustering", "Dimension reduction", "Space HDBSCAN clusters in: UMAP to the components below (default), PCA to the same number of dimensions, or the raw embeddings.", "umap", "pca", "none")),
-	hdbscanOnly(choice("burst_mode", "clustering", "Burst pass", "A second HDBSCAN over outliers and the recent window with a small, volume-scaled minimum size, so a small event that bursts within a day gets its own cluster (ADR-0036).", "off", "on")),
-	hdbscanOnly(field("burst_alpha", "clustering", "Burst pass size factor", "number", "Burst min_cluster_size = this x documents in the burst window, kept between 15 and 40.", 0.001, 0.2)),
-	hdbscanOnly(field("burst_window_hours", "clustering", "Burst window (hours)", "integer", "Recent documents the burst pass adds to the outliers.", 6, 168)),
-	hdbscanOnly(field("min_samples", "clustering", "Minimum samples", "integer", "HDBSCAN min_samples: higher is more conservative.", 1, 500)),
-	hdbscanOnly(field("umap_neighbors", "clustering", "UMAP neighbours", "integer", "Local neighbourhood size of the projection.", 2, 200)),
-	hdbscanOnly(field("umap_components", "clustering", "UMAP components", "integer", "Dimensions after projection.", 2, 100)),
-	field("seed", "clustering", "Random seed", "integer", "Keeps clustering reproducible between runs.", 0, math.MaxInt32),
-}, ValleyCarveFields, []ConfigField{
-	choice("topic_match_mode", "matching", "Match mode", "shared_items links clusters to topics by shared posts (ADR-0018); centroid uses cosine of centres.", "shared_items", "centroid"),
-	field("topic_match_min_overlap", "matching", "Minimum shared posts", "number", "Share of a cluster's posts that must have been the topic's members (shared_items).", 0.01, 1),
-	field("topic_match_min_topic_share", "matching", "Minimum topic share", "number", "Share of a topic's previous posts a cluster must keep to inherit its ID; 0 disables it (ADR-0042).", 0, 1),
-	field("topic_join_min_overlap", "matching", "Split join overlap", "number", "A split part joins its topic when this share of its posts were the topic's members; 0 keeps matching one-to-one (v0.7 round 3).", 0, 1),
-	field("topic_join_min_cos", "matching", "Split join cosine", "number", "Minimum centred cosine between a joining part and the part that kept the topic.", -1, 1),
-	field("topic_join_min_lex_cos", "matching", "Split join lexical cosine", "number", "Minimum lexical top-term cosine between a joining part and the kept cluster (ADR-0042).", 0, 1),
-	field("topic_guard_min_items", "matching", "Merge guard posts", "integer", "A cluster holding at least this many posts of each of two or more topics hands them back instead of merging the topics; 0 turns the guard off (v0.7 T5).", 0, 5000),
-	field("topic_guard_min_share", "matching", "Merge guard share", "number", "Each merged topic must also hold this share of the cluster.", 0.01, 1),
-	field("topic_guard_trend_min_items", "matching", "Merge guard trend posts", "integer", "A topic with an open trend that holds at least this many posts of a cluster another topic took gets them back, whatever its share; 0 turns the rule off (v0.9 3.5).", 0, 5000),
-	field("topic_guard_drop_remnant_below", "matching", "Merge guard drop remnant", "integer", "Drop unmoved remnants of a guarded cluster below this many posts to outliers; 0 keeps remnants (ADR-0042).", 0, 5000),
-	field("topic_match_threshold", "matching", "Centroid threshold", "number", "Minimum cosine between centres (centroid mode).", 0, 1),
-	field("trend_window_hours", "detection", "Observation window (hours)", "integer", "Width of each counted window.", 1, 168),
-	field("baseline_windows", "detection", "Baseline windows", "integer", "Earlier windows kept for comparison.", 1, 120),
-	field("detection.z_threshold", "detection", "z threshold", "number", "How far above its seasonal baseline a topic must be to open a trend.", 0.5, 50),
-	field("detection.min_items", "detection", "Minimum posts", "integer", "Posts a window needs before it can open a trend.", 1, 100000),
-	field("detection.min_channels", "detection", "Minimum channels", "integer", "Independent channels a window needs.", 1, 100),
-	field("detection.baseline_days", "detection", "Baseline days", "integer", "Days of the same hour used as the seasonal baseline.", 1, 60),
-	field("detection.min_baseline_total", "detection", "Minimum baseline total", "integer", "Posts the baseline needs before z is trusted.", 0, 1000000),
-	choice("detection.baseline_mode", "detection", "Baseline signal", "share compares each topic's share of all posts; count compares raw counts.", "share", "count"),
-	choice("detection.general_scope", "detection", "GENERAL topics", "block: never open trends for topics the LLM scoped GENERAL; raise: use the higher threshold below; allow: treat like events.", "block", "raise", "allow"),
-	field("detection.general_end_analyses", "detection", "GENERAL analyses to end", "integer", "Under block, an open trend ends after this many GENERAL analyses of its topic in a row.", 1, 10),
-	field("detection.general_z_threshold", "detection", "GENERAL z threshold", "number", "z threshold for GENERAL topics when the setting above is raise.", 0.5, 50),
-	choice("detection.container_rule", "detection", "Container topics", "When a topic counts as GENERAL before its trend opened, so the trend ends at the first GENERAL again. latest: the newest analysis decides; confident: it also needs the probability or streak below.", "latest", "confident"),
-	field("detection.container_min_probability", "detection", "Container GENERAL probability", "number", "Under confident, one GENERAL analysis with at least this probability makes a container.", 0.5, 1),
-	field("detection.container_min_streak", "detection", "Container GENERAL streak", "integer", "Under confident, this many GENERAL analyses in a row make a container.", 1, 10),
-	field("detection.sustained_event_min_items_24h", "detection", "Sustained EVENT min posts (24h)", "integer", "Minimum 24h posts for an LLM-confirmed EVENT to open even when multi-day activity inflated its baseline.", 1, 100000),
-	field("detection.sustained_event_min_channels_24h", "detection", "Sustained EVENT min channels (24h)", "integer", "Minimum independent 24h channels for an LLM-confirmed EVENT to open via the sustained-event gate.", 1, 1000),
-	field("detection.single_source_dominance", "detection", "Single-source dominance share", "number", "Share of posts from one platform above which stricter single-source gates apply (plan v0.9.14).", 0.51, 1),
-	field("detection.single_source_min_channels", "detection", "Single-source min channels", "integer", "Minimum independent channels required when a topic is dominated by one platform; 0 disables.", 0, 100),
-	field("detection.single_source_z_bonus", "detection", "Single-source z bonus", "number", "Additional z-score margin required when a topic is dominated by one platform; 0 disables.", 0, 20),
-	field("detection.news_dominant_share", "detection", "News-dominant share", "number", "Share of news posts above which the social resonance gate applies (plan v0.9.15, ADR-0055).", 0.51, 1),
-	field("detection.news_dominant_min_social_items", "detection", "News-dominant min social posts", "integer", "Minimum non-news social posts in the window to exempt a news-dominated topic from the extra z margin.", 0, 100),
-	field("detection.news_dominant_z_bonus", "detection", "News-dominant z bonus", "number", "Additional z-score margin when news dominates without social resonance; 0 disables.", 0, 20),
-	choice("lifecycle.mode", "lifecycle", "Lifecycle", "v2: 24-hour share with waves (ADR-0019); v1: window counts.", "v2", "v1"),
-	field("lifecycle.rise_ratio", "lifecycle", "Rise ratio", "number", "Share growth over the pre-trend share that confirms RISING.", 1, 20),
-	field("lifecycle.dip_ratio", "lifecycle", "Dip ratio", "number", "Share relative to the wave peak that moves STABLE to FALLING.", 0.05, 0.99),
-	field("lifecycle.end_factor", "lifecycle", "End factor", "number", "Ends a trend once its share is below this multiple of the pre-trend share.", 1, 50),
-	field("lifecycle.end_peak_fraction", "lifecycle", "End peak fraction", "number", "Ends a trend once its share is below this fraction of the wave peak.", 0.01, 0.9),
-	field("lifecycle.end_confirm_runs", "lifecycle", "End confirmation runs", "integer", "Consecutive FALLING evaluations below end_level required before ENDED.", 1, 20),
-	field("lifecycle.candidate_max_hours", "lifecycle", "Candidate limit (hours)", "integer", "Dismisses a CANDIDATE not confirmed within this time.", 1, 336),
-	field("lifecycle.revive_days", "lifecycle", "Revive window (days)", "integer", "A topic detected again within this many days after ENDED continues as a new wave.", 1, 90),
-	field("lifecycle.share_ema_alpha", "lifecycle", "Share EMA alpha", "number", "EMA smoothing factor on 24h share (1.0 disables smoothing; 0.6 dampens diurnal noise).", 0.05, 1),
-	field("lifecycle.min_active_dwell_hours", "lifecycle", "Min active dwell (hours)", "integer", "Minimum hours in RISING/STABLE before allowed to transition to FALLING; 0 disables.", 0, 168),
-	field("lifecycle.min_falling_hours", "lifecycle", "Min falling grace (hours)", "integer", "Minimum hours in FALLING before ENDED is allowed (grace period); 0 disables.", 0, 168),
-	field("lifecycle.wave_cooldown_hours", "lifecycle", "Wave cooldown (hours)", "integer", "Minimum hours since the previous wave peak before a new wave can start; 0 disables.", 0, 336),
-	field("lifecycle.wave_min_peak_fraction", "lifecycle", "Wave min peak fraction", "number", "Minimum share relative to the historical peak required to start a new wave; 0 disables.", 0, 0.99),
-	field("lifecycle.max_waves", "lifecycle", "Max waves", "integer", "Maximum number of waves a trend may open before further revivals stop; 0 disables.", 0, 20),
-	field("lifecycle.min_items_enough_data", "lifecycle", "Minimum posts (v1)", "integer", "v1 only: posts a window needs to count.", 1, 100000),
-	field("lifecycle.min_channels_spread", "lifecycle", "Minimum channels (v1)", "integer", "v1 only: channels a window needs to count.", 1, 100),
-	field("lifecycle.change_ratio", "lifecycle", "Change ratio (v1)", "number", "v1 only: window-over-window change for RISING or FALLING.", 1, 20),
-	field("lifecycle.stable_observations", "lifecycle", "Stable observations (v1)", "integer", "v1 only: windows without change before STABLE.", 1, 100),
-	field("lifecycle.falling_windows_to_end", "lifecycle", "Falling windows to end (v1)", "integer", "v1 only: falling windows before ENDED.", 1, 100),
-})
+// The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles never
+// invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment.
+var ConfigFields = []ConfigField{
+	choice("analysis_mode", groupAnalysis, "LLM", "full: the LLM filters clusters, recognises topics and writes them. none: no LLM call at all; topics continue by shared posts and keep a provisional name.", "full", "none"),
+	{Key: "data_sources", Group: groupData, Label: "Sources", Description: "Sources a run analyses. Select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
+	choice("discovery_scope", groupData, "Discovery scope", "all includes every discovery; seed_only leaves out posts found only through keyword search.", "all", "seed_only"),
+	field("cluster_window_hours", groupData, "Analysis window (hours)", "integer", "Posts published within this many hours are analysed; older ones are not stored when crawled.", 48, 336),
+	field("query_relevance_min", groupData, "Search relevance", "number", "Smallest similarity between a search result and its keyword, after removing what all posts share. -1 keeps every result.", -1, 1),
+	choice("keyword_review_mode", groupKeywords, "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
+	choice("compose_recipe", groupEmbedding, "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (ADR-0035). A new recipe encodes the window again under its own vectors.", LoadComposeRecipes().Names...),
+	choice("embedding_profile", groupEmbedding, "Embedding profile", "Encoder of the run. A new profile encodes the window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),
+	field("min_cluster_size", groupClustering, "Minimum cluster size", "integer", "Smaller groups of posts become outliers.", 2, 5000),
+	field("min_samples", groupClustering, "Minimum samples", "integer", "HDBSCAN min_samples: higher leaves more posts out.", 1, 500),
+	choice("cluster_selection_method", groupClustering, "Cluster selection", "eom keeps large stable clusters; leaf splits them into the smallest ones.", "eom", "leaf"),
+	choice("reduction", groupClustering, "Dimension reduction", "Space HDBSCAN clusters in: UMAP, PCA to the same number of dimensions, or the centered vectors themselves.", "umap", "pca", "none"),
+	shownWhen(field("umap_neighbors", groupClustering, "UMAP neighbours", "integer", "Local neighbourhood size of the projection.", 2, 200), "reduction", "umap"),
+	field("umap_components", groupClustering, "Components", "integer", "Dimensions after UMAP or PCA.", 2, 100),
+	field("seed", groupClustering, "Random seed", "integer", "Keeps clustering reproducible between runs.", 0, math.MaxInt32),
+	choice("burst_mode", groupClustering, "Burst pass", "A second HDBSCAN over outliers and recent posts with a small minimum size (ADR-0036).", "off", "on"),
+	shownWhen(field("burst_alpha", groupClustering, "Burst pass size factor", "number", "Burst minimum size = this x posts in the burst window, kept between 15 and 40.", 0.001, 0.2), "burst_mode", "on"),
+	shownWhen(field("burst_window_hours", groupClustering, "Burst window (hours)", "integer", "Recent posts the burst pass adds to the outliers.", 6, 168), "burst_mode", "on"),
+	field("matching.vietnamese_min_share", groupMatching, "Vietnamese share", "number", "A cluster is dropped as foreign when fewer of its sampled posts contain Vietnamese letters.", 0, 1),
+	field("matching.language_sample_posts", groupMatching, "Language sample", "integer", "Posts read per cluster for the language check.", 1, 1000),
+	field("matching.candidate_topics", groupMatching, "Candidate topics", "integer", "Existing topics compared with each cluster.", 1, 5),
+	field("matching.llm_sample_posts", groupMatching, "Posts sent to the LLM", "integer", "Posts of a cluster the LLM reads.", 5, 100),
+	field("matching.llm_min_probability", groupMatching, "LLM probability", "number", "Probability needed to call a cluster one story, an advertisement, or the same story as a topic.", 0.51, 1),
+	field("matching.min_cluster_share", groupMatching, "Shared posts of the cluster", "number", "Without the LLM: share of the cluster that must already belong to the topic.", 0.01, 1),
+	field("matching.min_topic_share", groupMatching, "Shared posts of the topic", "number", "Without the LLM: share of the topic's posts in the window the cluster must hold.", 0, 1),
+	field("matching.loose_min_similarity", groupMatching, "Loose post similarity", "number", "A post outside every cluster is counted for a topic at this similarity.", 0.01, 1),
+	field("matching.loose_min_margin", groupMatching, "Loose post margin", "number", "How much closer that topic must be than the second one.", 0, 1),
+	choice("matching.regroup_leftovers", groupMatching, "Regroup leftovers", "Cluster outliers and dropped clusters once more and ask the LLM about those hot enough to open a trend. Needs the LLM.", "off", "on"),
+	shownWhen(field("matching.regroup_min_cluster_size", groupMatching, "Regroup cluster size", "integer", "Minimum cluster size of that second pass.", 10, 1000), "matching.regroup_leftovers", "on"),
+	choice("review.check_matter", groupReview, "Check topics", "Ask the LLM whether a topic still is about the matter it was created for, and take it down when it is not.", "on", "off"),
+	choice("review.merge_duplicates", groupReview, "Merge duplicates", "Ask the LLM whether two topics are one story, and merge the younger into the older when they are.", "on", "off"),
+	field("review.new_topic_runs", groupReview, "New topic (runs)", "integer", "A topic seen in fewer runs than this is checked as soon as its main cluster is dropped.", 1, 100),
+	field("review.dropped_runs", groupReview, "Dropped runs", "integer", "An older topic is checked after its main cluster was dropped in this many runs in a row.", 1, 100),
+	field("review.recheck_runs", groupReview, "Check every (runs)", "integer", "Every topic is checked in the run that creates it and then once per this many runs; 1 checks it in every run. A trend only opens when the latest check passed.", 1, 1000),
+	field("review.llm_sample_posts", groupReview, "Posts sent to the LLM", "integer", "Posts of a topic the LLM reads in a check.", 5, 100),
+	field("review.llm_min_probability", groupReview, "LLM probability", "number", "Probability needed to take a topic down or to merge two topics.", 0.51, 1),
+	field("review.pair_min_similarity", groupReview, "Compare from similarity", "number", "Two topics are compared when their posts are this alike.", 0.01, 1),
+	field("review.pair_min_shared", groupReview, "Compare from shared posts", "number", "Two topics are also compared when they held this share of posts in common.", 0.01, 1),
+	field("trend.open_min_posts", groupTrendOpen, "Posts to open", "integer", "Posts in 24 hours a topic needs to open a trend.", 1, 100000),
+	field("trend.open_min_channels", groupTrendOpen, "Channels to open", "integer", "Different channels in the same 24 hours.", 1, 1000),
+	field("trend.open_min_sources", groupTrendOpen, "Sources to open", "integer", "Different platforms in the same 24 hours.", 1, 5),
+	field("trend.unconfirmed_min_growth", groupTrendOpen, "Growth without the LLM", "number", "Topics the LLM has not confirmed must also grow this many times over their recent daily mean.", 1, 100),
+	field("trend.growth_baseline_days", groupTrendOpen, "Growth baseline (days)", "integer", "Days before today the growth is compared with.", 1, 6),
+	field("trend.close_below_posts", groupTrendClose, "Quiet below", "integer", "A run is quiet when the topic has fewer posts than this in 24 hours.", 1, 100000),
+	field("trend.close_after_runs", groupTrendClose, "Quiet runs to end", "integer", "Quiet runs in a row that end a trend.", 1, 100),
+	field("trend.emerging_runs", groupTrendClose, "Emerging (runs)", "integer", "A new trend stays Emerging for this many runs before it is called rising or falling.", 1, 100),
+	field("trend.direction_min_change", groupTrendClose, "Rise or fall", "number", "Change against the 24 hours before that switches the label; a smaller one keeps it.", 0, 0.99),
+	field("trend.outage_after_hours", groupOutage, "No crawl for (hours)", "integer", "A source without a successful crawl for this long counts as down.", 1, 168),
+	field("trend.outage_max_volume_ratio", groupOutage, "Volume drop", "number", "A source also counts as down when its 24-hour volume is below this share of its usual volume.", 0, 0.99),
+	field("trend.outage_baseline_days", groupOutage, "Usual volume (days)", "integer", "Days before today that define the usual volume.", 1, 6),
+	field("trend.outage_ignore_after_days", groupOutage, "Retired after (days)", "integer", "A source silent for longer is no longer waited for.", 1, 90),
+	field("trend.outage_posts_discount", groupOutage, "Discount per source", "integer", "Posts taken off the opening threshold per source that is down.", 0, 1000),
+	field("trend.outage_min_open_posts", groupOutage, "Lowest opening threshold", "integer", "The opening threshold never goes below this during an outage.", 1, 100000),
+}
 
 // configField finds a field by key.
 func configField(key string) (ConfigField, bool) {
@@ -163,42 +161,6 @@ func configField(key string) (ConfigField, bool) {
 
 // parametersMap renders parameters as nested JSON maps so dotted keys can be read and written.
 func parametersMap(parameters ProcessingParameters) (map[string]any, error) {
-	if parameters.AnalysisMode == "" {
-		parameters.AnalysisMode = "full"
-	}
-	if parameters.DiscoveryScope == "" {
-		parameters.DiscoveryScope = "all"
-	}
-	if parameters.Detection == nil {
-		parameters.Detection = &DetectionParameters{}
-	}
-	if parameters.Detection.SustainedEventMinItems24h == 0 {
-		parameters.Detection.SustainedEventMinItems24h = 40
-	}
-	if parameters.Detection.SustainedEventMinChannels24h == 0 {
-		parameters.Detection.SustainedEventMinChannels24h = 10
-	}
-	if parameters.Detection.SingleSourceDominance == 0 {
-		parameters.Detection.SingleSourceDominance = 0.90
-	}
-	if parameters.Detection.NewsDominantShare == 0 {
-		parameters.Detection.NewsDominantShare = 0.70
-	}
-	if parameters.Lifecycle.EndConfirmRuns == 0 {
-		parameters.Lifecycle.EndConfirmRuns = 2
-	}
-	if parameters.Lifecycle.ShareEMAAlpha == 0 {
-		parameters.Lifecycle.ShareEMAAlpha = 1.0
-	}
-	if parameters.ClusteringMethod == "" {
-		// The worker's default; the form needs a concrete method to decide which fields to show.
-		parameters.ClusteringMethod = clusteringHDBSCAN
-	}
-	if parameters.ValleyCarve == nil {
-		// Snapshots made before v0.9.7 ran with these values; a partial block would zero the rest.
-		defaults := DefaultValleyCarveParameters()
-		parameters.ValleyCarve = &defaults
-	}
 	data, err := json.Marshal(parameters)
 	if err != nil {
 		return nil, fmt.Errorf("encode processing parameters: %w", err)
@@ -347,6 +309,9 @@ func ApplyConfigChanges(current ProcessingParameters, changes map[string]any) (P
 	var next ProcessingParameters
 	if err := json.Unmarshal(data, &next); err != nil {
 		return ProcessingParameters{}, nil, fmt.Errorf("decode changed parameters: %w", err)
+	}
+	if err := next.Validate(); err != nil {
+		return ProcessingParameters{}, nil, err
 	}
 	return next, applied, nil
 }

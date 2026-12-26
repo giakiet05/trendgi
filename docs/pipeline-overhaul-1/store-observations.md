@@ -1,6 +1,6 @@
 # Lưu bài vào database
 
-> 23/12/2026. **Đã chốt**, chưa code. Bước trong pipeline: `STORE_OBSERVATIONS`, ngay sau [chốt đầu vào](seal-input.md).
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `STORE_OBSERVATIONS`, ngay sau [chốt đầu vào](seal-input.md).
 
 **Tóm tắt.** Bước này chép bài từ Kafka vào database. Giữ nguyên cơ chế, thêm một luật: bài không có giờ đăng, đã quá 7 ngày lúc cào, của bot hoặc là bài trả lời Threads thì bỏ luôn, không lưu.
 

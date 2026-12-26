@@ -24,35 +24,42 @@ type ListQuery struct {
 	NoSparkline                                                                                      bool
 }
 
-// ListItem contains only list-visible fields, never evidence, story, analysis history or full detail objects.
+// ListItem contains only list-visible fields, never evidence, content history or full detail objects.
 type ListItem struct {
-	ID          string           `bson:"id" json:"id"`
-	TopicID     string           `bson:"topic_id" json:"topic_id,omitempty"`
-	Name        string           `bson:"name" json:"name"`
-	Category    string           `bson:"category" json:"category,omitempty"`
-	Domain      *string          `bson:"domain" json:"domain"`
-	Size        *int64           `bson:"size" json:"size"`
-	Items24h    *int64           `bson:"items_24h" json:"items_24h,omitempty"`
-	Sources     map[string]int64 `bson:"sources" json:"sources"`
-	Keywords    []Keyword        `bson:"keywords" json:"keywords,omitempty"`
-	Quality     *string          `bson:"quality" json:"quality"`
-	Flagged     *bool            `bson:"flagged" json:"flagged"`
-	NoiseReason *string          `bson:"noise_reason" json:"noise_reason"`
-	Hidden      *ListHidden      `bson:"hidden" json:"hidden,omitempty"`
-	Reviewed    bool             `bson:"reviewed" json:"reviewed"`
-	Status      string           `bson:"status" json:"status,omitempty"`
-	OpenTrendID string           `bson:"open_trend_id" json:"open_trend_id,omitempty"`
-	Wave        int64            `bson:"wave" json:"wave,omitempty"`
-	OnStory     *string          `bson:"on_story" json:"on_story"`
-	Label       *ListLabel       `bson:"label" json:"label,omitempty"`
-	Score       *float64         `bson:"score" json:"score"`
-	Engagement  *ListEngagement  `bson:"engagement" json:"engagement,omitempty"`
-	Updated     time.Time        `bson:"updated" json:"updated_at"`
-	Sparkline   []int64          `bson:"-" json:"sparkline,omitempty"`
-	LastRunID   string           `bson:"last_run_id" json:"-"`
+	ID        string  `bson:"id" json:"id"`
+	TopicID   string  `bson:"topic_id" json:"topic_id,omitempty"`
+	Name      string  `bson:"name" json:"name"`
+	Domain    *string `bson:"domain" json:"domain"`
+	Sentiment *string `bson:"sentiment" json:"sentiment"`
+	Risk      *string `bson:"risk" json:"risk"`
+	// Size counts the posts of the topic's latest cluster; Posts24h those published in the last 24 hours.
+	Size             *int64 `bson:"size" json:"size"`
+	Posts24h         *int64 `bson:"posts_24h" json:"posts_24h"`
+	PreviousPosts24h *int64 `bson:"previous_posts_24h" json:"previous_posts_24h"`
+	Channels24h      *int64 `bson:"channels_24h" json:"channels_24h"`
+	// Sources counts the topic's posts per source; on a trend only those of the last 24 hours.
+	Sources    map[string]int64 `bson:"sources" json:"sources"`
+	Engagement *ListEngagement  `bson:"engagement" json:"engagement,omitempty"`
+	// Confirmed, Archived, Hidden, OpenTrendID and Sparkline describe topics only.
+	Confirmed *bool       `bson:"confirmed" json:"confirmed,omitempty"`
+	Archived  *bool       `bson:"archived" json:"archived,omitempty"`
+	Hidden    *ListHidden `bson:"hidden" json:"hidden,omitempty"`
+	// Removed is OFF_MATTER or DUPLICATE when REVIEW_TOPICS took the topic down.
+	Removed     *string `bson:"removed" json:"removed,omitempty"`
+	OpenTrendID string  `bson:"open_trend_id" json:"open_trend_id,omitempty"`
+	Sparkline   []int64 `bson:"-" json:"sparkline,omitempty"`
+	// Status is the trend's status, or that of the topic's open trend.
+	Status string `bson:"status" json:"status,omitempty"`
+	// PeakPosts, StartedAt, EndedAt, EndReason and Label describe trends only.
+	PeakPosts *int64     `bson:"peak_posts" json:"peak_posts,omitempty"`
+	StartedAt *time.Time `bson:"started_at" json:"started_at,omitempty"`
+	EndedAt   *time.Time `bson:"ended_at" json:"ended_at,omitempty"`
+	EndReason *string    `bson:"end_reason" json:"end_reason,omitempty"`
+	Label     *ListLabel `bson:"label" json:"label,omitempty"`
+	Updated   time.Time  `bson:"updated" json:"updated_at"`
 }
 
-// ListResult keeps the DB-filtered page and tab counts; counts exclude only the selected category tab.
+// ListResult keeps the DB-filtered page and tab counts; counts exclude only the selected tab.
 type ListResult struct {
 	Items  []ListItem          `json:"items"`
 	Page   httpserver.PageMeta `json:"page"`
@@ -99,12 +106,12 @@ func ParseListQuery(values url.Values, collection string) (ListQuery, error) {
 		return q, errors.New("search or namespace is too long")
 	}
 	allowed := func(v string, choices string) bool { return v == "" || strings.Contains("|"+choices+"|", "|"+v+"|") }
-	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "EVENT|GENERAL|NOISE|UNANALYZED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "CANDIDATE|RISING|STABLE|FALLING|ENDED|DISMISSED|ARCHIVED|ALL|NONE|USER_DISMISSED"}} {
+	for _, test := range []struct{ value, choices string }{{q.Source, "threads|tiktok|facebook|news|youtube"}, {q.Domain, "NEWS|DRAMA|ECONOMY|TECH|ENTERTAINMENT|SPORTS|LIFESTYLE|OTHER|UNCLASSIFIED"}, {q.Tab, "ALL|CONFIRMED|UNCONFIRMED|HIDDEN"}, {q.Activity, "ACTIVE|DORMANT|ARCHIVED|ALL"}, {q.Risk, "LOW|MEDIUM|HIGH|NONE"}, {q.Sentiment, "POSITIVE|NEUTRAL|NEGATIVE|NONE"}, {q.Label, "CONFIRMED|FALSE_ALARM|NONE"}, {q.Status, "EMERGING|RISING|FALLING|ENDED|DISMISSED|ALL|NONE|USER_DISMISSED"}} {
 		if !allowed(test.value, test.choices) {
 			return q, errors.New("unsupported filter value")
 		}
 	}
-	sorts := "score|updated|name|surprise"
+	sorts := "posts|growth|started|updated|name"
 	if collection == "topics" {
 		sorts = "size|recent|name"
 	}
@@ -130,175 +137,168 @@ func stage(name string, value any) bson.D { return bson.D{{Key: name, Value: val
 // fallback creates a MongoDB null-coalescing expression.
 func fallback(values ...any) bson.M { return bson.M{"$ifNull": values} }
 
-// lookupLatest limits joined observations at the DB boundary; only fields needed for list sorting are read.
-func lookupLatest(field string) mongo.Pipeline {
-	return mongo.Pipeline{stage("$match", bson.M{"$expr": bson.M{"$eq": bson.A{"$" + field, "$$subject"}}}), stage("$sort", bson.D{{Key: "observed_at", Value: -1}, {Key: "_id", Value: -1}}), stage("$limit", 1), stage("$project", bson.M{"observed_at": 1, "items": 1, "sources": 1, "score": 1, "detection.z": 1})}
+// openTrendStatuses are the statuses of a trend that is still going on.
+var openTrendStatuses = bson.A{"EMERGING", "RISING", "FALLING"}
+
+// topicListFields are the topic fields the lists show, filter or search.
+var topicListFields = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "domain_override": 1, "confirmed": 1,
+	"archived_model": 1, "analysis.summary": 1, "analysis.sentiment": 1, "analysis.risk": 1, "hidden": 1, "removed.reason": 1, "size": 1, "sources": 1,
+	"last_seen_at": 1, "lifecycle_status": 1, "engagement.views_total": 1, "engagement.interactions_total": 1}
+
+// topicStages reads topics with the status of their open trend and applies the filters only topics have.
+func topicStages(q ListQuery, scope any) mongo.Pipeline {
+	pipe := mongo.Pipeline{
+		stage("$project", topicListFields),
+		stage("$lookup", bson.M{"from": "trends", "localField": "_id", "foreignField": "topic_id", "pipeline": mongo.Pipeline{
+			stage("$match", bson.M{"namespace": scope, "status": bson.M{"$in": openTrendStatuses}}),
+			stage("$sort", bson.D{{Key: "started_at", Value: -1}, {Key: "_id", Value: 1}}), stage("$limit", 1),
+			stage("$project", bson.M{"status": 1, "posts_24h": 1})}, "as": "open"}),
+		stage("$set", bson.M{"open": bson.M{"$arrayElemAt": bson.A{"$open", 0}}}),
+		stage("$set", bson.M{"topic": "$$ROOT", "status": "$open.status", "updated": "$last_seen_at",
+			"tab": bson.M{"$cond": bson.A{bson.M{"$ne": bson.A{fallback("$hidden", nil), nil}}, "HIDDEN",
+				bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$confirmed", true}}, "CONFIRMED", "UNCONFIRMED"}}}}}),
+	}
+	if q.Activity != "ALL" {
+		activity := q.Activity
+		if activity == "" {
+			activity = "ACTIVE"
+		}
+		pipe = append(pipe, stage("$match", bson.M{"$expr": bson.M{"$eq": bson.A{fallback("$lifecycle_status", "ACTIVE"), activity}}}))
+	}
+	switch q.Status {
+	case "", "ALL":
+	case "NONE":
+		pipe = append(pipe, stage("$match", bson.M{"open": nil}))
+	default:
+		pipe = append(pipe, stage("$match", bson.M{"open.status": q.Status}))
+	}
+	return pipe
+}
+
+// trendStages reads trends with their topic and applies the filters only trends have.
+func trendStages(q ListQuery, scope any) (mongo.Pipeline, error) {
+	filter := bson.M{}
+	switch q.Status {
+	case "":
+		filter["status"] = bson.M{"$in": openTrendStatuses}
+	case "USER_DISMISSED":
+		filter["dismissed_by"] = "USER"
+	case "ALL":
+	default:
+		filter["status"] = q.Status
+	}
+	if q.Label == "NONE" {
+		filter["label.value"] = nil
+	} else if q.Label != "" {
+		filter["label.value"] = q.Label
+	}
+	// A trend matches a date range when it was open on any day of it.
+	for _, bound := range []struct {
+		value string
+		to    bool
+	}{{q.From, false}, {q.To, true}} {
+		if bound.value == "" {
+			continue
+		}
+		at, err := time.ParseInLocation("2006-01-02", bound.value, time.FixedZone("ICT", 7*3600))
+		if err != nil {
+			return nil, err
+		}
+		if bound.to {
+			filter["started_at"] = bson.M{"$lt": at.AddDate(0, 0, 1)}
+		} else {
+			filter["$or"] = bson.A{bson.M{"ended_at": nil}, bson.M{"ended_at": bson.M{"$gte": at}}}
+		}
+	}
+	return mongo.Pipeline{
+		stage("$match", filter),
+		stage("$lookup", bson.M{"from": "topics", "localField": "topic_id", "foreignField": "_id",
+			"pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope}), stage("$project", topicListFields)}, "as": "topic"}),
+		stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}, "tab": "ALL",
+			"updated": fallback("$observed_at", "$updated_at"),
+			// Relative change against the day before; a day without posts counts as one so the ratio stays finite.
+			"growth": bson.M{"$divide": bson.A{fallback("$posts_24h", 0), bson.M{"$max": bson.A{fallback("$previous_posts_24h", 0), 1}}}}}),
+	}, nil
 }
 
 // List executes filters, sorting, counts and page selection in MongoDB, then decorates only that page.
 func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (ListResult, error) {
-	var scope any
-	if q.Namespace != "" {
-		scope = q.Namespace
-	}
+	scope := namespaceScope(q.Namespace)
 	pipe := mongo.Pipeline{stage("$match", bson.M{"namespace": scope})}
-	projection := bson.M{"name": 1, "name_override": 1, "analysis.name": 1, "analysis.summary": 1, "analysis.scope": 1, "analysis.domain": 1, "analysis.coherence": 1, "analysis.flagged": 1, "category_override": 1, "domain_override": 1, "hidden": 1, "size": 1, "sources": 1, "keywords": 1, "last_seen_at": 1, "lifecycle_status": 1, "last_run_id": 1}
-	col := r.topics
-	if collection == "topics" {
-		pipe = append(pipe, stage("$project", projection), stage("$lookup", bson.M{"from": "trends", "let": bson.M{"subject": "$_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "FALLING", "PEAKED"}}, "$expr": bson.M{"$eq": bson.A{"$topic_id", "$$subject"}}}), stage("$sort", bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: 1}}), stage("$limit", 1), stage("$project", bson.M{"status": normalizedListStatus("$status")})}, "as": "open"}), stage("$set", bson.M{"open": bson.M{"$arrayElemAt": bson.A{"$open", 0}}}))
-		noise := bson.M{"$or": bson.A{
-			bson.M{"$eq": bson.A{"$analysis.flagged", true}},
-			bson.M{"$in": bson.A{"$analysis.scope", bson.A{"NOISE", "COMMERCIAL", "CHITCHAT"}}},
-		}}
-		category := fallback("$category_override.value", bson.M{"$cond": bson.A{noise, "NOISE", fallback("$analysis.scope", "UNANALYZED")}})
-		pipe = append(pipe, stage("$set", bson.M{
-			"display_name": fallback("$name_override", "$analysis.name", "$name"),
-			"category":     category,
-			"domain":       fallback("$domain_override.value", "$analysis.domain", nil),
-			"updated":      "$last_seen_at",
-		}))
-		if q.Sort == "recent" {
-			pipe = append(pipe, stage("$lookup", bson.M{"from": "topic_observations", "let": bson.M{"subject": "$_id"}, "pipeline": lookupLatest("topic_id"), "as": "latest"}), stage("$set", bson.M{"updated": bson.M{"$arrayElemAt": bson.A{"$latest.observed_at", 0}}}))
-		}
-		if q.Activity != "ALL" {
-			activity := q.Activity
-			if activity == "" {
-				activity = "ACTIVE"
-			}
-			pipe = append(pipe, stage("$match", bson.M{"$expr": bson.M{"$eq": bson.A{fallback("$lifecycle_status", "ACTIVE"), activity}}}))
-		}
-		if q.Status != "" {
-			if q.Status == "NONE" {
-				pipe = append(pipe, stage("$match", bson.M{"open": nil}))
-			} else {
-				pipe = append(pipe, stage("$match", bson.M{"open.status": q.Status}))
-			}
-		}
-	} else {
-		col = r.trends
-		pipe = append(pipe, stage("$project", bson.M{"topic_id": 1, "title": 1, "title_override": 1, "analysis.title": 1, "analysis.summary": 1, "analysis.risk": 1, "analysis.sentiment_choice": 1, "analysis.sentiment": 1, "analysis.on_story": 1, "status": 1, "updated_at": 1, "wave": 1, "label": 1, "dismissed_by": 1, "episode.items": 1, "episode.sources": 1, "engagement.views_total": 1, "engagement.interactions_total": 1, "latest_score.score": 1, "dynamics.windows": 1, "dynamics.posts": 1}), stage("$lookup", bson.M{"from": "topics", "let": bson.M{"subject": "$topic_id"}, "pipeline": mongo.Pipeline{stage("$match", bson.M{"namespace": scope, "$expr": bson.M{"$eq": bson.A{"$_id", "$$subject"}}}), stage("$project", projection)}, "as": "topic"}), stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}), stage("$lookup", bson.M{"from": "trend_observations", "let": bson.M{"subject": "$_id"}, "pipeline": lookupLatest("trend_id"), "as": "latest"}), stage("$set", bson.M{"latest": bson.M{"$arrayElemAt": bson.A{"$latest", 0}}}), stage("$set", bson.M{"display_name": fallback("$topic.name_override", "$title_override", "$analysis.title", "$topic.analysis.name", "$title"), "domain": fallback("$topic.domain_override.value", "$topic.analysis.domain", nil), "sources": fallback("$episode.sources", "$latest.sources", bson.M{}), "size": fallback("$episode.items", "$latest.items", nil), "score": fallback("$latest_score.score", "$latest.score", nil), "surprise": "$latest.detection.z", "updated": "$updated_at"}))
-		pipe = append(pipe, stage("$set", bson.M{"status": normalizedListStatus("$status")}))
-		status := q.Status
-		if status == "" {
-			pipe = append(pipe, stage("$match", bson.M{"status": bson.M{"$in": bson.A{"CANDIDATE", "RISING", "STABLE", "FALLING"}}}))
-		} else if status == "USER_DISMISSED" {
-			pipe = append(pipe, stage("$match", bson.M{"dismissed_by": "USER"}))
-		} else if status != "ALL" {
-			pipe = append(pipe, stage("$match", bson.M{"status": status}))
-		}
-		for _, f := range []struct{ field, value string }{{"analysis.risk", q.Risk}, {"label.value", q.Label}} {
-			if f.value != "" {
-				if f.value == "NONE" {
-					field := f.field
-					if field == "analysis.risk" {
-						field = "analysis"
-					}
-					pipe = append(pipe, stage("$match", bson.M{field: nil}))
-				} else {
-					pipe = append(pipe, stage("$match", bson.M{f.field: f.value}))
-				}
-			}
-		}
-		if q.Sentiment != "" {
-			if q.Sentiment == "NONE" {
-				pipe = append(pipe, stage("$match", bson.M{"analysis": nil}))
-			} else {
-				choice := bson.M{"$switch": bson.M{"branches": bson.A{bson.M{"case": bson.M{"$gte": bson.A{"$analysis.sentiment.positive", bson.M{"$max": bson.A{"$analysis.sentiment.neutral", "$analysis.sentiment.negative"}}}}, "then": "POSITIVE"}, bson.M{"case": bson.M{"$gte": bson.A{"$analysis.sentiment.neutral", "$analysis.sentiment.negative"}}, "then": "NEUTRAL"}}, "default": "NEGATIVE"}}
-				pipe = append(pipe, stage("$match", bson.M{"analysis.sentiment": bson.M{"$ne": nil}, "$expr": bson.M{"$eq": bson.A{fallback("$analysis.sentiment_choice", choice), q.Sentiment}}}))
-			}
-		}
-		for _, f := range []struct{ value, op string }{{q.From, "$gte"}, {q.To, "$lt"}} {
-			if f.value != "" {
-				at, err := time.ParseInLocation("2006-01-02", f.value, time.FixedZone("ICT", 7*3600))
-				if err != nil {
-					return ListResult{}, err
-				}
-				if f.op == "$lt" {
-					at = at.AddDate(0, 0, 1)
-				}
-				pipe = append(pipe, stage("$match", bson.M{"$expr": bson.M{f.op: bson.A{fallback("$latest.observed_at", "$updated_at"), at}}}))
-			}
-		}
-	}
-	var domainCategory any = "$category"
+	source, sources := r.topics, "$sources"
+	sort := bson.D{{Key: "size", Value: -1}, {Key: "display_name", Value: 1}, {Key: "_id", Value: 1}}
 	if collection == "trends" {
-		domainCategory = fallback("$topic.category_override.value", bson.M{"$cond": bson.A{bson.M{"$or": bson.A{bson.M{"$eq": bson.A{"$topic.analysis.flagged", true}}, bson.M{"$in": bson.A{"$topic.analysis.scope", bson.A{"NOISE", "COMMERCIAL", "CHITCHAT"}}}}}, "NOISE", "$topic.analysis.scope"}})
-	}
-	pipe = append(pipe, stage("$set", bson.M{"domain": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{domainCategory, "NOISE"}}, nil, "$domain"}}}))
-	if q.Domain != "" {
-		domain := any(q.Domain)
-		if q.Domain == "UNCLASSIFIED" {
-			domain = nil
+		stages, err := trendStages(q, scope)
+		if err != nil {
+			return ListResult{}, err
 		}
-		pipe = append(pipe, stage("$match", bson.M{"domain": domain}))
+		pipe = append(pipe, stages...)
+		source, sources = r.trends, "$sources_24h"
+		sort = bson.D{{Key: "posts_24h", Value: -1}, {Key: "updated", Value: -1}, {Key: "_id", Value: 1}}
+	} else {
+		pipe = append(pipe, topicStages(q, scope)...)
+	}
+	pipe = append(pipe, stage("$set", bson.M{
+		"display_name": fallback("$topic.name_override", "$topic.name", ""), "domain": fallback("$topic.domain_override.value", "$topic.domain", nil),
+		"sentiment": "$topic.analysis.sentiment", "risk": "$topic.analysis.risk", "sources": fallback(sources, bson.M{}),
+	}))
+	for _, filter := range []struct{ field, value, missing string }{
+		{"domain", q.Domain, "UNCLASSIFIED"}, {"sentiment", q.Sentiment, "NONE"}, {"risk", q.Risk, "NONE"},
+	} {
+		switch filter.value {
+		case "":
+		case filter.missing:
+			pipe = append(pipe, stage("$match", bson.M{filter.field: nil}))
+		default:
+			pipe = append(pipe, stage("$match", bson.M{filter.field: filter.value}))
+		}
 	}
 	if q.Source != "" {
 		pipe = append(pipe, stage("$match", bson.M{"sources." + q.Source: bson.M{"$gt": 0}}))
 	}
 	if q.Search != "" {
-		pattern := bson.M{"$regex": regexp.QuoteMeta(strings.ToLower(q.Search)), "$options": "i"}
-		fields := []string{"display_name", "name", "analysis.name", "analysis.summary", "keywords.term"}
-		if collection == "trends" {
-			fields = []string{"display_name", "title", "analysis.summary"}
+		pattern, matches := bson.M{"$regex": regexp.QuoteMeta(strings.ToLower(q.Search)), "$options": "i"}, bson.A{}
+		for _, field := range []string{"display_name", "topic.name", "topic.subject", "topic.matter", "topic.analysis.summary"} {
+			matches = append(matches, bson.M{field: pattern})
 		}
-		or := bson.A{}
-		for _, field := range fields {
-			or = append(or, bson.M{field: pattern})
-		}
-		pipe = append(pipe, stage("$match", bson.M{"$or": or}))
+		pipe = append(pipe, stage("$match", bson.M{"$or": matches}))
 	}
 	match := bson.M{}
 	if collection == "topics" {
-		tab := q.Tab
-		if tab == "" {
-			tab = "EVENT"
+		switch q.Tab {
+		case "", "ALL":
+			match["tab"] = bson.M{"$ne": "HIDDEN"}
+		default:
+			match["tab"] = q.Tab
 		}
-		if tab == "HIDDEN" {
-			match["hidden"] = bson.M{"$ne": nil}
-		} else if tab != "ALL" {
-			match["hidden"] = nil
-			match["category"] = tab
-		}
-	}
-	sort := bson.D{{Key: "size", Value: -1}, {Key: "display_name", Value: 1}, {Key: "_id", Value: 1}}
-	if collection == "trends" {
-		sort = bson.D{{Key: "score", Value: -1}, {Key: "updated", Value: -1}, {Key: "_id", Value: 1}}
 	}
 	switch q.Sort {
 	case "name":
 		sort = bson.D{{Key: "display_name", Value: 1}, {Key: "_id", Value: 1}}
 	case "recent", "updated":
 		sort = bson.D{{Key: "updated", Value: -1}, {Key: "size", Value: -1}, {Key: "_id", Value: 1}}
-	case "surprise":
-		sort = bson.D{{Key: "surprise", Value: -1}, {Key: "_id", Value: 1}}
+	case "growth":
+		sort = bson.D{{Key: "growth", Value: -1}, {Key: "posts_24h", Value: -1}, {Key: "_id", Value: 1}}
+	case "started":
+		sort = bson.D{{Key: "started_at", Value: -1}, {Key: "_id", Value: 1}}
 	}
-	out := bson.M{"_id": 0, "id": "$_id", "name": "$display_name", "size": "$size", "sources": fallback("$sources", bson.M{}), "domain": "$domain", "updated": "$updated"}
+	row := bson.M{"_id": 0, "id": "$_id", "name": "$display_name", "domain": 1, "sentiment": 1, "risk": 1, "size": "$topic.size", "sources": 1,
+		"status": 1, "updated": 1, "engagement": "$topic.engagement"}
 	if collection == "topics" {
-		for k, v := range (bson.M{"category": "$category", "keywords": bson.M{"$slice": bson.A{fallback("$keywords", bson.A{}), 4}}, "quality": "$analysis.coherence", "flagged": "$analysis.flagged", "noise_reason": "$analysis.scope", "hidden": "$hidden", "reviewed": bson.M{"$ne": bson.A{fallback("$category_override", nil), nil}}, "status": "$open.status", "open_trend_id": "$open._id", "last_run_id": "$last_run_id"}) {
-			out[k] = v
-		}
+		row["posts_24h"], row["open_trend_id"], row["hidden"], row["confirmed"] = "$open.posts_24h", "$open._id", 1, bson.M{"$eq": bson.A{"$confirmed", true}}
+		row["removed"] = "$removed.reason"
+		row["archived"] = bson.M{"$eq": bson.A{"$archived_model", true}}
 	} else {
-		items24hExpr := bson.M{"$cond": bson.A{
-			bson.M{"$gt": bson.A{bson.M{"$size": bson.M{"$ifNull": bson.A{"$dynamics.windows", bson.A{}}}}, 0}},
-			bson.M{"$sum": bson.M{"$map": bson.M{
-				"input": bson.M{"$slice": bson.A{bson.M{"$ifNull": bson.A{"$dynamics.windows", bson.A{}}}, -4}},
-				"as":    "w",
-				"in":    bson.M{"$ifNull": bson.A{"$$w.posts", 0}},
-			}}},
-			nil,
-		}}
-		// Align Total posts with publication/service.go so cumulative size never falls below dynamics or 24h posts.
-		out["size"] = bson.M{"$max": bson.A{"$size", "$dynamics.posts", items24hExpr}}
-		for k, v := range (bson.M{"topic_id": "$topic_id", "status": "$status", "wave": fallback("$wave", 1), "on_story": "$analysis.on_story", "score": "$score", "label": "$label", "engagement": "$engagement", "items_24h": items24hExpr}) {
-			out[k] = v
+		for _, field := range []string{"topic_id", "posts_24h", "previous_posts_24h", "channels_24h", "peak_posts", "started_at", "ended_at", "end_reason", "label"} {
+			row[field] = 1
 		}
 	}
-	rows := mongo.Pipeline{stage("$match", match), stage("$sort", sort), stage("$skip", (q.Number-1)*q.Size), stage("$limit", q.Size), stage("$project", out)}
-	if collection == "trends" {
-		pipe = append(pipe, stage("$set", bson.M{"category": "ALL"}))
-	}
-	pipe = append(pipe, stage("$facet", bson.M{"rows": rows, "count": mongo.Pipeline{stage("$match", match), stage("$count", "n")}, "tabs": mongo.Pipeline{stage("$group", bson.M{"_id": bson.M{"$cond": bson.A{bson.M{"$ne": bson.A{fallback("$hidden", nil), nil}}, "HIDDEN", "$category"}}, "n": bson.M{"$sum": 1}})}}))
-	cursor, err := col.Aggregate(ctx, pipe, options.Aggregate().SetCollation(&options.Collation{Locale: "vi", Strength: 2}))
+	pipe = append(pipe, stage("$facet", bson.M{
+		"rows":  mongo.Pipeline{stage("$match", match), stage("$sort", sort), stage("$skip", (q.Number-1)*q.Size), stage("$limit", q.Size), stage("$project", row)},
+		"count": mongo.Pipeline{stage("$match", match), stage("$count", "n")},
+		"tabs":  mongo.Pipeline{stage("$group", bson.M{"_id": "$tab", "n": bson.M{"$sum": 1}})},
+	}))
+	cursor, err := source.Aggregate(ctx, pipe, options.Aggregate().SetCollation(&options.Collation{Locale: "vi", Strength: 2}))
 	if err != nil {
 		return ListResult{}, classify(ctx, "list analytics", err)
 	}
@@ -315,51 +315,65 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 	if err := cursor.All(ctx, &facets); err != nil {
 		return ListResult{}, classify(ctx, "decode analytics page", err)
 	}
-	result := ListResult{Items: []ListItem{}, Page: httpserver.PageMeta{Number: q.Number, Size: q.Size}, Counts: map[string]int64{"EVENT": 0, "GENERAL": 0, "NOISE": 0, "UNANALYZED": 0, "HIDDEN": 0}}
+	result := ListResult{Items: []ListItem{}, Page: httpserver.PageMeta{Number: q.Number, Size: q.Size}, Counts: map[string]int64{}}
+	if collection == "topics" {
+		result.Counts = map[string]int64{"ALL": 0, "CONFIRMED": 0, "UNCONFIRMED": 0, "HIDDEN": 0}
+	}
 	if len(facets) > 0 {
-		f := facets[0]
-		if f.Rows != nil {
-			result.Items = f.Rows
+		result.Items = orEmpty(facets[0].Rows)
+		if len(facets[0].Count) > 0 {
+			result.Page.TotalItems = facets[0].Count[0].N
 		}
-		if len(f.Count) > 0 {
-			result.Page.TotalItems = f.Count[0].N
-		}
-		for _, tab := range f.Tabs {
+		for _, tab := range facets[0].Tabs {
 			result.Counts[tab.ID] = tab.N
 		}
 	}
-	result.Page.TotalPages = result.Page.TotalItems / q.Size
-	if result.Page.TotalItems%q.Size != 0 {
-		result.Page.TotalPages++
+	if collection == "topics" {
+		result.Counts["ALL"] = result.Counts["CONFIRMED"] + result.Counts["UNCONFIRMED"]
 	}
+	result.Page.TotalPages = totalPages(result.Page.TotalItems, q.Size)
 	if collection == "topics" && !q.NoSparkline && len(result.Items) > 0 {
-		topics := make([]storedTopic, len(result.Items))
-		for i, row := range result.Items {
-			topics[i] = storedTopic{ID: row.ID, LastRunID: row.LastRunID}
-		}
-		daily, err := r.dailyCounts(ctx, topics)
-		if err != nil {
-			return result, err
-		}
-		for i := range result.Items {
-			for _, day := range daily[result.Items[i].ID] {
-				var n int64
-				for _, v := range day.Counts {
-					n += v
-				}
-				result.Items[i].Sparkline = append(result.Items[i].Sparkline, n)
-			}
-		}
+		return result, r.decorateTopics(ctx, result.Items)
 	}
 	return result, nil
 }
 
-// Detail reads one topic and its bounded related episodes, including only their requested evidence.
-func (r *Repository) Detail(ctx context.Context, collection, id, namespace string) (Snapshot, error) {
-	var scope any
-	if namespace != "" {
-		scope = namespace
+// decorateTopics adds the daily sparkline and the latest 24-hour count to one page of topics.
+func (r *Repository) decorateTopics(ctx context.Context, items []ListItem) error {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
 	}
+	daily, err := r.dailyCounts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	latest, err := r.latestObservations(ctx, ids, 1)
+	if err != nil {
+		return err
+	}
+	byTopic := make(map[string]storedObservation, len(latest))
+	for _, row := range latest {
+		byTopic[row.TopicID] = row
+	}
+	for i := range items {
+		for _, day := range daily[items[i].ID] {
+			var posts int64
+			for _, count := range day.Counts {
+				posts += count
+			}
+			items[i].Sparkline = append(items[i].Sparkline, posts)
+		}
+		if row, ok := byTopic[items[i].ID]; ok {
+			items[i].Posts24h, items[i].PreviousPosts24h, items[i].Channels24h = &row.Posts24h, &row.PreviousPosts24h, &row.Channels24h
+		}
+	}
+	return nil
+}
+
+// Detail reads one topic with its trends and the posts shown on its page.
+func (r *Repository) Detail(ctx context.Context, collection, id, namespace string) (Snapshot, error) {
+	scope := namespaceScope(namespace)
 	topicID := id
 	if collection == "trends" {
 		var trend struct {
@@ -397,9 +411,4 @@ type ListLabel struct {
 type ListEngagement struct {
 	Views        *int64 `bson:"views_total" json:"views_total"`
 	Interactions *int64 `bson:"interactions_total" json:"interactions_total"`
-}
-
-// normalizedListStatus preserves the legacy PEAKED-to-STABLE mapping before filters and pagination.
-func normalizedListStatus(field string) bson.M {
-	return bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{field, "PEAKED"}}, "STABLE", field}}
 }

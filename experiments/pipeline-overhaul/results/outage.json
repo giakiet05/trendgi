@@ -1,0 +1,122 @@
+{
+  "baseline_days": 6,
+  "ratios": {
+    "0.1": {
+      "alarms_by_source": {},
+      "alarms_without_outage": 0,
+      "caught": {
+        "12": [
+          0,
+          140
+        ],
+        "18": [
+          19,
+          140
+        ],
+        "24": [
+          140,
+          140
+        ],
+        "6": [
+          0,
+          140
+        ]
+      },
+      "checked": 140
+    },
+    "0.2": {
+      "alarms_by_source": {},
+      "alarms_without_outage": 0,
+      "caught": {
+        "12": [
+          0,
+          140
+        ],
+        "18": [
+          37,
+          140
+        ],
+        "24": [
+          140,
+          140
+        ],
+        "6": [
+          0,
+          140
+        ]
+      },
+      "checked": 140
+    },
+    "0.3": {
+      "alarms_by_source": {},
+      "alarms_without_outage": 0,
+      "caught": {
+        "12": [
+          4,
+          140
+        ],
+        "18": [
+          56,
+          140
+        ],
+        "24": [
+          140,
+          140
+        ],
+        "6": [
+          0,
+          140
+        ]
+      },
+      "checked": 140
+    },
+    "0.4": {
+      "alarms_by_source": {},
+      "alarms_without_outage": 0,
+      "caught": {
+        "12": [
+          21,
+          140
+        ],
+        "18": [
+          79,
+          140
+        ],
+        "24": [
+          140,
+          140
+        ],
+        "6": [
+          0,
+          140
+        ]
+      },
+      "checked": 140
+    },
+    "0.5": {
+      "alarms_by_source": {},
+      "alarms_without_outage": 0,
+      "caught": {
+        "12": [
+          41,
+          140
+        ],
+        "18": [
+          100,
+          140
+        ],
+        "24": [
+          140,
+          140
+        ],
+        "6": [
+          2,
+          140
+        ]
+      },
+      "checked": 140
+    }
+  },
+  "runs": 35,
+  "series": "overhaul-b-nollm"
+}

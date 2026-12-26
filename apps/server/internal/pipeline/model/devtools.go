@@ -5,8 +5,8 @@ import "time"
 // AnalyticsResetCollections are the collections Processing derives from documents; a reset empties them
 // for live data, and for every backtest series when asked (v0.6 round 1, D1). Documents, embeddings, run
 // history and run logs are never touched.
-var AnalyticsResetCollections = []string{"topics", "topic_assignments", "topic_observations", "topic_analyses", "trends", "trend_observations",
-	"trend_analyses", "run_clusters", "run_cluster_maps", "run_documents", "keyword_proposals", "manual_actions"}
+var AnalyticsResetCollections = []string{"topics", "topic_assignments", "topic_observations", "topic_analyses", "topic_checks", "trends",
+	"run_clusters", "run_cluster_maps", "run_documents", "keyword_proposals", "manual_actions"}
 
 // AnalyticsReset records one reset: when, its scope and how many documents each collection lost.
 //
@@ -37,5 +37,5 @@ type ReclusterPreview struct {
 	StoredVersions map[string]int64 `json:"stored_versions"`
 }
 
-// MaxReclusterWindowHours is the largest cluster window the configuration accepts (90 days).
-const MaxReclusterWindowHours = 2160
+// MaxReclusterWindowHours is the largest cluster window the configuration accepts (14 days).
+const MaxReclusterWindowHours = 336

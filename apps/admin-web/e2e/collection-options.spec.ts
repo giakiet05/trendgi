@@ -21,7 +21,7 @@ test('live collection flags preserve inheritance and match each source capabilit
     await expect(transcript).toHaveCount(source === 'youtube' ? 1 : 0);
     const original = await image.inputValue();
     await image.selectOption(original === 'false' ? 'true' : 'false');
-    await expect(page.getByRole('button', { name: 'Save configuration' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Save parameters' })).toBeEnabled();
     if (source === 'youtube') {
       expect(typeof defaults.fetch_transcript).toBe('boolean');
       await transcript.selectOption('false');
@@ -29,6 +29,6 @@ test('live collection flags preserve inheritance and match each source capabilit
     }
     await page.getByRole('button', { name: 'Reset changes' }).click();
     await expect(image).toHaveValue(original);
-    await expect(page.getByRole('button', { name: 'Save configuration' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Save parameters' })).toBeDisabled();
   }
 });

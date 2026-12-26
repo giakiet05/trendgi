@@ -3,6 +3,7 @@ import { VI_EXTENDED } from './i18n-vi';
 import { VI_PUBLIC_SITE } from './i18n-vi-public-site';
 import { VI_DOMAINS } from './i18n-vi-domains';
 import { VI_ENGAGEMENT } from './i18n-vi-engagement';
+import { VI_PIPELINE } from './i18n-vi-pipeline';
 
 /** Supported Dashboard interface languages (plan v0.9 3.21). */
 export type Locale = 'en' | 'vi';
@@ -72,6 +73,7 @@ const VI_CORE: Record<string, string> = {
 
   // Status & badge labels
   'Confirmed': 'Đã xác nhận',
+  'Unconfirmed': 'Chưa xác nhận',
   'False alarm': 'Báo động giả',
   'Hidden': 'Đã ẩn',
   'Rising': 'Đang tăng',
@@ -81,10 +83,6 @@ const VI_CORE: Record<string, string> = {
   'Ended': 'Đã kết thúc',
   'Dismissed': 'Đã bỏ qua',
   'Archived': 'Đã lưu trữ',
-  'Insufficient data': 'Chưa đủ dữ liệu',
-  'Low potential': 'Tiềm năng thấp',
-  'Stable': 'Ổn định',
-  'Potential topic': 'Chủ đề tiềm năng',
   'Pausing': 'Đang tạm dừng',
   'Paused': 'Đã tạm dừng',
   'Resuming': 'Đang tiếp tục',
@@ -104,25 +102,12 @@ const VI_CORE: Record<string, string> = {
   'Low': 'Thấp',
   'Medium': 'Trung bình',
   'High': 'Cao',
-  'Coherent': 'Đồng nhất',
-  'Mixed': 'Hỗn hợp',
-  'Incoherent': 'Rời rạc',
-  'On story': 'Đúng mạch chuyện',
-  'Drifted': 'Lệch mạch',
-  'Absorbed': 'Bị nuốt',
   'Should ride': 'Nên bắt trend',
   'Cautious': 'Cẩn trọng',
   'Avoid': 'Nên tránh',
   'Monitor': 'Theo dõi',
   'Watch closely': 'Theo dõi sát',
   'Intervene': 'Cần can thiệp',
-  'Event': 'Sự kiện',
-  'General': 'Chủ đề chung',
-  'Commercial': 'Thương mại',
-  'Chit-chat': 'Tán gẫu',
-  'Noise': 'Nhiễu',
-  'Sufficient data': 'Đủ dữ liệu',
-  'Insufficient': 'Chưa đủ',
   'User': 'Người dùng',
   'Topic': 'Chủ đề',
   'Pending': 'Chờ duyệt',
@@ -138,32 +123,17 @@ const VI_CORE: Record<string, string> = {
   'All statuses': 'Mọi trạng thái',
   'Dismissed by user': 'Người dùng đã bỏ qua',
   'Trend not found': 'Không tìm thấy xu hướng',
-  'The trend may have been archived, or it belonged to a demo dataset that was reset.': 'Xu hướng có thể đã được lưu trữ hoặc thuộc tập dữ liệu mẫu đã bị đặt lại.',
   'Last observed {time} (UTC+7)': 'Quan sát gần nhất {time} (UTC+7)',
-  'Unusual activity': 'Mức độ bất thường',
-  'Posts in the last {hours}h': 'Bài viết trong {hours} giờ qua',
-  'Usual for this time: {value}': 'Mức thường lệ cùng khung giờ: {value}',
-  'Spread': 'Độ lan toả',
   '{count} channels': '{count} kênh',
-  '{count} platforms in the latest window': '{count} nền tảng ở cửa sổ gần nhất',
   'Risk level': 'Mức độ rủi ro',
-  'From the analysis': 'Từ kết quả phân tích',
-  'Risk undecided': 'Chưa xác định rủi ro',
   'Not analyzed yet': 'Chưa phân tích',
-  'Unusual activity across windows': 'Độ bất thường theo từng cửa sổ',
-  'How far each window rose above its usual level (z-score); gaps are windows without enough baseline history.': 'Mức tăng vượt ngưỡng bình thường của từng cửa sổ (z-score); khoảng trống là cửa sổ chưa đủ lịch sử nền.',
   'Source distribution': 'Phân bổ nguồn',
-  'Posts over the whole episode': 'Bài viết trong toàn đợt xu hướng',
   'Posts in the latest window': 'Bài viết trong cửa sổ gần nhất',
   'Collection covers selected channels and keywords, not whole platforms.': 'Dữ liệu thu thập theo kênh hạt giống và từ khoá đã chọn, không phải toàn bộ nền tảng.',
   'Summary and analysis': 'Tóm tắt và phân tích',
-  'The model returned no summary for this trend.': 'Mô hình không trả về tóm tắt cho xu hướng này.',
   'Positive': 'Tích cực',
   'Neutral': 'Trung tính',
   'Negative': 'Tiêu cực',
-  'Risk probabilities': 'Xác suất mức rủi ro',
-  'Story alignment': 'Độ bám mạch câu chuyện',
-  'Key events': 'Diễn biến chính',
   'Entities': 'Thực thể nổi bật',
   'Suggested actions': 'Hành động đề xuất',
   'Marketing': 'Marketing',
@@ -173,19 +143,9 @@ const VI_CORE: Record<string, string> = {
   'Avoid for brand safety': 'Nên tránh để bảo vệ thương hiệu',
   'Routine monitoring': 'Theo dõi thông thường',
   'Early warning / intervention needed': 'Cần cảnh báo và can thiệp sớm',
-  '{pct}% confidence': 'Độ tin cậy {pct}%',
   'No guidance available for this audience.': 'Chưa có hướng dẫn cho nhóm đối tượng này.',
-  'Analysis unavailable': 'Chưa có phân tích',
-  'Sentiment and risk are not inferred when analysis is unavailable.': 'Không suy diễn cảm xúc và rủi ro khi chưa có kết quả phân tích.',
-  'TOPIC WHEN THE TREND OPENED': 'CHỦ ĐỀ LÚC MỞ XU HƯỚNG',
   'now': 'hiện tại',
-  'The topic changed after this trend opened, so its current name and summary may describe something else.': 'Chủ đề đã thay đổi sau khi xu hướng mở, nên tên và tóm tắt hiện tại có thể mô tả chuyện khác.',
   'Story timeline': 'Dòng thời gian diễn biến',
-  'Waves': 'Các đợt bùng phát',
-  'Evidence': 'Bài viết bằng chứng',
-  'Posts selected as evidence for this episode.': 'Các bài viết đại diện được chọn làm bằng chứng cho đợt xu hướng này.',
-  'Other episodes of this topic': 'Các đợt xu hướng khác của chủ đề này',
-  'No other episodes': 'Chưa có đợt nào khác',
   'No trends match': 'Không có xu hướng nào khớp bộ lọc',
   'Try clearing a filter, or wait for the next evaluation run.': 'Thử xoá bộ lọc hoặc chờ lượt đánh giá tiếp theo.',
 
@@ -199,7 +159,7 @@ const VI_CORE: Record<string, string> = {
 };
 
 /** Combined Vietnamese dictionary: core curated labels override extended page translations. */
-const VI: Record<string, string> = { ...VI_EXTENDED, ...VI_PUBLIC_SITE, ...VI_DOMAINS, ...VI_ENGAGEMENT, ...VI_CORE };
+const VI: Record<string, string> = { ...VI_EXTENDED, ...VI_PUBLIC_SITE, ...VI_DOMAINS, ...VI_ENGAGEMENT, ...VI_PIPELINE, ...VI_CORE };
 
 let currentLocale: Locale = readStoredLocale();
 const listeners = new Set<() => void>();

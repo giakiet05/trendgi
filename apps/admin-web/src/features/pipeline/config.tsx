@@ -9,30 +9,22 @@ import type { ConfigField, ConfigValue, ProcessingConfig } from '../../data/cont
 import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
-/** Form groups in the order of the v0.5 plan (Q3). */
+/** Form groups in pipeline order. */
 export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
-  { id: 'analysis', title: 'LLM analysis', description: 'Whether new runs analyze topics, trends, or neither.' },
-  { id: 'data', title: 'Data selection', description: 'Which sources and discovery paths contribute to topics and trends.' },
-  { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page (ADR-0033, ADR-0034).' },
-  { id: 'embedding', title: 'Embedding', description: 'Encoder profile of new runs. A different profile encodes the cluster window again, and existing topics are only continued after rekey-topics moves them to it.' },
-  { id: 'clustering', title: 'Clustering', description: 'Which documents are clustered and how the chosen method groups them. The fields follow the clustering method; the other method keeps its saved values.' },
-  { id: 'matching', title: 'Topic matching', description: 'How new clusters continue existing topics (ADR-0018).' },
-  { id: 'detection', title: 'Trend detection', description: 'When a topic opens a trend (seasonal z-score and scope gate).' },
-  { id: 'lifecycle', title: 'Trend lifecycle', description: 'How an open trend moves between states and waves (ADR-0019).' },
-];
-
-/** Collapsible sections inside a group (valley_carve parameters, plan v0.9.7 section 3.4), in display order. */
-export const configSubgroups: { id: string; title: string; open: boolean }[] = [
-  { id: 'valley_graph', title: 'valley_carve · Graph', open: false },
-  { id: 'valley_tfidf', title: 'valley_carve · TF-IDF', open: false },
-  { id: 'valley_coarse', title: 'valley_carve · Stage 1: coarse communities', open: true },
-  { id: 'valley_carve', title: 'valley_carve · Stage 2: carving events', open: true },
-  { id: 'valley_gates', title: 'valley_carve · Cluster gates', open: true },
-  { id: 'valley_fragment', title: 'valley_carve · Same-story fragments', open: false },
+  { id: 'analysis', title: 'LLM', description: 'Whether new runs use the LLM to judge clusters and write topics. Without it, code rules decide and topics keep the title of their most central post.' },
+  { id: 'data', title: 'Data selection', description: 'Which posts are analyzed: sources, discovery paths, window and closeness to the search query.' },
+  { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page.' },
+  { id: 'embedding', title: 'Embedding', description: 'How a post becomes a vector. Topics made with another profile are not continued.' },
+  { id: 'clustering', title: 'Clustering', description: 'How posts are grouped with UMAP and HDBSCAN. A larger minimum size keeps only big stories.' },
+  { id: 'matching', title: 'Topic matching', description: 'When a cluster is dropped, joins a known topic or starts a new one, and when a loose post joins a topic.' },
+  { id: 'trend_open', title: 'Opening a trend', description: 'What a topic needs in its last 24 hours to open a trend.' },
+  { id: 'review', title: 'Topic review', description: 'When a topic is taken down for losing its story, and when two topics are merged.' },
+  { id: 'trend_close', title: 'Following and ending a trend', description: 'When an open trend counts as rising or falling, and when it ends.' },
+  { id: 'outage', title: 'Source outages', description: 'When a source counts as down, and how much easier opening a trend gets meanwhile.' },
 ];
 
 /**
- * Tell whether the form shows a field for the values currently in the form, saved or not (ADR-0048).
+ * Tell whether the form shows a field for the values currently in the form, saved or not .
  *
  * @param field Field description with its optional `visible_when` conditions.
  * @param draft Current form values as typed, keyed by field key.
@@ -48,10 +40,10 @@ function asText(value: ConfigValue | null | undefined): string { return value ==
 /** One input bound to a field's kind and range. */
 export function ConfigInput({ field, value, onChange }: { field: ConfigField; value: string; onChange: (value: string) => void }) {
   const t = useT();
-  const label = field.min !== undefined ? `${field.label} (${field.min}–${field.max})` : field.label;
+  const label = field.min !== undefined ? `${t(field.label)} (${field.min}–${field.max})` : t(field.label);
   if (field.kind === 'multiselect') {
     const selected = value === '' ? field.options ?? [] : selectionValue(value) ?? [];
-    return <fieldset className="form-stack"><legend>{field.label}</legend><small className="muted">{field.description}</small>
+    return <fieldset className="form-stack"><legend>{t(field.label)}</legend><small className="muted">{t(field.description)}</small>
       {field.options?.map(option => <label key={option}><input type="checkbox" checked={selected.includes(option)} onChange={event => onChange(JSON.stringify(event.target.checked ? [...selected, option] : selected.filter(item => item !== option)))}/>{option}</label>)}
     </fieldset>;
   }
@@ -97,7 +89,7 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
   const blocker = useUnsavedChanges(dirty && !save.isSuccess);
   /** Save the changed values, or name the first field that is not a number. */
   function submit() {
-    if (invalid) { const field = config.fields.find(f => f.key === invalid); setError(`${field?.label ?? invalid} ${t(field?.kind === 'multiselect' ? 'must include at least one option' : 'must be a number')}.`); return; }
+    if (invalid) { const field = config.fields.find(f => f.key === invalid); setError(`${t(field?.label ?? invalid)} ${t(field?.kind === 'multiselect' ? 'must include at least one option' : 'must be a number')}.`); return; }
     setError(null);
     save.mutate();
   }
@@ -108,16 +100,10 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
       <p className="muted">{t('LLM settings stay in the Processor environment. Embedding profiles are listed in trend_contracts/embedding_profiles.json; vectors of every profile stay cached, so switching back costs nothing.')}</p>
     </Panel>
     {configGroups.map(group => {
-      // Hidden fields stay in the draft, so switching the method back shows (and saves) the values unchanged.
+      // Hidden fields stay in the draft, so switching an option back shows (and saves) the values unchanged.
       const shown = config.fields.filter(f => f.group === group.id && fieldVisible(f, draft));
       const input = (f: ConfigField) => <ConfigInput key={f.key} field={f} value={draft[f.key] ?? ''} onChange={value => setDraft({ ...draft, [f.key]: value })}/>;
-      return <Panel key={group.id} title={group.title} description={group.description}>
-        <div className="form-grid">{shown.filter(f => !f.subgroup).map(input)}</div>
-        {configSubgroups.filter(sub => shown.some(f => f.subgroup === sub.id)).map(sub => <details key={sub.id} className="config-subgroup" open={sub.open}>
-          <summary>{t(sub.title)}</summary>
-          <div className="form-grid">{shown.filter(f => f.subgroup === sub.id).map(input)}</div>
-        </details>)}
-      </Panel>;
+      return shown.length ? <Panel key={group.id} title={group.title} description={group.description}><div className="form-grid">{shown.map(input)}</div></Panel> : null;
     })}
     <ConfigHistory/>
     {dirty && <div className="save-bar" role="region" aria-label={t('Unsaved changes')}>

@@ -1,14 +1,50 @@
 ---
 title: "Nối chủ đề"
-description: "Nhóm hôm nay là chủ đề nào hôm trước: đếm bài trùng và 6 ca khó."
+description: "Nhóm hôm nay là chủ đề nào hôm trước: LLM lọc nhóm, nhận lại chủ đề cũ, và cách chạy khi tắt LLM."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+Nhóm chỉ sống trong một lượt; lượt sau gom lại từ đầu. Chủ đề thì sống lâu và giữ một mã cố định. Bước này trả lời hai câu cho mỗi nhóm: **có phải một chuyện không**, và **là chuyện cũ hay chuyện mới**.
 
-Nhóm chỉ sống trong một lượt; lượt sau gom lại từ đầu. Chủ đề thì sống lâu và giữ một mã cố định, vì trend gắn vào mã đó. Hai lượt liền nhau dùng 7 ngày gối lên nhau, nên nhóm mới thường chứa lại nhiều bài cũ. Hệ thống **đếm số bài trùng** để biết nhóm nào là phần tiếp của chủ đề nào.
+## Khi bật LLM
 
-Nghe đơn giản, nhưng có nhiều ca dễ sai. Mỗi tab dưới đây là một ca, và một luật để xử lý nó.
+Mỗi nhóm tốn đúng **một lời gọi**. LLM đọc 30 bài của nhóm cùng danh tính của tối đa 3 chủ đề gần nhất, rồi trả lời các câu hỏi có sẵn lựa chọn.
 
-<Figure name="matching" />
+Xét từ trên xuống, dừng ở dòng đầu tiên đúng:
 
-<Figure name="matching-tech" />
+| Thứ tự | Nếu nhóm | Thì |
+|---|---|---|
+| 1 | Phần lớn không phải tiếng Việt (đếm chữ, không cần LLM) | Bỏ nhóm |
+| 2 | Cùng chuyện với một chủ đề cũ | Nối vào chủ đề khớp nhất |
+| 3 | Không phải một chuyện, cũng không phải dịp có tên | Bỏ nhóm |
+| 4 | Phần lớn là quảng cáo | Bỏ nhóm |
+| 5 | Cùng chuyện với chủ đề [bị gỡ](/vi/system/topics/) trong 7 ngày qua | Đưa chủ đề đó ra kiểm tra lại, không tạo chủ đề mới (thêm một lời gọi) |
+| 6 | Còn lại | Tạo chủ đề mới |
+
+Mỗi câu cần xác suất **từ 0,7** mới tính là "có".
+
+**Dịp có tên** là chuyện có tên riêng, có bắt đầu và kết thúc, và tuần bình thường không có: Halloween, một giải đấu, một cơn bão. Mỗi người kể một việc khác nhau nên nó không hẳn là một chuyện, nhưng người đọc vẫn muốn thấy nó. Đề tài tuần nào cũng có, như giá vàng hay tin bóng đá, thì không tính.
+
+## Vì sao so với danh tính, không so với tên?
+
+Mỗi chủ đề giữ một **danh tính gốc** được viết một lần lúc mới sinh: *ai hoặc cái gì*, *chuyện gì*, và vài bài neo. Danh tính này không bao giờ đổi. Nhờ vậy chủ đề không thể trôi dần từ chuyện này sang chuyện khác qua nhiều lượt.
+
+## Khi tắt LLM
+
+Hệ thống đếm bài trùng. Nhóm nối vào chủ đề cũ khi **ít nhất 70% bài của nhóm** đã thuộc chủ đề đó, và nhóm giữ **ít nhất 25% bài của chủ đề**. Không có bước lọc chuyện lẫn lộn, nên chủ đề sinh ra ở chế độ này được đánh dấu *chưa xác nhận*. Khi LLM bật lại, chúng phải qua bước lọc rồi mới được đặt tên cố định.
+
+Nếu một lời gọi LLM bị lỗi giữa lượt, nhóm đó chỉ được nối khi đạt hai luật trên; không đạt thì để lượt sau xử lý.
+
+## Bài lẻ
+
+Bài không nằm trong nhóm nào vẫn được đếm cho một chủ đề nếu độ giống với chủ đề đó từ **0,70** và cao hơn chủ đề đứng nhì ít nhất **0,05**.
+
+## Mỗi quyết định đều được ghi lại
+
+Trang chi tiết lượt chạy hiện quyết định của từng nhóm:
+
+| Mã | Nghĩa |
+|---|---|
+| `JOINED` | Nối vào chủ đề cũ |
+| `CREATED` | Tạo chủ đề mới |
+| `DROPPED` | Bị bỏ, kèm lý do `NOT_VIETNAMESE`, `NOT_ONE_STORY` hoặc `ADVERTISING` |
+| `SKIPPED` | Để lượt sau vì `LLM_FAILED` |

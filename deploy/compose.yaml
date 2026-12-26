@@ -35,157 +35,20 @@ x-scraper-healthcheck: &scraper-healthcheck
 # Processing stage: parameters, encoder, LLM, OCR and the ingest schedule. Not secret; versioned here
 # so every result can be traced to the values that produced it (Coolify deploys only this file, so an
 # env_file next to it would be ignored). Merged into server, server-bootstrap and processor. The Backend
-# snapshots PROCESSING_* into every pipeline run, so a change applies only to runs created after the
-# server is recreated.
-# Since v0.5 these values only seed the processing configuration on its first read; afterwards it is
-# edited on the dashboard (Processing > Configuration) and stored in MongoDB.
+# snapshots the configuration into every pipeline run, so a change applies only to runs created later.
+# PROCESSING_* only seeds the processing configuration on its first read; every threshold has a default in the
+# server (model.DefaultProcessingParameters) and is edited on the dashboard (Processing > Configuration).
 x-processing-environment: &processing-environment
 
   # false keeps the Processing stage empty and rejects EVALUATE runs.
   PROCESSING_ENABLED: "true"
-  # Trial values from docs/trend.md / docs/trend-processing.md; calibrate them by backtest.
-  # Durations are whole hours. cluster window <= max item age; trend window * (baseline windows + 1) <= cluster window.
-  PROCESSING_MAX_ITEM_AGE: "720h"
-  PROCESSING_CLUSTER_WINDOW: "168h"
-  PROCESSING_TREND_WINDOW: "6h"
-  PROCESSING_BASELINE_WINDOWS: "12"
-  # RFC 3339 start of collection coverage; earlier windows count as unobserved, never as zero.
-  # The first crawl (2026-11-03) backfilled posts published from about 2026-10-20.
-  # Per environment: the homeserver sets PROCESSING_COVERAGE_START to its own first crawl window.
-  PROCESSING_COVERAGE_START: ${PROCESSING_COVERAGE_START:-2026-10-20T00:00:00Z}
-  # HDBSCAN only; valley_carve ignores it and uses PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE below.
-  # 100 since 15/11/2026: on the labeled set (document v3 with transcripts, five seeds) it raises
-  # precision and F1 by about 0.03 at the same recall, mostly by separating bigbang from chit-chat
-  # (experiments/ground-truth/README.md, "HDBSCAN parameters"). 150 and 200 gave identical F1.
-  PROCESSING_MIN_CLUSTER_SIZE: "100"
-  PROCESSING_MIN_SAMPLES: "5"
-  PROCESSING_UMAP_NEIGHBORS: "10"
-  PROCESSING_UMAP_COMPONENTS: "5"
-  PROCESSING_SEED: "42"
-  PROCESSING_TOPIC_MATCH_THRESHOLD: "0.75"
-  # shared_items chosen by the v0.4 round 0b backtest (reports/detect-series-v4-matching); centroid is the v0.3 matcher.
-  PROCESSING_TOPIC_MATCH_MODE: shared_items
-  PROCESSING_TOPIC_MATCH_MIN_OVERLAP: "0.2"
-  # Two-sided continuation floor (ADR-0042): chosen by topic-trend-research & confirmed on bt-66k-v09-valley-carve.
-  PROCESSING_TOPIC_MATCH_MIN_TOPIC_SHARE: "0.25"
-  # v0.7 round 3 + ADR-0042: split parts join their topic when centred cosine >= 0.55 and top-term lexical cosine >= 0.30.
-  PROCESSING_TOPIC_JOIN_MIN_OVERLAP: "0.5"
-  PROCESSING_TOPIC_JOIN_MIN_COS: "0.55"
-  PROCESSING_TOPIC_JOIN_MIN_LEX_COS: "0.30"
-  # Merge guard (v0.7 T5, ADR-0026): backtests bt-66k-v07r5/r6 cut swallowed topics by ~30% at 30 posts / 0.3.
-  PROCESSING_TOPIC_GUARD_MIN_ITEMS: "30"
-  PROCESSING_TOPIC_GUARD_MIN_SHARE: "0.3"
-  # Trend rule of the merge guard (plan v0.9 3.5); 0 leaves it off until a value is chosen.
-  PROCESSING_TOPIC_GUARD_TREND_MIN_ITEMS: "0"
-  # Drop tiny unmoved remnants of guarded clusters below this size to outliers (ADR-0042).
-  PROCESSING_TOPIC_GUARD_DROP_REMNANT_BELOW: "15"
-  # Encoder profile seeded into the processing configuration (trend_contracts/embedding_profiles.json);
-  # change it later in the dashboard form. Empty leaves the worker default.
+  # full: the LLM filters, recognises and writes topics. none: no LLM call; the pipeline still completes.
+  PROCESSING_ANALYSIS_MODE: ${PROCESSING_ANALYSIS_MODE:-full}
+  # Encoder profile (packages/contracts/.../embedding_profiles.json) and how a post's parts become its text (ADR-0035).
   PROCESSING_EMBEDDING_PROFILE: "e5-large"
-  # Clustering method (ADR-0042): promoted to "valley_carve" after bt-66k-v09-valley-carve (+9.09 pts over bt-66k-v08-episode).
-  PROCESSING_CLUSTERING_METHOD: "valley_carve"
-  # valley_carve parameters (ADR-0042, ADR-0048), seeded into the processing configuration on first start and
-  # snapshotted into every run; change them later in the dashboard form. The values are those valley_carve ran with
-  # when they were hard-coded, except MIN_TOPIC_SIZE: final clusters below it become outliers (plan v0.9.7 3.5).
-  # 100 chosen for production on 06/12/2026; the 66k replay (experiments/lab/reports/min-topic-size) measured 18-50.
-  PROCESSING_VALLEY_CARVE_K: "20"
-  PROCESSING_VALLEY_CARVE_LEXICAL_WEIGHT: "0.35"
-  PROCESSING_VALLEY_CARVE_SIM_MIN: "0.35"
-  PROCESSING_VALLEY_CARVE_GRAPH_MODE: "snn"
-  PROCESSING_VALLEY_CARVE_SNN_POWER: "1.0"
-  PROCESSING_VALLEY_CARVE_BLOCK_SIZE: "512"
-  PROCESSING_VALLEY_CARVE_MIN_DF: "3"
-  PROCESSING_VALLEY_CARVE_MAX_DF: "0.35"
-  PROCESSING_VALLEY_CARVE_MAX_FEATURES: "30000"
-  PROCESSING_VALLEY_CARVE_COARSE_RES: "0.8"
-  PROCESSING_VALLEY_CARVE_COARSE_MERGE_EMB: "0.82"
-  PROCESSING_VALLEY_CARVE_COARSE_MERGE_LEX: "0.48"
-  PROCESSING_VALLEY_CARVE_COARSE_MERGE_COND: "0.01"
-  PROCESSING_VALLEY_CARVE_SUB_GAMMA_CPM: "0.02"
-  PROCESSING_VALLEY_CARVE_SUB_MIN_MICRO: "8"
-  PROCESSING_VALLEY_CARVE_SUB_MERGE_COND: "0.10"
-  PROCESSING_VALLEY_CARVE_SUB_MERGE_EMB: "0.62"
-  PROCESSING_VALLEY_CARVE_SUB_MERGE_LEX: "0.22"
-  PROCESSING_VALLEY_CARVE_MIN_SUB_SIZE: "18"
-  PROCESSING_VALLEY_CARVE_MAX_CARVE_SHARE: "0.80"
-  PROCESSING_VALLEY_CARVE_MIN_SUB_COHESION: "0.81"
-  PROCESSING_VALLEY_CARVE_MAX_COND_R: "0.070"
-  PROCESSING_VALLEY_CARVE_MAX_EMB_R: "0.88"
-  PROCESSING_VALLEY_CARVE_MAX_LEX_R: "0.48"
-  PROCESSING_VALLEY_CARVE_MIN_COARSE_KEEP: "75"
-  PROCESSING_VALLEY_CARVE_MIN_COARSE_COHESION: "0.58"
-  PROCESSING_VALLEY_CARVE_KEEP_REMAINDER_MIN_SIZE: "60"
-  PROCESSING_VALLEY_CARVE_MIN_REMAINDER_COHESION: "0.45"
-  PROCESSING_VALLEY_CARVE_MIN_TOPIC_SIZE: "100"
-  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_EMB: "0.79"
-  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_LEX: "0.25"
-  PROCESSING_VALLEY_CARVE_FRAGMENT_MIN_DUPLICATE_SHARE: "0.50"
-  # HDBSCAN-only options of plan v0.8 3.3/3.4 (ADR-0036); see experiments/lab/reports/v08-content for the measurements.
-  PROCESSING_REDUCTION: "umap"
-  PROCESSING_BURST_MODE: "off"
-  PROCESSING_BURST_ALPHA: "0.01"
-  PROCESSING_BURST_WINDOW_HOURS: "48"
-  # Per-source share cap of SELECT_DOCUMENTS (ADR-0045, plan v0.9.15): 0.35 caps news below a third of the
-  # run corpus so social platforms are not crowded out. 1 turns the cap off; change it later in the dashboard form.
-  PROCESSING_SOURCE_MAX_SHARE: "0.35"
-  # Which cleaned document parts are joined into the embedded text (trend_contracts/compose_recipes.json, ADR-0035).
   PROCESSING_COMPOSE_RECIPE: "v3"
-  # LLM scores each new keyword proposal; admins still decide (plan v0.8 3.7, ADR-0034).
+  # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: the LLM scores them first (ADR-0034).
   PROCESSING_KEYWORD_REVIEW_MODE: "LLM_ASSISTED"
-  # Query relevance gate: keyword-search results whose centered cosine to their query is below this
-  # value skip clustering. Chosen on experiments/ground-truth (T = 2026-11-05); empty disables the gate.
-  PROCESSING_QUERY_RELEVANCE_MIN: "0.21"
-  # TrendScore parameters (docs/trend.md 12.3); leave any empty to store null scores.
-  PROCESSING_SCORE_N_STAR: "10"
-  PROCESSING_SCORE_K_B: "2"
-  PROCESSING_SCORE_K_V: "2"
-  PROCESSING_SCORE_RHO: "0.5"
-  # v0.8 3.5 adds platform coverage and engagement (docs/trend.md 12.5); the five weights sum to 1.
-  PROCESSING_SCORE_W_B: "0.3"
-  PROCESSING_SCORE_W_V: "0.2"
-  PROCESSING_SCORE_W_S: "0.15"
-  PROCESSING_SCORE_W_C: "0.15"
-  PROCESSING_SCORE_W_E: "0.2"
-  PROCESSING_SCORE_K_E: "1"
-  PROCESSING_MIN_ITEMS_ENOUGH_DATA: "10"
-  PROCESSING_MIN_CHANNELS_SPREAD: "3"
-  PROCESSING_CHANGE_RATIO: "1.5"
-  PROCESSING_STABLE_OBSERVATIONS: "3"
-  PROCESSING_FALLING_WINDOWS_TO_END: "2"
-  # Lifecycle v2 + anti-greedy & wave hysteresis (ADR-0019, plan v0.9.14 Phase 1).
-  PROCESSING_LIFECYCLE_MODE: "v2"
-  PROCESSING_LIFECYCLE_DIP_RATIO: "0.67"
-  PROCESSING_LIFECYCLE_RISE_RATIO: "1.5"
-  PROCESSING_LIFECYCLE_END_FACTOR: "1.25"
-  PROCESSING_LIFECYCLE_END_PEAK_FRACTION: "0.08"
-  PROCESSING_LIFECYCLE_END_CONFIRM_RUNS: "4"
-  PROCESSING_LIFECYCLE_CANDIDATE_MAX_HOURS: "24"
-  PROCESSING_LIFECYCLE_REVIVE_DAYS: "7"
-  PROCESSING_LIFECYCLE_SHARE_EMA_ALPHA: "0.6"
-  PROCESSING_LIFECYCLE_MIN_ACTIVE_DWELL_HOURS: "12"
-  PROCESSING_LIFECYCLE_MIN_FALLING_HOURS: "24"
-  PROCESSING_LIFECYCLE_WAVE_COOLDOWN_HOURS: "24"
-  PROCESSING_LIFECYCLE_WAVE_MIN_PEAK_FRACTION: "0.35"
-  # Trend detection (v0.3 + v0.9.14 cross-platform soft gate).
-  PROCESSING_DETECTION_Z_THRESHOLD: "6"
-  PROCESSING_DETECTION_MIN_ITEMS: "10"
-  PROCESSING_DETECTION_MIN_CHANNELS: "3"
-  PROCESSING_DETECTION_BASELINE_DAYS: "3"
-  PROCESSING_DETECTION_MIN_BASELINE_TOTAL: "50"
-  PROCESSING_DETECTION_BASELINE_MODE: "share"
-  # Topics the LLM scoped GENERAL (ongoing subjects): allow, block, or raise (needs the GENERAL z threshold).
-  PROCESSING_DETECTION_GENERAL_SCOPE: "block"
-  PROCESSING_DETECTION_GENERAL_Z_THRESHOLD: "10"
-  # GENERAL analyses in a row that end an open trend under block (v0.7 round 3); 1 ends it at the first.
-  PROCESSING_DETECTION_GENERAL_END_ANALYSES: "2"
-  # Soft cross-platform gate (plan v0.9.14 Phase 2, tightened in v0.9.15): stricter thresholds for single-platform dominated topics.
-  PROCESSING_DETECTION_SINGLE_SOURCE_DOMINANCE: "0.80"
-  PROCESSING_DETECTION_SINGLE_SOURCE_MIN_CHANNELS: "6"
-  PROCESSING_DETECTION_SINGLE_SOURCE_Z_BONUS: "3.5"
-  # News syndication dampening / social resonance gate (plan v0.9.15 Phase 2, ADR-0055):
-  PROCESSING_DETECTION_NEWS_DOMINANT_SHARE: "0.70"
-  PROCESSING_DETECTION_NEWS_DOMINANT_MIN_SOCIAL_ITEMS: "3"
-  PROCESSING_DETECTION_NEWS_DOMINANT_Z_BONUS: "3.0"
 
   # Encoder: modal = GPU app packages/modal-apps/embed.py (deploy it first; MODAL_TOKEN_* come from
   # deploy/.env); local = sentence-transformers in process (not in the image). Empty disables Processing.
@@ -196,12 +59,12 @@ x-processing-environment: &processing-environment
   EMBEDDING_CHUNK_SIZE: "1024"
   EMBEDDING_MODAL_APP: "trend-embed"
 
-  # Topic analysis (ANALYZE_TOPICS): OpenAI Decisions API scores coherence and scope, the Responses API
-  # writes the Vietnamese name and summary. Empty LLM_PROVIDER makes the step skip. OPENAI_API_KEY is a
-  # secret read by the OpenAI SDK: put it in deploy/.env, never here.
+  # LLM (ADR-0056): the Decisions API filters and recognises clusters and grades topics, the Responses API writes
+  # topics. Empty LLM_PROVIDER runs the rules without an LLM. OPENAI_API_KEY is a secret read by the OpenAI SDK:
+  # put it in deploy/.env, never here.
   LLM_PROVIDER: ${LLM_PROVIDER:-openai}
   LLM_MODEL: ${LLM_MODEL:-gpt-6-luna}
-  # Optional split-provider overrides (Decisions: openai|gemini|jev; Response: openai|openai_compat).
+  # Optional split-provider overrides (Decisions: openai|openai_compat|gemini|jev; Response: openai|openai_compat).
   LLM_DECISION_PROVIDER: ${LLM_DECISION_PROVIDER:-}
   LLM_DECISION_MODEL: ${LLM_DECISION_MODEL:-}
   LLM_DECISION_BASE_URL: ${LLM_DECISION_BASE_URL:-}
@@ -214,11 +77,9 @@ x-processing-environment: &processing-environment
   LLM_SERVICE_TIER: ${LLM_SERVICE_TIER:-}
   LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-4000}
   LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
-  # Re-analyze a topic when the Jaccard similarity of its members to the analyzed run drops below this.
+  # Analyze a topic again when the Jaccard similarity of its members to the analyzed run drops below this.
   LLM_REANALYZE_JACCARD: "0.7"
-  # Flag a topic as incoherent from this P(INCOHERENT); 0.3 from experiments/llm-calibration (2026-11-16).
-  LLM_INCOHERENT_FLAG_MIN: "0.3"
-  # LLM requests in flight at once in ANALYZE_TOPICS and ANALYZE_TRENDS; results are still written in order.
+  # LLM requests in flight at once in MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS; results are still written in order.
   LLM_CONCURRENCY: ${LLM_CONCURRENCY:-4}
   # Reuse a stored answer when the analyzer identity and evidence text are identical (collection llm_analysis_cache).
   # Set "false" only to measure LLM noise between backtest series.
@@ -284,7 +145,7 @@ services:
       AUTH_OIDC_CLIENT_SECRET: ${AUTH_OIDC_CLIENT_SECRET:-}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
-      # Bearer token of non-human clients (the processor backtest CLI); at least 32 characters, empty disables it.
+      # Bearer token of non-human clients (scripts that create backtest series); at least 32 characters, empty disables it.
       SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
       BACKUP_URL: http://backup:8080
       # "Connect Google Drive" on System -> Backup (ADR-0032). Empty means the sign-in client above; its
@@ -366,9 +227,7 @@ services:
       # Modal (EMBEDDING_PROVIDER=modal): the token pair from `modal token new` / ~/.modal.toml.
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID (Modal token for the embedding and OCR apps)}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}
-      # Sent by `trend-processor backtest`, which calls the server's admin API.
-      SERVER_SERVICE_TOKEN: ${SERVER_SERVICE_TOKEN:-}
-      # ANALYZE_TOPICS / ANALYZE_TRENDS API keys; set only the keys required by active providers.
+      # API keys of MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS; set only the keys required by active providers.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_DECISION_API_KEY: ${LLM_DECISION_API_KEY:-}
       LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { reanalyzeAction, renameAction, useActions, useAnalyticsAction } from '../../data/analytics-api';
-import type { DismissReason, HideReason, ManualAction } from '../../data/contracts';
+import { reanalyzeTopicAction, renameTopicAction, useActions, useAnalyticsAction } from '../../data/analytics-api';
+import type { DismissReason, HideReason, ManualAction, Topic } from '../../data/contracts';
+import { topicName } from '../../data/topics';
 import { Button, Empty, ErrorBox, Field, Modal, Panel, QueryState } from '../../components/ui';
 import { date } from '../../lib/format';
 import { PencilLine, Sparkles } from 'lucide-react';
@@ -13,7 +14,7 @@ export const hideReasons: readonly (readonly [HideReason, string])[] = [['SPAM',
 export const dismissReasons: readonly (readonly [DismissReason, string])[] = [['FALSE_ALARM', 'False alarm'], ['NOT_AN_EVENT', 'Not an event'], ['DUPLICATE', 'Duplicate'], ['OTHER', 'Other']];
 
 const reasonNames: Record<string, string> = Object.fromEntries([...hideReasons, ...dismissReasons]);
-const actionNames: Record<string, string> = { HIDE: 'Hidden', UNHIDE: 'Unhidden', DISMISS: 'Dismissed', RESTORE: 'Restored', LABEL: 'Labelled' };
+const actionNames: Record<string, string> = { HIDE: 'Hidden', UNHIDE: 'Unhidden', DISMISS: 'Dismissed', RESTORE: 'Restored', LABEL: 'Labelled', RENAME: 'Renamed', REANALYZE: 'Reanalysis requested', REINSTATE: 'Brought back' };
 
 /**
  * Human-readable name of a manual action reason.
@@ -91,35 +92,29 @@ export function ActionHistory({ subjectId }: { subjectId: string }) {
   </Panel>;
 }
 
-/**
- * Rename and reanalyze controls for a topic or trend (v0.5 round 4).
- *
- * @param collection Topics or trends.
- * @param id Record identifier.
- * @param shown Name currently displayed.
- * @param override User-written name, if any.
- * @param requestedAt Pending reanalysis request time, if any.
- * @param renameTopic Topic renamed instead of the record; a trend is named by its topic (plan v0.9.1 3.17).
- */
-export function EditControls({ collection, id, shown, override, requestedAt, renameTopic }: { collection: 'topics' | 'trends'; id: string; shown: string; override?: string | null; requestedAt?: string | null; renameTopic?: { id: string; override?: string | null } }) {
-  const t = useT();
-  const rename = useAnalyticsAction(), reanalyze = useAnalyticsAction();
-  const [open, setOpen] = useState(false), [value, setValue] = useState('');
-  const renameCollection = renameTopic ? 'topics' : collection, renameId = renameTopic?.id ?? id;
-  const renameOverride = renameTopic ? renameTopic.override : override;
-  const noun = renameCollection === 'topics' ? 'name' : 'title';
+/** Rename button of a topic with its dialog; a trend shows the name of its topic, so its page uses the same one. @param topic Topic to rename. */
+export function RenameTopic({ topic }: { topic: Pick<Topic, 'id' | 'name' | 'name_override'> }) {
+  const t = useT(), rename = useAnalyticsAction(), [open, setOpen] = useState(false), [value, setValue] = useState('');
+  const save = (name: string | null) => rename.mutate(renameTopicAction(topic.id, name), { onSuccess: () => setOpen(false) });
   return <>
-    <Button variant="secondary" onClick={() => { setValue(renameOverride ?? shown); rename.reset(); setOpen(true); }}><PencilLine size={13}/>{t('Rename')}</Button>
-    <Button variant="secondary" disabled={Boolean(requestedAt) || reanalyze.isPending} busy={reanalyze.isPending} title={requestedAt ? t('Requested {time}; runs on the next pipeline run.', { time: date(requestedAt) }) : undefined}
-      onClick={() => reanalyze.mutate(reanalyzeAction(collection, id))}><Sparkles size={13}/>{t(requestedAt ? 'Reanalysis requested' : 'Reanalyze')}</Button>
-    <ErrorBox error={reanalyze.error}/>
-    <Modal open={open} onOpenChange={setOpen} title={renameTopic ? 'Rename this trend and its topic' : collection === 'topics' ? 'Rename this topic' : 'Rename this trend'} description={renameTopic ? 'A trend is named by its topic, so your name replaces the topic name everywhere and is kept when the LLM analyzes again. The change is kept in the history.' : collection === 'topics' ? 'Your name is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.' : 'Your title is shown everywhere instead of the generated one and is kept when the LLM analyzes again. The change is kept in the history.'}>
-      <Field label={`New ${noun}`}><input value={value} maxLength={160} onChange={e => setValue(e.target.value)}/></Field>
+    <Button variant="secondary" onClick={() => { setValue(topicName(topic)); rename.reset(); setOpen(true); }}><PencilLine size={13}/>{t('Rename')}</Button>
+    <Modal open={open} onOpenChange={setOpen} title="Rename this topic" description="Your name is shown everywhere, also on its trends, instead of the generated one. The change is kept in the history.">
+      <Field label="New name"><input value={value} maxLength={160} onChange={event => setValue(event.target.value)}/></Field>
       <ErrorBox error={rename.error}/>
       <div className="form-actions">
-        {renameOverride && <Button variant="secondary" disabled={rename.isPending} onClick={() => rename.mutate(renameAction(renameCollection, renameId, null), { onSuccess: () => setOpen(false) })}>{t(`Use the generated ${noun}`)}</Button>}
-        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => rename.mutate(renameAction(renameCollection, renameId, value), { onSuccess: () => setOpen(false) })}>{t(`Save ${noun}`)}</Button>
+        {topic.name_override && <Button variant="secondary" disabled={rename.isPending} onClick={() => save(null)}>{t('Use the generated name')}</Button>}
+        <Button busy={rename.isPending} disabled={!value.trim()} onClick={() => save(value)}>{t('Save name')}</Button>
       </div>
     </Modal>
+  </>;
+}
+
+/** Button asking the next run to write the topic again; its name, identity and domain stay locked. @param topic Topic to analyze. */
+export function ReanalyzeTopic({ topic }: { topic: Pick<Topic, 'id' | 'reanalyze_requested_at'> }) {
+  const t = useT(), reanalyze = useAnalyticsAction(), requestedAt = topic.reanalyze_requested_at;
+  return <>
+    <Button variant="secondary" disabled={Boolean(requestedAt)} busy={reanalyze.isPending} title={requestedAt ? t('Requested {time}; runs on the next pipeline run.', { time: date(requestedAt) }) : undefined}
+      onClick={() => reanalyze.mutate(reanalyzeTopicAction(topic.id))}><Sparkles size={13}/>{t(requestedAt ? 'Reanalysis requested' : 'Reanalyze')}</Button>
+    <ErrorBox error={reanalyze.error}/>
   </>;
 }

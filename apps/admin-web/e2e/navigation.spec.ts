@@ -4,21 +4,15 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('thesis.dashboard.mode', 'demo'));
 });
 
-test('opens scraper cards and keeps their latest-run links independent', async ({ page }) => {
+test('opens a scraper and its latest run from the scraper table', async ({ page }) => {
   await page.goto('/admin/scrapers');
-  const card = page.locator('.scraper-card').first();
-  await expect(card.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
-  const title = card.locator('a.record-title');
+  const row = page.locator('table').first().locator('tbody tr').first(), title = row.locator('a.record-title');
   await expect(title).toHaveAttribute('href', '/admin/scrapers/threads');
   await title.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
   await page.goBack();
-  await card.locator('.tile-figure').click();
-  await expect(page).toHaveURL(/\/admin\/scrapers\/threads$/);
-  await page.goto('/admin/scrapers');
-  const run = page.locator('.scraper-card').first().locator('a[href^="/admin/scrapers/runs/"]');
-  const href = await run.getAttribute('href');
+  const run = row.locator('a[href^="/admin/scrapers/runs/"]'), href = await run.getAttribute('href');
   await run.click();
   await expect(page).toHaveURL(new RegExp(`${href}$`));
 });
@@ -71,11 +65,13 @@ test('opens evidence cards while preserving the item list related-topic link', a
   await expect(page).toHaveURL(new RegExp(`${itemHref}$`));
 });
 
-test('opens seed and keyword editors from rows without activating them through toggle buttons', async ({ page }) => {
+test('opens seed and keyword editors from their Edit button only', async ({ page }) => {
   for (const section of ['seeds', 'keywords']) {
     await page.goto(`/admin/scrapers/threads?section=${section}`);
-    const row = page.locator('.record-row').first();
-    await row.locator('td').nth(1).click();
+    const row = page.locator('tbody tr').first();
+    await row.locator('td').nth(2).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await row.getByRole('button', { name: /^Edit / }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     const toggle = row.getByRole('button', { name: /^(Enable|Disable) / });
@@ -93,7 +89,7 @@ test('opens the overview spotlight and Processor summary cards', async ({ page }
   const spotlight = page.locator('.spotlight');
   await expect(spotlight.locator('a')).toHaveCount(1);
   const trendHref = await spotlight.locator('a').getAttribute('href');
-  await spotlight.locator(':scope > div > p').click();
+  await spotlight.locator('a').click();
   await expect(page).toHaveURL(new RegExp(`${trendHref}$`));
   await page.goto('/admin');
   // Overview (plan v0.6 round 3): the Processor cell of the health strip opens the latest run, by keyboard too.

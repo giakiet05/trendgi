@@ -252,23 +252,20 @@ func encodeAdminTopicsCSV(rows []AdminTopicRow) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"id", "short_id", "name", "domain", "category", "placement", "pinned", "rank",
-		"trend_status", "wave", "risk", "items", "news", "youtube", "tiktok", "facebook", "threads",
+		"id", "short_id", "name", "domain", "placement", "pinned", "rank",
+		"trend_status", "trend_number", "risk", "items_24h", "news", "youtube", "tiktok", "facebook", "threads",
 		"last_seen_at", "development", "summary",
 	}
 	if err := w.Write(header); err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		trendStatus, wave, risk := "", "", ""
+		trendStatus, number, risk := "", "", ""
 		if r.Trend != nil {
 			trendStatus = r.Trend.Status
-			wave = strconv.FormatInt(r.Trend.Wave, 10)
+			number = strconv.Itoa(r.Trend.Number)
 		}
 		if r.OpenTrend != nil {
-			if trendStatus == "" {
-				trendStatus = r.OpenTrend.Status
-			}
 			risk = derefStr(r.OpenTrend.Risk)
 		}
 		rank := ""
@@ -284,12 +281,11 @@ func encodeAdminTopicsCSV(rows []AdminTopicRow) ([]byte, error) {
 			r.ShortID,
 			r.Name,
 			derefStr(r.Domain),
-			r.Category,
 			string(r.Decision.Placement),
 			pinned,
 			rank,
 			trendStatus,
-			wave,
+			number,
 			risk,
 			strconv.FormatInt(r.Items, 10),
 			strconv.FormatInt(r.Sources["news"], 10),
@@ -318,7 +314,7 @@ func encodePublicCardsCSV(entries []PublicTopicCard) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"rank", "short_id", "name", "domain", "status", "wave", "sentiment", "risk", "score",
+		"rank", "short_id", "name", "domain", "status", "trend_number", "ended_at", "sentiment", "risk",
 		"items_24h", "total_posts", "interactions", "views",
 		"news", "youtube", "tiktok", "facebook", "threads",
 		"last_seen_at", "development", "summary",
@@ -331,10 +327,10 @@ func encodePublicCardsCSV(entries []PublicTopicCard) ([]byte, error) {
 		if e.Rank != nil {
 			rank = strconv.Itoa(*e.Rank)
 		}
-		status, wave := "ENDED", ""
+		status, number := "ENDED", ""
 		if e.Trend != nil {
 			status = e.Trend.Status
-			wave = strconv.FormatInt(e.Trend.Wave, 10)
+			number = strconv.Itoa(e.Trend.Number)
 		}
 		interactions, views := "", ""
 		if e.Engagement != nil && e.Engagement.PostsWithMetrics > 0 {
@@ -347,10 +343,10 @@ func encodePublicCardsCSV(entries []PublicTopicCard) ([]byte, error) {
 			e.Name,
 			derefStr(e.Domain),
 			status,
-			wave,
+			number,
+			derefStr(e.EndedAt),
 			derefStr(e.Sentiment),
 			derefStr(e.Risk),
-			formatFloatPtr(e.Score, 1),
 			formatInt64Ptr(e.Items24h),
 			strconv.FormatInt(e.Items, 10),
 			interactions,
@@ -384,15 +380,15 @@ func encodePublicTopicCSV(topic PublicTopic) ([]byte, error) {
 	if err := w.Write([]string{"section", "time_or_key", "status_or_source", "value_or_title", "detail_or_url"}); err != nil {
 		return nil, err
 	}
-	trendStatus, wave := "", ""
+	trendStatus, number := "ENDED", ""
 	if topic.Trend != nil {
 		trendStatus = topic.Trend.Status
-		wave = strconv.FormatInt(topic.Trend.Wave, 10)
+		number = strconv.Itoa(topic.Trend.Number)
 	}
 	overview := [][]string{
 		{"overview", "name", trendStatus, topic.Name, derefStr(topic.Development)},
 		{"overview", "summary", derefStr(topic.Domain), derefStr(topic.Summary), ""},
-		{"overview", "metrics", derefStr(topic.Sentiment), fmt.Sprintf("items=%d, items_24h=%s, score=%s, risk=%s, wave=%s", topic.Items, formatInt64Ptr(topic.Items24h), formatFloatPtr(topic.Score, 1), derefStr(topic.Risk), wave), topic.LastSeenAt},
+		{"overview", "metrics", derefStr(topic.Sentiment), fmt.Sprintf("items=%d, items_24h=%s, risk=%s, trend_number=%s", topic.Items, formatInt64Ptr(topic.Items24h), derefStr(topic.Risk), number), topic.LastSeenAt},
 		{"overview", "sources", "", fmt.Sprintf("news=%d, youtube=%d, tiktok=%d, facebook=%d, threads=%d", topic.Sources["news"], topic.Sources["youtube"], topic.Sources["tiktok"], topic.Sources["facebook"], topic.Sources["threads"]), ""},
 	}
 	if topic.Engagement != nil && topic.Engagement.PostsWithMetrics > 0 {
@@ -401,17 +397,6 @@ func encodePublicTopicCSV(topic PublicTopic) ([]byte, error) {
 			fmt.Sprintf("interactions=%s, views=%s, posts_with_metrics=%d/%d", formatInt64Ptr(topic.Engagement.InteractionsTotal), formatInt64Ptr(topic.Engagement.ViewsTotal), topic.Engagement.PostsWithMetrics, topic.Engagement.PostsTotal),
 			"",
 		})
-	}
-	if topic.SentimentBreakdown != nil {
-		sb := topic.SentimentBreakdown
-		overview = append(overview, []string{
-			"overview", "sentiment_breakdown", derefStr(topic.Sentiment),
-			fmt.Sprintf("positive=%.1f%%, neutral=%.1f%%, negative=%.1f%%", sb.Positive*100, sb.Neutral*100, sb.Negative*100),
-			"",
-		})
-	}
-	if len(topic.Keywords) > 0 {
-		overview = append(overview, []string{"overview", "keywords", "", strings.Join(topic.Keywords, ", "), ""})
 	}
 	if len(topic.Entities) > 0 {
 		overview = append(overview, []string{"overview", "entities", "", strings.Join(topic.Entities, ", "), ""})
@@ -452,17 +437,7 @@ func encodePublicTopicCSV(topic PublicTopic) ([]byte, error) {
 		}
 	}
 	for _, pt := range topic.Lifecycle {
-		share := ""
-		if pt.SmoothedShare24h != nil {
-			share = fmt.Sprintf("%.4f", *pt.SmoothedShare24h)
-		} else if pt.Share24h != nil {
-			share = fmt.Sprintf("%.4f", *pt.Share24h)
-		}
-		raw := ""
-		if pt.Share24h != nil {
-			raw = fmt.Sprintf("raw=%.4f", *pt.Share24h)
-		}
-		if err := w.Write([]string{"lifecycle", pt.At, pt.Status, share, raw}); err != nil {
+		if err := w.Write([]string{"lifecycle", pt.At, pt.Status, strconv.FormatInt(pt.Posts, 10), "posts in the last 24 hours"}); err != nil {
 			return nil, err
 		}
 	}
@@ -489,35 +464,23 @@ func encodePublicTopicCSV(topic PublicTopic) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// encodePublicTopicMarkdown renders one public trend into a clean, portable Markdown report.
+// encodePublicTopicMarkdown renders one public topic into a clean, portable Markdown report.
 func encodePublicTopicMarkdown(topic PublicTopic) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", topic.Name)
-	status := "ENDED"
-	wave := int64(1)
 	if topic.Trend != nil {
-		status = topic.Trend.Status
-		if topic.Trend.Wave > 1 {
-			wave = topic.Trend.Wave
-		}
+		fmt.Fprintf(&b, "- **Trạng thái**: `%s` (lần nóng thứ %d)\n", topic.Trend.Status, topic.Trend.Number)
+	} else {
+		fmt.Fprintf(&b, "- **Trạng thái**: `ENDED` (kết thúc %s)\n", derefStr(topic.EndedAt))
 	}
-	fmt.Fprintf(&b, "- **Trạng thái**: `%s` (Đợt %d)\n", status, wave)
 	if topic.Domain != nil && *topic.Domain != "" {
 		fmt.Fprintf(&b, "- **Lĩnh vực**: `%s`\n", *topic.Domain)
 	}
 	if topic.Sentiment != nil && *topic.Sentiment != "" {
-		if topic.SentimentBreakdown != nil {
-			sb := topic.SentimentBreakdown
-			fmt.Fprintf(&b, "- **Sắc thái**: `%s` (Tích cực %.0f%% · Trung lập %.0f%% · Tiêu cực %.0f%%)\n", *topic.Sentiment, sb.Positive*100, sb.Neutral*100, sb.Negative*100)
-		} else {
-			fmt.Fprintf(&b, "- **Sắc thái**: `%s`\n", *topic.Sentiment)
-		}
+		fmt.Fprintf(&b, "- **Sắc thái**: `%s`\n", *topic.Sentiment)
 	}
 	if topic.Risk != nil && *topic.Risk != "" {
 		fmt.Fprintf(&b, "- **Mức độ rủi ro**: `%s`\n", *topic.Risk)
-	}
-	if topic.Score != nil {
-		fmt.Fprintf(&b, "- **Điểm xu hướng**: %.1f/100\n", *topic.Score)
 	}
 	fmt.Fprintf(&b, "- **Bài viết**: %d tổng", topic.Items)
 	if topic.Items24h != nil {
@@ -549,15 +512,8 @@ func encodePublicTopicMarkdown(topic PublicTopic) []byte {
 	}
 	b.WriteString("\n")
 
-	if len(topic.Keywords) > 0 || len(topic.Entities) > 0 {
-		b.WriteString("## Từ khóa & Thực thể\n\n")
-		if len(topic.Keywords) > 0 {
-			fmt.Fprintf(&b, "- **Từ khóa**: %s\n", strings.Join(topic.Keywords, ", "))
-		}
-		if len(topic.Entities) > 0 {
-			fmt.Fprintf(&b, "- **Thực thể**: %s\n", strings.Join(topic.Entities, ", "))
-		}
-		b.WriteString("\n")
+	if len(topic.Entities) > 0 {
+		fmt.Fprintf(&b, "## Thực thể\n\n%s\n\n", strings.Join(topic.Entities, ", "))
 	}
 
 	if len(topic.StoryEvents) > 0 {
@@ -625,17 +581,9 @@ func encodePublicTopicMarkdown(topic PublicTopic) []byte {
 
 	if len(topic.Lifecycle) > 0 {
 		b.WriteString("## Dữ liệu vòng đời\n\n")
-		b.WriteString("| Thời điểm | Trạng thái | Tỷ trọng mượt 24h | Tỷ trọng gốc 24h |\n|---|---|---:|---:|\n")
+		b.WriteString("| Thời điểm | Trạng thái | Số bài trong 24 giờ |\n|---|---|---:|\n")
 		for _, pt := range topic.Lifecycle {
-			sm := "—"
-			if pt.SmoothedShare24h != nil {
-				sm = fmt.Sprintf("%.2f%%", *pt.SmoothedShare24h*100)
-			}
-			raw := "—"
-			if pt.Share24h != nil {
-				raw = fmt.Sprintf("%.2f%%", *pt.Share24h*100)
-			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", pt.At, pt.Status, sm, raw)
+			fmt.Fprintf(&b, "| %s | %s | %d |\n", pt.At, pt.Status, pt.Posts)
 		}
 		b.WriteString("\n")
 	}
@@ -656,11 +604,4 @@ func formatInt64Ptr(v *int64) string {
 		return ""
 	}
 	return strconv.FormatInt(*v, 10)
-}
-
-func formatFloatPtr(v *float64, prec int) string {
-	if v == nil {
-		return ""
-	}
-	return strconv.FormatFloat(*v, 'f', prec, 64)
 }

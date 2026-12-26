@@ -66,27 +66,3 @@ func TestEngagementSummaryMapsStoredFieldsAndResolvesTopItems(t *testing.T) {
 		t.Fatalf("engagement = %v (present %v), want null", value, ok)
 	}
 }
-
-// TestTrendScoreWeightsDecodeFromBSON verifies that TrendScore weights written by EVALUATE_TRENDS
-// decode onto both storedTrend.LatestScore and storedTrendObservation.
-func TestTrendScoreWeightsDecodeFromBSON(t *testing.T) {
-	raw, err := bson.Marshal(bson.M{
-		"latest_score": bson.M{
-			"score": 68.5, "burst": 0.8, "velocity": 0.7, "spread": 0.5, "coverage": 0.4, "engagement": 0.9,
-			"weights": bson.M{"burst": 0.3, "velocity": 0.2, "spread": 0.15, "coverage": 0.15, "engagement": 0.2},
-		},
-	})
-	if err != nil {
-		t.Fatalf("marshal stored trend: %v", err)
-	}
-	var trend storedTrend
-	if err := bson.Unmarshal(raw, &trend); err != nil {
-		t.Fatalf("unmarshal stored trend: %v", err)
-	}
-	if trend.LatestScore == nil || trend.LatestScore.Weights == nil {
-		t.Fatalf("latest_score.weights = nil, want populated weights")
-	}
-	if trend.LatestScore.Weights.Engagement == nil || *trend.LatestScore.Weights.Engagement != 0.2 {
-		t.Fatalf("weights.engagement = %v, want 0.2", trend.LatestScore.Weights.Engagement)
-	}
-}

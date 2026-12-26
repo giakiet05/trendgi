@@ -1,0 +1,116 @@
+# Isolated stack for the pipeline overhaul measurements: its MongoDB user can only touch the `trend_overhaul` database
+# of the local `deploy-mongodb-1` container, no scraper runs and nothing reads Kafka.
+#
+#   docker compose -p overhaul -f experiments/pipeline-overhaul/compose.yaml --env-file ~/.config/trendgi/overhaul.env up -d --build
+#
+# OVERHAUL_LLM_* choose the models of the next runs; an empty OVERHAUL_LLM_PROVIDER turns the LLM off.
+x-llm: &llm
+  PROCESSING_ENABLED: "true"
+  PROCESSING_ANALYSIS_MODE: full
+  PROCESSING_EMBEDDING_PROFILE: e5-large
+  PROCESSING_COMPOSE_RECIPE: v3
+  PROCESSING_KEYWORD_REVIEW_MODE: MANUAL
+  EMBEDDING_PROVIDER: modal
+  EMBEDDING_BATCH_SIZE: "32"
+  EMBEDDING_CHUNK_SIZE: "1024"
+  EMBEDDING_MODAL_APP: trend-embed
+  LLM_PROVIDER: ${OVERHAUL_LLM_PROVIDER-}
+  LLM_MODEL: gpt-6-luna
+  LLM_DECISION_PROVIDER: ${OVERHAUL_LLM_BACKEND:-openai}
+  LLM_DECISION_MODEL: ${OVERHAUL_LLM_MODEL:-gpt-6-luna}
+  LLM_DECISION_BASE_URL: ${OVERHAUL_LLM_BASE_URL-}
+  LLM_RESPONSE_PROVIDER: ${OVERHAUL_LLM_BACKEND:-openai}
+  LLM_RESPONSE_MODEL: ${OVERHAUL_LLM_MODEL:-gpt-6-luna}
+  LLM_RESPONSE_BASE_URL: ${OVERHAUL_LLM_BASE_URL-}
+  LLM_REASONING_EFFORT: low
+  LLM_SERVICE_TIER: ${OVERHAUL_LLM_SERVICE_TIER-}
+  LLM_MAX_OUTPUT_TOKENS: "4000"
+  LLM_TIMEOUT_SECONDS: "180"
+  LLM_REANALYZE_JACCARD: "0.7"
+  LLM_CONCURRENCY: ${OVERHAUL_LLM_CONCURRENCY:-8}
+  LLM_CACHE: "true"
+  OCR_PROVIDER: ""
+  OCR_MODEL: unused
+  OCR_MODAL_APP: trend-ocr
+  OCR_CHUNK_SIZE: "16"
+
+services:
+  bootstrap:
+    image: overhaul-server
+    build: {context: ../../apps/server}
+    restart: "no"
+    entrypoint: ["/app/bootstrap"]
+    environment: &server
+      <<: *llm
+      APP_ENV: production
+      APP_MODE: dev
+      BACKTEST_ENABLED: "true"
+      APP_VERSION: overhaul
+      MONGODB_URI: ${OVERHAUL_MONGODB_URI:?}
+      MONGODB_DATABASE: trend_overhaul
+      MIGRATE_TOPIC_MODEL: ${MIGRATE_TOPIC_MODEL-}
+      API_CACHE_REDIS_URL: redis://cache:6379/0
+      PROCESSOR_URL: http://processor:8000
+      AUTH_MODE: "off"
+      SCRAPER_THREADS_URL: http://threads-scraper:8000
+      SCRAPER_TIKTOK_URL: http://tiktok-scraper:8000
+      SCRAPER_YOUTUBE_URL: http://youtube-scraper:8000
+      SCRAPER_NEWS_URL: http://news-scraper:8000
+      SCRAPER_FACEBOOK_URL: http://facebook-scraper:8000
+    networks: [stack, mongo]
+
+  cache:
+    image: redis:8-alpine
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+    networks: [stack]
+
+  server:
+    image: overhaul-server
+    restart: unless-stopped
+    environment: {<<: *server, MIGRATE_TOPIC_MODEL: ""}
+    depends_on: {bootstrap: {condition: service_completed_successfully}}
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [stack, mongo]
+
+  processor:
+    image: overhaul-processor
+    build: {context: ../.., dockerfile: apps/processor/Dockerfile}
+    restart: unless-stopped
+    # Only MODAL_TOKEN_* and OPENAI_API_KEY are used from this file; everything else is set below.
+    env_file: [{path: "${OVERHAUL_SECRETS_FILE:?}"}]
+    environment:
+      <<: *llm
+      PROCESSOR_MONGODB_URI: ${OVERHAUL_MONGODB_URI:?}
+      PROCESSOR_MONGODB_DATABASE: trend_overhaul
+      KAFKA_BOOTSTRAP_SERVERS: not-used:9092
+      SPARK_MASTER: ${OVERHAUL_SPARK_MASTER:-local[4]}
+      PROCESSOR_SPARK_CONF: ""
+      PROCESSOR_LOG_LEVEL: INFO
+      # Series over the same history cluster the same documents; see remember_clusters.py for series run before this switch.
+      PROCESSOR_CLUSTER_CACHE: "true"
+      LLM_DECISION_API_KEY: ${OVERHAUL_LLM_API_KEY-}
+      LLM_RESPONSE_API_KEY: ${OVERHAUL_LLM_API_KEY-}
+    mem_limit: 6g
+    stop_grace_period: 90s
+    networks: [stack, mongo]
+
+  admin-web:
+    image: overhaul-admin-web
+    build: {context: ../.., dockerfile: apps/admin-web/Dockerfile}
+    restart: unless-stopped
+    environment: {APP_DATA_MODE: hybrid, APP_VERSION: overhaul, API_UPSTREAM: "http://server:8080", PUBLIC_SITE_URL: "http://localhost:4322"}
+    ports: ["127.0.0.1:3091:3000"]
+    networks: [stack]
+
+  user-web:
+    image: overhaul-user-web
+    build: {context: ../.., dockerfile: apps/user-web/Dockerfile}
+    restart: unless-stopped
+    environment: {API_URL: "http://server:8080/api/public/v1", SITE_URL: "http://localhost:4322", APP_MODE: dev, APP_VERSION: overhaul, DOMAINS_ENABLED: "true"}
+    ports: ["127.0.0.1:4322:4321"]
+    networks: [stack]
+
+networks:
+  stack: {}
+  mongo: {external: true, name: deploy_infra}

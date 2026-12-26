@@ -1,60 +1,46 @@
 ---
 title: "Clustering"
-description: "Why the old clustering method was dropped, how the new valley_carve method works, and the real ECCO case."
+description: "How posts about one story are grouped with HDBSCAN on mean-centred vectors, and why only big stories are targeted."
 ---
 
 import Figure from '../../../../components/Figure.astro';
 
-Up to v0.8, the old clustering method tended to **swallow small events**: the ECCO story was mixed into one huge "Economy, labour" cluster, so its trend opened late and muddled. Since v0.9 the system uses a new method (called *valley_carve* in code), which keeps ECCO as its own cluster.
+Clustering answers: **which posts are about the same story?** The system does not know how many stories there are, so it uses an algorithm that finds dense regions of posts by itself, called **HDBSCAN**.
 
-## Why change the clustering method?
+## Three steps
 
-<Figure name="why-checks" />
+| Step | What it does | Why |
+|---|---|---|
+| 1. Subtract the mean | Subtracts the window's mean vector from every vector | All Vietnamese posts look alike; without the common part, the differences show |
+| 2. Reduce dimensions | UMAP turns 1024 numbers into 5 | In few dimensions, dense and sparse regions separate more clearly |
+| 3. HDBSCAN | Finds dense regions with **at least 100 posts** | Posts in sparse regions are **outliers** and are not forced into a cluster |
 
-### Running both methods on the same posts
-
-<Figure name="duo" />
-
-### What compression loses, and the old method's only knob
-
-<Figure name="purity-mcs" />
-
-### The new method works in 4 layers, each with one job
-
-<Figure name="four-layers" />
-
-### Results: the new method wins on every metric
-
-<Figure name="results" />
-
-### A real case: the ECCO story run by run
-
-<Figure name="ecco-timeline" />
-
-<Figure name="why-tech" />
-
-## How does the new clustering work?
-
-The idea fits in three sentences. **One:** link each post to the posts most similar to it, forming a network. **Two:** split the network into big regions wherever links are dense. **Three:** inside each big region, find small events with a clear boundary and carve them out as their own clusters. Click "Next step" to see each step.
-
-<Figure name="stages" />
-
-## Three ideas for a deeper look
-
-### Why subtract the mean before comparing?
+### Why subtract the mean?
 
 <Figure name="centered-cosine" />
 
-### How is similarity between two posts computed?
+## Why 100 posts?
 
-<Figure name="similarity-snn" />
+TrendGi targets **big stories many people talk about**. A low threshold creates hundreds of small clusters: adverts, small talk, fragments of one big story. Requiring 100 posts in 7 days drops them from the start.
 
-### How do you know a group has a clear boundary?
+The price: a small event with a few dozen posts gets no cluster and no trend. That is a deliberate choice.
 
-<Figure name="conductance" />
+All these numbers can be changed in the [processing configuration](/en/reference/processing-config/).
 
-### How finely should it split?
+## What about posts outside every cluster?
 
-<Figure name="gamma" />
+Outliers are not thrown away. In [topic matching](/en/concepts/topic-matching/), a loose post that is very close to an existing topic is still counted for it.
 
-<Figure name="clustering-tech" />
+## Is every cluster good?
+
+No. Most clusters are a **field** ("football", "gold prices") or a mixture, not **one story**. The next step lets the LLM drop those before they become topics.
+
+## Earlier methods
+
+| Period | Method | Why it was replaced |
+|---|---|---|
+| Up to v0.8 | UMAP + HDBSCAN without subtracting the mean | Vectors were too alike, so clusters were mixed |
+| v0.9 | `valley_carve`: a two-scale graph that carved out small events | Good at small events, but complex and prone to fragments; the goal moved to big stories |
+| Now | Subtract the mean, UMAP, HDBSCAN with at least 100 posts | In use ([ADR-0056](/en/reference/adr/)) |
+
+Measurements are in [Measuring quality](/en/concepts/evaluation/).

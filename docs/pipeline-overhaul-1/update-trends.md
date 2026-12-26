@@ -1,8 +1,8 @@
 # Theo dõi và kết thúc trend
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
 
-**Tóm tắt.** Trend nguội xuống **dưới 20 bài trong 24 giờ ở 8 run liền** (2 ngày) thì kết thúc. Chưa nguội thì chỉ có hai nhãn: đang tăng hoặc đang giảm. Đường số bài thuộc về topic nên không đứt khi trend kết thúc.
+**Tóm tắt.** Trend nguội xuống **dưới 20 bài trong 24 giờ ở 8 run liền** (2 ngày) thì kết thúc. Trend mới mở mang nhãn **mới nổi** trong 4 run đầu (1 ngày), sau đó là đang tăng hoặc đang giảm. Đường số bài thuộc về topic nên không đứt khi trend kết thúc.
 
 ## 1. Đang chạy thế nào
 
@@ -19,9 +19,10 @@
 ![Vòng đời trend mới](images/trend-lifecycle-proposed.png)
 
 1. Xét trend đã mở từ trước run này. Đếm bài 24 giờ gần nhất và 24 giờ liền trước, theo **giờ đăng bài**, tính lùi từ mốc thời gian của run. Cao hơn đỉnh cũ thì ghi đỉnh mới, chỉ để hiển thị.
-2. Người dùng ẩn topic thì kết thúc trend.
+2. Người dùng ẩn topic, hoặc [bước review](review-topics.md) gỡ topic, thì kết thúc trend.
 3. Dưới 20 bài ở 8 run liền thì kết thúc. Lên lại từ 20 trong lúc đó thì đếm lại từ đầu, vẫn là trend cũ.
-4. Còn lại: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ.
+4. Trend chưa đủ 4 run thì là **mới nổi**. Đây là trend thật, đã qua đủ luật mở; nhãn chỉ nói là chưa đủ dữ liệu để bàn chiều hướng.
+5. Còn lại: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ. Riêng 0 bài mà không có nguồn nào sập thì luôn là đang giảm.
 
 Trend đã kết thúc không mở lại. Topic nóng lại thì mở trend mới; bùng lại khi chưa nguội thì vẫn là trend cũ.
 
@@ -35,7 +36,7 @@ Vẽ theo topic, liên tục theo thời gian như biểu đồ chứng khoán. 
 
 ### Khi nào trend đóng
 
-Mỗi run cách nhau 6 giờ. Chỉ có một luật: dưới 20 bài ở 8 run liền thì đóng, không có cơ chế chờ nào khác. Vì đếm theo 24 giờ, một chuyện 60 bài mỗi ngày mà dừng hẳn mất khoảng 2,5 ngày mới đóng.
+Mỗi run cách nhau 6 giờ. Chỉ có một luật cho chuyện nguội: dưới 20 bài ở 8 run liền thì đóng, không có cơ chế chờ nào khác. Khi hai topic được gộp và cả hai đang có trend mở, trend mở muộn hơn cũng đóng. Vì đếm theo 24 giờ, một chuyện 60 bài mỗi ngày mà dừng hẳn mất khoảng 2,5 ngày mới đóng.
 
 **Hiển thị.** Trend đã đóng mang trạng thái `ENDED` và người dùng vẫn xem được. Đóng chưa quá 3 ngày thì giao diện ghi "Vừa kết thúc", lâu hơn thì ghi "Đã kết thúc". Nhãn này tính từ ngày đóng khi hiển thị, không phải trạng thái lưu riêng.
 

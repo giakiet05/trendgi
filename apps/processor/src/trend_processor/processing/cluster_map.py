@@ -94,9 +94,9 @@ def sample_indices(labels: list[int], seed: int, max_points: int = 2500) -> np.n
 
 
 def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings: np.ndarray, labels: list[int],
-                      clusters: list[dict], *, method: str, seed: int, stages: dict | None = None,
+                      clusters: list[dict], *, seed: int,
                       max_points: int = 2500, projection: str = "umap_2d") -> dict:
-    """Project a run sample and preserve lineage by document position through merges and renumbering.
+    """Project a run sample to two dimensions with the final cluster of every point.
 
     Args:
         run_id: Owning run identifier.
@@ -104,9 +104,7 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
         embeddings: Finite matrix in document order.
         labels: Final stored labels.
         clusters: Stored cluster metadata, without binary centroids in the output.
-        method: Clustering method used by the run.
         seed: Reproducible sampling and projection seed.
-        stages: Optional per-document coarse_labels and carved arrays.
         max_points: Hard sample cap.
         projection: Preferred default layout; both layouts are saved when possible. UMAP failures use PCA.
 
@@ -122,12 +120,6 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
         raise ValueError("documents, labels and embeddings must align")
     if projection not in {"pca_2d", "umap_2d"} or not np.isfinite(embeddings).all():
         raise ValueError("invalid projection or nonfinite embeddings")
-    stages = stages or {}
-    if ("coarse_labels" in stages) != ("carved" in stages):
-        raise ValueError("coarse labels and carved flags must be supplied together")
-    for key in ("coarse_labels", "carved"):
-        if key in stages and len(stages[key]) != len(documents):
-            raise ValueError("stage metadata must align with documents")
     indices = sample_indices(labels, seed, max_points)
     vectors = embeddings[indices]
     layouts = project_coordinates(vectors, seed, run_id=run_id)
@@ -141,8 +133,6 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
                  "source": document.source, "preview": document.text[:120],
                  "positions": {name: {"x": round(float(coords[position, 0]), 4),
                                       "y": round(float(coords[position, 1]), 4)} for name, coords in layouts.items()}}
-        if "coarse_labels" in stages:
-            point.update(coarse_label=int(stages["coarse_labels"][index]), carved=bool(stages["carved"][index]))
         points.append(point)
     summaries = []
     cluster_rows = list(clusters)
@@ -152,32 +142,16 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
         for index in outlier_indices:
             source = documents[index].source
             sources[source] = sources.get(source, 0) + 1
-        cluster_rows.append({"label": -1, "size": len(outlier_indices), "keywords": [], "sources": sources})
+        cluster_rows.append({"label": -1, "size": len(outlier_indices), "sources": sources})
     for cluster in cluster_rows:
         label = int(cluster["label"])
-        members = np.flatnonzero(np.asarray(labels) == label)
-        summary = {key: cluster[key] for key in ("label", "size", "keywords", "sources") if key in cluster}
+        summary = {key: cluster[key] for key in ("label", "size", "sources", "representative_document_ids") if key in cluster}
         summary["sampled_size"] = sum(p["label"] == label for p in points)
-        if "coarse_labels" in stages:
-            origins = sorted({int(stages["coarse_labels"][i]) for i in members})
-            summary.update(coarse_labels=origins, coarse_label=origins[0] if len(origins) == 1 else None,
-                           carved=any(bool(stages["carved"][i]) for i in members))
         summaries.append(summary)
-    macros = []
-    if "coarse_labels" in stages:
-        for label in sorted(set(map(int, stages["coarse_labels"]))):
-            sources: dict[str, int] = {}
-            members = np.flatnonzero(np.asarray(stages["coarse_labels"]) == label)
-            for i in members:
-                source = documents[i].source
-                sources[source] = sources.get(source, 0) + 1
-            macros.append({"label": label, "size": len(members), "sources": sources,
-                           "sampled_size": sum(p.get("coarse_label") == label for p in points)})
-    return {"_id": run_id, "run_id": run_id, "clustering_method": method, "projection": actual_projection,
+    return {"_id": run_id, "run_id": run_id, "projection": actual_projection,
             "projections": list(layouts),
             "total_documents": len(documents), "sampled_documents": len(points), "max_points": max_points,
-            "lineage_available": "coarse_labels" in stages, "created_at": datetime.now(timezone.utc),
-            "clusters": summaries, "macro_clusters": macros, "points": points}
+            "created_at": datetime.now(timezone.utc), "clusters": summaries, "points": points}
 
 
 def persist_cluster_map(db: Database, run_id: str, documents: list[EligibleDocument], embeddings: np.ndarray, labels: list[int],

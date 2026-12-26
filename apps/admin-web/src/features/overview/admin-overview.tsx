@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CircleAlert, TriangleAlert } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
-import { fetchAnalytics } from '../../data/analytics-api';
+import { fetchAnalyticsList, fetchInsights } from '../../data/analytics-queries';
 import { scheduleApi, describeSchedule } from '../../data/schedule-api';
 import { fetchOverview, localDay, type DayPosts, type Overview, type OverviewRun } from '../../data/overview-api';
 import { useNow } from '../../data/live-events';
@@ -13,15 +13,12 @@ import { Badge, PageHeading, Panel, QueryState, SourceBadge, Time, toneOf, type 
 import { palette } from '../../components/charts';
 import { ScraperCards, sourceHealth } from '../scrapers/tiles';
 import { stepLabel } from '../pipeline/pages';
-import { countTopicsByLifecycle, inactiveTopicsLabel } from '../topics/pages';
-import { compareTrendsTiered, trendActivity } from '../trends/pages';
 import { explainCode } from '../runs/error-codes';
 import { useSummaries } from '../scrapers/hooks';
 import { date, elapsed, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 const HOUR = 3_600_000;
-const OPEN_TRENDS = ['CANDIDATE', 'RISING', 'STABLE', 'FALLING'] as const;
 
 /** One headline figure. */
 function Kpi({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
@@ -40,22 +37,17 @@ function Delta({ now, before }: { now: number; before: number }) {
 /** Headline numbers: collection, documents, active topics and open trends, and the Kafka backlog. */
 function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeline?: PipelineSummary; schedule?: IngestSchedule }) {
   const { mode } = usePreferences(), t = useT();
-  const live = useQuery({ queryKey: ['analytics', 'snapshot', null], queryFn: ({ signal }) => fetchAnalytics(signal, null), enabled: mode === 'hybrid' });
-  const version = pipeline ? currentVersion(pipeline) : null;
-  const documents = pipeline?.documents.find(entry => entry.version === version);
-  const trends = live.data?.trends ?? [];
-  const topicCounts = live.data ? countTopicsByLifecycle(live.data.topics) : null;
-  const open = OPEN_TRENDS.map(status => [status, trends.filter(trend => trend.status === status).length] as const).filter(([, count]) => count > 0);
-  const topTrend = trends.filter(trend => (OPEN_TRENDS as readonly string[]).includes(trend.status))
-    .sort(compareTrendsTiered)[0];
+  const insights = useQuery({ queryKey: ['analytics', 'insights', null], queryFn: ({ signal }) => fetchInsights(null, signal), enabled: mode === 'hybrid' }).data;
+  const open = useQuery({ queryKey: ['analytics', 'list', 'trends', null, '', 10], queryFn: ({ signal }) => fetchAnalyticsList('trends', new URLSearchParams(), 10, null, signal), enabled: mode === 'hybrid' }).data;
+  const version = pipeline ? currentVersion(pipeline) : null, documents = pipeline?.documents.find(entry => entry.version === version), topTrend = open?.items[0];
   return <section className="overview-kpis" aria-label={t('Headline numbers')}>
     <Kpi label="Posts collected · 24 h" value={number(overview.posts.last_24h)}><Delta now={overview.posts.last_24h} before={overview.posts.previous_24h}/></Kpi>
     <Kpi label="Posts collected · 7 days" value={number(overview.posts.last_7d)}>{t('by scraper runs started in the window')}</Kpi>
-    <Kpi label={version ? `${t('Documents')} (${version})` : 'Documents'} value={documents ? number(documents.documents) : '—'}>{documents ? t('{short} short · {empty} empty', { short: number(documents.short_text), empty: number(documents.empty_text) }) : t('none built yet')}</Kpi>
-    <Kpi label="Active topics" value={topicCounts ? number(topicCounts.ACTIVE) : '—'}>{topicCounts ? t(inactiveTopicsLabel(topicCounts)) : t(mode === 'demo' ? 'live data only' : 'live namespace')}</Kpi>
-    <Kpi label="Open trends" value={live.data ? number(open.reduce((sum, [, count]) => sum + count, 0)) : '—'}>
-      {open.length ? <span className="kpi-chips">{open.map(([status, count]) => <Badge key={status} value={status}>{`${count} ${t(status.toLowerCase())}`}</Badge>)}</span> : t('none open')}
-      {topTrend && <span className="block">{t('Top')}: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.title}</Link> · {number(trendActivity(topTrend).items)} {t('posts')}</span>}
+    <Kpi label={version ? `${t('Documents')} (${version})` : 'Documents'} value={documents ? number(documents.documents) : '—'}>{documents ? t('ready to analyze') : t('none built yet')}</Kpi>
+    <Kpi label="Active topics" value={insights ? number(insights.counts.ACTIVE) : '—'}>{insights ? t('{dormant} dormant · {archived} archived', { dormant: number(insights.counts.DORMANT), archived: number(insights.counts.ARCHIVED) }) : t(mode === 'demo' ? 'live data only' : 'live namespace')}</Kpi>
+    <Kpi label="Open trends" value={open ? number(open.page.total_items) : '—'}>
+      {open && open.page.total_items > 0 ? t('{count} rising', { count: number(insights?.rising) }) : t('none open')}
+      {topTrend && <span className="block">{t('Top')}: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.name}</Link> · {number(topTrend.posts_24h)} {t('posts')}</span>}
     </Kpi>
     <Kpi label="Kafka backlog" value={pipeline?.backlog.available ? number(pipeline.backlog.pending) : '—'}>
       {schedule?.enabled && schedule.next_run_at ? <>{t('next ingest')} <Time value={schedule.next_run_at}/></> : t('automatic ingest off')}

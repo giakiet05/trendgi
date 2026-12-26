@@ -11,10 +11,10 @@ Trang **Hệ thống → Công cụ Dev** chỉ mở khi server chạy ở chế
 
 Dùng khi muốn xoá sạch kết quả phân tích để chạy thử nghiệm lại từ đầu trên cùng kho bài viết hiện có.
 
-**Những gì bị xoá** (10 collection dẫn xuất từ chặng Xử lý):
+**Những gì bị xoá** (9 collection dẫn xuất từ chặng Xử lý):
 
 - `topics`, `topic_assignments`, `topic_observations`, `topic_analyses`
-- `trends`, `trend_observations`
+- `trends`
 - `run_clusters`, `run_documents`
 - `keyword_proposals`, `manual_actions`
 
@@ -44,4 +44,4 @@ Trước khi chạy, khối **Xem trước** hiển thị rõ:
 Hai cảnh báo thường gặp trên bảng xem trước:
 
 - **Chưa có document ở phiên bản hiện tại**: hãy chạy **Xử lý → Xử lý lại… (`REPROCESS`)** trên khoảng thời gian *Lần thấy cuối* của bài viết để dựng document phiên bản mới trước khi gom lại.
-- **Có bài chưa có vector**: bước `EMBED_DOCUMENTS` sẽ tự gọi Modal GPU để embed các bài thiếu; nếu đã có vector sẵn từ lab, có thể nhập trước bằng lệnh `trend-processor lab import-embeddings` trong container processor.
+- **Có bài chưa có vector**: bước `EMBED_DOCUMENTS` sẽ tự gọi Modal GPU để embed các bài thiếu.

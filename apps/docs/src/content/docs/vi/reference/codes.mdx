@@ -1,12 +1,102 @@
 ---
 title: "Bảng mã trạng thái và lý do"
-description: "Tra nghĩa của mọi mã trạng thái và lý do mà dashboard, log và MongoDB ghi, ví dụ STORY_DRIFTED."
+description: "Tra nghĩa của mọi mã trạng thái và lý do mà console, log và MongoDB ghi."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+Console, log và MongoDB ghi trạng thái và lý do bằng mã tiếng Anh. Dùng ô tìm trong trang của trình duyệt (Ctrl+F) để tra mã.
 
-Dashboard, log và MongoDB ghi trạng thái và lý do bằng mã tiếng Anh viết hoa. Gõ mã (hoặc vài chữ tiếng Việt) để tìm, hoặc lọc theo nhóm. Mọi mã lấy từ code nhánh dev v0.9.14.
+## Trạng thái trend
 
-<Figure name="codes" />
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `EMERGING` | Mới nổi | Trong 4 lượt đầu kể từ khi mở |
+| `RISING` | Đang tăng | Số bài 24 giờ tăng ít nhất 10% |
+| `FALLING` | Hạ nhiệt | Số bài 24 giờ giảm ít nhất 10% |
+| `ENDED` | Đã kết thúc | Đã nguội hoặc chủ đề bị ẩn; không mở lại |
+| `DISMISSED` | Đã bỏ qua | Người dùng đã bỏ qua; khôi phục được |
 
-<Figure name="codes-tech" />
+## Lý do mở và đóng trend
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `confirmed` | Đã xác nhận | Mở vì chủ đề đã được LLM xác nhận và đủ lớn |
+| `growing` | Tăng nhanh | Mở khi LLM chưa xác nhận nhưng số bài tăng đủ |
+| `COOLED_DOWN` | Đã nguội | Ít bài trong nhiều lượt liên tiếp |
+| `TOPIC_HIDDEN` | Chủ đề bị ẩn | Quản trị viên ẩn chủ đề |
+| `TOPIC_REMOVED` | Chủ đề bị gỡ | Phần lớn bài không còn đúng chuyện gốc |
+| `TOPIC_MERGED` | Chủ đề được gộp | Chủ đề trùng với một chủ đề có trước, nơi trend mở sớm hơn đang chạy |
+
+## Vì sao chủ đề chưa mở trend
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `few_posts` | Ít bài | Chưa đủ số bài trong 24 giờ |
+| `few_channels` | Ít kênh | Chưa đủ số kênh khác nhau |
+| `few_sources` | Ít nguồn | Chưa đủ số nguồn khác nhau |
+| `not_passed` | Chưa đạt | Ở lần kiểm tra gần nhất, quá ít bài nói đúng câu chuyện của chủ đề |
+| `not_growing` | Chưa tăng | Chủ đề chưa xác nhận và chưa tăng đủ |
+| `blocked` | Đang bị chặn | Chủ đề bị ẩn, hoặc trend vừa bị người dùng bỏ qua |
+
+## Quyết định cho từng nhóm
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `JOINED` | Nối chủ đề cũ | Là phần tiếp của một chủ đề |
+| `CREATED` | Tạo mới | Thành chủ đề mới |
+| `DROPPED` | Bị bỏ | Không thành chủ đề, xem lý do bên dưới |
+| `SKIPPED` | Để lượt sau | Không quyết được ở lượt này |
+| `NOT_VIETNAMESE` | Không phải tiếng Việt | Quá ít bài có chữ tiếng Việt |
+| `NOT_ONE_STORY` | Không phải một chuyện | Đề tài chung hoặc lẫn nhiều chuyện |
+| `ADVERTISING` | Quảng cáo | Nhóm bài bán hàng |
+| `LLM_FAILED` | LLM lỗi | Lời gọi lỗi và bài trùng chưa đủ để nối |
+
+## Nguồn ngừng cào
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `NO_CRAWL` | Không có lượt cào | Quá lâu không có lượt cào thành công |
+| `LOW_VOLUME` | Lượng bài sụt | Bài 24 giờ thấp hơn hẳn mức thường |
+
+## Nhãn LLM
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `POSITIVE`, `NEUTRAL`, `NEGATIVE` | Cảm xúc | Thái độ chung của các bài |
+| `LOW`, `MEDIUM`, `HIGH` | Mức rủi ro | Mức cần để ý của câu chuyện |
+| `RIDE`, `CAUTIOUS`, `AVOID` | Người làm nội dung | Nên theo, theo thận trọng, tránh |
+| `MONITOR`, `WATCH`, `INTERVENE` | Người quản lý | Theo dõi thường, để ý sát, cần can thiệp |
+
+## Trạng thái chủ đề
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `ACTIVE` | Đang hoạt động | Có nhóm nối tiếp trong 24 giờ |
+| `DORMANT` | Ngủ đông | 24 giờ không có nhóm nối tiếp |
+| `ARCHIVED` | Đã lưu trữ | Ngủ thêm 7 ngày |
+
+## Cờ của bài
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `empty_text` | Hết chữ | Làm sạch xong không còn chữ |
+| `short_text` | Quá ngắn | Chữ quá ngắn để hiểu |
+| `low_content` | Ít nội dung | Toàn emoji, tag, lời chào |
+| `reply` | Trả lời | Bài Threads trả lời người khác |
+| `bot_author` | Bot | Tác giả là bot đã biết |
+| `off_query` | Lạc đề | Bài tìm qua từ khoá nhưng nội dung không liên quan |
+
+## Lý do người dùng chọn
+
+| Mã | Tên dễ hiểu | Nghĩa là gì |
+|---|---|---|
+| `SPAM` | Rác | Ẩn chủ đề: quảng cáo, rác |
+| `DUPLICATE` | Trùng | Trùng chủ đề hoặc trend khác |
+| `OUT_OF_SCOPE` | Ngoài phạm vi | Không thuộc phạm vi theo dõi |
+| `FALSE_ALARM` | Báo động giả | Không phản ánh sự chú ý thật |
+| `NOT_AN_EVENT` | Không phải sự kiện | Có thật nhưng không đáng theo dõi |
+| `CONFIRMED` | Đã xác nhận | Nhãn: đúng là trend |
+| `OTHER` | Khác | Lý do ghi ở ô ghi chú |
+
+## Mã của dữ liệu cũ
+
+Trend tạo trước đợt đại tu có thể mang `CANDIDATE`, `STABLE`, `PEAKED` hoặc `ARCHIVED`, và chủ đề cũ có thể mang loại `EVENT`, `GENERAL`, `NOISE`. Chúng được giữ để xem lại, hệ thống không còn sinh ra các mã này.

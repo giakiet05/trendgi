@@ -1,6 +1,6 @@
 # ADR-0055: News Syndication Dampening (Social Resonance Gate) and Keyword Review v3
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)
 - Date: 2026-12-12
 - Related: ADR-0045 (Source Share Cap), ADR-0052 (Cross-Platform Gate), ADR-0039 (Decisions API), `docs/v0.9.15-plan.md`
 

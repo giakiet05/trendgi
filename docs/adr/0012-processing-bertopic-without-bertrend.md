@@ -1,6 +1,6 @@
 # ADR-0012: Stage Processing dùng BERTopic với e5 trên Modal, không dùng thư viện BERTrend
 
-> Status: Accepted<br>
+> Status: Accepted, sửa bởi [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-11-12<br>
 > Thay thế: [ADR-0003](0003-visobert-and-hdbscan-for-topic-clustering.md) (encoder ViSoBERT)<br>
 > Liên quan: [ADR-0011](0011-backend-orchestrated-pipeline.md), [trend.md](../trend.md), [trend-processing.md](../trend-processing.md), [processor-structure.md](../03-architecture.md)

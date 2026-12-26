@@ -21,18 +21,18 @@ type RunResponse struct {
 	Source                      model.Source     `json:"source"`
 	Trigger                     model.RunTrigger `json:"trigger"`
 	// ScheduledFor is the schedule slot of a SCHEDULED run; null for manual runs.
-	ScheduledFor   *string              `json:"scheduled_for"`
-	TargetScope    model.RunTargetScope `json:"target_scope"`
-	Status         model.RunStatus      `json:"status"`
-	HealthStatus   *string              `json:"health_status"`
-	ConfigRevision int64                `json:"config_revision"`
+	ScheduledFor     *string              `json:"scheduled_for"`
+	TargetScope      model.RunTargetScope `json:"target_scope"`
+	Status           model.RunStatus      `json:"status"`
+	HealthStatus     *string              `json:"health_status"`
+	ConfigRevision   int64                `json:"config_revision"`
 	RequestedAt      string               `json:"requested_at"`
 	StartedAt        *string              `json:"started_at"`
 	FinishedAt       *string              `json:"finished_at"`
 	PausedAt         *string              `json:"paused_at"`
 	PausedDurationMs int64                `json:"paused_duration_ms"`
 	Counts           model.RunCounts      `json:"counts"`
-	Error          *model.RunError      `json:"error"`
+	Error            *model.RunError      `json:"error"`
 	// Options are the runtime settings frozen into the run at dispatch (null: the scraper defaults).
 	Options *runtimeOverridesPayload `json:"options"`
 	// Targets counts the frozen targets by kind.

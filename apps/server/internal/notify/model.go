@@ -183,10 +183,10 @@ type AutoApproveSummary struct {
 
 // DigestTopicTrend summarizes a live open trend for the status digest.
 type DigestTopicTrend struct {
-	ID         string
-	Title      string
-	Status     string
-	TrendScore *float64
+	ID       string
+	Title    string
+	Status   string
+	Posts24h int64
 }
 
 // DigestScraperActivity summarizes one scraper source over the last 24 hours plus its latest run health.
@@ -211,8 +211,9 @@ type DigestSummary struct {
 	LatestRunAt          *time.Time
 	ActiveTopics         int64
 	OpenTrends           int64
+	EmergingTrends       int64
 	RisingTrends         int64
-	StableTrends         int64
+	FallingTrends        int64
 	TopTrends            []DigestTopicTrend
 	ActiveKeywords       int64
 	ActivatedKeywords24h int64
@@ -234,14 +235,15 @@ type FailureAlert struct {
 	OccurredAt time.Time
 }
 
-// NewTrendAlert describes one live trend that newly entered RISING or STABLE.
-type NewTrendAlert struct {
-	ID         string
-	TopicID    string
-	Title      string
-	Status     string
-	Summary    string
-	TrendScore *float64
+// TrendAlert describes one live trend that newly opened or ended. Its title and summary belong to the topic.
+type TrendAlert struct {
+	ID        string
+	TopicID   string
+	Title     string
+	Status    string
+	Summary   string
+	Posts24h  int64
+	PeakPosts int64
 }
 
 // DefaultSettings returns safe initial settings with both channels off and sensible event defaults.

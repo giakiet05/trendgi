@@ -21,16 +21,16 @@ vi.mock('../../data/auth-api', () => ({
 function row(overrides: Partial<PublicationRow> = {}): PublicationRow {
   return {
     id: 'cccc3333-0000-5000-8000-000000000003', short_id: 'cccc3333', slug: 'tai-nan-lien-hoan', name: 'Tai nạn liên hoàn trên cao tốc', domain: null,
-    category: 'EVENT', decision: { placement: 'PENDING', reason: 'high_risk_review' }, publication: null, rank: null, previous_rank: null, items: 80,
-    sources: { news: 3, facebook: 2 }, open_trend: { id: 't-1', status: 'STABLE', risk: 'HIGH' }, development: 'Giao thông ùn tắc nhiều giờ',
-    summary: 'Nhiều xe va chạm.', last_seen_at: '2026-12-05T07:00:00Z', trend: { status: 'STABLE', wave: 1 }, ...overrides,
+    decision: { placement: 'PENDING', reason: 'high_risk_review' }, publication: null, rank: null, previous_rank: null, items: 80,
+    sources: { news: 3, facebook: 2 }, open_trend: { id: 't-1', status: 'FALLING', risk: 'HIGH' }, development: 'Giao thông ùn tắc nhiều giờ',
+    summary: 'Nhiều xe va chạm.', last_seen_at: '2026-12-05T07:00:00Z', trend: { status: 'FALLING', number: 1, started_at: '2026-12-05T01:00:00Z' }, ...overrides,
   };
 }
 
 const summary: PublicationSummary = { live: 2, auto: 1, approved: 1, pinned: 1, pending: 1, oldest_pending_since: '2026-12-05T02:00:00Z', hidden_by_admin: 0, archive: 4, evaluated_at: '2026-12-05T07:00:00Z' };
 const rules: PublicationRules = { high_risk: 'QUEUE', archive_enabled: true, channel_name_min_followers: 100000 };
 const live = row({ id: 'bbbb2222-0000-5000-8000-000000000002', short_id: 'bbbb2222', slug: 'mua-lon', name: 'Mưa lớn gây ngập TP.HCM',
-  decision: { placement: 'RANKED', reason: 'rules' }, rank: 1, previous_rank: 3, open_trend: { id: 't-2', status: 'RISING', risk: 'LOW' }, trend: { status: 'RISING', wave: 2 } });
+  decision: { placement: 'RANKED', reason: 'rules' }, rank: 1, previous_rank: 3, open_trend: { id: 't-2', status: 'RISING', risk: 'LOW' }, trend: { status: 'RISING', number: 2, started_at: '2026-12-05T01:00:00Z' } });
 
 type Call = { url: string; method: string; body: unknown };
 let calls: Call[] = [];
@@ -124,6 +124,12 @@ describe('TopicPublicationPanel', () => {
   it('says when a topic is not a candidate', async () => {
     renderWithProviders(<TopicPublicationPanel topicId="missing"/>);
     expect(await screen.findByText('This topic is not a candidate for the public site.')).toBeInTheDocument();
+  });
+
+  it('does not ask the server about a topic that never had a trend', () => {
+    renderWithProviders(<TopicPublicationPanel topicId="missing" candidate={false}/>);
+    expect(screen.getByText('This topic is not a candidate for the public site.')).toBeInTheDocument();
+    expect(calls.filter(call => call.url.includes('/publication/topics/'))).toHaveLength(0);
   });
 });
 

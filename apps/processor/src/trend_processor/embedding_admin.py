@@ -168,8 +168,8 @@ class RekeyResult:
 def rekey_topics(db: Database, embedding: EmbeddingSettings, *, namespace: str | None, dry_run: bool = False) -> RekeyResult:
     """Move ACTIVE and DORMANT topics of one namespace to another embedding profile.
 
-    The new centroid is the L2-normalized mean of the new vectors of the topic's last members (its assignments
-    in `last_run_id`), as CLUSTER_DOCUMENTS computes cluster centroids. The previous key, model and centroid
+    The new centroid is the L2-normalized mean of the new vectors of the topic's last members (the posts of
+    its clusters in `last_run_id`), as CLUSTER_DOCUMENTS computes cluster centroids. The previous key, model and centroid
     are pushed onto `identity_history`. Run `embed-corpus` for the window first so members have vectors.
 
     Args:
@@ -193,7 +193,7 @@ def rekey_topics(db: Database, embedding: EmbeddingSettings, *, namespace: str |
             already += 1
             continue
         members = [row["document_id"] for row in db[ASSIGNMENTS].find(
-            {"run_id": topic.get("last_run_id"), "topic_id": topic["_id"]}, projection={"document_id": 1})]
+            {"cluster_run_id": topic.get("last_run_id"), "cluster_topic_id": topic["_id"]}, projection={"document_id": 1})]
         vectors = load_embeddings(db[EMBEDDINGS], members, identity.key)
         if not vectors:
             without_vectors += 1

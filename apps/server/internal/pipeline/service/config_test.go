@@ -45,7 +45,7 @@ func (m *memoryConfig) History(context.Context, int64) ([]model.ConfigRevision, 
 // configHarness enables processing with a config store.
 func configHarness(t *testing.T) (*harness, *memoryConfig) {
 	t.Helper()
-	h := newHarnessWith(t, &model.ProcessingParameters{MinClusterSize: 100, Seed: 42, Detection: &model.DetectionParameters{ZThreshold: 6, BaselineMode: "share"}})
+	h := newHarnessWith(t, processingParameters())
 	store := &memoryConfig{}
 	h.service.options.Config = store
 	return h, store
@@ -66,7 +66,7 @@ func TestConfigSeedsUpdatesAndFeedsNewRuns(t *testing.T) {
 	if _, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 1.0}, ""); !errors.As(err, &validation) {
 		t.Fatalf("out of range: %v", err)
 	}
-	updated, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 120.0, "detection.z_threshold": 7.0}, "fewer tiny topics")
+	updated, err := h.service.UpdateConfig(ctx, 1, map[string]any{"min_cluster_size": 120.0, "trend.open_min_posts": 70.0}, "fewer tiny topics")
 	if err != nil || updated.Revision != 2 || updated.Parameters.MinClusterSize != 120 || updated.Note != "fewer tiny topics" {
 		t.Fatalf("update: %v %+v", err, updated)
 	}
@@ -75,7 +75,7 @@ func TestConfigSeedsUpdatesAndFeedsNewRuns(t *testing.T) {
 		t.Fatalf("no-op update must not add a revision: %v %+v %+v", err, same, store.history)
 	}
 	run, _, err := h.service.CreateRun(ctx, "01900000-0000-7000-8000-0000000000a1", model.KindIngest, nil, nil)
-	if err != nil || run.Parameters == nil || run.Parameters.MinClusterSize != 120 || run.Parameters.Detection.ZThreshold != 7 {
+	if err != nil || run.Parameters == nil || run.Parameters.MinClusterSize != 120 || run.Parameters.Trend.OpenMinPosts != 70 {
 		t.Fatalf("new run must snapshot the stored config: %v %+v", err, run.Parameters)
 	}
 	history, err := h.service.ConfigHistory(ctx)
@@ -120,36 +120,37 @@ func TestConfigNeedsProcessing(t *testing.T) {
 	}
 }
 
-func TestWithEnvironmentFillsNewFieldsAndScore(t *testing.T) {
-	weight, alpha, topicShare, lexCos, sourceShare := 0.2, 0.01, 0.25, 0.30, 0.5
-	dropRemnant := int64(15)
-	env := model.ProcessingParameters{ComposeRecipe: "v3", KeywordReviewMode: "LLM_ASSISTED", ClusteringMethod: "valley_carve",
-		Reduction: "umap", BurstMode: "off", BurstAlpha: &alpha, TopicMatchMinTopicShare: &topicShare,
-		TopicJoinMinLexCos: &lexCos, TopicGuardDropRemnantBelow: &dropRemnant, SourceMaxShare: &sourceShare, Score: model.ScoreParameters{WE: &weight}}
-	stored := model.ProcessingParameters{KeywordReviewMode: "MANUAL", MinClusterSize: 80}
-	got := withEnvironment(stored, env)
-	if got.ComposeRecipe != "v3" || got.KeywordReviewMode != "MANUAL" || got.ClusteringMethod != "valley_carve" ||
-		got.Reduction != "umap" || got.BurstAlpha == nil || got.TopicMatchMinTopicShare == nil ||
-		got.TopicJoinMinLexCos == nil || got.TopicGuardDropRemnantBelow == nil || got.SourceMaxShare == nil || *got.SourceMaxShare != 0.5 ||
-		got.Score.WE == nil || got.MinClusterSize != 80 {
-		t.Fatalf("got %+v", got)
+// TestConfigGetsRulesAddedLater fills the review rules of a configuration stored before they existed, and keeps edits.
+func TestConfigGetsRulesAddedLater(t *testing.T) {
+	h, store := configHarness(t)
+	parameters := model.DefaultProcessingParameters()
+	parameters.Review, parameters.Trend.EmergingRuns, parameters.MinClusterSize = model.ReviewParameters{}, 0, 50
+	parameters.Matching.RegroupLeftovers, parameters.Matching.RegroupMinClusterSize = "", 0
+	store.config = &model.ProcessingConfig{Revision: 3, Parameters: parameters}
+	current, err := h.service.GetConfig(context.Background())
+	if err != nil || current.Revision != 3 || current.Parameters.MinClusterSize != 50 || current.Parameters.Trend.EmergingRuns != 4 ||
+		current.Parameters.Review != model.DefaultProcessingParameters().Review || current.Parameters.Matching != model.DefaultProcessingParameters().Matching {
+		t.Fatalf("config = %+v, %v", current, err)
+	}
+	current, err = h.service.UpdateConfig(context.Background(), 3, map[string]any{"review.check_matter": "off"}, "")
+	if err != nil || current.Parameters.Review.CheckMatter != "off" || current.Parameters.Review.MergeDuplicates != "on" {
+		t.Fatalf("switched off = %+v, %v", current.Parameters.Review, err)
 	}
 }
 
-// TestWithEnvironmentFillsValleyCarveBlock gives a configuration seeded before v0.9.7 the environment's
-// valley_carve block (ADR-0048) as a copy, and never overrides a stored block.
-func TestWithEnvironmentFillsValleyCarveBlock(t *testing.T) {
-	block := model.DefaultValleyCarveParameters()
-	block.MinTopicSize = 50
-	env := model.ProcessingParameters{ValleyCarve: &block}
-	got := withEnvironment(model.ProcessingParameters{}, env)
-	if got.ValleyCarve == nil || got.ValleyCarve.MinTopicSize != 50 || got.ValleyCarve == env.ValleyCarve {
-		t.Fatalf("missing block must be copied from the environment: %+v", got.ValleyCarve)
+// TestRetiredConfigIsUpgradedOnce replaces a pre-overhaul configuration with the new rules and records it in the history.
+func TestRetiredConfigIsUpgradedOnce(t *testing.T) {
+	h, store := configHarness(t)
+	ctx := context.Background()
+	store.config = &model.ProcessingConfig{Revision: 11, Parameters: model.ProcessingParameters{MinClusterSize: 30, ComposeRecipe: "v3", DataSources: []string{"news"}}}
+	for range 2 {
+		current, err := h.service.GetConfig(ctx)
+		if err != nil || current.Revision != 12 || current.Parameters.IsRetired() || current.Parameters.MinClusterSize != 100 ||
+			current.Parameters.ComposeRecipe != "v3" || len(current.Parameters.DataSources) != 1 {
+			t.Fatalf("upgrade: %+v %v", current, err)
+		}
 	}
-	stored := model.DefaultValleyCarveParameters()
-	stored.MinTopicSize = 30
-	kept := withEnvironment(model.ProcessingParameters{ValleyCarve: &stored}, env)
-	if kept.ValleyCarve.MinTopicSize != 30 {
-		t.Fatalf("a stored block must win over the environment: %+v", kept.ValleyCarve)
+	if len(store.history) != 1 || store.history[0].Revision != 12 || store.history[0].Note == "" {
+		t.Fatalf("history: %+v", store.history)
 	}
 }

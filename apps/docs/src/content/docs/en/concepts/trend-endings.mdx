@@ -1,24 +1,26 @@
 ---
 title: "How trends end"
-description: "The ways a trend ends: cooling down, closing early, which reason wins, and reviving within 7 days."
+description: "The two reasons the system closes a trend, dismissal by a person, and what happens afterwards."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+| Reason | Code | When |
+|---|---|---|
+| **Cooled down** | `COOLED_DOWN` | Under **20 posts** in 24 hours for **8 runs in a row** (about 2 days) |
+| **Topic hidden** | `TOPIC_HIDDEN` | An administrator hid the topic; the trend closes in the next run |
 
-There are two kinds. **Cooling down**: the heat drops back near the normal level, as in the sample story on the [Trend lifecycle](/en/concepts/lifecycle/) page. **Closing early**: it has not cooled down, but there is a reason to stop, for example the AI finds it is an evergreen topic, or a user hides it. Early closing is always checked first.
+A person can also **dismiss** a trend. It then has the status `DISMISSED`, not `ENDED`, and can be restored.
 
-## Cooling down
+## Why wait 8 runs?
 
-<Figure name="close-life" />
+A big story can go quiet at night and return in the morning. Waiting about 2 days keeps it from being cut into pieces. One run with 20 posts or more resets the count.
 
-## Closing early
+The closing level (20 posts) is below the opening level (40 posts), so a trend does not switch on and off around one number.
 
-<Figure name="close-forced" />
+While a source is down, a run does not count as quiet, because few posts may only mean missing data.
 
-## If several reasons apply at once, which one wins?
+## After it ends
 
-<Figure name="ladder" />
-
-## Can an ended trend come back?
-
-<Figure name="after-end" />
+- The trend keeps its history and can still be opened.
+- The topic remains. If it heats up, a **new trend** opens on the same topic.
+- On Trend Gì, the topic leaves the rankings and moves to the archive if that feature is on.
+- If a **person dismissed** the trend, the topic opens no new trend for 7 days.

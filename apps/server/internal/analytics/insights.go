@@ -10,16 +10,18 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Insights is an aggregate read model; global counts are independent of paginated list results.
 type Insights struct {
-	Counts      map[string]int64  `json:"counts"`
+	Counts map[string]int64 `json:"counts"`
+	// Posts counts every post placed in a topic; Sources and Daily split the same posts.
 	Posts       int64             `json:"posts"`
 	Trends      int64             `json:"trends"`
+	Emerging    int64             `json:"emerging"`
 	Rising      int64             `json:"rising"`
 	Sources     map[string]int64  `json:"sources"`
+	Sentiment   map[string]int64  `json:"sentiment"`
 	Daily       []DailyCount      `json:"daily"`
 	Topics      []ListItem        `json:"topics"`
 	Leaderboard []ListItem        `json:"leaderboard"`
@@ -29,16 +31,14 @@ type Insights struct {
 
 // Insights aggregates namespace-wide statistics and reads only the small rankings displayed on screen.
 func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, error) {
-	result := Insights{Counts: map[string]int64{"ACTIVE": 0, "DORMANT": 0, "ARCHIVED": 0}, Sources: map[string]int64{}, Daily: []DailyCount{}, Topics: []ListItem{}, Leaderboard: []ListItem{}}
-	var scope any
-	if namespace != "" {
-		scope = namespace
-	}
+	result := Insights{Counts: map[string]int64{"ACTIVE": 0, "DORMANT": 0, "ARCHIVED": 0}, Sources: map[string]int64{}, Sentiment: map[string]int64{}, Daily: []DailyCount{}, Topics: []ListItem{}, Leaderboard: []ListItem{}}
+	scope := namespaceScope(namespace)
 	cursor, err := r.topics.Aggregate(ctx, mongo.Pipeline{
 		stage("$match", bson.M{"namespace": scope}),
 		stage("$facet", bson.M{
-			"counts":  mongo.Pipeline{stage("$group", bson.M{"_id": fallback("$lifecycle_status", "ACTIVE"), "n": bson.M{"$sum": 1}, "posts": bson.M{"$sum": "$size"}, "updated": bson.M{"$max": "$last_seen_at"}})},
-			"sources": mongo.Pipeline{stage("$project", bson.M{"rows": bson.M{"$objectToArray": fallback("$sources", bson.M{})}}), stage("$unwind", "$rows"), stage("$group", bson.M{"_id": "$rows.k", "n": bson.M{"$sum": "$rows.v"}})},
+			"counts": mongo.Pipeline{stage("$group", bson.M{"_id": fallback("$lifecycle_status", "ACTIVE"), "n": bson.M{"$sum": 1}, "updated": bson.M{"$max": "$last_seen_at"}})},
+			"sentiment": mongo.Pipeline{stage("$match", bson.M{"analysis.sentiment": bson.M{"$type": "string"}, "lifecycle_status": bson.M{"$ne": "ARCHIVED"}}),
+				stage("$group", bson.M{"_id": "$analysis.sentiment", "n": bson.M{"$sum": 1}})},
 		})})
 	if err != nil {
 		return result, classify(ctx, "aggregate insights counts", err)
@@ -47,13 +47,12 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 		Counts []struct {
 			ID      string    `bson:"_id"`
 			N       int64     `bson:"n"`
-			Posts   int64     `bson:"posts"`
 			Updated time.Time `bson:"updated"`
 		} `bson:"counts"`
-		Sources []struct {
+		Sentiment []struct {
 			ID string `bson:"_id"`
 			N  int64  `bson:"n"`
-		} `bson:"sources"`
+		} `bson:"sentiment"`
 	}
 	if err := cursor.All(ctx, &facets); err != nil {
 		return result, classify(ctx, "decode insights counts", err)
@@ -61,14 +60,13 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 	if len(facets) > 0 {
 		for _, row := range facets[0].Counts {
 			result.Counts[row.ID] = row.N
-			result.Posts += row.Posts
 			if !row.Updated.IsZero() && (result.UpdatedAt == nil || row.Updated.After(*result.UpdatedAt)) {
 				at := row.Updated
 				result.UpdatedAt = &at
 			}
 		}
-		for _, row := range facets[0].Sources {
-			result.Sources[row.ID] = row.N
+		for _, row := range facets[0].Sentiment {
+			result.Sentiment[row.ID] = row.N
 		}
 	}
 	cursor, err = r.trends.Aggregate(ctx, mongo.Pipeline{stage("$match", bson.M{"namespace": scope}), stage("$group", bson.M{"_id": "$status", "n": bson.M{"$sum": 1}})})
@@ -84,7 +82,10 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 	}
 	for _, row := range trendCounts {
 		result.Trends += row.N
-		if row.ID == "RISING" {
+		switch row.ID {
+		case "EMERGING":
+			result.Emerging = row.N
+		case "RISING":
 			result.Rising = row.N
 		}
 	}
@@ -102,35 +103,35 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 	if err != nil {
 		return result, err
 	}
-	if len(rising.Items) > 0 {
-		row := rising.Items[0]
-		var content struct {
-			Analysis struct {
-				Summary *string `bson:"summary"`
-			} `bson:"analysis"`
-		}
-		if err := r.trends.FindOne(ctx, bson.M{"_id": row.ID, "namespace": scope}, options.FindOne().SetProjection(bson.M{"analysis.summary": 1})).Decode(&content); err != nil {
-			return result, classify(ctx, "read rising highlight", err)
-		}
-		var observations []storedTrendObservation
-		if err := r.latestPerSubject(ctx, r.trendObservations, "trend_id", []string{row.ID}, &observations); err != nil {
+	if len(rising.Items) == 0 {
+		// In the first runs of a story nothing is called rising yet; the busiest new trend takes the spotlight.
+		if rising, err = r.List(ctx, "trends", ListQuery{Namespace: namespace, Number: 1, Size: 1, Status: "EMERGING", NoSparkline: true}); err != nil {
 			return result, err
 		}
-		highlight := &InsightHighlight{Row: row, Summary: content.Analysis.Summary, Activity: []HighlightPoint{}}
-		for _, o := range observations {
-			highlight.Activity = append(highlight.Activity, HighlightPoint{At: format(o.ObservedAt), Items: o.Items})
+	}
+	if len(rising.Items) > 0 {
+		row := rising.Items[0]
+		detail, err := r.Detail(ctx, "trends", row.ID, namespace)
+		if err != nil {
+			return result, err
+		}
+		highlight := &InsightHighlight{Row: row, Activity: []HighlightPoint{}}
+		for _, topic := range detail.Topics {
+			if topic.Analysis != nil {
+				highlight.Summary = topic.Analysis.Summary
+			}
+			// The topic's own history, so the spotlight also shows how it built up before the trend opened.
+			for _, observation := range topic.Observations {
+				highlight.Activity = append(highlight.Activity, HighlightPoint{At: observation.At, Posts: observation.Posts24h})
+			}
 		}
 		result.Highlight = highlight
 	}
 
-	// Match each assignment against its topic's own latest run before grouping; historical runs never double-count.
-	cursor, err = r.topics.Aggregate(ctx, mongo.Pipeline{
-		stage("$match", bson.M{"namespace": scope, "last_run_id": bson.M{"$type": "string"}}),
-		stage("$project", bson.M{"last_run_id": 1}),
-		stage("$lookup", bson.M{"from": "topic_assignments", "let": bson.M{"topic": "$_id", "run": "$last_run_id"}, "pipeline": mongo.Pipeline{
-			stage("$match", bson.M{"published_at": bson.M{"$type": "date"}, "$expr": bson.M{"$and": bson.A{bson.M{"$eq": bson.A{"$topic_id", "$$topic"}}, bson.M{"$eq": bson.A{"$run_id", "$$run"}}}}}),
-			stage("$group", bson.M{"_id": bson.M{"source": "$source", "day": bson.M{"$dateToString": bson.M{"date": "$published_at", "format": "%Y-%m-%d", "timezone": displayTimezone}}}, "n": bson.M{"$sum": 1}})}, "as": "days"}),
-		stage("$unwind", "$days"), stage("$group", bson.M{"_id": "$days._id", "n": bson.M{"$sum": "$days.n"}}), stage("$sort", bson.D{{Key: "_id.day", Value: 1}}),
+	cursor, err = r.assignments.Aggregate(ctx, mongo.Pipeline{
+		stage("$match", bson.M{"namespace": scope, "topic_id": bson.M{"$type": "string"}, "published_at": bson.M{"$type": "date"}}),
+		stage("$group", bson.M{"_id": bson.M{"source": "$source", "day": localDay("$published_at")}, "n": bson.M{"$sum": 1}}),
+		stage("$sort", bson.D{{Key: "_id.day", Value: 1}}),
 	})
 	if err != nil {
 		return result, classify(ctx, "aggregate insights days", err)
@@ -152,6 +153,8 @@ func (r *Repository) Insights(ctx context.Context, namespace string) (Insights, 
 			n++
 		}
 		result.Daily[n-1].Counts[row.Key.Source] = row.N
+		result.Sources[row.Key.Source] += row.N
+		result.Posts += row.N
 	}
 	return result, nil
 }
@@ -200,8 +203,9 @@ func (h *Handler) Insights(c *gin.Context) {
 
 // HighlightPoint is the small activity series displayed on the rising-trend spotlight.
 type HighlightPoint struct {
-	At    string `json:"at"`
-	Items int64  `json:"items"`
+	At string `json:"at"`
+	// Posts counts the posts of the 24 hours before At.
+	Posts int64 `json:"posts"`
 }
 
 // InsightHighlight contains only the summary and activity displayed on the Insights spotlight.

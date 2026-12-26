@@ -1,60 +1,46 @@
 ---
 title: "Gom nhóm"
-description: "Vì sao bỏ cách gom nhóm cũ, cách mới valley_carve chạy thế nào, và ca thật vụ ECCO."
+description: "Cách hệ thống gom bài cùng chuyện bằng HDBSCAN trên vector đã trừ trung bình, và vì sao chỉ nhắm các chuyện lớn."
 ---
 
 import Figure from '../../../../components/Figure.astro';
 
-Đến v0.8, cách gom nhóm cũ hay **nuốt mất các vụ việc nhỏ**: vụ ECCO bị trộn chung vào một nhóm "Kinh tế, lao động" to đùng, nên trend mở muộn và lẫn lộn. Từ v0.9 hệ thống đổi sang cách mới (tên trong code là *valley_carve*), giữ được ECCO thành nhóm riêng.
+Gom nhóm trả lời câu: **bài nào nói về cùng một chuyện?** Hệ thống không biết trước có bao nhiêu chuyện, nên dùng một thuật toán tự tìm các vùng dày đặc bài, gọi là **HDBSCAN**.
 
-## Vì sao phải đổi cách gom nhóm?
+## Ba bước
 
-<Figure name="why-checks" />
+| Bước | Làm gì | Vì sao |
+|---|---|---|
+| 1. Trừ trung bình | Trừ vector trung bình của cả cửa sổ khỏi từng vector | Mọi bài tiếng Việt đều na ná nhau; trừ phần chung đi thì phần khác biệt mới lộ ra |
+| 2. Giảm chiều | UMAP đưa vector 1024 số về 5 số | Ở không gian ít chiều, vùng dày và vùng thưa tách nhau rõ hơn |
+| 3. HDBSCAN | Tìm các vùng dày có **ít nhất 100 bài** | Bài nằm ở vùng thưa là **outlier**, không bị ép vào nhóm nào |
 
-### Chạy hai cách trên cùng một bộ bài
-
-<Figure name="duo" />
-
-### Nén làm mất bao nhiêu, và núm vặn duy nhất của cách cũ
-
-<Figure name="purity-mcs" />
-
-### Cách mới làm 4 lớp, mỗi lớp lo một việc
-
-<Figure name="four-layers" />
-
-### Kết quả: cách mới tốt hơn ở mọi chỉ số
-
-<Figure name="results" />
-
-### Ca thật: vụ ECCO qua từng lượt
-
-<Figure name="ecco-timeline" />
-
-<Figure name="why-tech" />
-
-## Cách gom nhóm mới chạy thế nào?
-
-Ý tưởng gói trong ba câu. **Một:** nối mỗi bài với những bài giống nó nhất, thành một mạng lưới. **Hai:** chia mạng lưới thành các vùng lớn, chỗ nào dây nối dày là một vùng. **Ba:** trong mỗi vùng lớn, tìm vụ việc nhỏ có ranh giới rõ thì khoét ra thành nhóm riêng. Bấm "Bước tiếp" để xem từng bước.
-
-<Figure name="stages" />
-
-## Ba ý giúp hiểu sâu hơn
-
-### Vì sao phải trừ trung bình trước khi so?
+### Vì sao phải trừ trung bình?
 
 <Figure name="centered-cosine" />
 
-### Hai bài "giống nhau" được tính thế nào?
+## Vì sao là 100 bài?
 
-<Figure name="similarity-snn" />
+TrendGi nhắm tới **chuyện lớn được nhiều người nói tới**. Ngưỡng thấp sinh ra hàng trăm nhóm vụn: quảng cáo, chuyện phiếm, mảnh của một chuyện lớn. Ngưỡng 100 bài trong 7 ngày bỏ các mảnh đó ngay từ đầu.
 
-### Làm sao biết một nhóm có ranh giới rõ?
+Cái giá phải trả: một vụ việc nhỏ, chỉ vài chục bài, sẽ không thành nhóm riêng và không thành trend. Đây là lựa chọn có chủ đích.
 
-<Figure name="conductance" />
+Mọi con số trên chỉnh được trong [Cấu hình xử lý](/vi/reference/processing-config/).
 
-### Chia nhỏ đến mức nào?
+## Bài nằm ngoài mọi nhóm thì sao?
 
-<Figure name="gamma" />
+Outlier không bị vứt đi. Ở bước [nối chủ đề](/vi/concepts/topic-matching/), nếu một bài lẻ rất gần một chủ đề đã có thì vẫn được đếm cho chủ đề đó.
 
-<Figure name="clustering-tech" />
+## Nhóm nào cũng tốt chứ?
+
+Không. Phần lớn nhóm là một **lĩnh vực** ("bóng đá", "giá vàng") hoặc hỗn hợp, không phải **một chuyện**. Bước sau nhờ LLM bỏ các nhóm đó trước khi chúng thành chủ đề.
+
+## Các cách đã dùng trước đây
+
+| Giai đoạn | Cách gom | Vì sao thôi dùng |
+|---|---|---|
+| Đến v0.8 | UMAP + HDBSCAN, chưa trừ trung bình | Các vector quá giống nhau nên nhóm lẫn lộn |
+| v0.9 | `valley_carve`: đồ thị hai tầng, khoét các vụ nhỏ | Tách tốt vụ nhỏ nhưng phức tạp, sinh nhiều mảnh; mục tiêu đã đổi sang chuyện lớn |
+| Hiện tại | Trừ trung bình, UMAP, HDBSCAN tối thiểu 100 bài | Đang dùng ([ADR-0056](/vi/reference/adr/)) |
+
+Số đo của từng cách ở [Đo chất lượng](/vi/concepts/evaluation/).

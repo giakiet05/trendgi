@@ -8,9 +8,9 @@ description: "Lượt chạy là gì, bài nào được chọn vào lượt, v�
 | Bản ghi | Collection | Sống bao lâu |
 |---|---|---|
 | Lượt chạy | `pipeline_runs` | Mãi mãi, là nhật ký của hệ thống |
-| Bài trong lượt | `run_documents` | Gắn với lượt đó |
-| Nhóm | `run_clusters` | Chỉ có nghĩa trong lượt đó |
-| Bản đồ nhóm | `run_cluster_maps` | Chỉ để hiển thị |
+| Bài trong lượt | `run_documents` | Lượt thật: 7 ngày, trừ khi ghim. Kiểm thử lịch sử: giữ mãi |
+| Nhóm | `run_clusters` | Như trên; kèm quyết định cho từng nhóm |
+| Bản đồ nhóm | `run_cluster_maps` | Như trên; chỉ để hiển thị |
 
 ## Lượt chạy
 
@@ -18,7 +18,7 @@ Mỗi lượt có một **loại**:
 
 | Loại | Làm gì |
 |---|---|
-| `INGEST` | Lượt thường: đọc tin Kafka mới rồi chạy đủ 12 bước |
+| `INGEST` | Lượt thường: đọc tin Kafka mới rồi chạy đủ 13 bước |
 | `REPROCESS` | Dựng lại document theo một tiêu chí, ví dụ sau khi đổi luật làm sạch |
 | `EVALUATE` | Không đọc bài mới, chỉ chấm lại tại một mốc thời gian T. Dùng cho kiểm thử lịch sử |
 
@@ -45,7 +45,7 @@ Những thứ một lượt ghi lại để chạy lại cho cùng kết quả:
 
 Bước gom nhóm chia bài thành các **nhóm** (cluster), mỗi nhóm có số thứ tự trong lượt, kích thước, từ khoá đặc trưng và vài bài đại diện gần tâm nhóm.
 
-Điều quan trọng nhất: **lượt sau gom lại từ đầu**. Nhóm số 5 của lượt này và nhóm số 5 của lượt sau chẳng liên quan gì nhau. Thứ giữ được danh tính qua thời gian là **chủ đề**: mỗi lượt, mỗi nhóm được nối vào một chủ đề cũ hoặc thành chủ đề mới. Xem [Chủ đề](/vi/system/topics/) và [Nối chủ đề](/vi/concepts/topic-matching/).
+Điều quan trọng nhất: **lượt sau gom lại từ đầu**. Nhóm số 5 của lượt này và nhóm số 5 của lượt sau chẳng liên quan gì nhau. Thứ giữ được danh tính qua thời gian là **chủ đề**. Xem [Chủ đề](/vi/system/topics/) và [Nối chủ đề](/vi/concepts/topic-matching/).
 
 ## Bản đồ nhóm
 

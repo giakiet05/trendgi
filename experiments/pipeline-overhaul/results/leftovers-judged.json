@@ -1,0 +1,1397 @@
+[
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 895,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 808,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 666,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 592,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 505,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 501,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 456,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 450,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 407,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 303,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 298,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 290,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 288,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 273,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 254,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 0.999975,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 227,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 220,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 187,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 179,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 176,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 176,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.000294,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 171,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 169,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 160,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 0.998299,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 158,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 144,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 2,
+  "size": 113,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 679,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 618,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 583,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 501,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 351,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 310,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 304,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 274,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 238,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 233,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 209,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 200,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 194,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 186,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 183,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 166,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 166,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 111,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.106693,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 99,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 68,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 5,
+  "size": 50,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 708,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 587,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 516,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 344,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 306,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 250,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 222,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 219,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 208,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 193,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 178,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 163,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 3e-06
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 122,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 1e-06,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 71,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 8,
+  "size": 49,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 1923,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 1625,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 1141,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 529,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 500,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.999999
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 373,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 369,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 339,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 323,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 304,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 276,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 266,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 1e-06,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 246,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 178,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.005915999999999999,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 175,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 171,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 169,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 1.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 158,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 132,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul-e-prod",
+  "run": 11,
+  "size": 86,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 2e-06,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 6,
+  "size": 302,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 6,
+  "size": 151,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 6,
+  "size": 151,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 6,
+  "size": 83,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 3.8e-05,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 17,
+  "size": 103,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 0.997041,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 30,
+  "size": 250,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 30,
+  "size": 249,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 36,
+  "size": 328,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 36,
+  "size": 289,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 36,
+  "size": 262,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 36,
+  "size": 155,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 36,
+  "size": 144,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 642,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 335,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 8e-06,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 265,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 251,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 219,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 209,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 204,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 173,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 42,
+  "size": 139,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 48,
+  "size": 352,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 48,
+  "size": 350,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 48,
+  "size": 213,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 48,
+  "size": 100,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 48,
+  "size": 89,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 557,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 525,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 408,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 406,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 395,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 395,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 301,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 233,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 189,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 160,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 148,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 117,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 92,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.000489,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 54,
+  "size": 72,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 1048,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 686,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 674,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 611,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 541,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 484,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 357,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 349,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 274,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 248,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 236,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 207,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 169,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 160,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 148,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 141,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 139,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 133,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 122,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 75,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 56,
+  "size": 45,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 1.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 2774,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 1e-06,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 739,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 535,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 428,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 340,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 213,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 207,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 194,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 159,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 141,
+  "action": "DROPPED",
+  "reason": "NOT_ONE_STORY",
+  "one_story": 0.0,
+  "advertising": 0.0
+ },
+ {
+  "series": "overhaul3-gemma",
+  "run": 59,
+  "size": 113,
+  "action": "CREATED",
+  "reason": null,
+  "one_story": 0.999373,
+  "advertising": 0.0
+ }
+]

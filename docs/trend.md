@@ -1,86 +1,70 @@
-# Topics, trend detection and lifecycle
+# Topics and trends
 
-Reviewed against the v0.9.13 implementation on 2026-12-08. This document consolidates the former trend summary and detector explanation. Thresholds are configurable experimental choices; the run snapshot is authoritative.
+Reviewed against the overhaul of 2026-12-24 ([ADR-0056](adr/0056-topic-centred-pipeline.md)). Numbers are the defaults; the parameters stored on a run are what it used.
 
-## 1. Meaning of a trend
-
-A topic groups related content. A trend is an episode of unusual or sustained attention to a story, supported by temporal evidence and spread. Topic size, a keyword hit count, one viral item or a generated title does not establish a trend by itself.
-
-The system distinguishes publication activity from engagement. A post's views or reactions are observed metrics; they do not change its publication time. Missing metrics are unknown, not zero. Several accounts or platforms can carry the same publisher's reposts, so platform count is not a proof of independent spread.
-
-## 2. Objects and identity
+## 1. Meaning
 
 | Object | Meaning |
 | --- | --- |
-| Run cluster | A partition produced for one selected document population |
-| Topic | Stable identity continued by matching run clusters across evaluations |
-| Topic observation | Counts, conditions, detection and reasons for a topic at T |
-| Trend | An event episode with its own identity, story, evidence and lifecycle |
-| Trend observation | Run-specific episode state and temporal evidence |
-| Analysis | Provider/user classification or narrative, with its history and provenance |
+| Cluster | A group of similar posts in one run. It has no identity across runs |
+| Topic | One story. Its subject, matter, name and domain are written once |
+| Topic observation | The numbers of a topic in one run |
+| Trend | One hot period of a topic: numbers and a status |
 
-A topic can be a broad container while its trend concerns a narrower event. Topic names may evolve; trend naming and on-story analysis preserve the episode's narrative boundary. An unrelated new event in the same broad topic must not inherit the old episode solely because the topic ID stayed the same.
+A topic is not a trend by being large, and one viral post is not a trend. Views and reactions are shown but do not open a trend. Several accounts can repost one publisher, so many platforms do not prove independent sources.
 
-## 3. Matching across runs
+## 2. From cluster to topic
 
-[Matching](../apps/processor/src/trend_processor/processing/matching.py) supports centroid and shared-item modes. The checked-in Compose uses shared-item matching with continuation, split/join and ownership guards. [ADR-0044](adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) describes split anchors, absorbed topics and drift.
+MATCH_TOPICS looks at every cluster:
 
-Topic display lifecycle is `ACTIVE`, `DORMANT` or `ARCHIVED`, based on when it was last continued. This is separate from its analytical potential and from a trend episode's state. Topics are retained for history instead of being deleted whenever a window misses them.
+1. Fewer than 30% Vietnamese posts: dropped.
+2. The language model reads 30 posts and 3 candidate topics. At least 0.70 for "same story" with a candidate: joined to it.
+3. Under 0.70 for "one story", or at least 0.70 for "advertising": dropped. Otherwise it becomes a new topic. A broad event with its own name and time, such as Halloween 2026, counts as one story.
 
-## 4. Detection
+Without the model, steps 2 and 3 become one rule: the cluster must share 70% of its own posts and 25% of the topic's posts.
 
-[The detector](../apps/processor/src/trend_processor/processing/detection.py) counts posts in the current window and compares them with the same daily slots in previous days. This avoids interpreting an ordinary morning/night rhythm as growth.
+Posts outside every kept cluster are attached one by one when they are close to a topic (cosine 0.70, and 0.05 more than the next topic). They count, but never define the topic.
 
-- `count` baseline uses the median historical count.
-- `share` baseline uses the median historical topic share and scales it by current collection volume.
-- The implemented surprise statistic is `z = (n - E) / sqrt(E + 1)`, where `n` is the current count and `E` the expected count.
-- Configured gates inspect baseline observability, post count, independent known channels, coherence and scope. `GENERAL` subjects can be allowed, blocked or held to a higher threshold.
-- Configured multiple detection windows can detect at different scales. A sustained-event gate also supports an LLM-confirmed EVENT with sufficient 24-hour volume and channel spread when a sustained rise has elevated its seasonal baseline.
+A topic is shown as `ACTIVE`, `DORMANT` or `ARCHIVED` by when a cluster last joined it. An archived topic can still be continued. Only topics of the pipeline before ADR-0056 are closed for good.
 
-The result contains `TRUE`, `FALSE` or `UNKNOWN`, the counts, expected activity, z, gates and reason codes. Missing coverage remains unknown evidence. A definitive failed gate can still reject a candidate even if another gate is unknown; inspect the full result instead of treating all missing data as a false trend.
+REVIEW_TOPICS then asks the model about topics that give a reason. It reviews a topic in its second run and every 8 runs, or when its main cluster was dropped: under a third of the posts on the founding story takes the topic down. It also compares topics that are very similar (cosine 0.85) or shared 30% of their posts, and merges the younger into the older when they are the same story. Checks are kept in `topic_checks`, and an operator can restore the topic.
 
-Historical TrendScore components and BERTrend-style baseline labels can remain diagnostic outputs. They are not a replacement for the current detector or a calibrated probability that an event is real. Do not reuse an old weighted-score proposal as the current opening rule.
+## 3. Opening a trend
 
-## 5. Topic evaluation versus episode state
+All counts cover the 24 hours of publish time before the run.
 
-Older topic-potential results (`INSUFFICIENT_DATA`, `LOW_POTENTIAL`, `STABLE_TOPIC`, `POTENTIAL_TOPIC`) remain analytical observations. They are distinct from the topic's display lifecycle and from trend detection.
+| Rule | Default |
+| --- | ---: |
+| Posts | 40 |
+| Channels | 10 |
+| Platforms | 3 |
+| Growth, only for a topic the model has not confirmed as one story | 1.5 times the mean share of the 3 days before |
 
-Trend states are:
+## 4. Following and ending it
 
-| State | Meaning |
+| Status | Rule |
 | --- | --- |
-| CANDIDATE | Episode opened; confirmation/rise is still being evaluated |
-| RISING | Attention is increasing or a new wave is rising |
-| STABLE | Episode remains elevated without a new peak |
-| FALLING | Attention has fallen below the wave's dip condition |
-| ENDED | The episode has ended under lifecycle or story rules |
-| DISMISSED | A candidate was not confirmed, or an explicit decision dismissed it |
-| ARCHIVED | A closed episode moved out of the active horizon |
+| EMERGING | The first 4 runs after opening |
+| RISING | At least 10% more posts than in the 24 hours before |
+| FALLING | At least 10% fewer |
+| ENDED | Under 20 posts in 8 consecutive runs (two days at one run every 6 hours), or the topic was hidden, taken down or merged |
+| DISMISSED | An operator said it is not a real trend. It can be restored; no new trend opens on the topic for 7 days |
 
-Legacy `PEAKED` values normalize to `STABLE`. A display label must not invent a new lifecycle enum.
+A change under 10% keeps the previous status. An ended trend never reopens. When the topic is hot again, it gets a new trend.
 
-## 6. Lifecycle v2
+## 5. When a platform is not crawled
 
-The current Compose default is v2; v1 remains for configured/history compatibility. [The implementation](../apps/processor/src/trend_processor/processing/lifecycle.py) follows 24-hour topic share against the share frozen before the trend opened.
+A platform counts as down after 12 hours without a successful crawl, or when its volume falls under 30% of its usual day. Each one lowers the opening threshold by 5 posts, never under 30, and until it is back no trend ends for lack of posts and the direction is read from the other platforms. After 7 days the platform counts as retired. Past evaluations have no crawl times, so backtests treat every platform as up.
 
-- An increasing candidate becomes `RISING`. A candidate that holds sufficient attention can become `STABLE`; one that fails confirmation is dismissed after its configured waiting period.
-- A new peak updates the wave's peak; a sufficient drop makes the episode `FALLING`.
-- Ending uses an effective threshold derived from pre-trend attention and a fraction of the wave peak, with consecutive-run confirmation. A transient zero does not automatically reset wave history into a false revival.
-- A qualifying renewed rise advances the same episode to a new wave. Recently ended episodes can revive within the configured horizon.
-- Missing lifecycle evidence holds the current state rather than manufacturing a fall.
+## 6. Limits
 
-Scope changes, on-story drift, archived topics and explicit human decisions are applied around this temporal lifecycle in [EVALUATE_TRENDS](../apps/processor/src/trend_processor/steps/evaluate_trends.py). Those reasons are not equivalent to attention falling to zero.
+- The answer "one story" can change between runs for loosely defined events. A known topic is matched first, so this mostly affects new stories.
+- A topic made wrongly is visible for one run before the review can take it down.
+- A small story inside a mixed cluster is lost with the cluster.
+- Backtests use publish times, also of posts collected later. They are not a replay of what was known at the time.
 
-## 7. Story analysis and human decisions
+## Implementation
 
-Topic analysis judges the current grouping and describes what it discusses. Trend analysis describes the episode with representative evidence, checks whether the current content is still on its story, and maintains the title/story boundary. Provider output is validated; unavailable/disabled analysis must not be presented as a successful judgment.
-
-Explicit user decisions, locked names and scope/coherence overrides remain distinct from model suggestions. The persisted provenance and reason codes explain why the effective decision differs from a raw model judgment. See [ADR-0043](adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md).
-
-## 8. Evidence and evaluation limits
-
-A topic/trend page should expose its timeline, source mix and supporting items. Independent channels, coverage and multiple observations matter more than a standalone score. Quality claims need a named corpus, label set, code revision, parameter snapshot and evaluation method.
-
-The ground-truth and backtest tools are in [experiments/ground-truth](../experiments/ground-truth/README.md), [trend-detection](../experiments/trend-detection/README.md) and [analysis-judge](../experiments/analysis-judge/README.md). Earlier v0.3 result tables describe those experiments, not the latest production quality. No fresh benchmark is claimed by this consolidation.
-
-Retrospective backtests can use posts collected after evaluation time T when their `published_at` falls before T. That is a dataset evaluation, not proof of real-time discovery latency. See [data rules](trend-processing.md) and [the pipeline guide](pipeline-walkthrough.md).
+- [Matching rules](../apps/processor/src/trend_processor/processing/matching.py), [cluster questions](../apps/processor/src/trend_processor/processing/cluster_judge.py)
+- [Trend rules](../apps/processor/src/trend_processor/processing/trend_rules.py), [DETECT_TRENDS](../apps/processor/src/trend_processor/steps/detect_trends.py), [UPDATE_TRENDS](../apps/processor/src/trend_processor/steps/update_trends.py)
+- [Parameters](../apps/processor/src/trend_processor/worker/schemas.py)

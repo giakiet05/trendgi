@@ -1,19 +1,20 @@
-"""Answer the v0.3 trend questions with numbers from a topic's members (v0.5 round 3, plan Q4).
+"""Summarize how a topic spreads and how much engagement it gets, for display only.
 
-Pure functions over the members EVALUATE_TRENDS already loads; no external service is called,
-and nothing here feeds detection or the lifecycle, so backtest results do not change.
+Pure functions over the members DETECT_TRENDS loads; nothing here opens, follows or closes a trend.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from trend_processor.processing.signals import Member
+DYNAMICS_WINDOW_HOURS = 6
+"""Width of one window, the usual distance between two runs."""
 
 DYNAMICS_WINDOWS = 8
-"""Windows (of `trend_window_hours`) kept in the timeline, newest last."""
+"""Windows (of `DYNAMICS_WINDOW_HOURS`) kept in the timeline, newest last."""
 
 TOP_CHANNELS = 3
 """Channels counted for the concentration question (v0.3 plan, question 8)."""
@@ -28,46 +29,30 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
-def empty_trend_dynamics(evaluated_at: datetime, window_hours: int) -> dict | None:
-    """Return zero-filled spread dynamics windows for an open trend with no members in the current run.
+@dataclass(frozen=True)
+class Member:
+    """One clustered document of a topic, reduced to what these summaries count.
 
-    Keeps the 8-window timeline intact so downstream APIs report 0 posts in the last 24 hours rather
-    than null/missing when a topic has no assigned documents in a run.
-
-    Args:
-        evaluated_at: Evaluation time T; windows end here.
-        window_hours: Width of one window.
-
-    Returns:
-        A zero-filled dynamics document, or None when `window_hours < 1`.
+    Attributes:
+        published_at: Publication time; places the document in a window.
+        source: Platform.
+        channel: Channel key, or None when the author is unknown.
+        interactions: Likes, comments, shares, reposts, quotes and saves of the latest observation; None when the
+            source reports none (News).
+        document_id: Document ID, used to pick trend evidence; None where the caller does not need it.
+        views: View count of the latest observation; None when the source reports none (News, Threads).
     """
 
-    if window_hours < 1:
-        return None
-    width = timedelta(hours=window_hours)
-    start = evaluated_at - width * DYNAMICS_WINDOWS
-    windows = [
-        {"start": start + width * index, "posts": 0, "channels": 0, "new_channels": 0}
-        for index in range(DYNAMICS_WINDOWS)
-    ]
-    return {
-        "evaluated_at": evaluated_at,
-        "window_hours": window_hours,
-        "first_post_at": None,
-        "first_source": None,
-        "posts": 0,
-        "channels": 0,
-        "windows": windows,
-        "outside_seed_share": None,
-        "source_shares": {},
-        "top_channels": [],
-        "top_channels_share": None,
-        "engagement_change": None,
-    }
+    published_at: datetime
+    source: str
+    channel: str | None
+    interactions: float | None = None
+    document_id: str | None = None
+    views: int | None = None
 
 
-def trend_dynamics(members: Sequence[Member], seed_channels: Iterable[str], evaluated_at: datetime, window_hours: int) -> dict | None:
-    """Summarize how a topic spreads, for the trend page and ANALYZE_TRENDS.
+def topic_dynamics(members: Sequence[Member], seed_channels: Iterable[str], evaluated_at: datetime, window_hours: int) -> dict | None:
+    """Summarize how a topic spreads, for the topic and trend pages.
 
     Questions (v0.3 plan section 3.6): 1 first post; 3 posts per window; 4 channels and new channels per
     window; 5 share outside seed channels; 6 platforms and which came first; 7 engagement change (None:

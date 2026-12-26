@@ -17,8 +17,8 @@ Trang [Khái niệm trong 5 phút](/vi/start/core-concepts/) gói mọi thứ v�
 3. Bài gốc được làm sạch thành **bài đã làm sạch** (document): chữ để phân tích, từ khoá, các cờ. Từ chữ này hệ thống tính ra một **vector**.
 4. Mỗi **lượt chạy** (run) chọn các bài trong 7 ngày gần nhất, ghi lại bài nào được dùng và bài nào bị loại.
 5. Trong lượt chạy, bài cùng chuyện được gom thành **nhóm** (cluster). Nhóm chỉ sống trong lượt đó; lượt sau gom lại từ đầu.
-6. Mỗi nhóm được nối vào một **chủ đề** (topic). Chủ đề giữ mã cố định qua nhiều lượt. Việc bài nào thuộc chủ đề nào ở lượt nào được ghi thành **gán bài** (assignment); sau mỗi lượt chủ đề có thêm một **bản chụp**, và mỗi lần LLM đọc lại là một **phân tích LLM**.
-7. Chủ đề tăng bất thường thì mở một **trend**. Trend có trạng thái, các **đợt bùng** (wave), dòng **câu chuyện**, bản chụp và phân tích LLM riêng.
+6. Nhóm nào là **một chuyện** thì được nối vào một **chủ đề** (topic); nhóm lẫn lộn hoặc quảng cáo bị bỏ. Chủ đề giữ mã và danh tính cố định qua nhiều lượt. Bài nào thuộc chủ đề nào được ghi thành **gán bài** (assignment); sau mỗi lượt chủ đề có thêm một dòng **số liệu**, và mỗi lần LLM viết lại là một **phân tích LLM**.
+7. Chủ đề đủ bài, kênh và nguồn trong 24 giờ thì mở một **trend**. Trend chỉ giữ số liệu và trạng thái; tên và nội dung đọc từ chủ đề.
 
 Người dùng tác động vào chủ đề và trend qua **thao tác của người**: ẩn, loại, chấm nhãn.
 
@@ -29,11 +29,11 @@ Người dùng tác động vào chủ đề và trend qua **thao tác của ng�
 | **Thực thể chính** | bài gốc, chủ đề, trend | Có mã cố định, được cập nhật dần theo thời gian |
 | **Bản ghi phụ** | lần quan sát, gán bài, bản chụp, phân tích | Chỉ thêm vào, không sửa. Mỗi bản ghi gắn với một lần cào hoặc một lượt chạy, nên xem lại được lịch sử |
 
-Nhờ các bản ghi phụ, mọi con số trên giao diện đều truy ngược được: biểu đồ diễn biến của trend vẽ từ bản chụp trend, số bài của chủ đề đếm từ gán bài, lượt xem của một bài lấy từ lần quan sát mới nhất.
+Nhờ các bản ghi phụ, mọi con số trên giao diện đều truy ngược được: biểu đồ của trend vẽ từ số liệu mỗi lượt của chủ đề, số bài của chủ đề đếm từ gán bài, lượt xem của một bài lấy từ lần quan sát mới nhất.
 
 ## Một bài đi qua hệ thống
 
-Lấy video TikTok đầu tiên về vụ ECCO giải thể nhà máy Bàu Bàng:
+Lấy một video TikTok về trận chung kết Olympia 2026:
 
 | Bước | Bản ghi được tạo hoặc cập nhật |
 |---|---|
@@ -41,9 +41,9 @@ Lấy video TikTok đầu tiên về vụ ECCO giải thể nhà máy Bàu Bàng
 | Vài giờ sau cào lại, lượt xem tăng | Thêm 1 lần quan sát; bài gốc giữ nguyên |
 | Processor làm sạch | 1 bài đã làm sạch, 1 vector |
 | Lượt chạy kế tiếp chọn video | 1 dòng bài trong lượt |
-| Video rơi vào nhóm các bài về ECCO | Nhóm của lượt đó |
-| Nhóm được nối vào chủ đề "ECCO giải thể nhà máy Bàu Bàng" | 1 gán bài, 1 bản chụp chủ đề, có thể thêm 1 phân tích LLM |
-| Chủ đề tăng vọt, mở trend | 1 trend, 1 bản chụp trend |
+| Video rơi vào nhóm các bài về Olympia | Nhóm của lượt đó |
+| Nhóm được nối vào chủ đề "Đoàn Lê Anh Đức vô địch Đường lên đỉnh Olympia 2026" | 1 gán bài, 1 dòng số liệu của chủ đề, có thể thêm 1 phân tích LLM |
+| Chủ đề đủ lớn trong 24 giờ | 1 trend |
 
 ## Đọc tiếp từng thực thể
 
@@ -51,7 +51,7 @@ Lấy video TikTok đầu tiên về vụ ECCO giải thể nhà máy Bàu Bàng
   <LinkCard title="Bài: item, observation, document" href="/vi/system/items/" />
   <LinkCard title="Lượt chạy và nhóm" href="/vi/system/runs/" />
   <LinkCard title="Chủ đề" href="/vi/system/topics/" />
-  <LinkCard title="Trend, đợt bùng và câu chuyện" href="/vi/system/trends/" />
+  <LinkCard title="Trend" href="/vi/system/trends/" />
   <LinkCard title="Từ khoá, kênh seed và lượt cào" href="/vi/system/collection/" />
   <LinkCard title="Thao tác của người" href="/vi/system/manual-actions/" />
 </CardGrid>

@@ -274,6 +274,32 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 | 06/12/2026 | Backtest `bt-3d-v091-namelock-events` (13 run, image `local-story-events-f798067`): khóa tên topic khi mở trend và `new_events` có ngày (`trend-analysis-v8`, plan 3.18) | 3 ngày 01–04/11 | tên trend = tên topic **13/13** (trước 11/13); 13 lần khóa; 1–7 sự kiện mỗi trend, không thấy câu lặp | khoảng 135k input | [báo cáo](story-events/REPORT.md) |
 
+## Pipeline lấy topic làm trung tâm (24/12/2026)
+
+Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPORT.md).
+
+| Chuỗi | Run | LLM | Kỳ vọng đạt | Trend sai | ARI | Kết luận |
+|---|---:|---|---:|---:|---:|---|
+| `overhaul-b-nollm` | 59 | tắt | 47/71 | 49/84 | 0,649 | Không có LLM thì không loại được chủ đề thường trực |
+| `overhaul-c-qwen` | 59 | Qwen | 43/66 | 0/10 | 0,478 | Không đạt mục tiêu 75,4%; Qwen loại nhầm nhiều chuyện thật |
+| `overhaul-a-openai` | 8 | `gpt-6-luna` | 46/68 | 0/9 | 0,648 | Hơn Qwen trên cùng 8 run |
+| `overhaul-a2-qwen` | 8 | Qwen | 39/65 | 0/6 | 0,496 | Để so với A |
+| `overhaul-e-prod` | 10/28 | `gpt-6-luna` | – | – | – | Dữ liệu prod, đọc tay: 26 trend đều thật, 4 bản trùng |
+| **`overhaul2-c-gemma`** | 59 | Gemma 4 31B | **53/70** | 3/15 | **0,813** | Đạt mục tiêu; 11/12 sự kiện lớn, sót Halloween. Đổi cả model lẫn luật (`REVIEW_TOPICS`). [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md) |
+| **`overhaul2-d-occasion`** | 55/59 | Gemma 4 31B | 52/69 | 0/14 | 0,859 | Thêm luật "dịp có tên", giữ luật. Halloween 6/6; cùng 54 run thì chuỗi cũ 50/68. Dừng sớm vì chạm trần tiền. Binance bị gỡ và tạo lại 3 lần, Harry Kane lẫn tin bóng đá mở trend. [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md#bổ-sung-luật-dịp-có-tên) |
+| **`overhaul3-gemma`** | 59 | Gemma 4 31B | **55/70** | 2/13 | 0,849 | Soát mọi topic mỗi run, đạt mới mở trend, nhớ topic đã gỡ 7 ngày. 11/12 sự kiện lớn, một trend Binance, sót trốn trại A2. [Kết quả](../docs/pipeline-overhaul-1/goal-3-report.md) |
+| **`overhaul3-regroup`** | 59 | Gemma 4 31B | **57/70** | 2/15 | 0,864 | Như trên, bật gom lại phần bị bỏ. Thêm ECCO giải thể và rơi máy bay Florida, bốn trend mở sớm hơn, vẫn sót trốn trại A2. [Kết quả](../docs/pipeline-overhaul-1/goal-3-report.md#bật-gom-lại-phần-bị-bỏ) |
+
+**Gom lại phần bị bỏ** (25/12/2026): gom thêm một lần bài lẻ và cụm bị bỏ, cụm từ 40 bài. Ổn định 59/59 run; Gemma nhận 18/155 cụm nóng, thêm 12 chuyện thật ở 4 run data prod. Đã bật mặc định sau chuỗi `overhaul3-regroup`. [Báo cáo](pipeline-overhaul/REPORT-leftovers.md)
+
+**Chạy một lần trên data prod** (25/12/2026, `overhaul3-prod`, 28 run): 45 trend trong gần 7 ngày; đọc tay thấy 34 đúng một chuyện, 11 bị lẫn lúc đông nhất, chủ yếu bóng đá và chiến sự. Không sửa gì theo kết quả. [Báo cáo](pipeline-overhaul/REPORT-prod.md)
+
+**Thử prompt ngày 24/12** ([báo cáo](pipeline-overhaul/prompts/REPORT-goal-2.md)): câu "một chuyện" hiện tại nhận 0/6 cụm Halloween khi chưa có topic; thêm đáp án "có tên, có hạn, tuần thường không có" nhận 8/8, nhận nhầm 15/248 (mốc 12). Chưa đưa vào mã.
+
+## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
+
+`Qwen3.6-35B-A3B-FP8` trên một A100 80 GB, 58 cụm nhãn nháp: đúng loại cụm 48/48 (luna 47/48), cụm được giữ nhận đúng topic 11/11 (luna 11/11), nối nhầm 1/27 (luna 2/30), trùng câu trả lời 91,6%. Bật máy 351 giây, chấm 58 cụm mất 84 giây. **Dùng được cho benchmark**, prod vẫn OpenAI. Chi tiết: [REPORT](self-hosted-llm/REPORT.md).
+
 ## So lại HDBSCAN và Valley Carve với cùng đặc trưng, cùng matcher (22/12/2026)
 
 Corpus `flat`, 59 run, 3 seed, không LLM. Chi tiết: [REPORT](hdbscan-fair-comparison/REPORT.md).
@@ -311,6 +337,10 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 ## Topic ổn định giữa các run (22/12/2026)
 
 6 run prod liền nhau: bài có topic ở cả hai run giữ đúng topic 89,6–93,5%; 6% lượt topic lớn mất hơn nửa số bài trong một run. Xem [REPORT](topic-run-stability/REPORT.md).
+
+## Chọn model chấm trên Sandbase (26/12/2026)
+
+- [decision-models](decision-models/REPORT.md): 60 cụm có nhãn. Jev 1.16 sai 3/57 cụm ở câu "một chuyện", Gemini Decision 2 sai 8 và từ chối 3 cụm, Gemma cũ sai 4. Chọn Jev; DeepSeek V4.1 Flash viết 10/10 JSON hợp lệ.
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 

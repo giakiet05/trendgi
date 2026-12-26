@@ -50,14 +50,14 @@ func TestRepositoryListAndDecide(t *testing.T) {
 	start := time.Date(2026, 11, 15, 7, 0, 0, 0, time.UTC)
 	for index, status := range []string{"PENDING", "PENDING", "REJECTED"} {
 		_, err := database.Collection(Collection).InsertOne(ctx, bson.M{"_id": fmt.Sprintf("p%d", index), "topic_id": "t", "query": fmt.Sprintf("q%d", index),
-			"status": status, "topic_name": nil, "coherence": "COHERENT", "created_by_run_id": "r", "created_at": start.Add(time.Duration(index) * time.Minute), "revision": int32(0)})
+			"status": status, "topic_name": nil, "created_by_run_id": "r", "created_at": start.Add(time.Duration(index) * time.Minute), "revision": int32(0)})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A backtest proposal is listed only under its own namespace (ADR-0038).
 	if _, err := database.Collection(Collection).InsertOne(ctx, bson.M{"_id": "bt", "topic_id": "t", "query": "qbt", "status": "PENDING",
-		"coherence": "COHERENT", "created_by_run_id": "r", "namespace": "bt-series", "created_at": start, "revision": int32(0)}); err != nil {
+		"created_by_run_id": "r", "namespace": "bt-series", "created_at": start, "revision": int32(0)}); err != nil {
 		t.Fatal(err)
 	}
 	series, err := repository.List(ctx, model.ListOptions{Namespace: "bt-series", PageNumber: 1, PageSize: 10})

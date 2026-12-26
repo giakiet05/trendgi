@@ -25,14 +25,19 @@ class JobStep(StrEnum):
     FILTER_OFF_QUERY = "FILTER_OFF_QUERY"
     CLUSTER_DOCUMENTS = "CLUSTER_DOCUMENTS"
     MATCH_TOPICS = "MATCH_TOPICS"
+    REVIEW_TOPICS = "REVIEW_TOPICS"
     ANALYZE_TOPICS = "ANALYZE_TOPICS"
-    EVALUATE_TRENDS = "EVALUATE_TRENDS"
-    ANALYZE_TRENDS = "ANALYZE_TRENDS"
+    DETECT_TRENDS = "DETECT_TRENDS"
+    UPDATE_TRENDS = "UPDATE_TRENDS"
 
 
 PROCESSING_STEPS = frozenset({JobStep.SELECT_DOCUMENTS, JobStep.EMBED_DOCUMENTS, JobStep.FILTER_OFF_QUERY,
-                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.ANALYZE_TOPICS,
-                              JobStep.EVALUATE_TRENDS, JobStep.ANALYZE_TRENDS})
+                              JobStep.CLUSTER_DOCUMENTS, JobStep.MATCH_TOPICS, JobStep.REVIEW_TOPICS,
+                              JobStep.ANALYZE_TOPICS, JobStep.DETECT_TRENDS, JobStep.UPDATE_TRENDS})
+
+
+# Steps that record or read the last successful crawl of each source.
+SOURCE_HEALTH_STEPS = frozenset({JobStep.SEAL_INPUT, JobStep.DETECT_TRENDS, JobStep.UPDATE_TRENDS})
 
 
 class JobKind(StrEnum):
@@ -98,279 +103,120 @@ class CriteriaModel(Closed):
         return self
 
 
-class ScoreParameters(Closed):
-    """TrendScore parameters of docs/trend.md section 12; a missing value makes the score null, never 0."""
+class MatchingParameters(Closed):
+    """Rules of MATCH_TOPICS: which clusters are kept and which existing topic they continue.
 
-    n_star: float | None = Field(default=None, gt=0)
-    k_b: float | None = Field(default=None, gt=0)
-    k_v: float | None = Field(default=None, gt=0)
-    rho: float | None = Field(default=None, ge=0, le=1)
-    w_b: float | None = Field(default=None, ge=0)
-    w_v: float | None = Field(default=None, ge=0)
-    w_s: float | None = Field(default=None, ge=0)
-    # Ranking components of plan v0.8 3.5: platform coverage C and engagement E (scale k_e). With w_c and w_e unset
-    # the v0.2 score of B, V and S is kept.
-    k_e: float | None = Field(default=None, gt=0)
-    w_c: float | None = Field(default=None, ge=0)
-    w_e: float | None = Field(default=None, ge=0)
+    With the LLM on, `llm_min_probability` decides every question. With the LLM off, or when a call fails, a cluster
+    continues a topic only when both share rules hold. Loose posts are counted for a topic but never define it.
+    """
 
-    @property
-    def complete(self) -> bool:
-        """Return True when every parameter of the v0.2 score is set."""
+    # A cluster is foreign when fewer than this share of its sampled posts contain Vietnamese-specific letters.
+    vietnamese_min_share: float = Field(default=0.30, ge=0, le=1)
+    language_sample_posts: int = Field(default=100, ge=1, le=1000, strict=True)
+    candidate_topics: int = Field(default=3, ge=1, le=5, strict=True)
+    llm_sample_posts: int = Field(default=30, ge=5, le=100, strict=True)
+    llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
+    min_cluster_share: float = Field(default=0.70, gt=0, le=1)
+    min_topic_share: float = Field(default=0.25, ge=0, le=1)
+    loose_min_similarity: float = Field(default=0.70, gt=0, le=1)
+    loose_min_margin: float = Field(default=0.05, ge=0, le=1)
+    # Cluster outliers and dropped clusters once more and ask about those hot enough to open a trend; needs the LLM.
+    regroup_leftovers: Literal["on", "off"] = "on"
+    regroup_min_cluster_size: int = Field(default=40, ge=10, strict=True)
 
-        return all(getattr(self, name) is not None for name in ("n_star", "k_b", "k_v", "rho", "w_b", "w_v", "w_s"))
 
-    @property
-    def extended(self) -> bool:
-        """Return True when coverage and engagement take part in the score."""
+class ReviewParameters(Closed):
+    """Rules of REVIEW_TOPICS: which topics and pairs of topics the LLM checks again after matching.
 
-        return self.complete and all(value is not None for value in (self.k_e, self.w_c, self.w_e))
+    The rules only pick what to ask; `llm_min_probability` decides what happens. Without the LLM the step does nothing.
+    """
+
+    # Ask whether a topic still is about the matter it was created for, and take it down when it is not.
+    check_matter: Literal["on", "off"] = "on"
+    # Ask whether two topics are the same story, and merge them when they are.
+    merge_duplicates: Literal["on", "off"] = "on"
+    # A topic seen in fewer runs than this is checked as soon as its main cluster is dropped once.
+    new_topic_runs: int = Field(default=4, ge=1, strict=True)
+    # An older topic is checked every time its main cluster was dropped in this many runs in a row.
+    dropped_runs: int = Field(default=4, ge=1, strict=True)
+    # Whatever happens to its clusters, a topic is checked in the run that creates it and then once per this many runs.
+    recheck_runs: int = Field(default=1, ge=1, strict=True)
+    llm_sample_posts: int = Field(default=30, ge=5, le=100, strict=True)
+    llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
+    # Two topics are compared when their centered mean vectors are this alike or they held this share of posts in common.
+    pair_min_similarity: float = Field(default=0.85, gt=0, le=1)
+    pair_min_shared: float = Field(default=0.30, gt=0, le=1)
+
+
+class TrendParameters(Closed):
+    """Rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers 24 hours of publish time ending at T."""
+
+    open_min_posts: int = Field(default=40, ge=1, strict=True)
+    open_min_channels: int = Field(default=10, ge=1, strict=True)
+    open_min_sources: int = Field(default=3, ge=1, le=5, strict=True)
+    # Applied only to topics the LLM has not confirmed as one story: 24h share against the mean of the days before.
+    unconfirmed_min_growth: float = Field(default=1.5, ge=1)
+    growth_baseline_days: int = Field(default=3, ge=1, le=6, strict=True)
+    close_below_posts: int = Field(default=20, ge=1, strict=True)
+    close_after_runs: int = Field(default=8, ge=1, strict=True)
+    # A trend stays EMERGING in its first runs, the opening one included; only then is its direction judged.
+    emerging_runs: int = Field(default=4, ge=1, strict=True)
+    direction_min_change: float = Field(default=0.10, ge=0, lt=1)
+    # A source is down after this long without a successful crawl, or when its 24h volume collapses.
+    outage_after_hours: int = Field(default=12, ge=1, strict=True)
+    outage_max_volume_ratio: float = Field(default=0.30, ge=0, lt=1)
+    outage_baseline_days: int = Field(default=6, ge=1, le=6, strict=True)
+    # A source silent for longer is treated as retired, so trends do not stay open forever.
+    outage_ignore_after_days: int = Field(default=7, ge=1, strict=True)
+    outage_posts_discount: int = Field(default=5, ge=0, strict=True)
+    outage_min_open_posts: int = Field(default=30, ge=1, strict=True)
 
     @model_validator(mode="after")
-    def _weights(self) -> ScoreParameters:
-        """Require weights summing to 1 once all of them are set."""
+    def _hysteresis(self) -> TrendParameters:
+        """Keep closing below opening, so a topic near one threshold does not flap."""
 
-        weights = (self.w_b, self.w_v, self.w_s)
-        extra = (self.w_c, self.w_e)
-        if all(weight is not None for weight in weights + extra):
-            if abs(sum(weights + extra) - 1) > 1e-6:
-                raise ValueError("w_b + w_v + w_s + w_c + w_e must equal 1")
-        elif all(weight is not None for weight in weights) and abs(sum(weights) - 1) > 1e-6:
-            raise ValueError("w_b + w_v + w_s must equal 1")
+        if self.close_below_posts >= self.outage_min_open_posts:
+            raise ValueError("close_below_posts must be smaller than outage_min_open_posts")
+        if self.outage_min_open_posts > self.open_min_posts:
+            raise ValueError("outage_min_open_posts must not exceed open_min_posts")
         return self
 
 
-class LifecycleParameters(Closed):
-    """Thresholds of the three-valued conditions and trend status transitions (docs/trend.md sections 6-9).
-
-    `mode` picks the trend lifecycle: "v1" moves the status on the direction between two 6-hour windows
-    (the v0.2 rules, kept so older run snapshots replay their decisions); "v2" (ADR-0019) moves it on the
-    topic's 24-hour share of collected documents against the share frozen when the trend opened, and keeps
-    one trend across waves. The v2 thresholds below are unused in "v1".
-    """
-
-    min_items_enough_data: int = Field(ge=1, strict=True)
-    min_channels_spread: int = Field(ge=1, strict=True)
-    change_ratio: float = Field(gt=1)
-    stable_observations: int = Field(ge=2, strict=True)
-    falling_windows_to_end: int = Field(ge=1, strict=True)
-    mode: Literal["v1", "v2"] = "v1"
-    # A wave is falling once the 24h share drops to this fraction of its peak.
-    dip_ratio: float = Field(default=0.67, gt=0, lt=1)
-    # A falling or ended trend heats up again (next wave) at this multiple of its lowest share since the peak.
-    rise_ratio: float = Field(default=1.5, gt=1)
-    # A trend ends under the higher of end_factor x the pre-trend share and end_peak_fraction x the wave peak,
-    # capped at half the dip threshold and confirmed across end_confirm_runs consecutive evaluations.
-    end_factor: float = Field(default=1.25, gt=0)
-    end_peak_fraction: float = Field(default=0.08, gt=0, lt=1)
-    end_confirm_runs: int = Field(default=2, ge=1, strict=True)
-    candidate_max_hours: int = Field(default=24, ge=1, strict=True)
-    revive_days: int = Field(default=7, ge=1, strict=True)
-    # Anti-greedy smoothing, dwell time, grace period and wave hysteresis (plan v0.9.14 Phase 1).
-    # Neutral defaults preserve historical run replays; deploy/compose.yaml sets the v0.9.14 tuned values.
-    share_ema_alpha: float = Field(default=1.0, gt=0, le=1)
-    min_active_dwell_hours: int = Field(default=0, ge=0, strict=True)
-    min_falling_hours: int = Field(default=0, ge=0, strict=True)
-    wave_cooldown_hours: int = Field(default=0, ge=0, strict=True)
-    wave_min_peak_fraction: float = Field(default=0.0, ge=0, lt=1)
-    # Maximum number of waves a single trend may open before further revivals are blocked (0 = unlimited, plan v0.9.18).
-    max_waves: int = Field(default=0, ge=0, strict=True)
-
-
-class DetectionParameters(Closed):
-    """Trend detection by seasonal baseline and Poisson z-score (docs/v0.3.0-plan.md sections 3.5, 3.9).
-
-    Defaults are the values chosen by the 2026-11-19 backtest (experiments/trend-detection): z 6 picked on
-    21-28/10 and confirmed on 28/10-04/11; the Backend config overrides them.
-    `baseline_mode` "share" scales the baseline by the current collection volume, which cancels
-    collection-wide changes (crawl recency bias, scraper outages); "count" compares raw counts.
-    `min_baseline_total` is the minimum number of collected documents (across all topics) required in
-    each historical baseline slot to treat that slot's share as reliable.
-    `general_scope` decides what happens to topics the LLM scoped `GENERAL` (ongoing subjects):
-    "allow" treats them like events, "block" never opens them, "raise" needs `general_z_threshold`
-    (or `z_threshold` when higher) instead of `z_threshold`.
-    """
-
-    z_threshold: float = Field(default=6.0, gt=0)
-    min_items: int = Field(default=10, ge=1, strict=True)
-    min_channels: int = Field(default=3, ge=1, strict=True)
-    baseline_days: int = Field(default=3, ge=1, strict=True)
-    min_baseline_total: int = Field(default=50, ge=1, strict=True)
-    baseline_mode: Literal["count", "share"] = "share"
-    # "block" chosen by the 2026-11-23 backtest (experiments/trend-detection/reports/detect-series-v4-scope).
-    general_scope: Literal["allow", "block", "raise"] = "block"
-    general_z_threshold: float = Field(default=10.0, gt=0)
-    # Under "block", an open trend ends once its topic's latest analyses were GENERAL this many times in a
-    # row; 1 ends it at the first one. The LLM scope flips back and forth (v0.7 round 1), so 2 waits for one confirmation.
-    general_end_analyses: int = Field(default=1, ge=1, strict=True)
-    # When a topic counts as a container (GENERAL before its trend opened, ADR-0027), so that its trend ends at the
-    # first GENERAL again. "latest" trusts the latest analysis before opening; "confident" also needs that GENERAL
-    # with probability >= `container_min_probability` or `container_min_streak` GENERAL analyses in a row, because a
-    # scope flip near the threshold made Halloween a container in bt-66k-v07r8 (plan v0.8 V8).
-    container_rule: Literal["latest", "confident"] = "latest"
-    container_min_probability: float = Field(default=0.7, gt=0, le=1)
-    container_min_streak: int = Field(default=2, ge=1, strict=True)
-    # Window lengths counted at each evaluation; empty uses the trend window. Several = detect if any detects.
-    windows_hours: tuple[int, ...] = ()
-    # Sustained-event gate: an LLM-confirmed EVENT topic with high 24h volume and wide channel spread opens
-    # even when multi-day activity inflated its 3-day seasonal baseline and suppressed z below z_threshold.
-    sustained_event_min_items_24h: int = Field(default=40, ge=1, strict=True)
-    sustained_event_min_channels_24h: int = Field(default=10, ge=1, strict=True)
-    # Soft cross-platform gate (plan v0.9.14 Phase 2): when a topic is dominated by a single platform
-    # (`distinct_sources <= 1` or dominant share >= `single_source_dominance`), require stricter channels/z.
-    # Neutral defaults (0 / 0.0) preserve historical run replays; deploy/compose.yaml sets tuned v0.9.14 values.
-    single_source_dominance: float = Field(default=0.90, gt=0.5, le=1.0)
-    single_source_min_channels: int = Field(default=0, ge=0, strict=True)
-    single_source_z_bonus: float = Field(default=0.0, ge=0.0)
-    # News syndication dampening / social resonance gate (plan v0.9.15 Phase 2, ADR-0055):
-    # when news posts make up at least `news_dominant_share` of the window and non-news social posts
-    # are below `news_dominant_min_social_items`, add `news_dominant_z_bonus` to the z threshold.
-    # Neutral defaults (0 / 0.0) preserve historical run replays.
-    news_dominant_share: float = Field(default=0.70, gt=0.5, le=1.0)
-    news_dominant_min_social_items: int = Field(default=0, ge=0, strict=True)
-    news_dominant_z_bonus: float = Field(default=0.0, ge=0.0)
-
-    @field_validator("windows_hours")
-    @classmethod
-    def _daily_windows(cls, value: tuple[int, ...]) -> tuple[int, ...]:
-        """Require distinct window lengths that tile a day."""
-
-        if any(hours < 1 or 24 % hours for hours in value) or len(set(value)) != len(value):
-            raise ValueError("windows_hours must be distinct divisors of 24")
-        return value
-
-
-class ValleyCarveParameters(Closed):
-    """Parameters of valley_carve clustering (ADR-0042, ADR-0048), snapshotted into every run.
-
-    The first 28 fields mirror `ValleyCarveConfig` one to one; the `fragment_*` fields are the thresholds of
-    `merge_repeated_story_fragments`; `min_topic_size` turns final clusters smaller than it into outliers.
-    Defaults are the values production ran with before they became configurable, so runs without this block
-    replay unchanged.
-    """
-
-    # Hybrid kNN + SNN graph.
-    k: int = Field(default=20, ge=2, le=200, strict=True)
-    lexical_weight: float = Field(default=0.35, ge=0, le=1)
-    sim_min: float = Field(default=0.35, ge=0, le=1)
-    graph_mode: Literal["snn", "mutual_snn", "symmetric", "mutual"] = "snn"
-    snn_power: float = Field(default=1.0, gt=0, le=4)
-    block_size: int = Field(default=512, ge=16, le=8192, strict=True)
-    # TF-IDF vocabulary.
-    min_df: int = Field(default=3, ge=1, le=1000, strict=True)
-    max_df: float = Field(default=0.35, gt=0, le=1)
-    max_features: int = Field(default=30000, ge=100, le=1_000_000, strict=True)
-    # Stage 1: coarse Louvain + macro consolidation.
-    coarse_res: float = Field(default=0.8, gt=0, le=10)
-    coarse_merge_emb: float = Field(default=0.82, ge=0, le=1)
-    coarse_merge_lex: float = Field(default=0.48, ge=0, le=1)
-    coarse_merge_cond: float = Field(default=0.01, ge=0, le=1)
-    # Stage 2: local CPM + density-valley carving.
-    sub_gamma_cpm: float = Field(default=0.02, gt=0, le=1)
-    sub_min_micro: int = Field(default=8, ge=1, le=1000, strict=True)
-    sub_merge_cond: float = Field(default=0.10, ge=0, le=1)
-    sub_merge_emb: float = Field(default=0.62, ge=0, le=1)
-    sub_merge_lex: float = Field(default=0.22, ge=0, le=1)
-    min_sub_size: int = Field(default=18, ge=2, le=5000, strict=True)
-    max_carve_share: float = Field(default=0.80, gt=0, le=1)
-    min_sub_cohesion: float = Field(default=0.81, ge=0, le=1)
-    max_cond_r: float = Field(default=0.070, ge=0, le=1)
-    max_emb_r: float = Field(default=0.88, ge=0, le=1)
-    max_lex_r: float = Field(default=0.48, ge=0, le=1)
-    # Cohesion gates that keep or drop uncarved coarse clusters and carved remainders.
-    min_coarse_keep: int = Field(default=75, ge=2, le=100_000, strict=True)
-    min_coarse_cohesion: float = Field(default=0.58, ge=0, le=1)
-    keep_remainder_min_size: int = Field(default=60, ge=2, le=100_000, strict=True)
-    min_remainder_cohesion: float = Field(default=0.45, ge=0, le=1)
-    # Final size gate (plan v0.9.7 3.5): clusters with fewer documents become outliers.
-    min_topic_size: int = Field(default=18, ge=2, le=5000, strict=True)
-    # Same-story fragment consolidation (story_fragments.merge_repeated_story_fragments).
-    fragment_min_emb: float = Field(default=0.79, ge=0, le=1)
-    fragment_min_lex: float = Field(default=0.25, ge=0, le=1)
-    fragment_min_duplicate_share: float = Field(default=0.50, gt=0, le=1)
-
-
 class ProcessingParameters(Closed):
-    """Processing parameters the Backend snapshots per run; retries reuse the same snapshot.
+    """Processing parameters the Backend snapshots per run; retries reuse the same snapshot."""
 
-    Durations are whole hours. `coverage_start` overrides the collection start used to decide
-    whether baseline windows are observable (needed for backtests on a one-off crawl).
-    """
-
-    max_item_age_hours: int = Field(ge=1, strict=True)
-    cluster_window_hours: int = Field(ge=1, strict=True)
-    trend_window_hours: int = Field(ge=1, strict=True)
-    baseline_windows: int = Field(ge=1, strict=True)
-    coverage_start: datetime | None = None
-    analysis_mode: Literal["none", "topics_only", "full"] = "full"
+    # Analysis window: posts older than this at crawl time are never stored, and older posts leave the run.
+    cluster_window_hours: int = Field(default=168, ge=48, le=336, strict=True)
+    # "none" turns every LLM call of the run off (MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS); the pipeline still completes.
+    analysis_mode: Literal["none", "full"] = "full"
     data_sources: list[Literal["threads", "tiktok", "youtube", "news", "facebook"]] | None = None
     discovery_scope: Literal["all", "seed_only"] = "all"
-    min_cluster_size: int = Field(ge=2, strict=True)
-    min_samples: int = Field(ge=1, strict=True)
-    umap_neighbors: int = Field(ge=2, strict=True)
-    umap_components: int = Field(ge=2, strict=True)
-    seed: int = Field(ge=0, strict=True)
-    topic_match_threshold: float = Field(gt=0, le=1)
-    # How MATCH_TOPICS links clusters to topics: "centroid" (cosine of centroids, threshold above) or
-    # "shared_items" (share of a cluster's content items that were the topic's members, v0.4 round 0b).
-    topic_match_mode: Literal["centroid", "shared_items"] = "centroid"
-    topic_match_min_overlap: float = Field(default=0.2, gt=0, le=1)
-    # Two-sided continuation floor (ADR-0042): a cluster carrying less than this share of a topic's previous
-    # members cannot inherit that topic's ID, stopping small events from hijacking container IDs; 0 disables it.
-    topic_match_min_topic_share: float = Field(default=0.0, ge=0, le=1)
-    # shared_items only (v0.7 round 3): a cluster left over by the one-to-one pass joins the topic it split
-    # from when at least this share of its items were the topic's members; 0 keeps matching one-to-one.
-    topic_join_min_overlap: float = Field(default=0.0, ge=0, le=1)
-    # Minimum centred cosine between a joining cluster and the cluster that kept the topic; None disables it.
-    topic_join_min_cos: float | None = Field(default=0.5, ge=-1, le=1)
-    # Minimum lexical top-term cosine between a joining cluster and the kept cluster (ADR-0042); None disables it.
-    topic_join_min_lex_cos: float | None = Field(default=None, ge=0, le=1)
-    # shared_items only (v0.7 T5, ADR-0026): a cluster holding at least this many items, and
-    # `topic_guard_min_share` of the cluster, from each of two or more topics hands their items back
-    # instead of giving the whole cluster to one topic; 0 disables the merge guard.
-    topic_guard_min_items: int = Field(default=0, ge=0, strict=True)
-    topic_guard_min_share: float = Field(default=0.3, gt=0, le=1)
-    # Merge guard trend rule (plan v0.9 section 3.5): a topic with an open trend that owns at least this many
-    # items of a cluster another topic took gets them back, whatever its share; 0 disables the rule.
-    topic_guard_trend_min_items: int = Field(default=0, ge=0, strict=True)
-    # When the merge guard leaves fewer than this many unmoved remnant documents in a cluster, drop them to
-    # outliers instead of creating a tiny residual topic (ADR-0042); 0 keeps remnants.
-    topic_guard_drop_remnant_below: int = Field(default=0, ge=0, strict=True)
-    # Separates topic spaces sharing one database (lab backtest series); None for production topics.
-    topic_namespace: str | None = Field(default=None, min_length=1)
-    # Named encoder from trend_contracts/embedding_profiles.json (plan v0.8 3.18); None keeps the worker default.
-    embedding_profile: str | None = Field(default=None, min_length=1)
-    # Named compose recipe from trend_contracts/compose_recipes.json (plan v0.8 3.19, ADR-0035); None keeps the default.
-    compose_recipe: str | None = Field(default=None, min_length=1)
-    # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals for them
-    # (plan v0.8 3.7, ADR-0034).
-    keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
     # Minimum centered cosine between a keyword-search result and its query; None disables the gate.
-    query_relevance_min: float | None = Field(default=None, ge=-1, le=1)
-    # Largest share of a run's selected documents one platform may hold (ADR-0045); the excess is dropped by a
-    # stable per-item hash so the kept items stay the same across runs. None or 1 keeps every document; the server
-    # seeds 0.5 from PROCESSING_SOURCE_MAX_SHARE.
-    source_max_share: float | None = Field(default=None, gt=0, le=1)
-    # Clustering algorithm (ADR-0042): "hdbscan" (UMAP + HDBSCAN, default) or "valley_carve" (two-scale
-    # density-valley graph clustering on centered 1024-D embeddings + sparse TF-IDF SNN graph).
-    clustering_method: Literal["hdbscan", "valley_carve"] = "hdbscan"
-    # HDBSCAN cluster selection; None keeps "eom". "leaf" picks smaller, more homogeneous clusters.
-    cluster_selection_method: Literal["eom", "leaf"] | None = None
-    # Dimension reduction before HDBSCAN (plan v0.8 3.3): UMAP to `umap_components` dimensions (default), PCA to
-    # `umap_components` dimensions, or none (HDBSCAN on the normalized embeddings). None keeps UMAP.
-    reduction: Literal["umap", "pca", "none"] | None = None
-    # Burst pass (plan v0.8 3.4, ADR-0036): a second HDBSCAN over outliers plus the last `burst_window_hours` of
-    # documents with min_cluster_size = clamp(burst_alpha x documents in that window, 15, 40), so a small event
-    # that bursts within a day gets its own cluster. Off unless "on".
+    query_relevance_min: float | None = Field(default=0.21, ge=-1, le=1)
+    min_cluster_size: int = Field(default=100, ge=2, strict=True)
+    min_samples: int = Field(default=5, ge=1, strict=True)
+    umap_neighbors: int = Field(default=10, ge=2, strict=True)
+    umap_components: int = Field(default=5, ge=2, strict=True)
+    seed: int = Field(default=42, ge=0, strict=True)
+    # HDBSCAN cluster selection; "leaf" picks smaller, more homogeneous clusters.
+    cluster_selection_method: Literal["eom", "leaf"] = "eom"
+    # Dimension reduction before HDBSCAN: UMAP, PCA to `umap_components` dimensions, or none.
+    reduction: Literal["umap", "pca", "none"] = "umap"
+    # Second HDBSCAN pass over outliers plus recent documents (ADR-0036); off by default.
     burst_mode: Literal["off", "on"] = "off"
     burst_alpha: float = Field(default=0.01, gt=0, le=1)
     burst_window_hours: int = Field(default=48, ge=1, le=168)
-    # valley_carve only (ADR-0048); runs created before v0.9.7 carry no block and get the former hard-coded values.
-    valley_carve: ValleyCarveParameters = Field(default_factory=ValleyCarveParameters)
-    score: ScoreParameters
-    lifecycle: LifecycleParameters
-    # Runs created before v0.3 carry no detection block; they get the plan's starting values.
-    detection: DetectionParameters = Field(default_factory=DetectionParameters)
+    matching: MatchingParameters = Field(default_factory=MatchingParameters)
+    review: ReviewParameters = Field(default_factory=ReviewParameters)
+    trend: TrendParameters = Field(default_factory=TrendParameters)
+    # Separates topic spaces sharing one database (backtest series); None for production topics.
+    topic_namespace: str | None = Field(default=None, min_length=1)
+    # Named encoder from trend_contracts/embedding_profiles.json; None keeps the worker default.
+    embedding_profile: str | None = Field(default=None, min_length=1)
+    # Named compose recipe from trend_contracts/compose_recipes.json (ADR-0035); None keeps the default.
+    compose_recipe: str | None = Field(default=None, min_length=1)
+    # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals (ADR-0034).
+    keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
 
     @field_validator("data_sources")
     @classmethod
@@ -401,20 +247,11 @@ class ProcessingParameters(Closed):
 
     @model_validator(mode="after")
     def _windows(self) -> ProcessingParameters:
-        """Keep clustering inside the item-age limit and the baseline inside the clustered span."""
+        """Require the window to cover today plus every baseline day the trend rules compare against."""
 
-        if self.cluster_window_hours > self.max_item_age_hours:
-            raise ValueError("cluster_window_hours must not exceed max_item_age_hours")
-        if self.trend_window_hours * (self.baseline_windows + 1) > self.cluster_window_hours:
-            raise ValueError("trend_window_hours * (baseline_windows + 1) must fit in cluster_window_hours")
-        if self.coverage_start is not None and self.coverage_start.tzinfo is None:
-            raise ValueError("coverage_start must include a timezone")
-        # Detection compares a window with the same slot on earlier days, so windows must tile a day.
-        if 24 % self.trend_window_hours:
-            raise ValueError("trend_window_hours must divide 24")
-        widest = max(self.detection.windows_hours or (self.trend_window_hours,))
-        if self.detection.baseline_days * 24 + widest > self.cluster_window_hours:
-            raise ValueError("detection.baseline_days * 24 + the widest detection window must fit in cluster_window_hours")
+        days = max(self.trend.growth_baseline_days, self.trend.outage_baseline_days, 1)
+        if (days + 1) * 24 > self.cluster_window_hours:
+            raise ValueError("the trend baseline days plus one must fit in cluster_window_hours")
         return self
 
 
@@ -427,6 +264,18 @@ class JobInput(Closed):
     criteria: CriteriaModel | None = None
     evaluated_at: datetime | None = None
     parameters: ProcessingParameters | None = None
+    # Last successful crawl per source when the run was sealed; missing means every source counts as alive
+    # (past evaluations, test datasets and runs created before the field existed).
+    source_last_success: dict[Source, datetime] | None = None
+
+    @field_validator("source_last_success")
+    @classmethod
+    def _aware_success(cls, value: dict[Source, datetime] | None) -> dict[Source, datetime] | None:
+        """Require timezone-aware crawl times."""
+
+        if value is not None and any(moment.tzinfo is None for moment in value.values()):
+            raise ValueError("source_last_success timestamps must include a timezone")
+        return value
 
     @field_validator("evaluated_at")
     @classmethod
@@ -474,13 +323,15 @@ class JobCommand(Closed):
         elif self.step == JobStep.STORE_OBSERVATIONS:
             if data.kind != JobKind.INGEST:
                 raise ValueError("STORE_OBSERVATIONS jobs belong to INGEST runs only")
-            expected = {"offsets"}
+            expected = {"offsets", "parameters"}
         elif self.step in (JobStep.EXTRACT_OCR, JobStep.BUILD_DOCUMENTS):
             if data.kind == JobKind.EVALUATE:
                 raise ValueError(f"{self.step} jobs do not belong to EVALUATE runs")
             expected = {"offsets"} if data.kind == JobKind.INGEST else {"criteria"}
         else:
             expected = {"evaluated_at", "parameters"}
+        if data.source_last_success is not None and self.step not in SOURCE_HEALTH_STEPS:
+            raise ValueError(f"{self.step} does not use source_last_success")
         if provided != expected:
             raise ValueError(f"{self.step} for {data.kind} requires exactly: {', '.join(sorted(expected))}")
         return self

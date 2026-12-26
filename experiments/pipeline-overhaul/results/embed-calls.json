@@ -1,0 +1,35 @@
+{
+  "posts": 8000,
+  "batch": 1024,
+  "with_stored_vector": 8000,
+  "rounds": [
+    {
+      "calls": 4,
+      "seconds": 45.8,
+      "posts_per_second": 174.8,
+      "min_cosine_to_first_round": 1.0,
+      "min_cosine_to_stored": 1.0
+    },
+    {
+      "calls": 1,
+      "seconds": 124.7,
+      "posts_per_second": 64.2,
+      "min_cosine_to_first_round": 1.0,
+      "min_cosine_to_stored": 1.0
+    },
+    {
+      "calls": 2,
+      "seconds": 71.4,
+      "posts_per_second": 112.1,
+      "min_cosine_to_first_round": 1.0,
+      "min_cosine_to_stored": 1.0
+    },
+    {
+      "calls": 4,
+      "seconds": 42.1,
+      "posts_per_second": 189.9,
+      "min_cosine_to_first_round": 1.0,
+      "min_cosine_to_stored": 1.0
+    }
+  ]
+}

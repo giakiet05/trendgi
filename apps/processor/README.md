@@ -1,6 +1,6 @@
 # Processor
 
-Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/03-architecture.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md), [ADR-0012](../../docs/adr/0012-processing-bertopic-without-bertrend.md) (Processing).
+Pipeline worker. The Go Backend owns pipeline runs and dispatches one **job** (one attempt of one step) at a time over a private HTTP API; this process executes it with Spark and writes MongoDB. Design and decisions: [processor-structure.md](../../docs/03-architecture.md), [ADR-0011](../../docs/adr/0011-backend-orchestrated-pipeline.md), [ADR-0056](../../docs/adr/0056-topic-centred-pipeline.md) (Processing).
 
 Current execution and algorithm details are in [the pipeline guide](../../docs/pipeline-walkthrough.md). Dated verification sections below retain their original test counts and scope; they are not new validation of the current release.
 
@@ -13,13 +13,14 @@ Current execution and algorithm details are in [the pipeline guide](../../docs/p
 | `EXTRACT_OCR` | Modal GPU app `trend-ocr` (Paddle detection + VietOCR) on images read from MinIO | `offsets` or `criteria` | `media_ocr` (one result per image hash and engine); skipped without `OCR_PROVIDER` |
 | `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
 | `SELECT_DOCUMENTS` | MongoDB query | `evaluated_at`, `parameters` | `run_documents`: documents of `[T − cluster window, T]` of the current version without excluding flags, frozen for the run |
-| `EMBED_DOCUMENTS` | Modal GPU encoder (or local) | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |
-| `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query`, `content_items.topic_membership` of excluded items |
-| `CLUSTER_DOCUMENTS` | Configured valley_carve or HDBSCAN strategy, shared descriptions and optional map | `evaluated_at`, `parameters` | `run_clusters` (keywords, centroid, representative and sampled members), `run_documents.cluster_label` |
-| `MATCH_TOPICS` | Configured shared-item or centroid matching with continuation guards | `evaluated_at`, `parameters` | `topics` (stable IDs), `topic_assignments`, `content_items.topic_membership` |
-| `ANALYZE_TOPICS` | OpenAI Decisions API (coherence, scope with probabilities) + Responses API with Structured Outputs (Vietnamese name, summary) | `evaluated_at`, `parameters` | `topics.analysis` for new or changed topics of the run; skipped without `LLM_PROVIDER` (`OPENAI_API_KEY` is read by the SDK) |
-| `EVALUATE_TRENDS` | Temporal detection, evidence and lifecycle | `evaluated_at`, `parameters` | `topic_observations` (with BERTrend-style baseline label), `trends`, `trend_observations` |
-| `ANALYZE_TRENDS` | Configured structured episode/story analysis | `evaluated_at`, `parameters` | `trend_analyses`, current trend analysis |
+| `EMBED_DOCUMENTS` | Modal GPU encoder (4 parallel calls) or local | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |
+| `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query` |
+| `CLUSTER_DOCUMENTS` | UMAP and HDBSCAN on centered vectors, optional map | `evaluated_at`, `parameters` | `run_clusters`, `run_documents.cluster_label`, `run_cluster_maps` |
+| `MATCH_TOPICS` | One Decisions call per cluster, or shared posts when the LLM is off | `evaluated_at`, `parameters` | `topics`, `topic_assignments`, `run_documents.topic_id`, `run_clusters.decision` |
+| `REVIEW_TOPICS` | One Decisions call per topic or pair that gives a reason; skipped when the LLM is off | `evaluated_at`, `parameters` | `topic_checks`, `topics.removed`, moved `topic_assignments` and `trends` |
+| `ANALYZE_TOPICS` | One Responses call (text) and one Decisions call (sentiment, risk, keywords) per new or changed topic | `evaluated_at`, `parameters` | `topics` identity and `analysis`, `topic_analyses`, `keyword_proposals`; skipped without `LLM_PROVIDER` |
+| `DETECT_TRENDS` | 24-hour counts | `evaluated_at`, `parameters` | `topic_observations`, new `trends` |
+| `UPDATE_TRENDS` | 24-hour counts | `evaluated_at`, `parameters` | Status of the trends that were open before the run |
 
 ## Private job API
 
@@ -45,6 +46,7 @@ src/trend_processor/
 ├── offsets.py         OffsetRange and the watermark source protocol
 ├── worker/            private job API (FastAPI), JobManager, closed schemas
 ├── steps/             preprocessing and Processing step handlers
+├── processing/        rules and providers of Processing: clustering, matching, trend rules, LLM calls
 ├── preprocessing/     pure-Python rules: record parsing, normalization, composition, selection
 ├── storage/           MongoDB repositories, indexes, Kafka watermarks
 ├── jsonl.py           file mode: same rules in plain single-threaded Python
@@ -148,13 +150,11 @@ docker compose -f apps/processor/docker-compose.dataset.yml down
 
 ## Processing and backtests
 
-Processing parameters come from the Backend (`PROCESSING_*`, snapshotted per run); the worker only needs an encoder. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with the model of the run's embedding profile (`packages/contracts/src/trend_contracts/embedding_profiles.json`, selected by `embedding_profile` in the processing configuration; the default is `e5-large`, `intfloat/multilingual-e5-large-instruct` at a pinned revision); credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml` (the deploy and dataset stacks mount it read-only). The image excludes torch: BERTopic only imports sentence-transformers lazily, so `pyproject.toml` overrides it away; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
+Processing parameters come from the Backend, which stores them in `processing_config` and copies them into every run; the worker only needs an encoder and, for text, an LLM. `EMBEDDING_PROVIDER=modal` calls the deployed app `trend-embed` (`packages/modal-apps/embed.py`) with the model of the run's embedding profile (`packages/contracts/src/trend_contracts/embedding_profiles.json`; the default is `e5-large`, `intfloat/multilingual-e5-large-instruct` at a pinned revision). Credentials come from `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET` or a mounted `~/.modal.toml`. The image excludes torch; `EMBEDDING_PROVIDER=local` requires installing `sentence-transformers` separately.
 
-`deploy/compose.yaml` enables Processing with trial parameters and `PROCESSING_COVERAGE_START` defaulting to `2026-10-20T00:00:00Z` (the first local crawl on 2026-11-03 backfilled posts from then; earlier windows count as unobserved); each environment can set its own. Evaluate one time from the dashboard (**Evaluate at…**) or a series with the backtest command, which creates EVALUATE runs through the Backend in ascending order and writes `runs.csv`, `topic_observations.csv` (status vs. BERTrend-style label) and `trend_observations.csv` (not yet run against the deploy stack):
+Production uses OpenAI. For experiments, `LLM_DECISION_PROVIDER=openai_compat` and `LLM_RESPONSE_PROVIDER=openai_compat` with their `*_BASE_URL` point the same calls at a self-hosted model that returns log probabilities, such as the Modal app `trend-llm` (`packages/modal-apps/llm.py`).
 
-```bash
-docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml --profile processor run --rm -v "$PWD/experiments/backtest:/output" processor backtest --server http://server:8080 --from 2026-10-25T00:00:00+00:00 --to 2026-11-04T12:00:00+00:00 --step-hours 6 --output /output/backtest-v1
-```
+Evaluate one time from the dashboard (**Evaluate at…**) or a whole period on its **Backtests** page.
 
 Evaluation times must not go backwards within one topic namespace (`409 PIPELINE_EVALUATION_OUT_OF_ORDER`). Dashboard backtest series use their own namespaces, so a new series can repeat the same time window without changing live results.
 
@@ -162,11 +162,11 @@ Dashboard backtest series freeze the complete Processing parameter snapshot when
 
 | Parameter | Values | Behaviour |
 | --- | --- | --- |
-| `analysis_mode` | `none`, `topics_only`, `full` | `none` skips both LLM steps and ignores stored LLM topic judgements during detection; `topics_only` analyzes topics and computes trends without trend briefings; `full` keeps both analysis steps. Omitted values preserve `full`; new dashboard series default to `none`. |
+| `analysis_mode` | `none`, `full` | `none` makes no LLM call: clusters continue topics by shared posts, topics have no text and a trend also needs growth to open. New dashboard series default to `none`. |
 | `data_sources` | Nonempty list of `threads`, `tiktok`, `youtube`, `news`, `facebook`; omitted means all | Filters the document population before embedding and clustering. |
 | `discovery_scope` | `all`, `seed_only` | `seed_only` keeps items with seed discovery evidence in the stored corpus, including items also discovered through keyword expansion. Missing provenance does not count as seed. |
 
-Source and discovery filters apply to both stored text and recomposed recipes. Detection uses the selected population for its totals and source coverage. `none` disables LLM coherence/scope filtering, so its detected trends can differ from `full`; explicit user controls still apply. Skipping LLM analysis does not disable embedding calls when vectors are missing. Warm-up and cached-only execution are not part of these options.
+Source and discovery filters apply to both stored text and recomposed recipes. `none` keeps clusters that `full` drops, so topics and trends differ between the two; explicit user controls still apply. Skipping the LLM does not disable embedding calls when vectors are missing. Warm-up and cached-only execution are not part of these options.
 
 This is a parameter snapshot, not a copy of the input corpus or worker environment. Backtests keep the existing retrospective `published_at` semantics, including backfilled posts collected after the evaluation time; source and seed filtering do not create a causal replay. Compare series against the same dataset and deployed code version when measuring algorithm changes.
 

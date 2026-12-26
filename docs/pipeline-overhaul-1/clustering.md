@@ -1,6 +1,6 @@
 # Gom cụm
 
-> 23/12/2026. **Đã chốt**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Chưa code. Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
+> 23/12/2026. **Đã chốt**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
 
 **Tóm tắt.** Bỏ Valley Carve, quay về HDBSCAN và thêm một phép trừ tâm. Ở cỡ cụm 100, hai cách đạt tổng tiêu chí gần bằng nhau, còn HDBSCAN đơn giản hơn nhiều. Cái giá là nhiều báo sai hơn trên bộ dữ liệu lớn, và sự kiện nhỏ thường bị trộn vào cụm chung.
 
@@ -30,6 +30,8 @@ Valley Carve nối các bài giống nhau thành một mạng lưới, chia thà
 | Trừ tâm | Không có tham số |
 | Giảm chiều (UMAP) | 10 láng giềng, 5 chiều, khoảng cách cosine, seed 42 |
 | Tìm vùng dày đặc (HDBSCAN) | Cụm tối thiểu 100 bài, `min_samples` 5, chọn cụm kiểu `eom` |
+
+Đây là lần gom thứ nhất. `MATCH_TOPICS` gom thêm một lần phần bị bỏ, cụm từ 40 bài ([chi tiết](topic-matching.md#gom-lại-phần-bị-bỏ)).
 
 Gom cụm bổ sung cho bài mới nổi (burst) vẫn tắt.
 
@@ -91,6 +93,10 @@ Giảm chiều một cửa sổ 19.400 bài mất khoảng 15 giây trên máy l
 3. Đạt thì đổi mặc định sang HDBSCAN. Xóa code Valley Carve và Spark tương ứng ở một thay đổi riêng, để còn đường quay lại.
 
 **Đạt khi:** báo sai trên `full` không cao hơn Valley Carve (10,3), và số sự kiện lớn đạt mọi tiêu chí không thấp hơn mức đo được ở đây (4,7).
+
+## Dùng lại cụm trong lab
+
+Chỉ khi chạy thử, bật bằng biến `PROCESSOR_CLUSTER_CACHE`. Cùng danh sách bài, cùng vector và cùng tham số thì lấy cụm đã gom ở chuỗi trước. Mỗi run của bộ 66k còn khoảng 60 giây thay vì 133, và hai chuỗi so được với nhau vì cùng cụm. Prod để tắt.
 
 ## Khi dữ liệu quá sức một máy
 
