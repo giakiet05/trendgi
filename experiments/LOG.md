@@ -342,6 +342,18 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 
 - [decision-models](decision-models/REPORT.md): 60 cụm có nhãn. Jev 1.16 sai 3/57 cụm ở câu "một chuyện", Gemini Decision 2 sai 8 và từ chối 3 cụm, Gemma cũ sai 4. Chọn Jev; DeepSeek V4.1 Flash viết 10/10 JSON hợp lệ.
 
+## Thử offline cho v0.9.24 (27/12/2026)
+
+Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup`, tiêu chí commit trước khi chạy.
+
+- [loose-posts](loose-posts/REPORT.md): bỏ hẳn bài lẻ. Mô phỏng bộ 66k 57 xuống 56 trên 70, ARI 0,864 xuống 0,833. Đã code.
+- [writer-prompt](writer-prompt/REPORT.md): prompt viết mới không đạt, giữ prompt cũ.
+- [topic-questions](topic-questions/REPORT.md): soát từng bài một đạt; gói so cặp nguyên gói không đạt vì gộp nhầm một cặp. Chỉ code phần soát từng bài và luật so cặp.
+- [topic-questions, câu nối topic](topic-questions/MATCH-QUESTION.md): câu mới cho Jev, chấm một lần trên nửa số chuyện để dành. Nối đúng ở prod 43 lên 53 trên 62, nối sai 8 xuống 6. Đạt, đã code.
+- [seed-variance](seed-variance/REPORT.md): 17 run, 10 seed, không LLM. Đổi seed thì 89,7% cụm có topic ở prod và 95,1% ở bộ 66k vẫn còn. 6 cụm dính: 4 do UMAP, 2 do vector gần nhau sẵn. Bỏ bài lẻ thêm khoảng 14 cụm mỗi run ở lần gom hai của prod.
+- [unsure-join](unsure-join/REPORT.md): dùng số bài chung khi Jev lưng chừng, không đạt, không code.
+- [v0924-backtest](v0924-backtest/REPORT.md): backtest cuối của v0.9.24, prod 28 run và 66k 59 run, Jev + DeepSeek. Trend lẫn prod 12 xuống 8 (đọc chặt là 9, mức cho phép 8), topic thừa 10 xuống 4–5, 66k 55/71 và 12/12 sự kiện lớn. Lỗi mới: 14 trend trùng ở prod, 7 ở 66k, đều tự gộp sau đó; đã sửa sau backtest, không chạy lại.
+
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).

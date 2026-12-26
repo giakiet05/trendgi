@@ -11,7 +11,7 @@ Each release is a `v*` tag in the repository; a new tag is deployed automaticall
 - **Clustering** returns to HDBSCAN on mean-centred vectors and targets big stories; valley_carve, waves, the z-score and the source share cap are gone.
 - **The LLM filters clusters** first: mixed or advertising clusters never become topics.
 - **Every topic is checked in every run**: topics that left their story are taken down, and a topic that has not passed opens no trend; a topic that was taken down is remembered for 7 days so it is not made again.
-- **Trends open** with 40 posts, 10 channels and 3 sources in 24 hours; the threshold drops when a source stops.
+- **Trends open** with 40 posts, 10 channels and 3 sources in 24 hours; the threshold drops when a source stops. A new topic that looks like an older one waits until the two are compared.
 - `DETECT_TRENDS` and `UPDATE_TRENDS` replace `EVALUATE_TRENDS` and `ANALYZE_TRENDS`. Details of live runs are deleted after 7 days unless pinned.
 - Old topics and trends are kept for reading.
 

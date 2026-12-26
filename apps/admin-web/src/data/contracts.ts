@@ -54,7 +54,7 @@ export type ProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 /** A search query the Processor proposed from a coherent event topic (`/api/v1/admin/keyword-proposals`); admins approve, reject or restore it. */
 export interface KeywordProposal { id: string; topic_id: string; topic_name: string; query: string; status: ProposalStatus; created_by_run_id: string; namespace?: string | null; created_at: string; restored_at?: string | null; is_renewal?: boolean; natural_items_count?: number | null; revision: number; decided_at: string | null; decided_by?: 'ADMIN' | 'LLM' | null; keywords: { source: KeywordSource; keyword_id: string; created: boolean; reactivated?: boolean }[]; expired_reason?: 'TTL' | 'TOPIC_INACTIVE' | 'SUPERSEDED' | null; review?: ProposalReview | null }
 /** LLM assessment of a pending proposal in LLM_ASSISTED mode (ADR-0034). */
-export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>; model: string }
+export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Partial<Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>>; model: string }
 export type ExpiryAction = 'NOTIFY' | 'ARCHIVE';
 /** Admin-editable expiry, archive, renewal and LLM auto-approve policy (`/keyword-proposals/policy`, ADR-0033, ADR-0041). */
 export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_hours: number; user_keyword_default_ttl_hours: number | null; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; keyword_archive_retention_days: number; proposal_archive_retention_days: number; renewal_min_natural_items: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; auto_approve: boolean; auto_approve_min_score: number; auto_approve_sources: KeywordSource[]; revision: number; updated_at: string }
@@ -68,13 +68,13 @@ export interface ApiFailure { success: false; error: { code: string; message: st
 export interface Metrics { views: number | null; likes: number | null; comments: number | null; shares: number | null }
 export interface Item { id: string; source: Source; title: string | null; text: string | null; url: string; author: string; published_at: string | null; collected_at: string; topic_id: string | null; observations: { at: string; metrics: Metrics }[]; discovery: { method: string; target: string | null; query: string | null }; language: string | null }
 /** Why an unopened topic did or did not open a trend in one run; `growth` is null for topics that need none. */
-export interface TrendOpening { opens: boolean; reason: 'confirmed' | 'growing' | 'few_posts' | 'few_channels' | 'few_sources' | 'not_passed' | 'not_growing'; threshold: number; growth: number | null }
+export interface TrendOpening { opens: boolean; reason: 'confirmed' | 'growing' | 'few_posts' | 'few_channels' | 'few_sources' | 'not_passed' | 'not_compared' | 'not_growing'; threshold: number; growth: number | null }
 /** Why a source counts as down in one run: no successful crawl, or far fewer posts than usual. */
 export type OutageReason = 'NO_CRAWL' | 'LOW_VOLUME';
 /** Figures of a topic in one run; `trend_id` and `trend_status` are the trend the run left open or just ended. */
 export interface TopicObservation {
   id: string; at: string; posts_24h: number; previous_posts_24h: number; channels_24h: number; sources_24h: Partial<Record<Source, number>>;
-  posts: number; loose_posts: number; down_sources: Partial<Record<Source, OutageReason>>;
+  posts: number; down_sources: Partial<Record<Source, OutageReason>>;
   trend_id: string | null; trend_status: TrendStatus | null; low_streak: number | null; opening: TrendOpening | null;
 }
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */

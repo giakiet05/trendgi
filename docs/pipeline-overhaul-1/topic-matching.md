@@ -161,42 +161,20 @@ Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi
 - **Không tạo hai topic cho một chuyện:** cụm con được so với cả topic vừa tạo trong cùng run.
 - **Số đo:** thêm 12 chuyện thật ở 4 run data prod ([REPORT](../../experiments/pipeline-overhaul/REPORT-leftovers.md)).
 
-### Gắn bài lẻ
+### Bài ngoài mọi cụm
 
-> Đã chốt 23/12/2026: chỉ dùng để đếm, độ giống từ 0,70 và hơn topic đứng nhì 0,05. Đo lại hai ngưỡng khi phát lại chuỗi run.
+> Từ v0.9.24 không gắn bài lẻ nữa. Trước đó bài giống topic từ 0,70 được đếm thêm cho topic. Lý do bỏ và số đo: [REPORT](../../experiments/loose-posts/REPORT.md).
 
-Topic cần cụm từ 100 bài trong 7 ngày mới được đếm. Chuyện nguội còn 10 bài mỗi ngày sẽ rơi về 0 dù vẫn có người đăng. Vì vậy sau khi mọi cụm đã xét xong, code gắn thêm từng bài lẻ, không gọi LLM.
+Bài không nằm trong cụm nào thì không thuộc topic nào và không được đếm. Mọi con số của topic và trend chỉ tính bài trong cụm.
 
-![Gắn bài lẻ vào topic cũ](images/loose-posts-proposed.png)
-
-Đo trên bài mới trong 24 giờ, topic lấy từ 7 ngày trước, giả sử không còn cụm nào ([REPORT](../../experiments/hdbscan-fair-comparison/REPORT.md)):
-
-| Độ giống từ | Tìm lại được | Gắn sai (`flat` / `full`) |
-|---:|---:|---:|
-| 0,60 | 80–81% | 5,6% / 13,7% |
-| **0,70** | **67–68%** | **3,1% / 8,3%** |
-| 0,80 | 37–38% | 1,8% / 5,3% |
-
-Bài lẻ được lưu với dấu riêng và **chỉ dùng để đếm**:
-
-| Việc | Bài chính thức (trong cụm) | Bài lẻ |
-|---|---|---|
-| Đếm bài, kênh, vẽ biểu đồ, mở và kết thúc trend | Có | Có |
-| Đếm bài trùng ở run sau | Có | Không |
-| Vector trung bình, bài neo, bài đại diện | Có | Không |
-| Bài đưa cho LLM đọc | Có | Không |
-| Mức 70% để phân tích lại topic | Có | Không |
-
-Dấu này tính lại mỗi run. Run sau bài lẻ vào một cụm thì thành bài chính thức của topic nhận cụm đó. Nhờ vậy một bài gắn nhầm không kéo thêm bài nhầm khác.
-
-**Mỗi bài chỉ thuộc một topic trong một run.** Số bài không cộng dồn mà đếm lại từ đầu mỗi run, trên các bài trong cửa sổ 7 ngày. Bài lẻ của topic A mà run sau vào cụm của topic B thì tự rời A, không cần bước trừ riêng.
+**Mỗi bài chỉ thuộc một topic trong một run.** Số bài không cộng dồn mà đếm lại từ đầu mỗi run, trên các bài trong cửa sổ 7 ngày.
 
 - **Biểu đồ** đếm theo ngày đăng, dùng lần gán mới nhất của từng bài. Vì vậy các ngày trong 7 ngày gần nhất có thể thay đổi nhẹ; ngày cũ hơn thì cố định.
-- **Trend đã mở không bị xóa ngược.** Nếu bài lẻ rời đi làm topic A còn dưới 20 bài ở 8 run liền thì trend kết thúc theo luật thường.
+- **Topic không có cụm trong một run** thì run đó có 0 bài. Trend đang mở chỉ kết thúc khi dưới 20 bài ở 8 run liền, nên mất cụm vài run không làm đóng trend.
 
 Đổi lại, topic mất cụm quá 7 ngày sẽ không còn bài trùng để so. Bật LLM thì vẫn nối lại được nhờ độ gần nghĩa; tắt LLM thì thành topic mới.
 
-Số bài của topic nguội sẽ thấp hơn thực tế khoảng một phần ba.
+Số bài của topic nguội sẽ thấp hơn thực tế.
 
 ### Khác gì so với hiện tại
 

@@ -15,7 +15,7 @@ from trend_processor.worker.schemas import ReviewParameters
 
 # Kinds of check stored in `topic_checks`.
 MATTER, PAIR = "MATTER", "PAIR"
-# Outcomes. `WATCH` and `FAILED` are asked again by the next run; a watched topic also gets no loose posts meanwhile.
+# Outcomes. `WATCH` and `FAILED` are asked again by the next run.
 KEPT, REMOVED, WATCH, FAILED = "KEPT", "REMOVED", "WATCH", "FAILED"
 MERGED, DIFFERENT, UNSURE = "MERGED", "DIFFERENT", "UNSURE"
 # Why a topic was checked.
@@ -28,6 +28,10 @@ OFF_MATTER, DUPLICATE = "OFF_MATTER", "DUPLICATE"
 MIN_POSTS = 10
 # A topic that passed a check before goes only after this many runs in a row found it off its matter.
 LOW_RUNS_TO_REMOVE = 2
+# Share of the sample posts about the matter: above the first a topic passes, from the second on it is watched.
+KEEP_ABOVE, WATCH_FROM = 1 / 2, 1 / 3
+# Share of the smaller topic's posts from which a mere part of another topic is merged into it.
+PART_MERGES_FROM = 1 / 2
 
 
 @dataclass(frozen=True)
@@ -72,24 +76,22 @@ def reasons_to_check(*, runs_before: int, dropped_now: bool, dropped_streak: int
     return reasons
 
 
-def judge_matter(more_than_half: float, under_third: float, min_probability: float) -> str:
-    """Turn an answer into an outcome.
+def judge_matter(on_matter: float) -> str:
+    """Turn the share of sampled posts that are about the matter into an outcome.
 
     Only a topic that is mostly something else goes. One with a third to half of its posts on its matter is a real story
     in a broad cluster (the Binance hack among daily Bitcoin comments): it is watched, because taking it down loses the story.
 
     Args:
-        more_than_half: Probability that most sample posts are about the matter.
-        under_third: Probability that fewer than a third are.
-        min_probability: Probability an answer needs to count as sure.
+        on_matter: Share of the sample posts about the matter, 0 to 1.
 
     Returns:
-        `KEPT`, `REMOVED` or `WATCH`.
+        `KEPT` above half, `WATCH` from a third to half, `REMOVED` below.
     """
 
-    if under_third >= min_probability:
-        return REMOVED
-    return KEPT if more_than_half >= min_probability else WATCH
+    if on_matter > KEEP_ABOVE:
+        return KEPT
+    return WATCH if on_matter >= WATCH_FROM else REMOVED
 
 
 @dataclass(frozen=True)
@@ -142,12 +144,26 @@ def cleared(topic: Mapping) -> bool:
     return (topic.get("check") or {}).get("outcome") == KEPT
 
 
-def judge_pair(same: float, min_probability: float) -> str:
-    """Turn an answer into an outcome: merge, remember as different (or only a part), or ask again next run."""
+def judge_pair(answer: Mapping[str, float], shared: float, min_probability: float) -> str:
+    """Turn an answer about two topics into an outcome.
 
-    if same >= min_probability:
+    A topic that is only a part of the other is merged too when both hold mostly the same posts: a reader would see the
+    same page twice. With fewer common posts the part stays a topic of its own and is asked about again, because the two
+    may still grow together.
+
+    Args:
+        answer: Probability of `SAME`, `PART` and `DIFFERENT`.
+        shared: Share of the smaller topic's recent posts that the other topic also held.
+        min_probability: Probability an answer needs to count as sure.
+
+    Returns:
+        `MERGED`, `DIFFERENT` (never asked again) or `UNSURE` (asked again next run).
+    """
+
+    merge = answer["SAME"] + (answer["PART"] if shared >= PART_MERGES_FROM else 0.0)
+    if round(merge, 6) >= min_probability:
         return MERGED
-    return DIFFERENT if round(1 - same, 6) >= min_probability else UNSURE
+    return DIFFERENT if answer["DIFFERENT"] >= min_probability else UNSURE
 
 
 def find_pairs(topic_ids: Sequence[str], centered: np.ndarray, held: Mapping[str, Set[str]], known_different: Set[frozenset[str]],

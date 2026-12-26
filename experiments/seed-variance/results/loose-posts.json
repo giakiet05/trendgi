@@ -1,0 +1,694 @@
+{
+ "overhaul3-prod": {
+  "posts": {
+   "28": {
+    "current": 36745,
+    "with_loose": 38729,
+    "logged": 36745
+   },
+   "14": {
+    "current": 33879,
+    "with_loose": 35280,
+    "logged": 33879
+   },
+   "26": {
+    "current": 35642,
+    "with_loose": 37563,
+    "logged": 35642
+   }
+  },
+  "runs": [
+   14,
+   26,
+   28
+  ],
+  "seeds": [
+   42,
+   43,
+   44,
+   45,
+   46
+  ],
+  "clusters": {
+   "current": {
+    "mean": 744.6,
+    "sd": 17.009,
+    "min": 727.0,
+    "max": 770.0
+   },
+   "with_loose": {
+    "mean": 785.8,
+    "sd": 20.717,
+    "min": 766.0,
+    "max": 820.0
+   }
+  },
+  "hot_clusters": {
+   "current": {
+    "mean": 57.8,
+    "sd": 3.564,
+    "min": 53.0,
+    "max": 61.0
+   },
+   "with_loose": {
+    "mean": 64.8,
+    "sd": 4.604,
+    "min": 57.0,
+    "max": 69.0
+   }
+  },
+  "all_clusters_other_pool_same_seed": {
+   "clusters": 3723,
+   "kept": {
+    "count": 2884,
+    "share": 0.775
+   },
+   "glued": {
+    "count": 431,
+    "share": 0.116
+   },
+   "split": {
+    "count": 171,
+    "share": 0.046
+   },
+   "dissolved": {
+    "count": 237,
+    "share": 0.064
+   }
+  },
+  "all_clusters_same_pool_other_seed": {
+   "clusters": 14892,
+   "kept": {
+    "count": 11814,
+    "share": 0.793
+   },
+   "glued": {
+    "count": 1825,
+    "share": 0.123
+   },
+   "split": {
+    "count": 515,
+    "share": 0.035
+   },
+   "dissolved": {
+    "count": 738,
+    "share": 0.05
+   }
+  },
+  "all_kept_share_by_seed_pair": {
+   "mean": 0.793,
+   "sd": 0.016,
+   "min": 0.7694388100067613,
+   "max": 0.8299039780521262
+  },
+  "hot_clusters_other_pool_same_seed": {
+   "clusters": 289,
+   "kept": {
+    "count": 223,
+    "share": 0.772
+   },
+   "glued": {
+    "count": 12,
+    "share": 0.042
+   },
+   "split": {
+    "count": 51,
+    "share": 0.176
+   },
+   "dissolved": {
+    "count": 3,
+    "share": 0.01
+   }
+  },
+  "hot_clusters_same_pool_other_seed": {
+   "clusters": 1156,
+   "kept": {
+    "count": 956,
+    "share": 0.827
+   },
+   "glued": {
+    "count": 41,
+    "share": 0.035
+   },
+   "split": {
+    "count": 155,
+    "share": 0.134
+   },
+   "dissolved": {
+    "count": 4,
+    "share": 0.003
+   }
+  },
+  "hot_kept_share_by_seed_pair": {
+   "mean": 0.827,
+   "sd": 0.037,
+   "min": 0.7699115044247787,
+   "max": 0.8760330578512396
+  },
+  "totals_over_seeds_and_runs": {
+   "loose_posts": 26530,
+   "loose_posts_in_clusters": 21568,
+   "new": 1045,
+   "new_hot": 76,
+   "mostly_loose": 118,
+   "mostly_loose_hot": 14,
+   "new_other_seed_only": 3080,
+   "new_hot_other_seed_only": 200
+  },
+  "stored_topic_clusters": {
+   "current": {
+    "stored_seed": {
+     "clusters": 54,
+     "kept": {
+      "count": 54,
+      "share": 1.0
+     },
+     "glued": {
+      "count": 0,
+      "share": 0.0
+     },
+     "split": {
+      "count": 0,
+      "share": 0.0
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    },
+    "other_seeds": {
+     "clusters": 216,
+     "kept": {
+      "count": 210,
+      "share": 0.972
+     },
+     "glued": {
+      "count": 3,
+      "share": 0.014
+     },
+     "split": {
+      "count": 3,
+      "share": 0.014
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    }
+   },
+   "with_loose": {
+    "stored_seed": {
+     "clusters": 54,
+     "kept": {
+      "count": 51,
+      "share": 0.944
+     },
+     "glued": {
+      "count": 2,
+      "share": 0.037
+     },
+     "split": {
+      "count": 1,
+      "share": 0.019
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    },
+    "other_seeds": {
+     "clusters": 216,
+     "kept": {
+      "count": 207,
+      "share": 0.958
+     },
+     "glued": {
+      "count": 7,
+      "share": 0.032
+     },
+     "split": {
+      "count": 2,
+      "share": 0.009
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    }
+   }
+  },
+  "stored_topic_clusters_changed_at_stored_seed": [
+   {
+    "run": 14,
+    "cluster": 153,
+    "outcome": "glued"
+   },
+   {
+    "run": 26,
+    "cluster": 141,
+    "outcome": "split"
+   },
+   {
+    "run": 28,
+    "cluster": 147,
+    "outcome": "glued"
+   }
+  ]
+ },
+ "overhaul3-regroup": {
+  "posts": {
+   "17": {
+    "current": 3252,
+    "with_loose": 3277,
+    "logged": 3252
+   },
+   "29": {
+    "current": 3815,
+    "with_loose": 3835,
+    "logged": 3815
+   },
+   "41": {
+    "current": 5955,
+    "with_loose": 5971,
+    "logged": 5955
+   },
+   "53": {
+    "current": 10377,
+    "with_loose": 10529,
+    "logged": 10377
+   }
+  },
+  "runs": [
+   17,
+   29,
+   41,
+   53
+  ],
+  "seeds": [
+   42,
+   43,
+   44,
+   45,
+   46
+  ],
+  "clusters": {
+   "current": {
+    "mean": 191.2,
+    "sd": 5.933,
+    "min": 185.0,
+    "max": 198.0
+   },
+   "with_loose": {
+    "mean": 190.0,
+    "sd": 4.359,
+    "min": 183.0,
+    "max": 195.0
+   }
+  },
+  "hot_clusters": {
+   "current": {
+    "mean": 24.4,
+    "sd": 0.894,
+    "min": 23.0,
+    "max": 25.0
+   },
+   "with_loose": {
+    "mean": 23.6,
+    "sd": 0.548,
+    "min": 23.0,
+    "max": 24.0
+   }
+  },
+  "all_clusters_other_pool_same_seed": {
+   "clusters": 956,
+   "kept": {
+    "count": 809,
+    "share": 0.846
+   },
+   "glued": {
+    "count": 105,
+    "share": 0.11
+   },
+   "split": {
+    "count": 23,
+    "share": 0.024
+   },
+   "dissolved": {
+    "count": 19,
+    "share": 0.02
+   }
+  },
+  "all_clusters_same_pool_other_seed": {
+   "clusters": 3824,
+   "kept": {
+    "count": 3262,
+    "share": 0.853
+   },
+   "glued": {
+    "count": 381,
+    "share": 0.1
+   },
+   "split": {
+    "count": 100,
+    "share": 0.026
+   },
+   "dissolved": {
+    "count": 81,
+    "share": 0.021
+   }
+  },
+  "all_kept_share_by_seed_pair": {
+   "mean": 0.853,
+   "sd": 0.031,
+   "min": 0.7958656330749354,
+   "max": 0.893048128342246
+  },
+  "hot_clusters_other_pool_same_seed": {
+   "clusters": 122,
+   "kept": {
+    "count": 105,
+    "share": 0.861
+   },
+   "glued": {
+    "count": 3,
+    "share": 0.025
+   },
+   "split": {
+    "count": 14,
+    "share": 0.115
+   },
+   "dissolved": {
+    "count": 0,
+    "share": 0.0
+   }
+  },
+  "hot_clusters_same_pool_other_seed": {
+   "clusters": 488,
+   "kept": {
+    "count": 405,
+    "share": 0.83
+   },
+   "glued": {
+    "count": 12,
+    "share": 0.025
+   },
+   "split": {
+    "count": 71,
+    "share": 0.145
+   },
+   "dissolved": {
+    "count": 0,
+    "share": 0.0
+   }
+  },
+  "hot_kept_share_by_seed_pair": {
+   "mean": 0.83,
+   "sd": 0.08,
+   "min": 0.7,
+   "max": 0.9375
+  },
+  "totals_over_seeds_and_runs": {
+   "loose_posts": 1065,
+   "loose_posts_in_clusters": 898,
+   "new": 141,
+   "new_hot": 22,
+   "mostly_loose": 5,
+   "mostly_loose_hot": 0,
+   "new_other_seed_only": 562,
+   "new_hot_other_seed_only": 83
+  },
+  "stored_topic_clusters": {
+   "current": {
+    "stored_seed": {
+     "clusters": 4,
+     "kept": {
+      "count": 4,
+      "share": 1.0
+     },
+     "glued": {
+      "count": 0,
+      "share": 0.0
+     },
+     "split": {
+      "count": 0,
+      "share": 0.0
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    },
+    "other_seeds": {
+     "clusters": 16,
+     "kept": {
+      "count": 15,
+      "share": 0.938
+     },
+     "glued": {
+      "count": 0,
+      "share": 0.0
+     },
+     "split": {
+      "count": 1,
+      "share": 0.062
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    }
+   },
+   "with_loose": {
+    "stored_seed": {
+     "clusters": 4,
+     "kept": {
+      "count": 4,
+      "share": 1.0
+     },
+     "glued": {
+      "count": 0,
+      "share": 0.0
+     },
+     "split": {
+      "count": 0,
+      "share": 0.0
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    },
+    "other_seeds": {
+     "clusters": 16,
+     "kept": {
+      "count": 14,
+      "share": 0.875
+     },
+     "glued": {
+      "count": 2,
+      "share": 0.125
+     },
+     "split": {
+      "count": 0,
+      "share": 0.0
+     },
+     "dissolved": {
+      "count": 0,
+      "share": 0.0
+     }
+    }
+   }
+  },
+  "stored_topic_clusters_changed_at_stored_seed": [],
+  "events": {
+   "found_by_seed": {
+    "current": {
+     "42": 7,
+     "43": 6,
+     "44": 6,
+     "45": 7,
+     "46": 6
+    },
+    "with_loose": {
+     "42": 7,
+     "43": 6,
+     "44": 8,
+     "45": 8,
+     "46": 7
+    }
+   },
+   "found": {
+    "current": {
+     "mean": 6.4,
+     "sd": 0.548,
+     "min": 6.0,
+     "max": 7.0
+    },
+    "with_loose": {
+     "mean": 7.2,
+     "sd": 0.837,
+     "min": 6.0,
+     "max": 8.0
+    }
+   },
+   "cases": [
+    {
+     "run": 17,
+     "event": "bigbang",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 0
+     }
+    },
+    {
+     "run": 17,
+     "event": "california_fitness",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 17,
+     "event": "halloween",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 17,
+     "event": "iphone_duo",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 2,
+      "with_loose": 2
+     }
+    },
+    {
+     "run": 17,
+     "event": "quan_nha_haha",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 4
+     }
+    },
+    {
+     "run": 41,
+     "event": "a2_prison_escape",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 0
+     }
+    },
+    {
+     "run": 41,
+     "event": "quan_nha_haha",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 53,
+     "event": "a2_prison_escape",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 53,
+     "event": "bigbang",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 0
+     }
+    },
+    {
+     "run": 53,
+     "event": "organ_donation",
+     "enough_posts": {
+      "current": false,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 53,
+     "event": "quan_nha_haha",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 5,
+      "with_loose": 5
+     }
+    },
+    {
+     "run": 53,
+     "event": "shark_binh_trial",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 0
+     }
+    },
+    {
+     "run": 53,
+     "event": "us_midterms",
+     "enough_posts": {
+      "current": true,
+      "with_loose": true
+     },
+     "found_in_seeds": {
+      "current": 0,
+      "with_loose": 0
+     }
+    }
+   ]
+  }
+ }
+}

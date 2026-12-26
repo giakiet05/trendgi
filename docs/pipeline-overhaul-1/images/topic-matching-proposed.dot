@@ -46,25 +46,19 @@ digraph {
 
   all [label="ĐÃ XÉT HẾT MỌI CỤM CỦA LẦN GOM 1", fillcolor="#f1f5f9", color="#64748b"]
   again [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="LLM đang bật?"]
-  second [label="5. CODE: GOM LẦN 2 TRÊN PHẦN BỊ BỎ, CỤM TỪ 40 BÀI\l- Lấy bài lẻ và bài trong cụm không phải một chuyện\l- Bớt bài lẻ mà topic có cụm ở run này sẽ nhận\l- Trừ tâm, UMAP, HDBSCAN như lần 1\l", fillcolor="#bfdbfe", color="#2563eb"]
+  second [label="5. CODE: GOM LẦN 2 TRÊN PHẦN BỊ BỎ, CỤM TỪ 40 BÀI\l- Lấy bài ngoài cụm và bài trong cụm không phải một chuyện\l- Trừ tâm, UMAP, HDBSCAN như lần 1\l", fillcolor="#bfdbfe", color="#2563eb"]
   worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="6. Đủ 40 bài, 10 kênh, 3 nguồn trong 24 giờ,\nHOẶC giữ ít nhất 25% số bài\ncủa một topic cũ?"]
   judge [label="7. XÉT CỤM NHỎ NHƯ CỤM CỦA LẦN 1\nLại qua bước 0, 1 và A1 tới A5, so thêm với\ntopic vừa tạo ở run này. Kết quả cũng là\nnối topic cũ, tạo topic mới hoặc bỏ qua", fillcolor="#fed7aa", color="#ea580c"]
-  loose [label="8. CODE: LẤY CÁC BÀI CHƯA CÓ TOPIC\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l  (không lấy cụm quảng cáo, cụm tiếng nước ngoài)\l", fillcolor="#bfdbfe", color="#2563eb"]
-  near [label="9. CODE: TÌM TOPIC GIỐNG NHẤT CHO TỪNG BÀI\lSo vector của bài với vector trung bình của từng topic,\lgồm cả topic đã lưu trữ,\ltrừ topic đang theo dõi hoặc đã bị gỡ\l", fillcolor="#bfdbfe", color="#2563eb"]
-  sure [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="10. Độ giống từ 0,70 trở lên,\nVÀ hơn topic đứng nhì\nít nhất 0,05?"]
-  add [label="GẮN BÀI LẺ VÀO TOPIC\nChỉ dùng để đếm số bài"]
-  out [label="ĐỂ NGOÀI\nKhông tạo topic mới", fillcolor="#e2e8f0", color="#64748b"]
+  out [label="XONG\nBài chưa vào topic nào thì để ngoài, không đếm", fillcolor="#e2e8f0", color="#64748b"]
   drop -> all
   new -> all
   join -> all
   back -> all
   all -> again
   again -> second [label="  Bật"]
-  again -> loose [label="  Tắt"]
+  again -> out [label="  Tắt"]
   second -> worth
   worth -> judge [label="  Có"]
-  worth -> loose [label="  Không, để nguyên"]
-  judge -> loose -> near -> sure
-  sure -> add [label="  Có"]
-  sure -> out [label="  Không"]
+  worth -> out [label="  Không, để nguyên"]
+  judge -> out
 }

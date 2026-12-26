@@ -120,8 +120,6 @@ var ConfigFields = []ConfigField{
 	field("matching.llm_min_probability", groupMatching, "LLM probability", "number", "Probability needed to call a cluster one story, an advertisement, or the same story as a topic.", 0.51, 1),
 	field("matching.min_cluster_share", groupMatching, "Shared posts of the cluster", "number", "Without the LLM: share of the cluster that must already belong to the topic.", 0.01, 1),
 	field("matching.min_topic_share", groupMatching, "Shared posts of the topic", "number", "Without the LLM: share of the topic's posts in the window the cluster must hold.", 0, 1),
-	field("matching.loose_min_similarity", groupMatching, "Loose post similarity", "number", "A post outside every cluster is counted for a topic at this similarity.", 0.01, 1),
-	field("matching.loose_min_margin", groupMatching, "Loose post margin", "number", "How much closer that topic must be than the second one.", 0, 1),
 	choice("matching.regroup_leftovers", groupMatching, "Regroup leftovers", "Cluster outliers and dropped clusters once more and ask the LLM about those hot enough to open a trend. Needs the LLM.", "off", "on"),
 	shownWhen(field("matching.regroup_min_cluster_size", groupMatching, "Regroup cluster size", "integer", "Minimum cluster size of that second pass.", 10, 1000), "matching.regroup_leftovers", "on"),
 	choice("review.check_matter", groupReview, "Check topics", "Ask the LLM whether a topic still is about the matter it was created for, and take it down when it is not.", "on", "off"),

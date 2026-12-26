@@ -12,15 +12,17 @@ from typing import Protocol
 from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_common import (
     REFUSED,
+    YES,
     CallIdentity,
     LazyClient,
     ask,
     clip_text,
     scoring_identity,
+    yes_no_question,
 )
 from trend_processor.processing.matching import ClusterVerdict
 
-PROMPT_VERSION = "cluster-judge-v2"
+PROMPT_VERSION = "cluster-judge-v3"
 POST_CHARS = 400
 ANCHOR_CHARS = 160
 ANCHORS_SHOWN = 2
@@ -72,19 +74,13 @@ ADVERTISING_QUESTION = {
         )},
     ],
 }
-SAME_INSTRUCTIONS = (
-    "Compare the new cluster with existing topic {n}. Judge the main body of the cluster, not a few posts."
+SAME_STATEMENT = (
+    "Most posts of the new cluster are about the matter of existing topic {n}. The matter and the anchor posts were written "
+    "when the topic began, so the cluster may show a later stage of it. A post is about the matter when it covers the same "
+    "event, case, product, show or competition, including new developments, reactions, consequences, confirmation or denial, "
+    "and another side of it. A post is not about the matter when it only shares the field, a person, an organisation or a "
+    "place with it."
 )
-SAME_CHOICES = [
-    {"value": "SAME", "description": (
-        "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter, "
-        "and posts about another side of the same event count as the same."
-    )},
-    {"value": "NOT_SAME", "description": (
-        "Another matter, even if the field, people or place overlap; or a broad cluster in which the topic's specific "
-        "matter is only a part."
-    )},
-]
 
 
 @dataclass(frozen=True)
@@ -156,8 +152,7 @@ def questions_for(topics: int) -> list[dict]:
     """Return the questions of one call: two about the cluster and one per existing topic."""
 
     return [KIND_QUESTION, ADVERTISING_QUESTION, *(
-        {"type": "choice", "name": f"same_{n}", "instructions": SAME_INSTRUCTIONS.format(n=n), "choices": SAME_CHOICES}
-        for n in range(1, topics + 1))]
+        yes_no_question(f"same_{n}", SAME_STATEMENT.format(n=n)) for n in range(1, topics + 1))]
 
 
 class LLMClusterJudge:
@@ -176,7 +171,7 @@ class LLMClusterJudge:
         answers, usage = ask(self._client.get(), self._settings, render_cluster(cluster), questions_for(len(cluster.topics)))
         if any(answer.status == REFUSED for answer in answers.values()):
             return JudgeResult(None, usage)
-        same = {topic.topic_id: answers[f"same_{n}"].of("SAME") for n, topic in enumerate(cluster.topics, start=1)}
+        same = {topic.topic_id: answers[f"same_{n}"].of(YES) for n, topic in enumerate(cluster.topics, start=1)}
         # A tournament or a storm fits both answers, so the model may split its confidence between them.
         one_story = min(1.0, sum(answers["kind"].of(value) for value in STORY_KINDS))
         return JudgeResult(ClusterVerdict(one_story, answers["advertising"].of("ADVERTISING"), same), usage)

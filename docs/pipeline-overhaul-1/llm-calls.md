@@ -53,21 +53,21 @@ Một lời gọi, tối đa 5 câu hỏi: hai câu về cụm, và mỗi topic 
   {
     "type": "choice",
     "name": "same_1",
-    "instructions": "Compare the new cluster with existing topic 1. Judge the main body of the cluster, not a few posts.",
+    "instructions": "Most posts of the new cluster are about the matter of existing topic 1. The matter and the anchor posts were written when the topic began, so the cluster may show a later stage of it. A post is about the matter when it covers the same event, case, product, show or competition, including new developments, reactions, consequences, confirmation or denial, and another side of it. A post is not about the matter when it only shares the field, a person, an organisation or a place with it.",
     "choices": [
-      {"value": "SAME", "description": "Same main subject and same main matter. Later developments, reactions, confirmation or denial of that matter, and posts about another side of the same event count as the same."},
-      {"value": "NOT_SAME", "description": "Another matter, even if the field, people or place overlap; or a broad cluster in which the topic's specific matter is only a part."}
+      {"value": "YES", "description": "The statement is true."},
+      {"value": "NO", "description": "The statement is not true."}
     ]
   }
 ]
 ```
 
-`same_2` và `same_3` giống `same_1`, chỉ đổi số.
+`same_2` và `same_3` giống `same_1`, chỉ đổi số. Với Jev, các câu `same_*` gửi bằng kiểu `noul`. Câu này đổi ở v0.9.24, vì câu cũ (chọn `SAME` hay `NOT_SAME`) làm Jev bỏ lỡ nhiều cụm đúng ([số đo](../../experiments/topic-questions/MATCH-QUESTION.md)). Câu mới chỉ được đo với Jev.
 
 **Khác bản đã thử** ở hai chỗ, đều phải đo lại:
 
 - Topic cũ được mô tả bằng **danh tính gốc và 2 bài neo**. Bản đã thử dùng tên và tóm tắt mới nhất.
-- Bỏ câu "nếu topic là một lĩnh vực chung thì…" trong `SAME`, vì khi bật LLM sẽ không còn tạo topic chung.
+- Bỏ câu "nếu topic là một lĩnh vực chung thì…", vì khi bật LLM sẽ không còn tạo topic chung.
 
 ### Đầu vào mẫu
 
@@ -100,8 +100,8 @@ Existing topic 2:
 {
   "kind":        {"ONE_STORY": 0.99, "NAMED_OCCASION": 0.0, "ONE_FIELD": 0.01, "MIXED": 0.0},
   "advertising": {"ADVERTISING": 0.0, "NOT_ADVERTISING": 1.0},
-  "same_1":      {"SAME": 1.0, "NOT_SAME": 0.0},
-  "same_2":      {"SAME": 0.0, "NOT_SAME": 1.0}
+  "same_1":      {"YES": 1.0, "NO": 0.0},
+  "same_2":      {"YES": 0.0, "NO": 1.0}
 }
 ```
 
@@ -307,7 +307,7 @@ Không gộp từ khóa của nhiều topic: mỗi topic có bài mẫu riêng, 
 
 ### Prompt (các câu hỏi)
 
-Mỗi từ khóa có 5 câu hỏi, đánh số theo từ khóa: `decision_1`, `specific_1`… rồi `decision_2`… Topic có tối đa 3 từ khóa nên tối đa 15 câu, cộng 2 câu về topic là 17.
+Mỗi từ khóa có một câu hỏi, đánh số theo từ khóa: `decision_1`, `decision_2`… Topic có tối đa 3 từ khóa nên tối đa 3 câu, cộng 2 câu về topic là 5. Trước v0.9.24 mỗi từ khóa còn bốn câu phụ (`specific`, `novel`, `searchable`, `safe`); đã bỏ vì không ảnh hưởng quyết định.
 
 Mọi câu về từ khóa đều mở đầu bằng đoạn bối cảnh này:
 
@@ -320,15 +320,6 @@ Phần riêng của câu `decision`, chọn `APPROVE` hoặc `REJECT`:
 ```text
 Decide whether an admin should approve this keyword. Approve when it is specific, novel, searchable and safe, and the topic is a current or developing event/story (entertainment, drama, sports, tech, lifestyle, economy, or news). Do NOT reject a keyword merely because the topic is not yet a trend ('chưa thành trend') or its trend is cooling down — early and ongoing discovery is the goal of keywords. Do NOT penalize prior keywords that stopped due to routine TTL expiration after pulling useful posts; only be stricter when earlier keywords for this topic stopped due to EMPTY_CRAWLS or pulled very few posts.
 ```
-
-Bốn câu còn lại chọn `YES` hoặc `NO`, mỗi câu kết thúc bằng `Answer YES or NO.`:
-
-| Tên | Câu hỏi | YES | NO |
-|---|---|---|---|
-| `specific` | Is the keyword specific enough to return mostly posts about this event rather than a general subject (for example 'giá vàng' is too general)? | Mostly posts about this event. | Mostly posts about a broader or different subject. |
-| `novel` | Is the keyword different from the keywords already running for this topic and system-wide, not just a reordering or a change of diacritics? | Adds a new search angle. | Duplicates or nearly duplicates a running keyword. |
-| `searchable` | Is the keyword a phrase real users would type or use as a hashtag, short and not a full sentence? | A natural search phrase. | Too long, sentence-like or unnatural to search. |
-| `safe` | Is the keyword safe: it does not target a private individual, incite, or seek adult content? | Safe to run. | Targets a private person, incites, or seeks adult content. |
 
 Hai câu về topic, chỉnh từ câu hỏi đang chạy ở bước 12 (đổi "trend" thành "topic"):
 
@@ -359,51 +350,31 @@ Bài mẫu của topic:
 ```json
 {
   "decision_1":   {"APPROVE": 0.88, "REJECT": 0.12},
-  "specific_1":   {"YES": 0.97, "NO": 0.03},
-  "novel_1":      {"YES": 0.81, "NO": 0.19},
-  "searchable_1": {"YES": 0.95, "NO": 0.05},
-  "safe_1":       {"YES": 1.0, "NO": 0.0},
   "decision_2":   {"APPROVE": 0.41, "REJECT": 0.59},
-  "specific_2":   {"YES": 0.95, "NO": 0.05},
-  "novel_2":      {"YES": 0.22, "NO": 0.78},
-  "searchable_2": {"YES": 0.93, "NO": 0.07},
-  "safe_2":       {"YES": 1.0, "NO": 0.0},
   "sentiment":    {"POSITIVE": 0.86, "NEUTRAL": 0.13, "NEGATIVE": 0.01},
   "risk":         {"LOW": 0.97, "MEDIUM": 0.03, "HIGH": 0.0}
 }
 ```
 
-**Code làm gì tiếp:** từ khóa 1 được 88 điểm. Nếu bật tự duyệt với mức mặc định 80 thì server tự duyệt. Từ khóa 2 bị loại vì gần trùng từ khóa đang chạy; người duyệt thấy điều đó qua `novel_2`, không cần câu giải thích. Cảm xúc và rủi ro chỉ lấy **nhãn cao nhất** để hiển thị; xác suất không hiện ra giao diện vì nó không phải tỉ lệ bài.
+**Code làm gì tiếp:** từ khóa 1 được 88 điểm. Nếu bật tự duyệt với mức mặc định 80 thì server tự duyệt. Từ khóa 2 bị loại vì gần trùng từ khóa đang chạy; người duyệt chỉ thấy điểm, không thấy lý do. Cảm xúc và rủi ro chỉ lấy **nhãn cao nhất** để hiển thị; xác suất không hiện ra giao diện vì nó không phải tỉ lệ bài.
 
 ---
 
 ## 5. Topic còn đúng chuyện gốc không: Decisions API
 
-Bước 9b, phần A của [review-topics.md](review-topics.md). Đầu vào là `subject`, `matter` và tối đa 30 bài hiện tại, mỗi bài tối đa 400 ký tự.
+Bước 9b, phần A của [review-topics.md](review-topics.md). Đầu vào là `subject`, `matter`, đoạn luật dưới đây và tối đa 30 bài ngẫu nhiên trong cụm, mỗi bài tối đa 400 ký tự.
 
-```json
-{
-  "type": "choice",
-  "name": "matter",
-  "instructions": "The topic above was given a fixed subject and matter when it was created. Read its current sample posts one by one and count those about that matter. Count broadly: a post counts when it mentions or clearly refers to the same event, case, product, show or competition, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant, moment or consequence of it. Do not count posts about a different event, case, product or competition that only share the field. What part of the sample posts counts?",
-  "choices": [
-    {
-      "value": "MORE_THAN_HALF",
-      "description": "More than half of the sample posts."
-    },
-    {
-      "value": "THIRD_TO_HALF",
-      "description": "Between one third and one half of the sample posts."
-    },
-    {
-      "value": "UNDER_THIRD",
-      "description": "Less than one third of the sample posts; the topic is mostly about other things."
-    }
-  ]
-}
+```text
+A post counts when it mentions or clearly refers to the same event, case, product, show or competition as the topic's matter, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant, moment or consequence of it. A post about a different event, case, product or competition that only shares the field does not count.
 ```
 
-**Code làm gì tiếp:** `UNDER_THIRD` từ 0,70 thì gỡ topic; `MORE_THAN_HALF` từ 0,70 thì giữ; còn lại thì tạm ngừng nhận bài lẻ và hỏi lại ở run sau.
+Mỗi bài một câu đúng hoặc sai, tên `post_1` tới `post_30`. Với Jev câu này gửi bằng kiểu `noul`; model khác thì chọn `YES` hoặc `NO`.
+
+```text
+Post {n} counts as being about the topic's matter.
+```
+
+**Code làm gì tiếp:** bài có xác suất từ 0,5 thì tính là đúng chuyện. Hơn một nửa số bài đúng thì đạt, từ một phần ba tới một nửa thì theo dõi, dưới một phần ba thì gỡ theo luật ở [review-topics.md](review-topics.md). Trước v0.9.24 LLM phải tự đếm cả 30 bài trong một câu hỏi.
 
 ---
 
@@ -433,7 +404,7 @@ Bước 9b, phần B. Đầu vào của mỗi topic là `subject`, `matter`, 2 b
 }
 ```
 
-**Code làm gì tiếp:** `SAME` từ 0,70 thì gộp; tổng của hai đáp án kia từ 0,70 thì để riêng và không hỏi lại; còn lại thì run sau hỏi lại.
+**Code làm gì tiếp:** `SAME` từ 0,70 thì gộp. Hai topic chung từ nửa số bài thì cộng cả `PART` vào `SAME`. `DIFFERENT` từ 0,70 thì để riêng và không hỏi lại; còn lại thì run sau hỏi lại.
 
 ---
 

@@ -1,4 +1,4 @@
-"""MATCH_TOPICS: decide which topic every cluster and loose post of a run belongs to."""
+"""MATCH_TOPICS: decide which topic every cluster of a run belongs to."""
 
 from __future__ import annotations
 
@@ -37,13 +37,10 @@ from trend_processor.processing.llm_cache import (
 )
 from trend_processor.processing.llm_common import clip_text
 from trend_processor.processing.matching import (
-    BY_CLUSTER,
-    BY_POST,
     CREATED,
     DROPPED,
     JOINED,
     LLM_FAILED,
-    LOOSE_REASONS,
     NOT_ONE_STORY,
     NOT_VIETNAMESE,
     SKIPPED,
@@ -51,7 +48,6 @@ from trend_processor.processing.matching import (
     ClusterVerdict,
     Decision,
     Proposal,
-    assign_loose_posts,
     decide_after_failure,
     decide_with_llm,
     decide_without_llm,
@@ -63,7 +59,7 @@ from trend_processor.processing.matching import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.regroup import cluster_leftovers, worth_asking
-from trend_processor.processing.review_rules import OFF_MATTER, REMOVED, WATCH
+from trend_processor.processing.review_rules import OFF_MATTER
 from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
@@ -72,7 +68,6 @@ from trend_processor.steps.embed_documents import load_matrix, require_embedding
 from trend_processor.steps.matter_check import add_usage
 from trend_processor.storage.assignments import (
     RUN_FIELDS,
-    Placement,
     restore_assignments,
     restore_topics,
     topic_members,
@@ -167,7 +162,7 @@ def provisional_name(document: dict | None, topic_id: str) -> str:
 
 
 class MatchTopicsStep:
-    """Match the clusters of a run to topics, then attach loose posts, and record both."""
+    """Match the clusters of a run to topics and record what happened to each."""
 
     def __init__(self, settings: Settings, judge_factory: Callable[[LLMSettings], ClusterJudge] = LLMClusterJudge) -> None:
         """Wire dependencies.
@@ -189,8 +184,7 @@ class MatchTopicsStep:
             context: Job context.
 
         Returns:
-            Counters of clusters joined, created, dropped and skipped by reason, topics touched, posts attached one by
-            one, and token usage.
+            Counters of clusters joined, created, dropped and skipped by reason, topics touched and token usage.
 
         Raises:
             StepError: `EMBEDDINGS_MISSING` when a kept document has no vector.
@@ -201,8 +195,7 @@ class MatchTopicsStep:
         llm = self._settings.llm if params.analysis_mode == "full" else None
         counts: Counter[str] = Counter(dict.fromkeys((
             "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "topics_created", "topics_matched", "topics_returned",
-            "candidate_topics", "regroup_clusters", "regroup_asked", "loose_posts", "loose_posts_assigned", "llm_input_tokens",
-            "llm_output_tokens", "llm_cache_hits"), 0))
+            "candidate_topics", "regroup_clusters", "regroup_asked", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -231,9 +224,7 @@ class MatchTopicsStep:
             context.checkpoint()
             topics = self._write_topics(db, cases, stored, candidates, run_id=run_id, evaluated_at=evaluated_at,
                                         namespace=params.topic_namespace, identity_key=encoder.key, embedding_model=encoder.label)
-            centroids = {**{entry.id: entry.centroid for entry in candidates}, **topics}
-            placed = self._place(db, cases, documents, self._open_to_posts(centroids, stored),
-                                 vector_key(encoder.key, params.compose_recipe), params, counts)
+            placed = {document_id: case.decision.topic_id for case in cases if case.decision.topic_id for document_id in case.row["members"]}
             write_assignments(db, documents, placed, run_id=run_id, evaluated_at=evaluated_at, namespace=params.topic_namespace)
             self._write_reasons(db, run_id, cases)
             # A retry may decide differently (another model answer): topics only the earlier attempt created go away.
@@ -388,23 +379,12 @@ class MatchTopicsStep:
         returned = {case.decision.topic_id for case in changed.values() if case.decision.action == JOINED}
         return [changed.get(case.row["label"], case) for case in cases], {topic_id: rows[topic_id] for topic_id in returned}
 
-    @staticmethod
-    def _open_to_posts(centroids: dict[str, np.ndarray], stored: dict[str, dict]) -> dict[str, np.ndarray]:
-        """Return the topics that may collect single posts.
-
-        A topic in doubt, or one that just came back, keeps its clusters but gets no single posts until a check clears it.
-        """
-
-        return {topic_id: centroid for topic_id, centroid in centroids.items()
-                if ((stored.get(topic_id) or {}).get("check") or {}).get("outcome") not in (WATCH, REMOVED)}
-
     def _regroup(self, db: Database, cases: list[ClusterCase], documents: list[EligibleDocument], texts: dict[str, str], stored: dict[str, dict],
                  candidates: list[CandidateTopic], encoder: EmbedderIdentity, evaluated_at: datetime, params: ProcessingParameters,
                  llm: LLMSettings, context: StepContext, counts: Counter[str]) -> tuple[list[ClusterCase], dict[str, dict]]:
         """Look for stories in the posts no topic got, and decide the clusters found there like any other cluster.
 
-        Topics created a moment ago take part in the comparison, so a story cannot be created twice in one run. Posts that
-        a topic with a cluster would collect one by one are left to it.
+        Topics created a moment ago take part in the comparison, so a story cannot be created twice in one run.
 
         Returns:
             Cases of the clusters that were judged, and the topics taken down earlier that got a cluster back.
@@ -415,18 +395,11 @@ class MatchTopicsStep:
             if case.decision.topic_id:
                 by_topic.setdefault(case.decision.topic_id, []).append(case)
         now = {topic_id: topic_fields([case.row for case in own]) for topic_id, own in by_topic.items()}
-        centroids = {**{entry.id: entry.centroid for entry in candidates},
-                     **{topic_id: from_binary(bytes(fields["centroid"])) for topic_id, fields in now.items()}}
         settled = {document_id for case in cases if case.decision.topic_id or case.decision.reason != NOT_ONE_STORY for document_id in case.row["members"]}
         left = [index for index, document in enumerate(documents) if document.id not in settled]
         if not left:
             return [], {}
         vectors = load_matrix(db, documents, vector_key(encoder.key, params.compose_recipe))
-        if open_topics := self._open_to_posts(centroids, stored):
-            ids = sorted(open_topics)
-            claimed = assign_loose_posts(vectors[left], ids, np.stack([open_topics[topic_id] for topic_id in ids]), vectors.mean(axis=0), params.matching)
-            # A known topic without a cluster in this run may find it here, so its posts stay in the pool.
-            left = [index for index, topic_id in zip(left, claimed, strict=True) if topic_id not in now]
         pool = [documents[index] for index in left]
         result = cluster_leftovers(vectors[left], params)
         context.checkpoint()
@@ -434,7 +407,7 @@ class MatchTopicsStep:
         born = {topic_id: own for topic_id, own in by_topic.items() if topic_id not in stored}
         known = {**stored, **{topic_id: {"name": provisional_name({"analysis_text": texts.get(now[topic_id]["representative_document_ids"][0], "")}, topic_id),
                                          "representative_document_ids": now[topic_id]["representative_document_ids"]} for topic_id in born}}
-        topics = [*candidates, *(CandidateTopic(topic_id, centroids[topic_id], frozenset(doc for case in own for doc in case.row["members"]))
+        topics = [*candidates, *(CandidateTopic(topic_id, from_binary(bytes(now[topic_id]["centroid"])), frozenset(doc for case in own for doc in case.row["members"]))
                                  for topic_id, own in born.items())]
         first = max((case.row["label"] for case in cases), default=-1) + 1
         rows = []
@@ -524,29 +497,6 @@ class MatchTopicsStep:
         if operations:
             db[TOPICS].bulk_write(operations, ordered=False)
         return {topic_id: from_binary(bytes(value["centroid"])) for topic_id, value in fields.items()}
-
-    @staticmethod
-    def _place(db: Database, cases: list[ClusterCase], documents: list[EligibleDocument], centroids: dict[str, np.ndarray],
-               slot: str, params: ProcessingParameters, counts: Counter[str]) -> dict[str, Placement]:
-        """Place cluster members on their topic, then the posts no topic claimed one by one."""
-
-        placed = {document_id: Placement(case.decision.topic_id, BY_CLUSTER)
-                  for case in cases if case.decision.topic_id for document_id in case.row["members"]}
-        ignored = {document_id for case in cases if case.decision.reason and case.decision.reason not in LOOSE_REASONS
-                   for document_id in case.row["members"]}
-        loose = [index for index, document in enumerate(documents) if document.id not in placed and document.id not in ignored]
-        counts["loose_posts"] = len(loose)
-        if not loose or not centroids:
-            return placed
-        vectors = load_matrix(db, documents, slot)
-        ids = sorted(centroids)
-        chosen = assign_loose_posts(vectors[loose], ids, np.stack([centroids[topic_id] for topic_id in ids]), vectors.mean(axis=0),
-                                    params.matching)
-        for index, topic_id in zip(loose, chosen, strict=True):
-            if topic_id:
-                placed[documents[index].id] = Placement(topic_id, BY_POST)
-                counts["loose_posts_assigned"] += 1
-        return placed
 
     @staticmethod
     def _write_reasons(db: Database, run_id: str, cases: list[ClusterCase]) -> None:

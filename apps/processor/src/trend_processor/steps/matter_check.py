@@ -24,14 +24,12 @@ from trend_processor.processing.review_rules import (
     MIN_POSTS,
     OFF_MATTER,
     REMOVED,
-    WATCH,
     judge_matter,
     settle_matter,
 )
 from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_inspector import (
-    MORE_THAN_HALF,
-    UNDER_THIRD,
+    ON_MATTER,
     Inspection,
     TopicInspector,
     TopicView,
@@ -129,7 +127,7 @@ def check_matters(db: Database, asked: Sequence[tuple[dict, list[str]]], params:
     for order, ((topic, reasons, sample), (result, hit)) in enumerate(answers):
         add_usage(counts, result.usage, hit)
         found = result.probabilities
-        answer = judge_matter(found[MORE_THAN_HALF], found[UNDER_THIRD], rules.llm_min_probability) if found else FAILED
+        answer = judge_matter(found[ON_MATTER]) if found else FAILED
         verdict = settle_matter(answer, topic.get("check"), returned=topic.get("returned_run_id") == run_id)
         record_matter(db, topic, {
             "_id": check_id(run_id, MATTER, topic["_id"]), "kind": MATTER, "run_id": run_id, "order": order, "namespace": params.topic_namespace,
@@ -145,7 +143,7 @@ def check_matters(db: Database, asked: Sequence[tuple[dict, list[str]]], params:
     return outcomes
 
 
-def in_doubt(outcomes: Mapping[str, str]) -> set[str]:
-    """Return the topics that were taken down or are watched."""
+def taken_down(outcomes: Mapping[str, str]) -> set[str]:
+    """Return the topics this check took down."""
 
-    return {topic_id for topic_id, outcome in outcomes.items() if outcome in (REMOVED, WATCH)}
+    return {topic_id for topic_id, outcome in outcomes.items() if outcome == REMOVED}

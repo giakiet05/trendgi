@@ -233,6 +233,7 @@ services:
       LLM_RESPONSE_API_KEY: ${LLM_RESPONSE_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      SANDBASE_API_KEY: ${SANDBASE_API_KEY:-}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       # EXTRACT_OCR reads archived images with a read-only key; empty is fine while OCR_PROVIDER is empty.
       MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT-http://minio:9000}

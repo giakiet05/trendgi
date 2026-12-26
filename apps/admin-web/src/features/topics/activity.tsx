@@ -13,6 +13,7 @@ export const openingText: Record<TrendOpening['reason'], string> = {
   few_channels: 'Too few channels post about it.',
   few_sources: 'Too few sources carry it.',
   not_passed: 'Too few of its posts were about its story in the latest check.',
+  not_compared: 'It is new and looks like an older topic. The next run compares the two first.',
   not_growing: 'The LLM has not confirmed the topic, and it did not grow fast enough.',
 };
 /** Why a source counts as down. */

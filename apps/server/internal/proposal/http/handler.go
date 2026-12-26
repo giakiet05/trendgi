@@ -140,7 +140,12 @@ func reviewResponse(review *model.Review) *ReviewResponse {
 	if review == nil {
 		return nil
 	}
-	return &ReviewResponse{Decision: review.Decision, Score: review.Score, Reason: review.Reason, Flags: review.Flags, Model: review.Model}
+	// Reviews made since v0.9.24 carry no flags; clients still expect an object.
+	flags := review.Flags
+	if flags == nil {
+		flags = map[string]bool{}
+	}
+	return &ReviewResponse{Decision: review.Decision, Score: review.Score, Reason: review.Reason, Flags: flags, Model: review.Model}
 }
 
 // List returns proposals newest first, optionally filtered by status.

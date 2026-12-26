@@ -465,7 +465,7 @@ Every post a pipeline run considered, with why it was left out or which topic to
 | `cluster_label` | `int32/int64` | R; null allowed | — | — | — | Cluster of the run; -1 is an outlier. |
 | `regroup_label` | `int32/int64` | O | — | — | — | Label of the cluster made from leftover posts; `cluster_label` keeps the first clustering. |
 | `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic the post belongs to in this run. |
-| `assigned_by` | `string` | R; null allowed | — | — | App: CLUSTER, LOOSE | CLUSTER: the topic took the whole cluster. LOOSE: the post alone is close to the topic; it is counted but never defines the topic. |
+| `assigned_by` | `string` | R; null allowed | — | — | App: CLUSTER, LOOSE | CLUSTER: the topic took the whole cluster. LOOSE: only in runs before v0.9.24, when posts outside every cluster were counted for a close topic. |
 | `text_sha256` | `string` | O | — | — | — | Link to composed_texts._id when an alternate recipe is selected. |
 
 <a id="run_clusters"></a>
@@ -611,12 +611,12 @@ The numbers of one topic in one run; also the history of its trends.
 | `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
 | `observed_at` | `date` | R | — | — | — | Evaluation time T. |
-| `posts_24h` | `int32/int64` | R | — | — | — | Posts published in the 24 hours before T, loose posts included. |
+| `posts_24h` | `int32/int64` | R | — | — | — | Posts published in the 24 hours before T. |
 | `previous_posts_24h` | `int32/int64` | R | — | — | — | The 24 hours before that. |
 | `channels_24h` | `int32/int64` | R | — | — | — | Different channels in the last 24 hours. |
 | `sources_24h` | `document<string, int32/int64>` | R | — | — | — | Posts per platform in the last 24 hours. |
 | `posts` | `int32/int64` | R | — | — | — | Posts of the 7-day window. |
-| `loose_posts` | `int32/int64` | R | — | — | — | Those attached one by one, without a cluster. |
+| `loose_posts` | `int32/int64` | O | — | — | — | Posts attached one by one, without a cluster; only in runs before v0.9.24. |
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Posts of the window per platform. |
 | `down_sources` | `document` | R | — | — | — | Platforms that collected far less than usual, with their share of the topic; they lower the opening threshold. |
 | `trend_id` | `string` | R; null allowed | — | REF | Logical reference to `trends._id`; no DB FK. | Trend open in this run. |
@@ -1629,9 +1629,9 @@ Publication is the admin decision stored in `topics.publication`; only this pack
 | `decision` | `string` | R; null allowed | — | — | — | APPROVE or REJECT recommendation, not an approval side effect. |
 | `score` | `int32/int64` | R; null allowed | — | — | — | Review score from 0 to 100. |
 | `reason` | `string` | R; null allowed | — | — | — | Explanation for the recommendation. |
-| `flags` | `document<string, bool>` | R | — | — | — | Named review issue flags. |
+| `flags` | `document<string, bool>` | O | — | — | — | Named review issue flags; only in reviews made before v0.9.24. |
 | `approve_probability` | `double` | R; null allowed | — | — | — | Calibrated APPROVE probability. |
-| `flag_probabilities` | `document<string, double>` | R | — | — | — | Probability for each review issue flag. |
+| `flag_probabilities` | `document<string, double>` | O | — | — | — | Probability for each review issue flag; only in reviews made before v0.9.24. |
 | `judgement_status` | `document<string, string>` | R | — | — | — | Per-question judgement status. |
 | `reason_status` | `string` | R; null allowed | — | — | — | Status of the explanation generation call. |
 | `incomplete_reason` | `string` | R; null allowed | — | — | — | Provider/truncation/empty-output reason when a complete description was unavailable. |
@@ -1820,8 +1820,6 @@ Rules of MATCH_TOPICS (ADR-0056).
 | `llm_min_probability` | `double` | R | 0.7 | — | App: 0.51..1 | Probability needed to call a cluster one story, an advertisement, or the same story as a topic. |
 | `min_cluster_share` | `double` | R | 0.7 | — | App: 0.01..1 | Without the LLM: share of the cluster that must already belong to the topic. |
 | `min_topic_share` | `double` | R | 0.25 | — | App: 0..1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
-| `loose_min_similarity` | `double` | R | 0.7 | — | App: 0.01..1 | A post outside every cluster is counted for a topic at this similarity. |
-| `loose_min_margin` | `double` | R | 0.05 | — | App: 0..1 | How much closer that topic must be than the second one. |
 | `regroup_leftovers` | `string` | O | `"on"` | — | App: `off`, `on` | Cluster leftover posts once more and judge the hot clusters. |
 | `regroup_min_cluster_size` | `int64` | O | 40 | — | App: 10..1000 | Minimum cluster size of that second pass. |
 

@@ -11,7 +11,7 @@ Mỗi bản phát hành là một tag `v*` trên repo; tag mới được tự �
 - **Gom nhóm** quay về HDBSCAN trên vector đã trừ trung bình, nhắm chuyện lớn; bỏ valley_carve, đợt bùng, z-score và giới hạn tỷ lệ nguồn.
 - **LLM lọc nhóm** ngay từ đầu: nhóm lẫn nhiều chuyện hoặc quảng cáo không thành chủ đề.
 - **Kiểm tra mọi chủ đề ở mọi lượt**: chủ đề lạc chuyện bị gỡ, chưa đạt thì chưa mở trend; chủ đề vừa gỡ được nhớ 7 ngày để không bị tạo lại.
-- **Mở trend** khi có 40 bài, 10 kênh, 3 nguồn trong 24 giờ; tự hạ ngưỡng khi một nguồn ngừng cào.
+- **Mở trend** khi có 40 bài, 10 kênh, 3 nguồn trong 24 giờ; tự hạ ngưỡng khi một nguồn ngừng cào. Chủ đề mới giống một chủ đề cũ thì chờ so xong mới được mở.
 - Hai bước `DETECT_TRENDS`, `UPDATE_TRENDS` thay `EVALUATE_TRENDS`, `ANALYZE_TRENDS`. Chi tiết lượt chạy thật được xoá sau 7 ngày trừ khi ghim.
 - Chủ đề và trend cũ được giữ để xem lại.
 

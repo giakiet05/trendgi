@@ -36,7 +36,7 @@ const stepDescriptions: Record<PipelineStepName, string> = {
   EMBED_DOCUMENTS: 'Encode selected documents and search queries that have no vector yet',
   FILTER_OFF_QUERY: 'Drop keyword-search posts far from their query',
   CLUSTER_DOCUMENTS: 'Subtract the mean vector, reduce with UMAP and group with HDBSCAN',
-  MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one; place loose posts',
+  MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one',
   REVIEW_TOPICS: 'Take down topics whose posts are no longer about their story and merge topics that tell the same story',
   ANALYZE_TOPICS: 'LLM names a confirmed topic once, then keeps its summary, developments, sentiment and risk up to date',
   DETECT_TRENDS: 'Count the last 24 hours of every topic and open a trend where it is hot enough',
@@ -70,7 +70,7 @@ const counterNames: Record<string, string> = {
   topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed',
   keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
   topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened · too few posts', topics_few_channels: 'Not opened · too few channels', topics_few_sources: 'Not opened · too few sources',
-  topics_not_growing: 'Not opened · not growing', topics_not_passed: 'Not opened · did not pass its check', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
+  topics_not_growing: 'Not opened · not growing', topics_not_passed: 'Not opened · did not pass its check', topics_not_compared: 'Not opened · waiting to be compared', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
   trends_updated: 'Trends updated', trends_emerging: 'Trends emerging', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended · cooled down', trends_ended_topic_hidden: 'Ended · topic hidden', trends_ended_topic_removed: 'Ended · topic taken down',
 };
 /** Display a counter; `*_milli` counters are scores sent as integers times 1000. */

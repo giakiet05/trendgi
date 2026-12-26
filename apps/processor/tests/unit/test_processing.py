@@ -123,8 +123,8 @@ class SchemaTests(unittest.TestCase):
                           params.umap_neighbors, params.umap_components, params.seed, params.burst_mode, params.analysis_mode),
                          (168, 0.21, 100, 5, 10, 5, 42, "off", "full"))
         self.assertEqual((match.vietnamese_min_share, match.candidate_topics, match.llm_sample_posts, match.llm_min_probability,
-                          match.min_cluster_share, match.min_topic_share, match.loose_min_similarity, match.loose_min_margin),
-                         (0.30, 3, 30, 0.70, 0.70, 0.25, 0.70, 0.05))
+                          match.min_cluster_share, match.min_topic_share),
+                         (0.30, 3, 30, 0.70, 0.70, 0.25))
         self.assertEqual((trend.open_min_posts, trend.open_min_channels, trend.open_min_sources, trend.unconfirmed_min_growth,
                           trend.close_below_posts, trend.close_after_runs, trend.direction_min_change, trend.outage_after_hours,
                           trend.outage_max_volume_ratio, trend.outage_ignore_after_days, trend.outage_posts_discount,

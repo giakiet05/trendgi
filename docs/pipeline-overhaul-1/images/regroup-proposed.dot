@@ -4,7 +4,7 @@ digraph {
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
 
   start [label="Mọi cụm chính của run đã xét xong.\nTopic vừa có không bị đụng tới", fillcolor="#f1f5f9", color="#64748b"]
-  pool [label="1. CODE: LẤY PHẦN CÒN LẠI\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l- Bớt bài lẻ mà topic có cụm ở run này sẽ nhận\l"]
+  pool [label="1. CODE: LẤY PHẦN CÒN LẠI\l- Bài không vào cụm nào\l- Bài trong cụm bị bỏ qua vì không phải một chuyện\l"]
   group [label="2. CODE: GOM LẠI TỪ ĐẦU\lTrừ tâm, UMAP, HDBSCAN trên vector gốc,\lcụm từ 40 bài\l"]
   llm [label="4. LLM CHẤM (DECISIONS API, 1 lời gọi)\nCùng câu hỏi và cùng luật như cụm chính,\nso thêm với topic vừa tạo ở run này", fillcolor="#fed7aa", color="#ea580c"]
 

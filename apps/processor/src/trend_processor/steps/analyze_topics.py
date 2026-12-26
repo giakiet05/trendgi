@@ -26,7 +26,6 @@ from trend_processor.processing.manual import (
     edited_by_user,
     reanalysis_requested,
 )
-from trend_processor.processing.matching import BY_CLUSTER
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
 from trend_processor.processing.topic_inspector import (
@@ -486,12 +485,9 @@ class AnalyzeTopicsStep:
 
 
 def cluster_members(db: Database, run_id: str | None, topic_id: str) -> list[dict]:
-    """Return the posts the topic's clusters held in one run; empty once the server expired the run's details.
+    """Return the posts the topic's clusters held in one run; empty once the server expired the run's details."""
 
-    Loose posts are left out: they are attached for counting and may be off the story.
-    """
-
-    return list(db[RUN_DOCUMENTS].find({"run_id": run_id, "topic_id": topic_id, "assigned_by": BY_CLUSTER},
+    return list(db[RUN_DOCUMENTS].find({"run_id": run_id, "topic_id": topic_id},
                                        projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1, "channel": 1}))
 
 

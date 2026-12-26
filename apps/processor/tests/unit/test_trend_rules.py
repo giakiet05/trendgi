@@ -13,6 +13,7 @@ from trend_processor.processing.trend_rules import (
     FEW_CHANNELS,
     FEW_POSTS,
     FEW_SOURCES,
+    NOT_COMPARED,
     NOT_GROWING,
     NOT_PASSED,
     RISING,
@@ -81,6 +82,16 @@ class OpenTests(unittest.TestCase):
             return decide_open(own, own, T, confirmed=True, down={}, params=RULES, passed=False).reason
 
         self.assertEqual((reason(posts(40)), reason(posts(39))), (NOT_PASSED, FEW_POSTS))
+
+    def test_a_topic_that_still_has_to_be_compared(self) -> None:
+        """It waits however hot it is, and a failed check is told first."""
+
+        def reason(own: list[Post], *, passed: bool = True) -> str:
+            """Return why a look-alike topic stays closed."""
+
+            return decide_open(own, own, T, confirmed=True, down={}, params=RULES, passed=passed, compared=False).reason
+
+        self.assertEqual((reason(posts(40)), reason(posts(39)), reason(posts(40), passed=False)), (NOT_COMPARED, FEW_POSTS, NOT_PASSED))
 
     def test_posts_of_the_day_before_do_not_help(self) -> None:
         """39 posts today and 100 yesterday stay closed."""

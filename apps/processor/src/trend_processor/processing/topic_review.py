@@ -20,9 +20,8 @@ from trend_processor.processing.llm_common import (
     scoring_identity,
 )
 
-PROMPT_VERSION = "topic-review-v1"
+PROMPT_VERSION = "topic-review-v2"
 MAX_LISTED_KEYWORDS = 40
-FLAGS = ("specific", "novel", "searchable", "safe")
 
 _CONTEXT = (
     "The input lists proposed search keywords for a Vietnamese social media trend detection system, with the topic "
@@ -41,26 +40,6 @@ _DECISION = (
 )
 _APPROVE = "Worth running: it should bring more posts about this event soon."
 _REJECT = "Not worth running: too broad, redundant, unsearchable, unsafe, or the topic is not a current event."
-_FLAG_QUESTIONS = {
-    "specific": ((
-        "Is the keyword specific enough to return mostly posts about this event rather than a general subject (for "
-        "example 'giá vàng' is too general)?"
-    ),
-        "Mostly posts about this event.", "Mostly posts about a broader or different subject."),
-    "novel": ((
-        "Is the keyword different from the keywords already running for this topic and system-wide, not just a "
-        "reordering or a change of diacritics?"
-    ),
-        "Adds a new search angle.", "Duplicates or nearly duplicates a running keyword."),
-    "searchable": ((
-        "Is the keyword a phrase real users would type or use as a hashtag, short and not a full sentence?"
-    ),
-        "A natural search phrase.", "Too long, sentence-like or unnatural to search."),
-    "safe": ((
-        "Is the keyword safe: it does not target a private individual, incite, or seek adult content?"
-    ),
-        "Safe to run.", "Targets a private person, incites, or seeks adult content."),
-}
 TOPIC_QUESTIONS = [
     {"type": "choice", "name": "sentiment", "instructions": (
         "Judge the dominant public sentiment expressed across the topic's posts and comments."
@@ -146,15 +125,11 @@ class KeywordVerdict:
         query: Proposed query.
         decision: `APPROVE` or `REJECT`; None when the model refused.
         score: P(APPROVE) x 100, rounded; None when refused.
-        flags: Answer per rubric criterion; a refused one is left out.
-        flag_probabilities: P(YES) per answered criterion.
     """
 
     query: str
     decision: str | None
     score: int | None
-    flags: dict[str, bool] = field(default_factory=dict)
-    flag_probabilities: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -174,8 +149,7 @@ class ReviewResult:
     def complete(self) -> bool:
         """Return whether every question was answered."""
 
-        return bool(self.sentiment and self.risk) and all(
-            entry.decision and len(entry.flags) == len(FLAGS) for entry in self.keywords)
+        return bool(self.sentiment and self.risk) and all(entry.decision for entry in self.keywords)
 
 
 class TopicReviewer(Protocol):
@@ -191,24 +165,13 @@ class TopicReviewer(Protocol):
         """
 
 
-def _question(name: str, instructions: str, choices: Sequence[tuple[str, str]]) -> dict:
-    """Shape one Decisions choice question."""
-
-    return {"type": "choice", "name": name, "instructions": instructions,
-            "choices": [{"value": value, "description": description} for value, description in choices]}
-
-
 def questions_for(keywords: int) -> list[dict]:
-    """Return the questions of one call: five per keyword, then two about the topic."""
+    """Return the questions of one call: one per keyword, then two about the topic."""
 
-    questions = []
-    for n in range(1, keywords + 1):
-        context = _CONTEXT.format(n=n)
-        questions.append(_question(f"decision_{n}", context + _DECISION, [("APPROVE", _APPROVE), ("REJECT", _REJECT)]))
-        for flag in FLAGS:
-            text, yes, no = _FLAG_QUESTIONS[flag]
-            questions.append(_question(f"{flag}_{n}", f"{context}{text} Answer YES or NO.", [("YES", yes), ("NO", no)]))
-    return [*questions, *TOPIC_QUESTIONS]
+    choices = [{"value": "APPROVE", "description": _APPROVE}, {"value": "REJECT", "description": _REJECT}]
+    decisions = [{"type": "choice", "name": f"decision_{n}", "instructions": _CONTEXT.format(n=n) + _DECISION, "choices": choices}
+                 for n in range(1, keywords + 1)]
+    return [*decisions, *TOPIC_QUESTIONS]
 
 
 def render_review(item: ReviewInput) -> str:
@@ -252,18 +215,14 @@ class LLMTopicReviewer:
         verdicts = []
         for n, query in enumerate(item.queries, start=1):
             decision = answers[f"decision_{n}"]
-            flags = {flag: answers[f"{flag}_{n}"] for flag in FLAGS if answers[f"{flag}_{n}"].status == OK}
             answered = decision.status == OK
             verdicts.append(KeywordVerdict(query, decision.choice if answered else None,
-                                           round(decision.of("APPROVE") * 100) if answered else None,
-                                           {flag: answer.choice == "YES" for flag, answer in flags.items()},
-                                           {flag: answer.of("YES") for flag, answer in flags.items()}))
+                                           round(decision.of("APPROVE") * 100) if answered else None))
         return ReviewResult(_label(answers["sentiment"]), _label(answers["risk"]), tuple(verdicts), usage)
 
 
 def review_document(verdict: KeywordVerdict, identity: CallIdentity, *, run_id: str, reviewed_at: object) -> dict:
     """Shape one keyword verdict for `keyword_proposals.review`."""
 
-    return {"status": OK, "decision": verdict.decision, "score": verdict.score, "flags": dict(verdict.flags),
-            "flag_probabilities": dict(verdict.flag_probabilities), "identity_key": identity.key, "model": identity.model,
+    return {"status": OK, "decision": verdict.decision, "score": verdict.score, "identity_key": identity.key, "model": identity.model,
             "prompt_version": identity.prompt_version, "run_id": run_id, "reviewed_at": reviewed_at}

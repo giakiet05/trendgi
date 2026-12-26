@@ -9,38 +9,30 @@ from typing import Protocol
 from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_common import (
     OK,
+    YES,
     CallIdentity,
     LazyClient,
     ask,
     clip_text,
     scoring_identity,
+    yes_no_question,
 )
 
-PROMPT_VERSION = "topic-inspector-v1"
+PROMPT_VERSION = "topic-inspector-v2"
 POST_CHARS = 400
 PAIR_POSTS, PAIR_POST_CHARS = 10, 200
 ANCHORS_SHOWN, ANCHOR_CHARS = 2, 160
-MORE_THAN_HALF, THIRD_TO_HALF, UNDER_THIRD = "MORE_THAN_HALF", "THIRD_TO_HALF", "UNDER_THIRD"
+# Share of the sample posts that are about the topic's matter; a post counts from this probability on.
+ON_MATTER, POST_COUNTS_FROM = "ON_MATTER", 0.5
 SAME, PART, DIFFERENT = "SAME", "PART", "DIFFERENT"
 
-MATTER_QUESTION = {
-    "type": "choice",
-    "name": "matter",
-    "instructions": (
-        "The topic above was given a fixed subject and matter when it was created. Read its current sample posts one by "
-        "one and count those about that matter. Count broadly: a post counts when it mentions or clearly refers to the "
-        "same event, case, product, show or competition, whether it reports, reviews, jokes, sells, asks or reacts, and "
-        "also when it covers another participant, moment or consequence of it. Do not count posts about a different "
-        "event, case, product or competition that only share the field. What part of the sample posts counts?"
-    ),
-    "choices": [
-        {"value": MORE_THAN_HALF, "description": "More than half of the sample posts."},
-        {"value": THIRD_TO_HALF, "description": "Between one third and one half of the sample posts."},
-        {"value": UNDER_THIRD, "description": (
-            "Less than one third of the sample posts; the topic is mostly about other things."
-        )},
-    ],
-}
+# Said once in the evidence, so the question about each post can stay short.
+MATTER_RULE = (
+    "A post counts when it mentions or clearly refers to the same event, case, product, show or competition as the topic's "
+    "matter, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant, moment "
+    "or consequence of it. A post about a different event, case, product or competition that only shares the field does not "
+    "count."
+)
 PAIR_QUESTION = {
     "type": "choice",
     "name": "pair",
@@ -87,7 +79,8 @@ class Inspection:
     """Answer to one question.
 
     Attributes:
-        probabilities: Probability per choice; empty when the model refused, which counts as a failed call.
+        probabilities: Probability per choice, or the share of posts under `ON_MATTER`; empty when the model refused,
+            which counts as a failed call.
         usage: Token usage.
     """
 
@@ -115,10 +108,16 @@ class TopicInspector(Protocol):
         """
 
 
-def render_matter(topic: TopicView) -> str:
-    """Render the evidence of the matter question exactly as it is sent; also the cache key."""
+def matter_questions(posts: int) -> list[dict]:
+    """Return one yes-or-no question per sampled post, numbered as `render_matter` lists them."""
 
-    return "\n".join([f"Topic subject: {topic.subject}", f"Topic matter: {topic.matter}", "Current sample posts:",
+    return [yes_no_question(f"post_{number}", f"Post {number} counts as being about the topic's matter.") for number in range(1, posts + 1)]
+
+
+def render_matter(topic: TopicView) -> str:
+    """Render the evidence of the matter questions exactly as it is sent; also the cache key."""
+
+    return "\n".join([f"Topic subject: {topic.subject}", f"Topic matter: {topic.matter}", MATTER_RULE, "Posts:",
                       *(f"{number}. {clip_text(post, POST_CHARS)}" for number, post in enumerate(topic.posts, start=1))])
 
 
@@ -145,20 +144,22 @@ class LLMTopicInspector:
         self.identity = scoring_identity(settings, PROMPT_VERSION)
 
     def matter(self, topic: TopicView) -> Inspection:
-        """Judge a topic; see `TopicInspector.matter`."""
+        """Ask about every post and count; see `TopicInspector.matter`.
 
-        return self._ask(render_matter(topic), MATTER_QUESTION)
+        Models judge one post well but count badly, so the counting is done here. One refused post fails the call.
+        """
+
+        questions = matter_questions(len(topic.posts))
+        answers, usage = ask(self._client.get(), self._settings, render_matter(topic), questions)
+        if not questions or any(answer.status != OK for answer in answers.values()):
+            return Inspection({}, usage)
+        return Inspection({ON_MATTER: sum(answer.of(YES) >= POST_COUNTS_FROM for answer in answers.values()) / len(questions)}, usage)
 
     def pair(self, first: TopicView, second: TopicView) -> Inspection:
         """Judge a pair; see `TopicInspector.pair`."""
 
-        return self._ask(render_pair(first, second), PAIR_QUESTION)
-
-    def _ask(self, text: str, question: dict) -> Inspection:
-        """Ask one question and keep the probability of every choice."""
-
-        answers, usage = ask(self._client.get(), self._settings, text, [question])
-        answer = answers[question["name"]]
+        answers, usage = ask(self._client.get(), self._settings, render_pair(first, second), [PAIR_QUESTION])
+        answer = answers[PAIR_QUESTION["name"]]
         if answer.status != OK:
             return Inspection({}, usage)
-        return Inspection({choice["value"]: answer.of(choice["value"]) for choice in question["choices"]}, usage)
+        return Inspection({choice["value"]: answer.of(choice["value"]) for choice in PAIR_QUESTION["choices"]}, usage)
