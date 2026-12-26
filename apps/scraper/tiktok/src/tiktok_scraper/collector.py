@@ -17,6 +17,7 @@ from tiktok_scraper.engine import PlaywrightError, PlaywrightTimeoutError
 from tiktok_scraper.errors import BrowserError, TargetUnavailableError
 from tiktok_scraper.pacing import DelaySampler, random_between, sample_between
 from tiktok_scraper.parser import utc_now, video_event
+from tiktok_scraper.profiles import ProfileObservation, observe_profile
 from tiktok_scraper.responses import (
     GENERAL_SEARCH_ITEMS_PATH,
     PROFILE_ITEMS_PATH,
@@ -169,8 +170,14 @@ def _collect(
             raise TargetUnavailableError("TikTok exposed no parseable video data",
                                          code="INVALID_RESULTS_RESPONSE" if capture.invalid_response_count else "TARGET_UNAVAILABLE")
     except BrowserError as error:
+        profile: ProfileObservation | None = None
+        if username is not None and error.code == "TARGET_UNAVAILABLE" and not events and not skipped_old:
+            profile = observe_profile(page, username, capture.items.values())
         log_browser_failure(page, settings, error, operation="collect_profile" if username else "collect_keyword",
-                            target=target, poll_id=poll_id, response=capture.summary())
+                            target=target, poll_id=poll_id, response=capture.summary(),
+                            profile=profile.diagnostic() if profile else None)
+        if profile is not None and profile.unavailable:
+            error = TargetUnavailableError("TikTok profile is gone, private or renamed", code="CONTENT_UNAVAILABLE")
         # TikTok's soft block: the page shows a server error and the search response is invalid, with no
         # challenge yet. Reopening the search usually brings the challenge (which the solver clears) or results.
         error.soft_blocked = bool(query is not None and not events and capture.invalid_response_count)

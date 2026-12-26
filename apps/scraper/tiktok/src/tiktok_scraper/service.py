@@ -184,6 +184,9 @@ class TikTokScraperService:
         self._sleep = sleep
         self._sampler = sampler
         self._ledger = ledger or TargetLedger(None)
+        # Profiles that showed no videos although the same session collected another profile afterwards: the
+        # profile was at fault, not the session. Kept in memory; a restart only costs one extra recovery.
+        self._broken_profiles: set[str] = set()
 
     @property
     def target_names(self) -> set[str]:
@@ -274,9 +277,28 @@ class TikTokScraperService:
                                             self._logger, self._sampler, self._sleep)
             recovery_used = False
             consecutive: list[str] = []
+            unproven: set[str] = set()
 
-            def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool]:
-                """Run one target, preserving partial items.
+            def is_suspicious(name: str, error: BrowserError, item_count: int) -> bool | None:
+                """Judge whether a failed target may mean that TikTok blocks this session.
+
+                Returns:
+                    True for a possible block, False when the target answered, and None when the profile itself
+                    is broken (gone, private, renamed, or failing while others work), which proves neither.
+                """
+
+                if item_count or error.code in {"HTTP_404", "HTTP_410"}:
+                    return False
+                if error.code == "CONTENT_UNAVAILABLE":
+                    return None
+                if error.code == "TARGET_UNAVAILABLE" and name not in keywords:
+                    unproven.add(name)
+                    if name in self._broken_profiles:
+                        return None
+                return True
+
+            def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool | None]:
+                """Run one target, preserving partial items; return its success and `is_suspicious`.
 
                 A rate limit pauses the poll, longer each time, and retries the target once. Only an exhausted
                 pause budget, or a pause that does not fit the poll deadline, stops the poll.
@@ -340,6 +362,11 @@ class TikTokScraperService:
                     if error is None:
                         completed += 1
                         outcomes.complete(name, seen.values())
+                        if name not in keywords:
+                            unproven.discard(name)
+                            self._broken_profiles.discard(name)
+                            self._broken_profiles.update(unproven)
+                            unproven.clear()
                         log_event(self._logger, logging.INFO, "target_completed", source=Source.TIKTOK,
                                   poll_id=poll_id, target_id=name, item_count=len(seen))
                         return True, False
@@ -366,8 +393,7 @@ class TikTokScraperService:
                         isinstance(error, CrawlTimeoutError) and error.code == "TARGET_TIMEOUT"
                     ):
                         raise error
-                    suspicious = not seen and error.code not in {"HTTP_404", "HTTP_410"}
-                    return False, suspicious
+                    return False, is_suspicious(name, error, len(seen))
 
             search_blocked = False
 
@@ -402,7 +428,7 @@ class TikTokScraperService:
                     _, suspicious = attempt(name)
                     if suspicious:
                         consecutive.append(name)
-                    else:
+                    elif suspicious is False:
                         consecutive.clear()
                     if len(consecutive) >= settings.empty_target_threshold:
                         if recovery_used:
@@ -422,7 +448,7 @@ class TikTokScraperService:
                                 break
                             if suspicious:
                                 consecutive.append(suspect)
-                            else:
+                            elif suspicious is False:
                                 consecutive.clear()
                 deadline.remaining()
             except PollCancelled:
