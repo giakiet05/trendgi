@@ -304,7 +304,8 @@
     "7afbac4d-e7d3-5911-90fb-95c8b505cb3a",
     "e3af9f34-8535-5256-9e93-03bdd6682a74"
    ],
-   "verdict": "clean"
+   "verdict": "clean",
+   "note": "Borderline: 8 of 14 posts are about the cold spell or El Nino, 6 link it to the end of the heat. Counted clean; mixed on a strict reading."
   },
   {
    "n": 6,
@@ -717,7 +718,8 @@
     "164e9dd7-edcf-53c0-96a1-c3bdb3cfec17",
     "992a24b3-0689-5617-8c39-7892381f10b5"
    ],
-   "verdict": "clean"
+   "verdict": "mixed",
+   "note": "Corrected on a second look: 9 of 14 posts are about other events. The same 14 posts were read as clean in overhaul3-prod (its trend 1)."
   },
   {
    "n": 13,
