@@ -28,6 +28,7 @@ const queueSettleWindow = 48 * time.Hour
 type QueueRunStore interface {
 	ListActive(context.Context) ([]model.ScraperRun, error)
 	Unsettled(context.Context, model.Source, time.Time) ([]model.ScraperRun, error)
+	FinishedSince(context.Context, model.Source, time.Time) ([]model.ScraperRun, error)
 	MarkSettled(context.Context, string, time.Time) error
 }
 
@@ -68,8 +69,10 @@ type QueueService struct {
 	starting sync.Mutex
 	// waitingSlots holds sources whose schedule slot waits for its lane; the queue lets them go first.
 	waitingSlots map[model.Source]bool
-	interval     time.Duration
-	now          func() time.Time
+	// searchZone is the timezone whose midnight resets the YouTube search quota.
+	searchZone *time.Location
+	interval   time.Duration
+	now        func() time.Time
 }
 
 // ParseQueueSources reads a comma-separated source list.
@@ -103,7 +106,11 @@ func NewQueueService(deps QueueDependencies, sources []model.Source, interval ti
 	if interval <= 0 {
 		return nil, errors.New("crawl queue interval must be positive")
 	}
-	return &QueueService{deps: deps, sources: sources, waitingSlots: map[model.Source]bool{}, interval: interval, now: time.Now}, nil
+	zone, err := time.LoadLocation(youtubeSearchZone)
+	if err != nil {
+		return nil, fmt.Errorf("load YouTube quota timezone: %w", err)
+	}
+	return &QueueService{deps: deps, sources: sources, waitingSlots: map[model.Source]bool{}, searchZone: zone, interval: interval, now: time.Now}, nil
 }
 
 // Queued reports whether the queue, and not the schedule's slots, crawls the configured source.
@@ -171,13 +178,15 @@ func (s *QueueService) Tick(ctx context.Context) error {
 				// An admin saved the source after it stopped: start over with a clean record.
 				queue.state.StoppedAt, queue.state.StopReason, queue.state.PausedUntil = nil, "", nil
 				queue.state.FailedRuns, queue.state.BlockedRuns = 0, 0
+				queue.state.KeywordsPausedUntil, queue.state.BlockedSearchRuns = nil, 0
+				queue.limits.pausedUntil = nil
 				if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
 					s.deps.Logger.ErrorContext(ctx, "resume crawl queue source failed", "source", source, "error", err)
 					continue
 				}
 				s.deps.Logger.InfoContext(ctx, "crawl queue source resumed", "source", source)
 			}
-			if enabled[source] && (queue.state.PausedUntil == nil || !queue.state.PausedUntil.After(s.now())) {
+			if enabled[source] && !isAfter(queue.state.PausedUntil, s.now()) && !isAfter(queue.state.NextBatchAt, s.now()) {
 				ready = append(ready, queue)
 			}
 		}
@@ -201,7 +210,12 @@ type sourceQueue struct {
 	state   model.SourceQueueState
 	targets map[string]model.PollTarget
 	states  map[string]model.CrawlState
+	hot     map[string]bool
+	limits  searchLimits
 }
+
+// isAfter reports whether an optional time lies in the future of now.
+func isAfter(at *time.Time, now time.Time) bool { return at != nil && at.After(now) }
 
 // lastRun returns when a source last started a batch, or the zero time.
 func lastRun(state model.SourceQueueState) time.Time {
@@ -211,8 +225,8 @@ func lastRun(state model.SourceQueueState) time.Time {
 	return *state.LastRunAt
 }
 
-// activeTargets returns a source's active seeds and keywords by crawl state ID, with seed creation times.
-func (s *QueueService) activeTargets(ctx context.Context, source model.Source) (map[string]model.PollTarget, map[string]time.Time, error) {
+// activeTargets returns a source's active seeds and keywords by crawl state ID, and which keywords are hot.
+func (s *QueueService) activeTargets(ctx context.Context, source model.Source) (map[string]model.PollTarget, map[string]bool, error) {
 	seeds, err := s.deps.Seeds.FindActive(ctx, source)
 	if err != nil {
 		return nil, nil, err
@@ -222,26 +236,47 @@ func (s *QueueService) activeTargets(ctx context.Context, source model.Source) (
 		return nil, nil, err
 	}
 	targets := make(map[string]model.PollTarget, len(seeds)+len(keywords))
-	seedCreated := make(map[string]time.Time, len(seeds))
+	hot := map[string]bool{}
 	for _, seed := range seeds {
-		id := model.CrawlStateID(source, model.TargetKindSeed, seed.TargetKey)
-		seedCreated[id] = seed.CreatedAt
-		targets[id] = model.PollTarget{Kind: model.TargetKindSeed, TargetKey: seed.TargetKey, DisplayName: seed.DisplayName, ChannelConfig: seed.ChannelConfig}
+		targets[model.CrawlStateID(source, model.TargetKindSeed, seed.TargetKey)] = model.PollTarget{Kind: model.TargetKindSeed, TargetKey: seed.TargetKey, DisplayName: seed.DisplayName, ChannelConfig: seed.ChannelConfig}
 	}
 	for _, keyword := range keywords {
-		targets[model.CrawlStateID(source, model.TargetKindKeyword, keyword.Query)] = model.PollTarget{Kind: model.TargetKindKeyword, Query: keyword.Query}
+		id := model.CrawlStateID(source, model.TargetKindKeyword, keyword.Query)
+		targets[id] = model.PollTarget{Kind: model.TargetKindKeyword, Query: keyword.Query}
+		if keywordIsHot(keyword, s.now()) {
+			hot[id] = true
+		}
 	}
-	return targets, seedCreated, nil
+	return targets, hot, nil
+}
+
+// searchLimits returns the keyword limits of a source: its pause and, for YouTube, today's search budget.
+//
+// Searches are counted from stored runs instead of a counter, so manual runs count too and a restart or a
+// repeated settlement cannot distort the number. A source never starts a batch while a run is active, so
+// no search is missing from the count when it matters.
+func (s *QueueService) searchLimits(ctx context.Context, state model.SourceQueueState) (searchLimits, error) {
+	limits := searchLimits{pausedUntil: state.KeywordsPausedUntil}
+	if state.Source != model.SourceYouTube {
+		return limits, nil
+	}
+	start, end := searchDay(s.now(), s.searchZone)
+	runs, err := s.deps.Runs.FinishedSince(ctx, state.Source, start)
+	if err != nil {
+		return limits, err
+	}
+	limits.used, limits.budget, limits.resetAt = searchesUsed(runs), youtubeSearchBudget, end
+	return limits, nil
 }
 
 // load reads a source's queue, adds states for new targets and settles its finished runs.
 func (s *QueueService) load(ctx context.Context, source model.Source) (sourceQueue, error) {
 	var queue sourceQueue
-	targets, seedCreated, err := s.activeTargets(ctx, source)
+	targets, hot, err := s.activeTargets(ctx, source)
 	if err != nil {
 		return queue, err
 	}
-	queue.targets = targets
+	queue.targets, queue.hot = targets, hot
 	if queue.states, err = s.deps.States.States(ctx, source); err != nil {
 		return queue, err
 	}
@@ -260,40 +295,53 @@ func (s *QueueService) load(ctx context.Context, source model.Source) (sourceQue
 	if err := s.deps.States.SaveStates(ctx, added); err != nil {
 		return queue, err
 	}
+	var resetAt time.Time
+	if source == model.SourceYouTube {
+		_, resetAt = searchDay(now, s.searchZone)
+	}
 	runs, err := s.deps.Runs.Unsettled(ctx, source, now.Add(-queueSettleWindow))
 	if err != nil {
 		return queue, err
 	}
 	for _, run := range runs {
-		changed := settleTargets(run, queue.states, seedCreated, now)
+		changed := settleTargets(run, queue.states, hot, now)
 		if err := s.deps.States.SaveStates(ctx, changed); err != nil {
 			return queue, err
 		}
 		if run.Queued {
-			queue.state = settleSource(queue.state, run, now)
+			queue.state = settleSource(queue.state, run, resetAt, now)
 			if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
 				return queue, err
 			}
 			s.deps.Logger.InfoContext(ctx, "crawl batch settled", "source", source, "run_id", run.ID, "status", run.Status,
 				"targets", len(run.Input.Targets), "failed", run.Counts.TargetsFailed, "not_attempted", run.Counts.TargetsNotAttempted,
 				"items", run.Counts.ItemsPublished, "rate_limit_pauses", run.Counts.RateLimitPauses,
-				"target_delay_seconds", queue.state.TargetDelaySeconds, "paused_until", queue.state.PausedUntil)
+				"target_delay_seconds", queue.state.TargetDelaySeconds, "paused_until", queue.state.PausedUntil,
+				"keywords_paused_until", queue.state.KeywordsPausedUntil)
 			if queue.state.StoppedAt != nil {
 				s.deps.Logger.ErrorContext(ctx, "crawl queue source stopped until an admin saves its schedule", "source", source,
 					"run_id", run.ID, "reason", queue.state.StopReason)
+			}
+		}
+		if crawled := crawledTargets(run); !run.Queued && crawled > 0 && dailyTargetCap(source) > 0 {
+			queue.state = payForTargets(queue.state, crawled, run.RequestedAt)
+			if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
+				return queue, err
 			}
 		}
 		if err := s.deps.Runs.MarkSettled(ctx, run.ID, now); err != nil {
 			return queue, err
 		}
 	}
-	return queue, nil
+	pullHotKeywords(queue.states, hot)
+	queue.limits, err = s.searchLimits(ctx, queue.state)
+	return queue, err
 }
 
 // startBatch starts the due targets of a source and reports whether its lane is now taken.
 func (s *QueueService) startBatch(ctx context.Context, queue sourceQueue) bool {
 	source, now := queue.state.Source, s.now().UTC().Truncate(time.Millisecond)
-	batch := selectBatch(source, queue.targets, queue.states, now)
+	batch := selectBatch(source, queue.targets, queue.states, queue.hot, queue.limits, now)
 	if len(batch) == 0 {
 		return false
 	}
@@ -315,6 +363,7 @@ func (s *QueueService) startBatch(ctx context.Context, queue sourceQueue) bool {
 		return false
 	}
 	queue.state.LastRunAt = &now
+	queue.state = payForTargets(queue.state, len(batch), now)
 	if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
 		s.deps.Logger.ErrorContext(ctx, "save crawl queue source failed", "source", source, "error", err)
 	}

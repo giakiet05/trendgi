@@ -31,7 +31,7 @@ export interface RunDay { day: string; source: Source; runs: number; active: num
 /** Active targets of one kind in the crawl queue. */
 export interface QueueTargetCounts { active: number; due: number; crawled_last_day: number; failing: number }
 /** What the crawl queue is doing with one source (ADR-0057). */
-export interface QueueStatus { state: 'OFF' | 'STOPPED' | 'PAUSED' | 'RUNNING' | 'WAITING' | 'IDLE'; waiting_for: Source | null; paused_until: string | null; stopped_at: string | null; stop_reason: string | null; next_batch_at: string | null; seeds: QueueTargetCounts; keywords: QueueTargetCounts; target_delay_seconds: number | null }
+export interface QueueStatus { state: 'OFF' | 'STOPPED' | 'PAUSED' | 'RUNNING' | 'WAITING' | 'IDLE'; waiting_for: Source | null; paused_until: string | null; stopped_at: string | null; stop_reason: string | null; next_batch_at: string | null; seeds: QueueTargetCounts; keywords: QueueTargetCounts; target_delay_seconds: number | null; keywords_paused_until?: string | null; search_budget?: { used: number; limit: number; reset_at: string | null } | null }
 /** `queue` is null for sources that run on their schedule; for queued sources `next_run_at` is the next batch. */
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null; queue?: QueueStatus | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }

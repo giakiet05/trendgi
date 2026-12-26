@@ -22,7 +22,7 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if !s.Queued(cfg) {
 		return nil, nil
 	}
-	targets, _, err := s.activeTargets(ctx, source)
+	targets, hot, err := s.activeTargets(ctx, source)
 	if err != nil {
 		return nil, fmt.Errorf("read crawl queue targets: %w", err)
 	}
@@ -34,13 +34,24 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if err != nil {
 		return nil, fmt.Errorf("read queue source state: %w", err)
 	}
+	limits, err := s.searchLimits(ctx, queue)
+	if err != nil {
+		return nil, fmt.Errorf("count keyword searches: %w", err)
+	}
 	active, err := s.deps.Runs.ListActive(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list active scraper runs: %w", err)
 	}
 	now := s.now().UTC()
 	states := maps.Clone(stored)
-	status := &model.QueueStatus{}
+	pullHotKeywords(states, hot)
+	status := &model.QueueStatus{SearchesUsed: limits.used, SearchBudget: limits.budget}
+	if !limits.resetAt.IsZero() {
+		status.SearchResetAt = &limits.resetAt
+	}
+	if limits.pausedUntil != nil && limits.pausedUntil.After(now) {
+		status.KeywordsPausedUntil = limits.pausedUntil
+	}
 	for id, target := range targets {
 		state, known := states[id]
 		if !known {
@@ -56,7 +67,10 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if source == model.SourceTikTok {
 		status.TargetDelaySeconds = tiktokDelay(queue)
 	}
-	next := nextBatchAt(source, targets, states, now)
+	next := nextBatchAt(source, targets, states, hot, limits, now)
+	if next != nil && isAfter(queue.NextBatchAt, *next) {
+		next = queue.NextBatchAt
+	}
 	switch {
 	case !cfg.IsEnabled || !cfg.Schedule.IsEnabled:
 		status.State = model.QueueOff
@@ -126,9 +140,9 @@ func laneOccupant(source model.Source, active []model.ScraperRun) model.Source {
 }
 
 // nextBatchAt returns the earliest time selectBatch would pick a batch, now when one is ready, or nil
-// without targets. A batch only becomes possible when a target falls due, has waited long enough, or a
-// keyword quota frees up; once possible it stays so, which allows a binary search over those times.
-func nextBatchAt(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, now time.Time) *time.Time {
+// without targets. A batch only becomes possible when a target falls due, has waited long enough, or
+// keyword searches are allowed again; once possible it stays so, which allows a binary search over those times.
+func nextBatchAt(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, now time.Time) *time.Time {
 	times := []time.Time{now}
 	add := func(at time.Time) {
 		if at.After(now) {
@@ -141,11 +155,15 @@ func nextBatchAt(source model.Source, targets map[string]model.PollTarget, state
 	}
 	for _, state := range states {
 		if source == model.SourceTikTok && state.Kind == model.TargetKindKeyword && state.LastAttemptAt != nil {
-			add(state.LastAttemptAt.Add(keywordInterval(source)))
+			add(state.LastAttemptAt.Add(queueDailyInterval))
 		}
 	}
+	if limits.pausedUntil != nil {
+		add(*limits.pausedUntil)
+	}
+	add(limits.resetAt)
 	slices.SortFunc(times, time.Time.Compare)
-	index := sort.Search(len(times), func(i int) bool { return selectBatch(source, targets, states, times[i]) != nil })
+	index := sort.Search(len(times), func(i int) bool { return selectBatch(source, targets, states, hot, limits, times[i]) != nil })
 	if index == len(times) {
 		return nil
 	}

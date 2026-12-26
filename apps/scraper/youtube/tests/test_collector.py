@@ -96,30 +96,43 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(params["maxResults"], "3")
         self.assertEqual(params["relevanceLanguage"], "vi")
 
-    def test_more_than_one_api_batch_and_empty_search_page_with_cursor(self) -> None:
+    def test_more_than_one_api_batch_and_empty_playlist_page_with_cursor(self) -> None:
         """Respect the API's 50-result pages and follow nextPageToken even after an empty page."""
 
         self.client.get.side_effect = [
-            id_page([], search=True, token="page1"),
-            id_page(list(range(50)), search=True, token="page2"), {"items": [sample_video(index) for index in range(50)]},
-            id_page([50], search=True), {"items": [sample_video(50)]},
+            channel_page(), id_page([], token="page1"),
+            id_page(list(range(50)), token="page2"), {"items": [sample_video(index) for index in range(50)]},
+            id_page([50]), {"items": [sample_video(50)]},
         ]
-        events = collect_keyword(self.client, "topic", replace(self.settings, keyword_limit=51))
+        events = collect_seed(self.client, CHANNEL, replace(self.settings, seed_limit=51))
         self.assertEqual(len(events), 51)
         calls = self.client.get.call_args_list
-        self.assertEqual(calls[0].args[1]["maxResults"], "50")
-        self.assertEqual(calls[3].args[1]["maxResults"], "1")
-        self.assertLessEqual(len(calls[2].args[1]["id"].split(",")), 50)
+        self.assertEqual(calls[1].args[1]["maxResults"], "50")
+        self.assertEqual(calls[4].args[1]["maxResults"], "1")
+        self.assertLessEqual(len(calls[3].args[1]["id"].split(",")), 50)
+
+    def test_keyword_search_uses_one_page_whatever_the_limit(self) -> None:
+        """Ignore the next-page cursor of a search, even when the page was short or empty."""
+
+        for found in (list(range(50)), list(range(49)), []):
+            with self.subTest(found=len(found)):
+                self.client.get.reset_mock()
+                self.client.get.side_effect = [id_page(found, search=True, token="next"), {"items": [sample_video(index) for index in found]}]
+                with self.assertLogs("scraper.youtube", level="INFO") as logs:
+                    events = collect_keyword(self.client, "topic", replace(self.settings, keyword_limit=100))
+                self.assertEqual(len(events), len(found))
+                self.assertEqual([call.args[0] for call in self.client.get.call_args_list].count("search"), 1)
+                self.assertEqual(logs.records[-1].error_code, "SEARCH_PAGE_LIMIT")
 
     def test_repeated_pagination_token_is_explicit_failure_with_partial_data(self) -> None:
         """Do not keep spending quota when the API repeats the same page token."""
 
         self.client.get.side_effect = [
-            id_page([1], search=True, token="same"), {"items": [sample_video(1)]},
-            id_page([1], search=True, token="same"),
+            channel_page(), id_page([1], token="same"), {"items": [sample_video(1)]},
+            id_page([1], token="same"),
         ]
         with self.assertRaises(TargetUnavailableError) as caught:
-            collect_keyword(self.client, "topic", self.settings)
+            collect_seed(self.client, CHANNEL, self.settings)
         self.assertEqual(caught.exception.code, "PAGINATION_STALLED")
         self.assertEqual(len(caught.exception.events), 1)
 
@@ -129,10 +142,10 @@ class CollectorTests(unittest.TestCase):
         for failure in (YouTubeError("Quota exhausted", code="QUOTA_EXCEEDED"), CrawlTimeoutError("TARGET_TIMEOUT")):
             with self.subTest(code=failure.code):
                 self.client.get.side_effect = [
-                    id_page([1], search=True, token="next"), {"items": [sample_video(1)]}, failure,
+                    channel_page(), id_page([1], token="next"), {"items": [sample_video(1)]}, failure,
                 ]
                 with self.assertRaises(YouTubeError) as caught:
-                    collect_keyword(self.client, "topic", self.settings)
+                    collect_seed(self.client, CHANNEL, self.settings)
                 self.assertEqual(len(caught.exception.events), 1)
 
     def test_unavailable_and_empty_channels_are_different_outcomes(self) -> None:

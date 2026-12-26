@@ -45,7 +45,9 @@ THROTTLE_MARKERS = ("trang này hiện không hiển thị", "this page isn't av
                     "this page isn't available at the moment")
 # A removed, private or mistyped target.
 UNAVAILABLE_MARKERS = ("bạn hiện không xem được nội dung này", "this content isn't available",
-                       "nội dung này hiện không khả dụng", "this page isn't available")
+                       "nội dung này hiện không khả dụng", "this page isn't available",
+                       # A Page Facebook withholds in this country at the authorities' request.
+                       "tài khoản không hiển thị tại")
 CLOSE_LABELS = ("Đóng", "Close")
 ACCOUNT_RESTRICTION_MARKERS = (
     "we've added restrictions to your account", "we have added restrictions to your account",
@@ -210,6 +212,10 @@ def has_session(page: Page) -> bool:
 def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | None = None) -> PageState:
     """Classify the current page and stop on anything the configured auth mode cannot handle.
 
+    Logged out, a login redirect or an unavailable page concerns one target, so it fails that target with
+    ``LOGIN_REQUIRED`` or ``NOT_PUBLIC``. Facebook serves the same page for a Page that needs sign-in, a
+    removed one and a mistyped one, so ``NOT_PUBLIC`` covers all three.
+
     Only recognized notification opt-ins may be closed within a collection deadline. Restrictions,
     verification requests and unknown dialogs remain actionable errors instead of generic login walls.
 
@@ -217,7 +223,7 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
     @param settings: Auth mode.
     @param budget: Active collection deadline; permits closing one recognized notification opt-in.
     @returns: The page state when collection may continue.
-    @raises AuthRequiredError: For checkpoints, login redirects, or a lost session in session mode.
+    @raises AuthRequiredError: For checkpoints, and in session mode for login redirects or a lost session.
     @raises AccountRestrictedError: When Facebook explicitly restricts the account.
     @raises RateLimitedError: For Facebook's throttle page.
     @raises TargetUnavailableError: For unavailable targets, unknown dialogs or session login gates.
@@ -247,6 +253,11 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
                 # Cookie c_user is still present; treat a per-target soft wall or login prompt as a
                 # target-level gate so one throttled search does not abort the poll as SESSION_EXPIRED.
                 raise TargetUnavailableError("Facebook gated this target despite an active session", code="TARGET_GATED")
+        if settings.auth_mode == "logged_out":
+            if state is PageState.AUTH_REQUIRED and urlsplit(observed.url).path.lower().startswith("/login"):
+                raise TargetUnavailableError("Facebook asks for sign-in to show this target", code="LOGIN_REQUIRED")
+            if state is PageState.UNAVAILABLE:
+                raise TargetUnavailableError("Facebook shows this target to no logged-out visitor", code="NOT_PUBLIC")
         raise_for_state(state)
         return state
 

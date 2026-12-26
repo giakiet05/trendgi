@@ -5,6 +5,7 @@ import re
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 from facebook_scraper.browser import PlaywrightError
 from facebook_scraper.collector import (
@@ -12,6 +13,7 @@ from facebook_scraper.collector import (
     collect_keyword,
     collect_page,
     is_group,
+    refresh_post,
     seed_url,
     select_story,
 )
@@ -21,6 +23,7 @@ from facebook_scraper.errors import (
     RateLimitedError,
     TargetUnavailableError,
 )
+from facebook_scraper.refresh import RefreshPost
 from facebook_scraper.search import Permalink
 from facebook_scraper.timeouts import Deadline
 
@@ -231,6 +234,58 @@ class SeedCollectorTests(unittest.TestCase):
         self.assertEqual(self.streamed, events)
         self.assertEqual(page.handlers, [])
 
+    def test_response_arriving_with_the_wall_is_still_read(self) -> None:
+        """Posts of a response delivered during the last access check are kept."""
+
+        page = FakePage(page_documents(), state=OPEN, scroll_states=[WALL])
+        evaluate = page.evaluate
+
+        def late(script: str) -> dict:
+            """Deliver the response only once the wall is being observed."""
+
+            if page.scrolls and page.scroll_bodies:
+                response = FakeResponse("https://www.facebook.com/api/graphql/", page.scroll_bodies.pop(0))
+                for handler in list(page.handlers):
+                    handler(response)
+            return evaluate(script)
+
+        wheel = page.mouse.wheel
+
+        def scroll(dx: float, dy: float) -> None:
+            """Advance the state without delivering the response."""
+
+            bodies, page.scroll_bodies = page.scroll_bodies, []
+            wheel(dx, dy)
+            page.scroll_bodies = bodies
+
+        page.evaluate, page.mouse.wheel = late, scroll
+        page.scroll_bodies = [fixture("timeline_graphql.txt")]
+        self.assertGreaterEqual(len(self.collect(page)), 3)
+
+    def test_body_still_downloading_at_the_wall_is_awaited(self) -> None:
+        """A counted response whose body completes shortly after the stop is not lost; a stuck one is given up."""
+
+        for ready_after, expected in ((3, 3), (None, 1)):
+            page = FakePage(page_documents(), state=OPEN, scroll_states=[WALL])
+            waits: list[float] = []
+            capture = TimelineCapture()
+
+            def wait(milliseconds: float, waits=waits, capture=capture, ready_after=ready_after) -> None:
+                """Finish the pending body after a few settle waits."""
+
+                waits.append(milliseconds)
+                if ready_after is not None and len(waits) == ready_after and capture.pending:
+                    capture.bodies.append(fixture("timeline_graphql.txt"))
+                    capture.pending = 0
+
+            page.wait_for_timeout = wait
+            capture.responses = capture.pending = 1
+            with self.subTest(ready_after=ready_after), mock.patch("facebook_scraper.collector.TimelineCapture", return_value=capture), \
+                    mock.patch("facebook_scraper.collector.log_event") as log:
+                self.assertGreaterEqual(len(self.collect(page)), expected)
+                self.assertLessEqual(len(waits), 40)
+                self.assertEqual("response_bodies_lost" in [call.args[2] for call in log.call_args_list], ready_after is None)
+
     def test_failed_prompt_dismissal_does_not_stop_the_target(self) -> None:
         """A close button that cannot be clicked is ignored; posts already seen are kept."""
 
@@ -289,6 +344,13 @@ class SeedCollectorTests(unittest.TestCase):
         with self.assertRaises(TargetUnavailableError) as missing:
             self.collect(FakePage({"https://www.facebook.com/thanhnien": (404, EMPTY_HTML)}))
         self.assertEqual(missing.exception.code, "HTTP_404")
+
+    def test_http_429_uses_the_throttle_code_the_server_backs_off_on(self) -> None:
+        """HTTP 429 is reported like Facebook's throttle page."""
+
+        with self.assertRaises(RateLimitedError) as caught:
+            self.collect(FakePage({"https://www.facebook.com/thanhnien": (429, EMPTY_HTML)}))
+        self.assertEqual(caught.exception.code, "FACEBOOK_THROTTLED")
 
 
 class GroupCollectorTests(unittest.TestCase):
@@ -414,6 +476,40 @@ class KeywordCollectorTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "DETAILS_UNAVAILABLE")
 
 
+class RefreshPostTests(unittest.TestCase):
+    """Reopen the permalink of a known seed post."""
+
+    URL = "https://www.facebook.com/baodientu/posts/2132050164207828/"
+
+    def refresh(self, post_id: str, seed: str = "baodientu", document: str = "post_permalink.html") -> dict:
+        """Reopen one post of a fixture page."""
+
+        post = RefreshPost(post_id, self.URL, seed, "2026-11-25T00:00:00Z", "2026-11-25T02:00:00Z", 100)
+        return refresh_post(FakePage({self.URL: (200, fixture(document))}), post, FAST, poll_deadline=Deadline.after(60), sampler=first_only)
+
+    def test_new_observation_stays_attributed_to_its_seed(self) -> None:
+        """The event carries the same post and seed with freshly read counters."""
+
+        event = self.refresh("2132050164207828")
+        self.assertEqual((event["external_id"], event["discovery"]["target"], event["discovery"]["query"]), ("2132050164207828", "baodientu", None))
+        self.assertEqual(event["source_specific"]["facebook"]["surface"], "permalink")
+        self.assertIsNotNone(event["metrics"]["likes"])
+
+    def test_group_posters_stay_pseudonymous(self) -> None:
+        """A Group post never exposes its poster's name."""
+
+        event = self.refresh("2606503123163269", seed="groups/1179298712550391", document="group_permalink.html")
+        self.assertIsNone(event["author"]["display_name"])
+        self.assertTrue(event["author"]["external_id"].startswith("anon:"))
+
+    def test_another_post_on_the_page_is_refused(self) -> None:
+        """Counters of a different post are never attributed to the requested one."""
+
+        with self.assertRaises(TargetUnavailableError) as caught:
+            self.refresh("999")
+        self.assertEqual(caught.exception.code, "POST_MISMATCH")
+
+
 class HelperTests(unittest.TestCase):
     """Small collector helpers."""
 
@@ -425,6 +521,22 @@ class HelperTests(unittest.TestCase):
         self.assertIs(select_story([large, small], Permalink("u", "k", "1")), small)
         self.assertIs(select_story([small, large], Permalink("u", "k", None)), large)
         self.assertIsNone(select_story([], Permalink("u", "k", None)))
+
+    def test_drain_while_a_body_downloads_does_not_lose_it(self) -> None:
+        """The collector drains while a body is being read; the body is returned by the next drain."""
+
+        capture = TimelineCapture()
+        response = FakeResponse("https://www.facebook.com/api/graphql/", "")
+
+        def slow_body() -> bytes:
+            """Drain in the middle of the read, as the scroll loop does."""
+
+            self.assertEqual((capture.drain(), capture.pending), ([], 1))
+            return b'{"a": 1}'
+
+        response.body = slow_body
+        capture.observe(response)
+        self.assertEqual((capture.drain(), capture.pending), ([{"a": 1}], 0))
 
     def test_capture_keeps_only_successful_timeline_responses(self) -> None:
         """Other GraphQL operations, failed responses and non-GraphQL URLs are ignored."""

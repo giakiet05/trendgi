@@ -19,6 +19,7 @@ from facebook_scraper.api.routes import ApiRuntime, router
 from facebook_scraper.api.session import LoginState, session_router
 from facebook_scraper.api.worker import PollManager
 from facebook_scraper.config import load_settings
+from facebook_scraper.refresh import RefreshLedger
 from facebook_scraper.service import FacebookScraperService
 
 
@@ -32,7 +33,8 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
         settings.kafka_bootstrap_servers, settings.kafka_client_id, settings.kafka_delivery_timeout_seconds,
     ))
     service = FacebookScraperService(settings, {}, publisher, logger, archiver=archive_from_environment(configured=True),
-                                     ledger=TargetLedger.from_environment())
+                                     ledger=TargetLedger.from_environment(),
+                                     refresh=RefreshLedger.in_directory(settings.report_root, settings.refresh_per_day, settings.refresh_per_poll))
     manager = None
     try:
         await asyncio.to_thread(service.start)

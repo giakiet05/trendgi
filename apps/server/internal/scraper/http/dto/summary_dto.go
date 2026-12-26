@@ -35,12 +35,27 @@ type queueStatusResponse struct {
 	Seeds              queueTargetsResponse `json:"seeds"`
 	Keywords           queueTargetsResponse `json:"keywords"`
 	TargetDelaySeconds *float64             `json:"target_delay_seconds"`
+	// KeywordsPausedUntil is set while only the keywords rest because the platform blocked a search.
+	KeywordsPausedUntil *string `json:"keywords_paused_until"`
+	// SearchBudget is null for sources without a daily search quota.
+	SearchBudget *searchBudgetResponse `json:"search_budget"`
+}
+
+// searchBudgetResponse is how many of today's keyword searches a source has used.
+type searchBudgetResponse struct {
+	Used    int     `json:"used"`
+	Limit   int     `json:"limit"`
+	ResetAt *string `json:"reset_at"`
 }
 
 // newQueueStatusResponse maps a queue status to JSON, writing empty values as null.
 func newQueueStatusResponse(status model.QueueStatus) *queueStatusResponse {
 	response := &queueStatusResponse{State: status.State, PausedUntil: optionalRunTime(status.PausedUntil), StoppedAt: optionalRunTime(status.StoppedAt),
-		NextBatchAt: optionalRunTime(status.NextBatchAt), Seeds: queueTargetsResponse(status.Seeds), Keywords: queueTargetsResponse(status.Keywords)}
+		NextBatchAt: optionalRunTime(status.NextBatchAt), Seeds: queueTargetsResponse(status.Seeds), Keywords: queueTargetsResponse(status.Keywords),
+		KeywordsPausedUntil: optionalRunTime(status.KeywordsPausedUntil)}
+	if status.SearchBudget > 0 {
+		response.SearchBudget = &searchBudgetResponse{Used: status.SearchesUsed, Limit: status.SearchBudget, ResetAt: optionalRunTime(status.SearchResetAt)}
+	}
 	if status.WaitingFor != "" {
 		response.WaitingFor = &status.WaitingFor
 	}

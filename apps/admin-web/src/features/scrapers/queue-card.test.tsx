@@ -35,6 +35,18 @@ describe('queue card', () => {
     expect(card.queryByRole('button', { name: 'Resume crawling' })).not.toBeInTheDocument();
   });
 
+  it('shows the search budget and a pause of keywords only', async () => {
+    const card = await mountConfig(queue({ search_budget: { used: 41, limit: 90, reset_at: '2026-12-26T08:00:00Z' }, keywords_paused_until: '2026-12-26T05:00:00Z' }));
+    expect(card.getByText('41 of 90')).toBeInTheDocument();
+    expect(card.getByText(/Keywords rest because the platform blocked a search/)).toBeInTheDocument();
+  });
+
+  it('shows no budget for a source without one', async () => {
+    const card = await mountConfig(queue({}));
+    expect(card.queryByText('Keyword searches today')).not.toBeInTheDocument();
+    expect(card.queryByText(/Keywords rest/)).not.toBeInTheDocument();
+  });
+
   it('switches the source on or off through its schedule', async () => {
     const card = await mountConfig(queue({}));
     const before = demoSnapshot().configs.find(config => config.source === 'tiktok')!.schedule;
