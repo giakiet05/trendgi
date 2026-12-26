@@ -106,7 +106,7 @@ Mốc so là **đổi seed mà giữ nguyên tập bài hiện tại**: tỷ l�
 
 ## Giới hạn biết trước
 
-- Một người đọc. Từ khóa có sai số.
+- Phần đọc tay chỉ có một lượt đọc, Kiệt chưa soát. Từ khóa có sai số.
 - 10 seed là ít để ước lượng đuôi của phân bố.
 - Dao động ở mức gom cụm không gồm dao động do LLM.
 - Seed 42 là chuỗi gốc nên mục 2 của câu 1 so mọi seed với nó, không phải với "đáp án đúng".

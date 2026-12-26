@@ -56,6 +56,54 @@ def fate(old: np.ndarray, labels: np.ndarray) -> str:
     return "split" if len(inside) / size >= HALF else "dissolved"
 
 
+def hot_clusters(labels: np.ndarray, recent: np.ndarray, source: np.ndarray, channel: np.ndarray, *, posts: int = 40, channels: int = 10,
+                 sources: int = 3) -> set[int]:
+    """Return the clusters whose last 24 hours could open a trend.
+
+    Args:
+        labels: Cluster per post; negative is no cluster.
+        recent: Mask of the posts of the last 24 hours.
+        source: Source number per post.
+        channel: Channel number per post; -1 is unknown.
+        posts: Posts needed.
+        channels: Distinct known channels needed.
+        sources: Distinct sources needed.
+
+    Returns:
+        Labels reaching all three numbers.
+    """
+
+    inside = recent & (labels >= 0)
+    result = set()
+    for label in np.flatnonzero(np.bincount(labels[inside]) >= posts) if inside.any() else ():
+        members = inside & (labels == label)
+        if len(set(channel[members].tolist()) - {-1}) >= channels and len(set(source[members].tolist())) >= sources:
+            result.add(int(label))
+    return result
+
+
+def matched(old: np.ndarray, new: np.ndarray, shared: np.ndarray) -> set[int]:
+    """Return the new clusters that are the same as some old cluster.
+
+    Args:
+        old: Old cluster per post; negative is no cluster.
+        new: New cluster per post; negative is no cluster.
+        shared: Mask of the posts both clusterings saw; others are ignored.
+
+    Returns:
+        New labels holding at least half of an old cluster, half of which came from that cluster.
+    """
+
+    result = set()
+    old, new = old[shared], new[shared]
+    for label in set(old[old >= 0].tolist()):
+        mask = old == label
+        if fate(mask, new) == "kept":
+            inside = new[mask]
+            result.add(int(np.bincount(inside[inside >= 0]).argmax()))
+    return result
+
+
 def event_scores(windows: Iterable[tuple[np.ndarray, np.ndarray, np.ndarray]]) -> tuple[float, float, float]:
     """Score one event over several windows as if topics were matched perfectly.
 

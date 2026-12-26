@@ -9,6 +9,8 @@ from measures import (
     checks_met,
     event_scores,
     fate,
+    hot_clusters,
+    matched,
     own_cluster,
     spread,
 )
@@ -87,6 +89,29 @@ class BranchTest(unittest.TestCase):
     def test_size_limit(self):
         self.assertFalse(best_group(np.array([2, 4]), np.array([2, 2]), 2, min_size=3)["separable"])
         self.assertEqual(best_group(np.array([2]), np.array([2]), 2, min_size=3)["size"], 0)
+
+
+class HotClusterTest(unittest.TestCase):
+    """A hot cluster needs recent posts, channels and sources at once."""
+
+    def test_limits(self):
+        labels = np.array([0, 0, 0, 1, 1, 1, -1])
+        recent = np.array([1, 1, 0, 1, 1, 1, 1], dtype=bool)
+        source, channel = np.array([0, 1, 2, 0, 1, 1, 0]), np.array([0, 1, 2, 3, 4, -1, 5])
+        self.assertEqual(hot_clusters(labels, recent, source, channel, posts=2, channels=2, sources=2), {0, 1})
+        self.assertEqual(hot_clusters(labels, recent, source, channel, posts=3, channels=2, sources=2), {1})
+        self.assertEqual(hot_clusters(labels, recent, source, channel, posts=2, channels=3, sources=2), set())
+        self.assertEqual(hot_clusters(np.full(7, -1), recent, source, channel), set())
+
+
+class MatchedTest(unittest.TestCase):
+    """Posts only one side saw never decide whether a cluster is the same."""
+
+    def test_added_posts_are_ignored(self):
+        old = np.array([0, 0, 1, 1, -2, -2, -2])
+        new = np.array([3, 3, 4, 5, 3, 3, 3])
+        self.assertEqual(matched(old, new, old > -2), {3, 4})
+        self.assertEqual(matched(old, np.full(7, -1), old > -2), set())
 
 
 class SpreadTest(unittest.TestCase):
