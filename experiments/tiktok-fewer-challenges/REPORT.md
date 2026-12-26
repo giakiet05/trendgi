@@ -1,6 +1,6 @@
 # TikTok: vì sao bị hỏi captcha dày, và chỉnh gì để bớt
 
-26/12/2026. Mục 2.5 của plan v0.9.23. Đã chạy thật bước 1 (nghỉ 10 giây): không đạt, đã quay lại quãng nghỉ tự chỉnh. Phần giữ bài khi gặp 429 mới xong code, chưa chạy thật.
+26/12/2026. Mục 2.5 của plan v0.9.23. Nghỉ 10 giây: không đạt. Giữ bài khi gặp 429 cộng với nghỉ cố định 20 giây: đạt, 135 mục mỗi giờ so với 79 ở mốc.
 
 **Kết quả:** captcha đi theo đồng hồ, không theo số request. TikTok hỏi lại khi đã quá khoảng 10 phút kể từ lần xác minh trước. Muốn ít captcha trên mỗi 100 mục thì phải cào được nhiều mục hơn trong mỗi 10 phút và bớt các lô lẻ. Nghỉ 35 hay 50 giây nhiều khả năng làm tỷ lệ này xấu đi. Nghỉ 10 giây bớt captcha một chút nhưng bị 429 nhiều hơn, mà mỗi lần 429 nghỉ khoảng 10 phút, nên số mục mỗi giờ giảm.
 
@@ -77,10 +77,10 @@ Trong log từ 24/12 21:00 tới 26/12 13:08 có 12 mục hỏng vì 429. Cả 1
 | 403 | Dừng cả lô, như cũ | |
 
 - **Vì sao 60 giây:** trang tự thử lại được trong vài giây, nên giới hạn này có vẻ ngắn. 60 giây bằng khoảng ba quãng nghỉ thường. Con số là lựa chọn, chưa đo. Nếu TikTok gửi `Retry-After` dài hơn thì theo TikTok.
-- **Server cũng chậm lại:** lần nghỉ 60 giây vẫn tính vào `rate_limit_pauses`, nên lô sau nghỉ giữa các mục lâu hơn 1,5 lần, như mọi lần 429 trước đây.
+- **Server cũng chậm lại:** lần nghỉ 60 giây vẫn tính vào `rate_limit_pauses`, nên lô sau nghỉ giữa các mục lâu hơn 1,5 lần, tối đa 30 giây (xem bước 2).
 - Log ghi `rate_limit_absorbed` với mã `ENOUGH_ITEMS` hoặc `LATER_RESPONSE_SUCCEEDED`. Script báo cáo có thêm dòng đếm.
 
-**Chưa kiểm chứng:** chưa chạy với TikTok thật. Log cũ không ghi ngày của từng video, nên chưa chắc cả 12 lần đều đủ khung giờ. Bỏ bớt quãng nghỉ 10 phút có thể làm 429 dày hơn; khi đó luật hai mục liền nhau sẽ cho nghỉ dài lại.
+**Chưa kiểm chứng:** khi chạy thật mới gặp trường hợp trang tự thử lại được (3 lần), chưa gặp các dòng còn lại. Log cũ không ghi ngày của từng video, nên chưa chắc cả 12 lần đều đủ khung giờ. Bỏ bớt quãng nghỉ 10 phút có thể làm 429 dày hơn; khi đó luật hai mục liền nhau sẽ cho nghỉ dài lại.
 
 Test: 231/231 test TikTok pass trong Docker. Test server pass ở lần sửa server trước, kể cả phần cần MongoDB (đoạn chat chính chạy); lần này không sửa server.
 
@@ -125,23 +125,46 @@ Chạy thật ngày 26/12, giờ UTC. Cả hai đều dùng scraper cũ.
 
 - 429 trên mỗi mục tăng khoảng 3,6 lần. Mẫu nhỏ, nhưng quãng nghỉ sau 429 chiếm hơn hai phần ba thời gian.
 - Bài mới mỗi giờ còn tùy kênh nào tới hẹn, nên không coi đó là phần thắng.
-- **Quyết định:** quay lại quãng nghỉ tự chỉnh. Kết quả chạy tay (nghỉ 3–8 giây, không 429) không đúng với hàng đợi.
+- **Quyết định:** bỏ mức 10 giây. Kết quả chạy tay (nghỉ 3–8 giây, không 429) không đúng với hàng đợi.
 - **Suy đoán:** phần thua của nghỉ 10 giây gần như chỉ do nghỉ sau 429. Nếu cách xử lý 429 mới chạy tốt thì đáng thử lại mức này, sau khi đã có mốc mới.
+
+### Quãng nghỉ tự chỉnh kéo lên 120 giây
+
+Sau bước 1, server được trả về tự chỉnh nhưng hai lô kế tiếp nghỉ trung bình 120 giây (13:29–15:19 giờ Việt Nam). Trong lúc cố định 10 giây, server vẫn tính ngầm: mỗi lô gặp 429 nhân 1,5, mỗi lô sạch chỉ giảm 5%, nên con số lên tới trần 120. Trong 64 phút đầu: 29 mục, 5 captcha (17,2/100 mục), 27 mục mỗi giờ. Mẫu nhỏ, nhưng đúng chiều dự đoán là nghỉ càng lâu càng nhiều captcha trên mỗi mục.
+
+Mốc cũng không đúng 20 giây như bản đầu của báo cáo ghi: bảy lô nghỉ trung bình 20, 20, 30, 28, 27, 41 và 39 giây.
+
+### Bước 2: scraper giữ bài khi gặp 429, nghỉ cố định 20 giây, đạt
+
+Chạy thật ngày 26/12, 08:19–09:35 UTC.
+
+| | Mốc: scraper cũ, nghỉ 20–41 giây | Scraper mới, nghỉ 20 giây |
+|---|---:|---:|
+| Mục | 175 | 170 |
+| Captcha/100 mục | 6,9 | 4,7 |
+| Mục mỗi giờ | 79,4 | 135,2 |
+| Bài mới mỗi giờ | 416,8 | 833,4 |
+| Mục gặp 429 | 3 | 2 |
+| Quãng nghỉ 10 phút vì 429 | 3 | 0 |
+| Bài có đủ tương tác | 100% | 100% |
+
+- Hai thứ đổi cùng lúc (scraper và quãng nghỉ), nên không tách được phần của từng thứ. Bỏ 30 phút nghỉ vì 429 thì mốc cũng chỉ đạt khoảng 103 mục mỗi giờ; phần còn lại nhiều khả năng do nghỉ ngắn hơn.
+- 429 không dày hơn sau khi bỏ quãng nghỉ 10 phút, nhưng mẫu mới có 75 phút.
+- **Quyết định:** giữ cấu hình này. Khoảng tự chỉnh của server thu từ 20–120 xuống 20–30 giây, bắt đầu từ 20, và giá trị cũ đã lưu bị cắt về 30. Nhờ vậy bản mặc định chạy gần như cấu hình đã đo, không cần đặt biến.
 
 ### Các bước tiếp theo
 
-Đo lại mốc với scraper mới trước, vì cách xử lý 429 đổi hẳn số mục mỗi giờ. Mỗi cấu hình khoảng một ngày, đổi một thứ một lần.
+Đổi một thứ một lần, so với bước 2.
 
 | Bước | Quãng nghỉ | Lô | Gom | Dự đoán captcha/100 mục |
 |---|---|---:|---|---:|
-| Mốc mới, scraper mới | tự chỉnh, khoảng 20 giây | 25 | 15 phút | mốc cũ đo được 6,9 |
-| 2 | tự chỉnh | 25 | **60 phút** | giảm rõ khi hết hàng tồn, vì bớt lô lẻ |
-| 3 | tự chỉnh | **50** | 60 phút | gần như không đổi khi lô đã chạy liền nhau |
+| 3 | 20 giây | 25 | **60 phút** | giảm rõ khi hết hàng tồn, vì bớt lô lẻ |
+| 4 | 20 giây | **50** | 60 phút | gần như không đổi khi lô đã chạy liền nhau |
 
 - **Bỏ mức 35 và 50 giây:** theo số đo thì làm tăng captcha trên mỗi mục.
 - **Không làm tùy chọn giữ một phiên trình duyệt qua nhiều lô:** 0/12 lô mở trình duyệt mới trong 10 phút bị hỏi captcha.
 - **Deploy scraper mới giữa hai bước**, không giữa chừng, vì nó cũng làm đổi thời gian mỗi lô.
-- **Dừng và quay lại mức trước** nếu 429 nhiều hơn mốc (3 lần trong 2,2 giờ). Từ scraper mới, đếm cả mục hỏng vì `RATE_LIMITED` lẫn mục hoàn thành dù gặp 429. Khi quãng nghỉ đang cố định, server không tự giãn ra lúc bị chặn. Mốc chỉ dài 2 giờ, nên chênh lệch nhỏ về 429 chưa nói lên gì.
+- **Dừng và quay lại mức trước** nếu 429 nhiều hơn mốc (3 lần trên 175 mục). Từ scraper mới, đếm cả mục hỏng vì `RATE_LIMITED` lẫn mục hoàn thành dù gặp 429. Khi quãng nghỉ đang cố định, server không tự giãn ra lúc bị chặn. Mốc chỉ dài 2 giờ, nên chênh lệch nhỏ về 429 chưa nói lên gì.
 
 ## 5. Quay lại như cũ
 

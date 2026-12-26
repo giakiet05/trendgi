@@ -62,9 +62,12 @@ const (
 	// queueMaxBlockedRuns is how many blocked runs in a row stop a source until an admin looks at it.
 	queueMaxBlockedRuns = 3
 
-	tiktokStartDelay = 45.0
+	// Average pause between TikTok targets in seconds. The range is narrow because TikTok asks for a challenge
+	// about every ten minutes whatever the pace, so longer pauses only add challenges per target
+	// (experiments/tiktok-fewer-challenges); the scraper itself rests after a rate limit.
+	tiktokStartDelay = 20.0
 	tiktokMinDelay   = 20.0
-	tiktokMaxDelay   = 120.0
+	tiktokMaxDelay   = 30.0
 )
 
 // batchRule decides when a source has enough due targets to start a batch.
@@ -594,12 +597,13 @@ func settleSource(state model.SourceQueueState, run model.ScraperRun, resetAt, n
 	return state
 }
 
-// tiktokDelay returns the current adaptive delay between TikTok targets, in seconds.
+// tiktokDelay returns the current adaptive delay between TikTok targets, in seconds. A stored delay above the
+// limit, left by an older version, is cut to the limit.
 func tiktokDelay(state model.SourceQueueState) float64 {
 	if state.TargetDelaySeconds == 0 {
 		return tiktokStartDelay
 	}
-	return state.TargetDelaySeconds
+	return min(state.TargetDelaySeconds, tiktokMaxDelay)
 }
 
 // backoff doubles base for every failure after the first, up to limit.

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -44,19 +45,23 @@ func TestTikTokBatchWaitGathersTargets(t *testing.T) {
 	}
 }
 
-// TestTikTokTargetDelay sends the pinned pause when one is set and the adaptive pause otherwise.
+// TestTikTokTargetDelay sends the pinned pause when one is set and the adaptive pause otherwise, cutting a
+// stored pause above the limit.
 func TestTikTokTargetDelay(t *testing.T) {
 	for name, test := range map[string]struct {
 		pinned time.Duration
+		stored float64
 		want   float64
 	}{
-		"adaptive": {want: 30},
-		"pinned":   {pinned: 50 * time.Second, want: 50},
+		"adaptive":           {stored: 25, want: 25},
+		"stored above limit": {stored: 120, want: tiktokMaxDelay},
+		"nothing stored":     {want: tiktokStartDelay},
+		"pinned":             {pinned: 50 * time.Second, stored: 25, want: 50},
 	} {
 		t.Run(name, func(t *testing.T) {
 			queue, store := newQueue(t)
 			queue.WithTikTokPace(TikTokPace{TargetDelay: test.pinned})
-			store.sources[model.SourceTikTok] = model.SourceQueueState{Source: model.SourceTikTok, TargetDelaySeconds: 30}
+			store.sources[model.SourceTikTok] = model.SourceQueueState{Source: model.SourceTikTok, TargetDelaySeconds: test.stored}
 			store.addDue(model.SourceTikTok, 30, time.Hour)
 			tick(t, queue)
 			if len(store.batches) != 1 {
@@ -68,6 +73,29 @@ func TestTikTokTargetDelay(t *testing.T) {
 			}
 			if got := status(t, queue, store, model.SourceTikTok).TargetDelaySeconds; got != test.want {
 				t.Fatalf("status delay = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+// TestTikTokDelayStaysInRange keeps the adaptive pause within its limits after many limited or clean batches.
+func TestTikTokDelayStaysInRange(t *testing.T) {
+	for name, test := range map[string]struct {
+		pauses int64
+		want   float64
+	}{
+		"limited": {pauses: 1, want: tiktokMaxDelay},
+		"clean":   {want: tiktokMinDelay},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := model.SourceQueueState{Source: model.SourceTikTok, TargetDelaySeconds: 25}
+			for i := range 10 {
+				run := model.ScraperRun{ID: strconv.Itoa(i), Source: model.SourceTikTok, Status: model.RunCompleted, StartedAt: &queueNow}
+				run.Counts.RateLimitPauses = test.pauses
+				state = settleSource(state, run, time.Time{}, queueNow)
+			}
+			if state.TargetDelaySeconds != test.want {
+				t.Fatalf("delay = %v, want %v", state.TargetDelaySeconds, test.want)
 			}
 		})
 	}
