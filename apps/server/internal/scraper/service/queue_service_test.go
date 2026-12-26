@@ -40,6 +40,16 @@ func (q *queueStore) Unsettled(_ context.Context, source model.Source, _ time.Ti
 	return runs, nil
 }
 
+func (q *queueStore) FinishedSince(_ context.Context, source model.Source, since time.Time) ([]model.ScraperRun, error) {
+	var runs []model.ScraperRun
+	for _, run := range q.finished {
+		if run.Source == source && run.FinishedAt != nil && !run.FinishedAt.Before(since) {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
+}
+
 func (q *queueStore) MarkSettled(_ context.Context, id string, at time.Time) error {
 	for index := range q.finished {
 		if q.finished[index].ID == id {
@@ -82,6 +92,7 @@ func (q *queueStore) SaveSource(_ context.Context, state model.SourceQueueState)
 func (q *queueStore) ResumeSource(_ context.Context, source model.Source) error {
 	state := q.sources[source]
 	state.Source, state.StoppedAt, state.StopReason, state.PausedUntil, state.FailedRuns, state.BlockedRuns = source, nil, "", nil, 0, 0
+	state.KeywordsPausedUntil, state.BlockedSearchRuns = nil, 0
 	q.sources[source] = state
 	return nil
 }
@@ -257,10 +268,10 @@ func TestSelectBatch(t *testing.T) {
 	for id, state := range store.states {
 		targets[id] = model.PollTarget{Kind: state.Kind, TargetKey: state.Key}
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, queueNow); batch != nil {
+	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, queueNow); batch != nil {
 		t.Fatalf("started a small fresh batch: %v", batch)
 	}
-	if batch := selectBatch(model.SourceThreads, targets, store.states, queueNow.Add(queueBatchWait)); len(batch) != 3 {
+	if batch := selectBatch(model.SourceThreads, targets, store.states, nil, searchLimits{}, queueNow.Add(queueBatchWait)); len(batch) != 3 {
 		t.Fatalf("overdue batch = %v", batch)
 	}
 	for _, source := range []model.Source{model.SourceThreads, model.SourceTikTok} {
@@ -275,7 +286,7 @@ func TestSelectBatch(t *testing.T) {
 		}
 		count := func() int {
 			keywords := 0
-			batch := selectBatch(source, targets, states, queueNow)
+			batch := selectBatch(source, targets, states, nil, searchLimits{}, queueNow)
 			if len(batch) != queueBatchSize {
 				t.Fatalf("%s batch = %d", source, len(batch))
 			}
@@ -305,21 +316,29 @@ func TestSelectBatch(t *testing.T) {
 func TestSettleTargets(t *testing.T) {
 	limit := 50
 	posted := queueNow.Add(-time.Hour)
-	code := "HTTP_404"
-	old := queueNow.Add(-90 * 24 * time.Hour)
+	code, blocked := "HTTP_404", "SEARCH_BLOCKED"
+	ago := func(days int) *time.Time {
+		at := queueNow.Add(-time.Duration(days) * 24 * time.Hour)
+		return &at
+	}
 	cases := []struct {
 		name    string
 		result  *model.TargetResult
 		prepare func(*model.CrawlState)
-		created time.Time
 		kind    string
 		status  model.RunStatus
 		want    time.Duration // from now; negative means unchanged
 	}{
 		{name: "busy", result: &model.TargetResult{State: "COMPLETED", ItemCount: 45, PostsPerDay: 45, LatestPublishedAt: &posted}, want: 6 * time.Hour},
 		{name: "active", result: &model.TargetResult{State: "COMPLETED", ItemCount: 25, PostsPerDay: 25}, want: 12 * time.Hour},
-		{name: "quiet", result: &model.TargetResult{State: "COMPLETED", ItemCount: 9, PostsPerDay: 2}, want: 24 * time.Hour},
-		{name: "new seed learns daily", result: &model.TargetResult{State: "COMPLETED", ItemCount: 45, PostsPerDay: 45}, created: queueNow.Add(-time.Hour), want: 24 * time.Hour},
+		{name: "ordinary", result: &model.TargetResult{State: "COMPLETED", ItemCount: 9, PostsPerDay: 2, LatestPublishedAt: ago(1)}, want: 24 * time.Hour},
+		{name: "just under three quiet days", result: &model.TargetResult{State: "COMPLETED", ItemCount: 1, LatestPublishedAt: ago(2)}, want: 24 * time.Hour},
+		{name: "three quiet days", result: &model.TargetResult{State: "COMPLETED", ItemCount: 1, LatestPublishedAt: ago(3)}, want: 48 * time.Hour},
+		{name: "quiet week", result: &model.TargetResult{State: "COMPLETED"}, prepare: func(s *model.CrawlState) { s.LatestPublishedAt = ago(7) }, want: 72 * time.Hour},
+		{name: "posts again after a quiet week", result: &model.TargetResult{State: "COMPLETED", ItemCount: 1, PostsPerDay: 1, LatestPublishedAt: &posted},
+			prepare: func(s *model.CrawlState) { s.LatestPublishedAt = ago(7) }, want: 24 * time.Hour},
+		{name: "first crawl found nothing", result: &model.TargetResult{State: "COMPLETED"}, want: 48 * time.Hour},
+		{name: "still nothing", result: &model.TargetResult{State: "COMPLETED"}, prepare: func(s *model.CrawlState) { s.CreatedAt = *ago(3) }, want: 72 * time.Hour},
 		{name: "dormant", result: &model.TargetResult{State: "COMPLETED"}, prepare: func(s *model.CrawlState) { s.CreatedAt = queueNow.Add(-15 * 24 * time.Hour) }, want: 72 * time.Hour},
 		{name: "partial counts as success", result: &model.TargetResult{State: "FAILED", ItemCount: 30, PostsPerDay: 30, ErrorCode: &code}, want: 12 * time.Hour},
 		{name: "failed", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: time.Hour},
@@ -329,6 +348,7 @@ func TestSettleTargets(t *testing.T) {
 		{name: "cancelled", status: model.RunCancelled, want: time.Hour},
 		{name: "keyword", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "COMPLETED", ItemCount: 3}, want: 6 * time.Hour},
 		{name: "keyword failed", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: 6 * time.Hour},
+		{name: "keyword blocked", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &blocked}, want: queueBlockedPause},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -341,10 +361,6 @@ func TestSettleTargets(t *testing.T) {
 			if test.prepare != nil {
 				test.prepare(&state)
 			}
-			created := old
-			if !test.created.IsZero() {
-				created = test.created
-			}
 			status := test.status
 			if status == "" {
 				status = model.RunCompleted
@@ -356,7 +372,7 @@ func TestSettleTargets(t *testing.T) {
 				run.TargetResults = []model.TargetResult{*test.result}
 			}
 			states := map[string]model.CrawlState{state.ID: state}
-			changed := settleTargets(run, states, map[string]time.Time{state.ID: created}, queueNow)
+			changed := settleTargets(run, states, nil, queueNow)
 			if test.want < 0 {
 				if len(changed) != 0 {
 					t.Fatalf("changed %v", changed)
@@ -366,7 +382,7 @@ func TestSettleTargets(t *testing.T) {
 			if len(changed) != 1 || changed[0].NextDueAt.Sub(queueNow) != test.want {
 				t.Fatalf("changed = %+v", changed)
 			}
-			if again := settleTargets(run, states, map[string]time.Time{state.ID: created}, queueNow.Add(time.Hour)); len(again) != 0 {
+			if again := settleTargets(run, states, nil, queueNow.Add(time.Hour)); len(again) != 0 {
 				t.Fatal("the same run was applied twice")
 			}
 		})
@@ -377,23 +393,23 @@ func TestSettleTargets(t *testing.T) {
 func TestSettleSource(t *testing.T) {
 	code := "RATE_LIMITED"
 	failed := model.ScraperRun{ID: "1", Source: model.SourceTikTok, Status: model.RunFailed, StartedAt: &queueNow, TargetResults: []model.TargetResult{{State: "FAILED", ErrorCode: &code}}}
-	state := settleSource(model.SourceQueueState{Source: model.SourceTikTok}, failed, queueNow)
+	state := settleSource(model.SourceQueueState{Source: model.SourceTikTok}, failed, time.Time{}, queueNow)
 	if state.PausedUntil == nil || state.PausedUntil.Sub(queueNow) != queueBlockedPause || state.TargetDelaySeconds <= tiktokStartDelay {
 		t.Fatalf("blocked = %+v", state)
 	}
-	if again := settleSource(state, failed, queueNow); again.FailedRuns != 1 {
+	if again := settleSource(state, failed, time.Time{}, queueNow); again.FailedRuns != 1 {
 		t.Fatal("the same run was applied twice")
 	}
 	failed.ID = "2"
-	slower := settleSource(state, failed, queueNow)
+	slower := settleSource(state, failed, time.Time{}, queueNow)
 	if slower.PausedUntil.Sub(queueNow) != 2*queueBlockedPause {
 		t.Fatalf("second pause = %v", slower.PausedUntil.Sub(queueNow))
 	}
-	calm := settleSource(slower, model.ScraperRun{ID: "3", Source: model.SourceTikTok, Status: model.RunCompleted, StartedAt: &queueNow}, queueNow)
+	calm := settleSource(slower, model.ScraperRun{ID: "3", Source: model.SourceTikTok, Status: model.RunCompleted, StartedAt: &queueNow}, time.Time{}, queueNow)
 	if calm.PausedUntil != nil || calm.FailedRuns != 0 || calm.TargetDelaySeconds >= slower.TargetDelaySeconds {
 		t.Fatalf("calm = %+v", calm)
 	}
-	died := settleSource(model.SourceQueueState{Source: model.SourceFacebook}, model.ScraperRun{ID: "4", Source: model.SourceFacebook, Status: model.RunUnknown}, queueNow)
+	died := settleSource(model.SourceQueueState{Source: model.SourceFacebook}, model.ScraperRun{ID: "4", Source: model.SourceFacebook, Status: model.RunUnknown}, time.Time{}, queueNow)
 	if died.PausedUntil.Sub(queueNow) != queueErrorPause {
 		t.Fatalf("died = %+v", died)
 	}
@@ -405,7 +421,7 @@ func TestSettleSourceStops(t *testing.T) {
 		return model.ScraperRun{ID: id, Source: source, Status: model.RunFailed, StartedAt: &queueNow, Error: &model.RunError{Code: code}}
 	}
 	for _, code := range []string{"AUTH_REQUIRED", "SESSION_EXPIRED", "CHALLENGE_REQUIRED"} {
-		state := settleSource(model.SourceQueueState{Source: model.SourceFacebook}, failed(model.SourceFacebook, "1", code), queueNow)
+		state := settleSource(model.SourceQueueState{Source: model.SourceFacebook}, failed(model.SourceFacebook, "1", code), time.Time{}, queueNow)
 		if state.StoppedAt == nil || state.StopReason != code {
 			t.Fatalf("%s did not stop Facebook: %+v", code, state)
 		}
@@ -415,12 +431,12 @@ func TestSettleSourceStops(t *testing.T) {
 		if state.StoppedAt != nil {
 			t.Fatalf("stopped after %d blocked runs", index)
 		}
-		state = settleSource(state, failed(model.SourceTikTok, fmt.Sprint(index), code), queueNow)
+		state = settleSource(state, failed(model.SourceTikTok, fmt.Sprint(index), code), time.Time{}, queueNow)
 	}
 	if state.StoppedAt == nil || state.StopReason != "BLOCKED_REPEATEDLY" {
 		t.Fatalf("three blocked runs = %+v", state)
 	}
-	mixed := settleSource(model.SourceQueueState{Source: model.SourceTikTok, BlockedRuns: 2}, failed(model.SourceTikTok, "9", "BROWSER_FAILED"), queueNow)
+	mixed := settleSource(model.SourceQueueState{Source: model.SourceTikTok, BlockedRuns: 2}, failed(model.SourceTikTok, "9", "BROWSER_FAILED"), time.Time{}, queueNow)
 	if mixed.StoppedAt != nil || mixed.BlockedRuns != 0 {
 		t.Fatalf("ordinary failure = %+v", mixed)
 	}

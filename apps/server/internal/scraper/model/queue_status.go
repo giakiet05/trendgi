@@ -43,6 +43,12 @@ type QueueStatus struct {
 	NextBatchAt *time.Time
 	Seeds       QueueTargetCounts
 	Keywords    QueueTargetCounts
+	// KeywordsPausedUntil is set while only the keywords rest after a blocked search.
+	KeywordsPausedUntil *time.Time
+	// SearchesUsed counts today's searches of a source with a daily SearchBudget; both are zero without one.
+	SearchesUsed, SearchBudget int
+	// SearchResetAt is when SearchesUsed starts over; nil without a budget.
+	SearchResetAt *time.Time
 	// TargetDelaySeconds is the adaptive delay between targets; zero for sources without one.
 	TargetDelaySeconds float64
 }

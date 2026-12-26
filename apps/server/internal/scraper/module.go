@@ -209,6 +209,11 @@ func (r queueRuns) Unsettled(ctx context.Context, source model.Source, since tim
 	return r.queue.Unsettled(ctx, source, since)
 }
 
+// FinishedSince returns the runs of a source finished since a time, to count their searches.
+func (r queueRuns) FinishedSince(ctx context.Context, source model.Source, since time.Time) ([]model.ScraperRun, error) {
+	return r.queue.FinishedSince(ctx, source, since)
+}
+
 // MarkSettled records that the queue rescheduled a run's targets.
 func (r queueRuns) MarkSettled(ctx context.Context, runID string, at time.Time) error {
 	return r.queue.MarkSettled(ctx, runID, at)

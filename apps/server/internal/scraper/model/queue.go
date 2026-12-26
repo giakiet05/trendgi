@@ -33,7 +33,8 @@ type CrawlState struct {
 	NextDueAt time.Time `bson:"next_due_at"`
 	// IntervalHours is the interval chosen after the last successful crawl, kept for inspection.
 	IntervalHours int `bson:"interval_hours"`
-	// PostsPerDay is a moving average of posts published per day; nil until the first success.
+	// PostsPerDay is how often the target posts, nil until the first success: a moving average for seeds,
+	// the latest search for keywords.
 	PostsPerDay         *float64   `bson:"posts_per_day,omitempty"`
 	LatestPublishedAt   *time.Time `bson:"latest_published_at,omitempty"`
 	LastAttemptAt       *time.Time `bson:"last_attempt_at,omitempty"`
@@ -56,6 +57,10 @@ type SourceQueueState struct {
 	FailedRuns  int        `bson:"failed_runs"`
 	// BlockedRuns counts failed runs in a row that the platform blocked.
 	BlockedRuns int `bson:"blocked_runs"`
+	// KeywordsPausedUntil rests only the keywords after the platform blocked a search; seeds go on.
+	KeywordsPausedUntil *time.Time `bson:"keywords_paused_until,omitempty"`
+	// BlockedSearchRuns counts runs in a row whose searches were blocked.
+	BlockedSearchRuns int `bson:"blocked_search_runs,omitempty"`
 	// StoppedAt keeps the source off until an admin saves its configuration or schedule after this time.
 	StoppedAt *time.Time `bson:"stopped_at,omitempty"`
 	// StopReason is the error code that stopped the source.
