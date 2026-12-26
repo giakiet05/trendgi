@@ -317,7 +317,7 @@ Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn
 
 ## Scraper Threads: thời gian mỗi mục (26/12/2026)
 
-- 26/12: 84% thời gian là bảng tin For You chạy sau mỗi lô, nhưng nó cho 89% số bài và mỗi lượt chỉ lặp khoảng 10%, nên giãn nhịp là mất bài. Chờ theo thẻ bài và dừng sớm khi hết bài: replay offline không mất bài; kênh và từ khóa chắc chắn bớt 16%, nhiều nhất 39%. Chưa so chạy thật. [threads-crawl-time/REPORT.md](threads-crawl-time/REPORT.md)
+- 26/12: 84% thời gian là bảng tin For You chạy sau mỗi lô, nhưng nó cho 89% số bài và mỗi lượt chỉ lặp khoảng 10%, nên giãn nhịp là mất bài. Chờ theo thẻ bài và dừng sớm khi hết bài: chạy thật 9 lô, cùng kênh và từ khóa nhanh hơn 38% (95%: 31–44%), chưa thấy mất bài hay số tương tác. Bảng tin không nhanh hơn, nên cả Threads chỉ bớt khoảng 7%. [threads-crawl-time/REPORT.md](threads-crawl-time/REPORT.md)
 
 ## Facebook không đăng nhập (26/12/2026)
 

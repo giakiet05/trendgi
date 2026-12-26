@@ -1,6 +1,6 @@
 # Threads: thời gian đi đâu, và cắt được bao nhiêu (26/12/2026)
 
-**Kết luận: tạm được, chưa chốt.** Code mới không mất bài nào trong bản replay offline và chắc chắn bớt 16% thời gian kênh và từ khóa. Mốc 30% **chưa được chứng minh**: phải chờ chạy thật trên stack 3090. Mục "Còn chờ" ghi cách đo.
+**Kết luận: tốt với kênh và từ khóa, bảng tin thì không đổi.** Chạy thật trên stack 3090, cùng một kênh hoặc từ khóa giờ nhanh hơn 38% (khoảng tin cậy 95%: 31–44%), qua mốc 30%. Chưa thấy mất bài, và không bài nào mất số tương tác đã có. Nhưng kênh và từ khóa chỉ chiếm 12% thời gian chạy, nên tính cả Threads mới bớt được khoảng 7%. Mẫu bản mới còn nhỏ: 9 lô, 78 lượt kênh và từ khóa, 9 lượt bảng tin.
 
 Thủ phạm chính không phải kênh ít bài mà là bảng tin For You: 84% thời gian của Threads. Nhưng nó cũng mang về 89% số bài, nên không cắt.
 
@@ -81,7 +81,7 @@ Chromium thật, trang giả trả lời từ bộ nhớ, không có mạng. Ch�
 
 Đây là trang giả với độ trễ tự đặt: nó chứng minh logic, **không** cho biết tốc độ trên Threads thật. Dòng cuối là mặt trái: nếu Threads trả mỗi đợt mất khoảng 1,3 giây thì bảng tin chậm hơn 12%, đổi lại số đếm đúng.
 
-## Dự kiến khi chạy thật
+## Dự kiến trước khi chạy thật
 
 | Phần | Chắc chắn bớt | Nhiều nhất, ước tính |
 |---|---:|---:|
@@ -95,15 +95,61 @@ Chromium thật, trang giả trả lời từ bộ nhớ, không có mạng. Ch�
 
 Trong image build từ `apps/scraper/threads/Dockerfile`: 100 test Threads qua; 140 test shared, 137 qua và 3 test tích hợp bị bỏ qua vì cần dịch vụ ngoài.
 
-## Còn chờ: so sánh chạy thật
+## So sánh chạy thật
 
-Đoạn chat chính giữ stack 3090 không cho cào thử bằng bản sao phiên đăng nhập, vì Threads chỉ có một tài khoản. Phần "sau" sẽ đo khi họ thay container:
+Bản mới (`4f88643`) chạy trên stack 3090 từ 09:01 ngày 26/12, giờ Việt Nam. Bản cũ là 116 lô trước đó. Cả hai bên chỉ đọc log và Kafka. Số đầy đủ: [so hai bản](results/live-comparison.txt), [riêng bản mới](results/after-live.txt), tính bằng [compare.py](compare.py).
 
-1. Lưu log và đọc Kafka như phần đầu [analyze.py](analyze.py), chạy lại với `--since` là lúc thay container.
-2. So giây mỗi mục theo loại, bài mới mỗi phút, tỷ lệ có thích, bình luận, đăng lại với bảng "Trước khi sửa". Chỉ so trên các kênh có ở cả hai bên.
-3. Lùi lại nếu có 429, đòi xác minh, hoặc tỷ lệ mục lỗi tăng rõ so với 62 trên 759.
+Mục đầu tiên của mỗi lô bị bỏ ra khi so thời gian, vì nó gồm cả lúc mở trình duyệt.
+
+### Kênh và từ khóa: nhanh hơn, đạt mốc 30%
+
+| So trên | Lượt cũ / mới | Giây cũ | Giây mới | Bớt | Khoảng 95% | Bài mỗi lượt cũ / mới |
+|---|---:|---:|---:|---:|---:|---:|
+| 53 kênh và từ khóa có ở cả hai bản | 223 / 53 | 10,6 | 6,5 | 38% | 31–44% | 3,95 / 2,40 |
+| trong đó 40 từ khóa | 205 / 40 | 8,8 | 5,9 | 33% | 22–42% | 2,81 / 2,62 |
+| trong đó 13 kênh | 18 / 13 | 16,2 | 8,6 | 47% | 41–52% | 7,46 / 1,69 |
+| Mọi kênh dừng vì gặp bài cũ | 306 / 22 | 8,3 | 5,2 | 37% | 28–44% | 5,01 / 3,86 |
+| Mọi từ khóa dừng vì gặp bài cũ | 265 / 37 | 6,9 | 5,0 | 28% | 17–38% | 1,69 / 1,03 |
+| Kênh hết bài | 48 / 7 | 33,8 | 17,5 | 48% | 47–49% | 0 / 0 |
+
+- **Từ khóa là phép so sạch nhất:** cùng từ khóa, số bài gần bằng nhau.
+- **13 kênh chung không sạch:** lượt cũ của chúng có nhiều bài hơn hẳn (7,46 so với 1,69), nên một phần 47% là do ít việc hơn. Con số 37% của các kênh dừng vì gặp bài cũ đáng tin hơn, dù cũng khác kênh.
+- Hai bản chạy ở giờ khác nhau, nên tốc độ mạng và Threads lúc đó cũng lẫn vào kết quả.
+
+### Mất bài và số tương tác: chưa thấy
+
+- **Bài:** trong khoảng thời gian mà một lượt kênh đã đọc, bản mới sót 2 trên 97 bài đã biết (2,1%), bản cũ sót 101 trên 2.189 (4,6%). Mẫu mới chỉ có 16 lượt, đủ để loại trừ việc mất nhiều, không đủ để nói bản mới tốt hơn.
+- **Số tương tác:** 251 lần bản mới đọc lại một bài mà bản cũ đã đọc. Không lần nào mất lượt thích, bình luận hay đăng lại đã có.
+- **Tỷ lệ thô có lệch:** từ khóa có lượt thích 51% so với 62% trước đó. 91 bài từ khóa đọc ở cả hai bản thì không lệch bài nào, nên đây là do bài khác nhau, không phải do đọc sót.
+
+| Loại | Bài bản mới | Có thích cũ / mới | Có bình luận cũ / mới | Có đăng lại cũ / mới |
+|---|---:|---:|---:|---:|
+| Kênh | 95 | 61% / 65% | 99% / 100% | 26% / 23% |
+| Từ khóa | 105 | 62% / 51% | 99% / 100% | 21% / 14% |
+| Bảng tin | 2.206 | 71% / 64% | 87% / 89% | 42% / 36% |
+
+### Lỗi: không thấy lỗi do bản mới
+
+10 trên 78 lượt lỗi (13%), trước là 65 trên 772 (8%). Tất cả là `TARGET_UNAVAILABLE`, thuộc 9 mục. 8 mục đã lỗi ở **mọi** lượt của bản cũ. Mục còn lại, `nuuk_vn`, chưa từng có trong log cũ nên không so được; nó lỗi cả 2 lượt. Không thấy 429 hay đòi xác minh trong log.
+
+### Bảng tin: không nhanh hơn, và mẫu quá nhỏ
+
+Một lượt "cạn" là lượt chờ 30 giây mà không có thẻ mới nào rồi tự dừng.
+
+| Giai đoạn | Trạng thái | Số lượt | Giây mỗi lượt | Bài mỗi lượt | Bài mỗi phút | Khoảng 95% |
+|---|---|---:|---:|---:|---:|---:|
+| Cũ, trước 17:20 ngày 25/12 | Chạy đều | 63 / 63 | 488 | 271 | 33,3 | 30–36 |
+| Cũ, sau 17:20 | Cạn | 38 / 53 | 138 | 75 | 32,4 | 29–36 |
+| Cũ, sau 17:20 | Chạy đều | 15 / 53 | 546 | 262 | 28,8 | 25–33 |
+| Mới | Cạn | 1 / 9 | 155 | 81 | 31,3 | chỉ 1 lượt |
+| Mới | Chạy đều | 8 / 9 | 504 | 266 | 31,6 | 25–42 |
+
+- **Tốc độ ra bài không đổi rõ:** các khoảng 95% chồng lên nhau. Bản mới không làm bảng tin nhanh hơn, cũng chưa thấy chậm hơn.
+- **Bảng tin đỡ cạn hơn hẳn:** 1 trên 9 lượt, không lượt nào chỉ có 0–4 bài. **Chưa thể nói là đã hết**, vì bản cũ sau 17:20 cũng từng có 9 lượt liền không cạn rồi cạn lại.
+- **Đừng tính công cho bản mới:** ngưỡng chờ 30 giây của bảng tin giữ nguyên, và chuỗi 9 lượt kia chạy bằng code cũ. Nhiều khả năng Threads tự thay đổi.
+- Vì lượt chạy đều dài gấp 3–4 lần lượt cạn, tổng giây mỗi mục của bản mới cao hơn (61 so với 45). Đó là do bảng tin hết cạn, không phải do code chậm.
 
 ## Ngoài phạm vi
 
-- Từ 17:21 ngày 25/12, 13 lượt bảng tin chỉ trả về 0–4 bài. Không có lỗi chặn trong log, chưa rõ nguyên nhân. Có thể Threads đang bớt bài cho tài khoản này.
-- Bộ lọc tiếng Việt của bảng tin (`_VI_DISTINCTIVE_RE`) thiếu các chữ như `ế ớ ấ ắ ố ứ ề ờ`. Bài ngắn chỉ có các chữ đó, ví dụ "Bài viết mới", bị loại nhầm. Chưa đo được mất bao nhiêu vì bài bị loại không được ghi lại.
+- **13 lượt bảng tin chỉ có 0–4 bài** từ 17:21 ngày 25/12: không phải do bộ lọc tiếng Việt. Thẻ mới chỉ hiện trong 12 giây đầu rồi bảng tin ngừng tải. Chưa rõ nguyên nhân.
+- **Bộ lọc tiếng Việt thiếu chữ** như `ế ớ ấ ắ ố ứ ề ờ`: đã sửa ở commit `53ca62e`, đã vào `dev`, chưa deploy nên chưa có trong số đo ở trên. Mất mát nhỏ: 18 trên 2.808 bài của kênh (0,6%) sẽ bị loại nhầm nếu đi qua bộ lọc cũ.
