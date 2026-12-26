@@ -62,3 +62,65 @@ facebook: per day seeds=342 keywords=88.7 searches=88.7 busiest=92 refused=0.0 b
   SEED posts: published=12300 collected=7095 (57.7%), hours until collected: median=4.4 p90=20.5 max=48.2
   KEYWORD posts: published=200 collected=200 (100.0%), hours until collected: median=2.8 p90=5.7 max=6.2
   seed intervals at the end: 6h=13 12h=9 24h=110 48h=155 72h=109
+
+# Facebook and Threads in one lane, 6 or 9 posts visible per Facebook visit (facebook_lane_simulation_test.go)
+## a778ce1
+facebook: per day seeds=423 keywords=89 batches=45 lane hours=2.4 | seed posts published=12300 missed=48.8%, hours until collected: median=5.3 p90=20.3 max=24.4
+threads: per day seeds=358 keywords=214 batches=67 lane hours=8.7 | seed posts published=2971 missed=0.0%, hours until collected: median=10.3 p90=22.0 max=24.3
+  busiest Facebook day=538 targets
+## dd2f887
+facebook: per day seeds=341 keywords=89 batches=51 lane hours=2.0 | seed posts published=12300 missed=42.4%, hours until collected: median=4.5 p90=20.5 max=48.5
+threads: per day seeds=257 keywords=214 batches=66 lane hours=8.5 | seed posts published=2971 missed=0.0%, hours until collected: median=10.6 p90=22.7 max=48.2
+  busiest Facebook day=554 targets
+## final: cap 600, share 0.6, 2 to 48 hours
+facebook: per day seeds=455 keywords=86 batches=40 lane hours=2.6 | seed posts published=12300 missed=23.2%, hours until collected: median=2.3 p90=17.5 max=52.5
+threads: per day seeds=256 keywords=212 batches=66 lane hours=8.5 | seed posts published=2971 missed=0.0%, hours until collected: median=10.7 p90=22.8 max=48.2
+  busiest Facebook day=600 targets
+## cap 500
+facebook: per day seeds=402 keywords=82 batches=25 lane hours=2.3 | seed posts published=12300 missed=27.1%, hours until collected: median=2.7 p90=21.8 max=56.5
+threads: per day seeds=257 keywords=213 batches=65 lane hours=8.4 | seed posts published=2971 missed=0.0%, hours until collected: median=10.6 p90=22.6 max=48.1
+  busiest Facebook day=507 targets
+## cap 800
+facebook: per day seeds=479 keywords=88 batches=55 lane hours=2.7 | seed posts published=12300 missed=21.4%, hours until collected: median=2.1 p90=16.7 max=48.6
+threads: per day seeds=256 keywords=213 batches=68 lane hours=8.7 | seed posts published=2971 missed=0.0%, hours until collected: median=10.9 p90=22.8 max=48.3
+  busiest Facebook day=703 targets
+## cap 1000
+facebook: per day seeds=487 keywords=89 batches=64 lane hours=2.7 | seed posts published=12300 missed=20.3%, hours until collected: median=2.1 p90=17.4 max=48.4
+threads: per day seeds=257 keywords=213 batches=68 lane hours=8.7 | seed posts published=2971 missed=0.0%, hours until collected: median=10.5 p90=22.7 max=48.0
+  busiest Facebook day=746 targets
+## cap 5000
+facebook: per day seeds=499 keywords=89 batches=73 lane hours=2.8 | seed posts published=12300 missed=19.2%, hours until collected: median=2.0 p90=17.7 max=48.3
+threads: per day seeds=257 keywords=213 batches=65 lane hours=8.3 | seed posts published=2971 missed=0.0%, hours until collected: median=10.6 p90=22.7 max=48.2
+  busiest Facebook day=850 targets
+## cap 600, facebookVisibleShare = 0.4
+facebook: per day seeds=496 keywords=83 batches=29 lane hours=2.7 | seed posts published=12300 missed=22.2%, hours until collected: median=2.2 p90=17.3 max=57.2
+threads: per day seeds=257 keywords=213 batches=65 lane hours=8.3 | seed posts published=2971 missed=0.0%, hours until collected: median=10.7 p90=22.7 max=48.2
+  busiest Facebook day=600 targets
+## cap 600, facebookVisibleShare = 0.8
+facebook: per day seeds=399 keywords=88 batches=47 lane hours=2.3 | seed posts published=12300 missed=27.1%, hours until collected: median=2.8 p90=19.9 max=50.1
+threads: per day seeds=256 keywords=212 batches=67 lane hours=8.5 | seed posts published=2971 missed=0.0%, hours until collected: median=10.7 p90=22.7 max=48.2
+  busiest Facebook day=600 targets
+## cap 600, facebookMaxInterval = 24
+facebook: per day seeds=473 keywords=86 batches=33 lane hours=2.6 | seed posts published=12300 missed=24.0%, hours until collected: median=2.4 p90=16.2 max=53.6
+threads: per day seeds=257 keywords=213 batches=66 lane hours=8.4 | seed posts published=2971 missed=0.0%, hours until collected: median=10.7 p90=22.7 max=48.2
+  busiest Facebook day=600 targets
+## cap 600, facebookMinInterval = 1
+facebook: per day seeds=468 keywords=85 batches=36 lane hours=2.6 | seed posts published=12300 missed=20.1%, hours until collected: median=2.0 p90=17.6 max=53.5
+threads: per day seeds=256 keywords=213 batches=66 lane hours=8.4 | seed posts published=2971 missed=0.0%, hours until collected: median=10.7 p90=22.8 max=48.2
+  busiest Facebook day=600 targets
+## cap 600, facebookMinInterval = 3
+facebook: per day seeds=433 keywords=86 batches=43 lane hours=2.5 | seed posts published=12300 missed=26.6%, hours until collected: median=2.7 p90=17.6 max=51.4
+threads: per day seeds=256 keywords=213 batches=66 lane hours=8.4 | seed posts published=2971 missed=0.0%, hours until collected: median=10.8 p90=22.8 max=48.2
+  busiest Facebook day=600 targets
+## three times the Facebook seeds, dd2f887
+facebook: per day seeds=1000 keywords=89 batches=75 lane hours=5.1 | seed posts published=36900 missed=44.2%, hours until collected: median=5.0 p90=20.0 max=48.6
+threads: per day seeds=257 keywords=214 batches=68 lane hours=8.6 | seed posts published=2971 missed=0.0%, hours until collected: median=10.6 p90=22.7 max=48.2
+  busiest Facebook day=1387 targets
+## three times the Facebook seeds, final
+facebook: per day seeds=499 keywords=83 batches=23 lane hours=2.8 | seed posts published=36900 missed=53.2%, hours until collected: median=5.1 p90=66.5 max=143.3
+threads: per day seeds=257 keywords=213 batches=65 lane hours=8.3 | seed posts published=2971 missed=0.0%, hours until collected: median=10.8 p90=22.8 max=48.3
+  busiest Facebook day=600 targets
+## three times the Facebook seeds, cap 1500
+facebook: per day seeds=1261 keywords=89 batches=61 lane hours=6.4 | seed posts published=36900 missed=23.5%, hours until collected: median=2.2 p90=21.8 max=53.7
+threads: per day seeds=257 keywords=212 batches=65 lane hours=8.3 | seed posts published=2971 missed=0.0%, hours until collected: median=10.6 p90=22.7 max=48.2
+  busiest Facebook day=1450 targets

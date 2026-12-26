@@ -2,7 +2,7 @@
 
 26/12/2026. Mục 2.2 của plan v0.9.23, quyết định ở [ADR-0057](../../docs/adr/0057-per-target-crawl-queue.md).
 
-**Kết quả:** mô phỏng 7 ngày cho thấy bớt 12–28% lượt cào kênh mà không mất bài. Tìm kiếm YouTube còn 47 lượt mỗi ngày thay vì chạm trần 100, và thu được nhiều bài từ khóa hơn (97,8% so với 95,1%). Đổi lại, bài của kênh ít đăng có thể tới trễ tối đa 2 ngày thay vì 1 ngày. Chưa chạy với nền tảng thật.
+**Kết quả:** mô phỏng 7 ngày cho thấy bớt 12–28% lượt cào kênh mà không mất bài. Tìm kiếm YouTube còn 47 lượt mỗi ngày thay vì chạm trần 100, và thu được nhiều bài từ khóa hơn (97,8% so với 95,1%). Đổi lại, bài của kênh ít đăng có thể tới trễ tối đa 2 ngày thay vì 1 ngày. Facebook không đăng nhập sót 23% số bài thay vì 42%, với tối đa 600 lượt mỗi ngày (mục 4). Chưa chạy với nền tảng thật.
 
 ## 1. Đang có gì
 
@@ -60,15 +60,46 @@ Cột 168 từ khóa nhân ba danh sách hiện tại để kiểm tra trần 90
 
 **Chạy tay toàn bộ TikTok:** số kênh tới hẹn cùng lúc cao nhất giảm từ 1.032 xuống 64.
 
-## 4. Giới hạn
+## 4. Facebook không đăng nhập
+
+Không đăng nhập, mỗi lượt chỉ thấy 6 hoặc 9 bài mới nhất (70 lượt thật đầu tiên trên stack 3090, sáng 26/12). Kênh đăng nhiều thì bài cũ bị đẩy ra trước lần cào sau và mất hẳn.
+
+**Luật mới:**
+
+- **Nhịp theo số bài nhìn thấy:** `0,6 × số bài thấy / số bài mỗi ngày`, từ 2 giờ đến 48 giờ. Ví dụ thấy 9 bài, kênh đăng 20 bài/ngày thì 6,5 giờ quay lại. Số bài thấy lấy từ chính lượt cào trước, không cố định. Kênh im lặng từ 3 ngày vẫn theo nhịp 2–3 ngày.
+- **Tối đa 600 mục mỗi ngày**, tính cả từ khóa và lượt chạy tay. Lô 25 mục xong thì phải chờ đủ 1 giờ kể từ lúc bắt đầu, nên không dồn cục. Lượt chạy tay lớn làm hàng đợi Facebook nghỉ tương ứng, nhiều nhất một ngày.
+- **Thiếu lượt thì kênh thưa nhường kênh dày:** xếp theo số lần nhịp đã trễ, không theo số giờ trễ. Áp dụng cho mọi nguồn; mô phỏng lại cho thấy số bài của YouTube, TikTok, Threads không đổi.
+
+Mô phỏng Facebook và Threads chạy chung một làn, 7 ngày:
+
+| Luật | Lượt Facebook/ngày | Ngày cao nhất | Bài kênh bị sót | Trễ trung vị | Threads: giờ làn/ngày, bài sót, trễ trung vị |
+|---|---:|---:|---:|---:|---|
+| Trước plan này (`a778ce1`) | 512 | 538 | 48,8% | 5,3 giờ | 8,7; 0%; 10,3 giờ |
+| Trước mục này (`dd2f887`) | 430 | 554 | 42,4% | 4,5 giờ | 8,5; 0%; 10,6 giờ |
+| Trần 500 | 484 | 507 | 27,1% | 2,7 giờ | 8,4; 0%; 10,6 giờ |
+| **Trần 600 (đã chọn)** | **541** | **600** | **23,2%** | **2,3 giờ** | **8,5; 0%; 10,7 giờ** |
+| Trần 800 | 567 | 703 | 21,4% | 2,1 giờ | 8,7; 0%; 10,9 giờ |
+| Không trần | 588 | 850 | 19,2% | 2,0 giờ | 8,3; 0%; 10,6 giờ |
+
+**Chọn 600** vì tổng lượt gần bằng luật cũ, mà bỏ trần cũng chỉ thêm được 4 điểm phần trăm. Phần sót còn lại nằm ở kênh đăng dồn nhiều bài trong vài giờ: hạ cận dưới xuống 1 giờ còn sót 20,1%, đổi lại một kênh có thể bị mở mỗi giờ. Cận trên 24 giờ thay vì 48 không giúp gì khi đã có trần (24,0%).
+
+**Threads không bị ảnh hưởng:** Facebook dùng 2,6 giờ làn mỗi ngày thay vì 2,0; Threads dùng 8,5 giờ.
+
+**Khi bật thêm kênh phải nâng trần.** Nhân ba số kênh hiện tại (396) mà giữ 600 thì sót 53,2%; trần 1.500 thì sót 23,5% và Facebook dùng 6,4 giờ làn mỗi ngày.
+
+**Chỉnh ở đâu:** hằng số `facebookTargetsPerDay` trong `queue_policy.go`. Hạ xuống khi Facebook bắt đầu chặn.
+
+## 5. Giới hạn
 
 - **Mô phỏng lặp lại tuần vừa rồi**, không có bài lỗi, captcha hay kênh hỏng. Số 15 được chọn trên chính dữ liệu này, nên 97,8% là mức lạc quan.
 - **Bộ đếm chỉ thấy lượt tìm của server này.** Prod hoặc máy khác dùng chung project Google thì vẫn có thể gặp 429.
 - **Chạy tay vẫn có thể vượt 90.** Bộ đếm tính cả lượt chạy tay nhưng không chặn. Sau đó hàng đợi tự dừng từ khóa tới 15:00.
 - **Ngày deploy đầu tiên** đếm thiếu, vì các run cũ dùng tới 2 trang mà bộ đếm tính là 1. Server và scraper YouTube phải deploy cùng lúc.
-- **Facebook không đăng nhập là chuyện khác.** Nếu mỗi lần chỉ thấy 8 bài thì nhịp theo kênh hiện tại sót 42,3% số bài (luật cũ 49,3%). Muốn đủ thì phải tính nhịp theo số bài nhìn thấy được, như đã làm cho từ khóa YouTube. Chưa làm ở đây vì làm tăng số request Facebook.
+- **Chưa biết 600 lượt Facebook mỗi ngày có an toàn không.** Mới thấy 209 mục/giờ trong nửa giờ mà không bị chặn. Một lượt mở nhiều request; ở đây chỉ đếm lượt mở kênh hoặc từ khóa, chưa tính tối đa 50 lần mở lại bài mỗi ngày của scraper.
+- **Mô phỏng Facebook dựa trên bài đã từng thu được**, nên kênh mà trước giờ đã sót bài thì tốc độ đăng thật có thể cao hơn. Thời gian mỗi lượt lấy cố định: Facebook 17 giây mỗi mục, Threads 406 giây cộng 7,5 giây mỗi mục.
+- **Cần scraper Facebook của nhánh `claude/facebook-logged-out-04d206`.** Bản đang chạy bỏ các bài cũ hơn lần cào trước nên báo số bài thấy được ít hơn thật, và kênh sẽ bị cào dày hơn cần thiết (vẫn trong trần).
 
-## 5. Chạy lại
+## 6. Chạy lại
 
 [`queue_simulation_test.go`](queue_simulation_test.go) chạy chính `QueueService.Tick` của commit được kiểm tra, nên luật cũ và mới đi qua cùng một mô phỏng. Kết quả gốc ở [`results.txt`](results.txt).
 
@@ -80,4 +111,6 @@ Cột 168 từ khóa nhân ba danh sách hiện tại để kiểm tra trần 90
 QUEUE_SIM_DATA=<thư mục>/simulation.json QUEUE_SIM_PAGES=1 go test ./internal/scraper/service -run TestSimulateQueue -v
 ```
 
-`QUEUE_SIM_PAGES` là 2 cho code cũ (`a778ce1`), 1 cho code mới.
+`QUEUE_SIM_PAGES` là 2 cho code cũ (`a778ce1`), 1 cho code mới. Bảng ở mục 3 đo tại `dd2f887`.
+
+Mục 4 dùng thêm [`facebook_lane_simulation_test.go`](facebook_lane_simulation_test.go), đặt cạnh file trên và chạy `-run TestSimulateFacebookLane`. `QUEUE_SIM_SEEDS=3` nhân ba số kênh Facebook.

@@ -243,6 +243,7 @@ Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM,
 | Ngày | Thay đổi | Kết quả | Report |
 |---|---|---|---|
 | 26/12/2026 | Từ khóa nghỉ riêng khi bị 429, tối đa 90 lượt tìm YouTube/ngày, kênh im lặng 2–3 ngày/lần, rải hẹn sau lượt chạy tay | Mô phỏng 7 ngày trên bài thật: lượt cào kênh −12 đến −28%, giữ 100% bài kênh; YouTube 47 lượt tìm/ngày thay vì chạm trần 100, bài từ khóa 95,1% → 97,8%. Chưa chạy thật | [queue-budget](queue-budget/REPORT.md) |
+| 26/12/2026 | Facebook không đăng nhập: nhịp theo số bài nhìn thấy (2–48 giờ), tối đa 600 lượt/ngày | Mô phỏng 7 ngày, chung làn với Threads: bài sót 42,4% → 23,2%, lượt/ngày 430 → 541, Threads không đổi. Chưa chạy thật | [queue-budget mục 4](queue-budget/REPORT.md) |
 
 ## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
 
