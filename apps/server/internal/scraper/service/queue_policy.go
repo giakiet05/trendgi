@@ -423,10 +423,19 @@ func settleSuccess(state *model.CrawlState, result model.TargetResult, run model
 		state.PostsPerDay = &rate
 		interval = keywordInterval(*state, hot)
 	} else {
-		if state.PostsPerDay != nil {
+		// A Facebook visit that broke off saw fewer posts than the wall lets through and guessed its rate
+		// from those, so it does not change the pace.
+		cutShort := state.Source == model.SourceFacebook && result.State == model.TargetFailed
+		switch {
+		case state.PostsPerDay != nil && cutShort:
+			rate = *state.PostsPerDay
+		case state.PostsPerDay != nil:
 			rate = *state.PostsPerDay*(1-queueRateWeight) + rate*queueRateWeight
 		}
-		state.PostsPerDay, state.VisiblePosts = &rate, result.ItemCount
+		state.PostsPerDay = &rate
+		if !cutShort {
+			state.VisiblePosts = result.ItemCount
+		}
 		lastPost := state.CreatedAt
 		if state.LatestPublishedAt != nil && state.LatestPublishedAt.After(lastPost) {
 			lastPost = *state.LatestPublishedAt

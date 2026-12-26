@@ -66,7 +66,7 @@ Không đăng nhập, mỗi lượt chỉ thấy 6 hoặc 9 bài mới nhất (7
 
 **Luật mới:**
 
-- **Nhịp theo số bài nhìn thấy:** `0,6 × số bài thấy / số bài mỗi ngày`, từ 2 giờ đến 48 giờ. Ví dụ thấy 9 bài, kênh đăng 20 bài/ngày thì 6,5 giờ quay lại. Số bài thấy lấy từ chính lượt cào trước, không cố định. Kênh im lặng từ 3 ngày vẫn theo nhịp 2–3 ngày.
+- **Nhịp theo số bài nhìn thấy:** `0,6 × số bài thấy / số bài mỗi ngày`, từ 2 giờ đến 48 giờ. Ví dụ thấy 9 bài, kênh đăng 20 bài/ngày thì 6,5 giờ quay lại. Số bài thấy lấy từ chính lượt cào trước, không cố định; lượt hỏng giữa chừng không làm đổi nhịp. Kênh im lặng từ 3 ngày vẫn theo nhịp 2–3 ngày.
 - **Tối đa 600 mục mỗi ngày**, tính cả từ khóa và lượt chạy tay. Lô 25 mục xong thì phải chờ đủ 1 giờ kể từ lúc bắt đầu, nên không dồn cục. Lượt chạy tay lớn làm hàng đợi Facebook nghỉ tương ứng, nhiều nhất một ngày.
 - **Thiếu lượt thì kênh thưa nhường kênh dày:** xếp theo số lần nhịp đã trễ, không theo số giờ trễ. Áp dụng cho mọi nguồn; mô phỏng lại cho thấy số bài của YouTube, TikTok, Threads không đổi.
 
@@ -95,7 +95,8 @@ Mô phỏng Facebook và Threads chạy chung một làn, 7 ngày:
 - **Bộ đếm chỉ thấy lượt tìm của server này.** Prod hoặc máy khác dùng chung project Google thì vẫn có thể gặp 429.
 - **Chạy tay vẫn có thể vượt 90.** Bộ đếm tính cả lượt chạy tay nhưng không chặn. Sau đó hàng đợi tự dừng từ khóa tới 15:00.
 - **Ngày deploy đầu tiên** đếm thiếu, vì các run cũ dùng tới 2 trang mà bộ đếm tính là 1. Server và scraper YouTube phải deploy cùng lúc.
-- **Chưa biết 600 lượt Facebook mỗi ngày có an toàn không.** Mới thấy 209 mục/giờ trong nửa giờ mà không bị chặn. Một lượt mở nhiều request; ở đây chỉ đếm lượt mở kênh hoặc từ khóa, chưa tính tối đa 50 lần mở lại bài mỗi ngày của scraper.
+- **Chưa biết 600 lượt Facebook mỗi ngày có an toàn không.** Mới thấy 209 mục/giờ trong nửa giờ mà không bị chặn. Trần chỉ đếm lượt kênh hoặc từ khóa. Chưa tính tối đa 50 lần mở lại bài mỗi ngày, và mỗi từ khóa có thể mở tới 20 bài (thực tế 20 từ khóa cho 18 bài). Phiên Facebook đề nghị bắt đầu quanh 530 lượt kênh mỗi ngày; ở đây trung bình 455 lượt kênh, cộng 86 từ khóa.
+- **Kênh có bài ghim** cũ 1–7 ngày có thể làm tốc độ đăng bị tính thấp, nên cào thưa hơn cần thiết, tối đa 48 giờ. Chưa gặp trong 18 lượt thử của phiên Facebook.
 - **Mô phỏng Facebook dựa trên bài đã từng thu được**, nên kênh mà trước giờ đã sót bài thì tốc độ đăng thật có thể cao hơn. Thời gian mỗi lượt lấy cố định: Facebook 17 giây mỗi mục, Threads 406 giây cộng 7,5 giây mỗi mục.
 - **Cần scraper Facebook của nhánh `claude/facebook-logged-out-04d206`.** Bản đang chạy bỏ các bài cũ hơn lần cào trước nên báo số bài thấy được ít hơn thật, và kênh sẽ bị cào dày hơn cần thiết (vẫn trong trần).
 

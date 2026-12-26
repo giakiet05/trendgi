@@ -53,6 +53,22 @@ func TestSettlementStoresVisiblePosts(t *testing.T) {
 	}
 }
 
+// TestPartialFacebookVisitKeepsThePace ignores the few posts and the guessed rate of a visit that broke off.
+func TestPartialFacebookVisitKeepsThePace(t *testing.T) {
+	latest, rate := queueNow.Add(-time.Hour), 10.0
+	partial := model.TargetResult{Kind: model.TargetKindSeed, State: model.TargetFailed, ItemCount: 2, PostsPerDay: 90, LatestPublishedAt: &latest}
+	state := model.CrawlState{Source: model.SourceFacebook, Kind: model.TargetKindSeed, CreatedAt: queueNow, PostsPerDay: &rate, VisiblePosts: 9}
+	settleSuccess(&state, partial, model.ScraperRun{Queued: true}, false, queueNow)
+	if *state.PostsPerDay != 10 || state.VisiblePosts != 9 || !state.NextDueAt.Equal(queueNow.Add(visibleInterval(9, 10))) {
+		t.Fatalf("known seed = %+v", state)
+	}
+	unknown := model.CrawlState{Source: model.SourceFacebook, Kind: model.TargetKindSeed, CreatedAt: queueNow}
+	settleSuccess(&unknown, partial, model.ScraperRun{Queued: true}, false, queueNow)
+	if unknown.VisiblePosts != 0 || !unknown.NextDueAt.Equal(queueNow.Add(6*time.Hour)) {
+		t.Fatalf("new seed = %+v", unknown)
+	}
+}
+
 // TestFacebookBatchesArePaced spaces batches so that a backlog cannot exceed the daily cap, while Threads
 // keeps using the lane and other sources are not held back.
 func TestFacebookBatchesArePaced(t *testing.T) {
