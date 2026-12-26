@@ -40,6 +40,8 @@ from trend_processor.worker.schemas import ProcessingParameters
 
 IDENTITY = "597763011bd251f5"
 WAIT_SECONDS, WAIT_ROUNDS = 30, 40
+# Second-pass label of a post that never reached the second pass; -1 means it did and found no cluster.
+NOT_ASKED = -2
 
 
 def free_mb() -> int:
@@ -249,7 +251,7 @@ def main() -> None:
             if mode != "first":
                 left = (exact_leftovers(db, series, base, number, rows, vectors) if mode == "second"
                         else np.flatnonzero(leftover_mask(rows, labels, settled, topics)))
-                second = np.full(len(rows), -1, dtype=np.int16)
+                second = np.full(len(rows), NOT_ASKED, dtype=np.int16)
                 second[left], _ = group(vectors[left], params.model_copy(update=small))
                 line.update(second=pack(second), leftovers=len(left))
             line["seconds"] = round(time.perf_counter() - started, 1)
