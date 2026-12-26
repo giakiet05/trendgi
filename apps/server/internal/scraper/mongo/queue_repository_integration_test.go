@@ -35,13 +35,14 @@ func TestQueueRepositoryRoundTrip(t *testing.T) {
 	if fresh, err := repo.Source(ctx, model.SourceTikTok); err != nil || fresh.Source != model.SourceTikTok {
 		t.Fatalf("fresh = %+v, %v", fresh, err)
 	}
-	if err := repo.SaveSource(ctx, model.SourceQueueState{Source: model.SourceTikTok, FailedRuns: 2}); err != nil {
+	if err := repo.SaveSource(ctx, model.SourceQueueState{Source: model.SourceTikTok, FailedRuns: 2, NextBatchAt: &now}); err != nil {
 		t.Fatal(err)
 	}
-	if stored, err := repo.Source(ctx, model.SourceTikTok); err != nil || stored.FailedRuns != 2 {
+	if stored, err := repo.Source(ctx, model.SourceTikTok); err != nil || stored.FailedRuns != 2 || stored.NextBatchAt == nil || !stored.NextBatchAt.Equal(now) {
 		t.Fatalf("stored = %+v, %v", stored, err)
 	}
-	stopped := model.SourceQueueState{Source: model.SourceTikTok, StoppedAt: &now, StopReason: "AUTH_REQUIRED", PausedUntil: &now, FailedRuns: 3, BlockedRuns: 3, TargetDelaySeconds: 60}
+	stopped := model.SourceQueueState{Source: model.SourceTikTok, StoppedAt: &now, StopReason: "AUTH_REQUIRED", PausedUntil: &now, FailedRuns: 3, BlockedRuns: 3, TargetDelaySeconds: 60,
+		KeywordsPausedUntil: &now, BlockedSearchRuns: 2}
 	if err := repo.SaveSource(ctx, stopped); err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +69,22 @@ func TestQueueRepositoryRoundTrip(t *testing.T) {
 	if err != nil || len(pending) != 1 || pending[0].TargetResults[0].PostsPerDay != 4 {
 		t.Fatalf("pending = %+v, %v", pending, err)
 	}
+	// Counting searches includes settled runs and leaves out runs finished before the quota day.
+	counted, err := repo.FinishedSince(ctx, run.Source, now)
+	if err != nil || len(counted) != 1 || counted[0].StartedAt == nil != (run.StartedAt == nil) || len(counted[0].Input.Targets) != len(run.Input.Targets) ||
+		counted[0].Input.Targets[0].Kind != run.Input.Targets[0].Kind || counted[0].TargetResults[0].State != model.TargetCompleted {
+		t.Fatalf("counted = %+v, %v", counted, err)
+	}
+	if older, err := repo.FinishedSince(ctx, run.Source, now.Add(time.Millisecond)); err != nil || len(older) != 0 {
+		t.Fatalf("older run returned: %v, %v", older, err)
+	}
 	if err := repo.MarkSettled(ctx, run.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	if pending, err := repo.Unsettled(ctx, run.Source, now.Add(-time.Hour)); err != nil || len(pending) != 0 {
 		t.Fatalf("settled run returned: %v, %v", pending, err)
+	}
+	if counted, err := repo.FinishedSince(ctx, run.Source, now); err != nil || len(counted) != 1 {
+		t.Fatalf("settled run not counted: %v, %v", counted, err)
 	}
 }

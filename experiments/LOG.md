@@ -244,6 +244,13 @@ Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM,
 |---|---|---|---|
 | 26/12 | Nhớ bài đã gửi theo dấu vân tay tiêu đề và nội dung | Phát lại 32 lượt thật: 105.191 xuống 5.961 bài (bớt 94,3%). Chạy thật 10 báo: 3.295, rồi 8, rồi 5 bài | [news-send-new-only](news-send-new-only/REPORT.md) |
 
+## Hàng đợi cào: ngân sách YouTube và nhịp theo bài mới (plan v0.9.23 2.2)
+
+| Ngày | Thay đổi | Kết quả | Report |
+|---|---|---|---|
+| 26/12/2026 | Từ khóa nghỉ riêng khi bị 429, tối đa 90 lượt tìm YouTube/ngày, kênh im lặng 2–3 ngày/lần, rải hẹn sau lượt chạy tay | Mô phỏng 7 ngày trên bài thật: lượt cào kênh −12 đến −28%, giữ 100% bài kênh; YouTube 47 lượt tìm/ngày thay vì chạm trần 100, bài từ khóa 95,1% → 97,8%. Chưa chạy thật | [queue-budget](queue-budget/REPORT.md) |
+| 26/12/2026 | Facebook không đăng nhập: nhịp theo số bài nhìn thấy (2–48 giờ), tối đa 600 lượt/ngày | Mô phỏng 7 ngày, chung làn với Threads: bài sót 42,4% → 23,2%, lượt/ngày 430 → 541, Threads không đổi. Chưa chạy thật | [queue-budget mục 4](queue-budget/REPORT.md) |
+
 ## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
 
 Chi tiết và phân tích đầy đủ: [seed-vs-keyword/REPORT.md](seed-vs-keyword/REPORT.md), script: [seed-vs-keyword/run_lab.py](seed-vs-keyword/run_lab.py). Chạy offline read-only trên 59 cửa sổ của `bt-66k-v09-valley-carve` (`30.970` bài qua lọc: `19.332` seed + `11.638` chỉ từ keyword, 35 query), dùng đúng thuật toán mặc định v0.9 (`valley_carve` + `merge_repeated_story_fragments` + SmartMatch, seed 42), không gọi LLM (42 tiêu chí gom cụm trên 14 nhãn).

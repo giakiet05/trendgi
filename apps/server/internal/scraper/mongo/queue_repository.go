@@ -102,9 +102,10 @@ func (r *QueueRepository) SaveSource(ctx context.Context, state model.SourceQueu
 	return nil
 }
 
-// ResumeSource clears the stop, the pause and the failure counts of a source, leaving its pace.
+// ResumeSource clears the stop, the pauses and the failure counts of a source, leaving its pace.
 func (r *QueueRepository) ResumeSource(ctx context.Context, source model.Source) error {
-	update := bson.M{"$unset": bson.M{"stopped_at": "", "stop_reason": "", "paused_until": ""}, "$set": bson.M{"failed_runs": 0, "blocked_runs": 0}}
+	update := bson.M{"$unset": bson.M{"stopped_at": "", "stop_reason": "", "paused_until": "", "keywords_paused_until": "", "blocked_search_runs": ""},
+		"$set": bson.M{"failed_runs": 0, "blocked_runs": 0}}
 	if _, err := r.sources.UpdateOne(ctx, bson.M{"_id": source}, update); err != nil {
 		return classifyMongoError(ctx, "resume queue source", err)
 	}
@@ -123,6 +124,21 @@ func (r *QueueRepository) Unsettled(ctx context.Context, source model.Source, si
 	var runs []model.ScraperRun
 	if err := cursor.All(ctx, &runs); err != nil {
 		return nil, classifyMongoError(ctx, "decode unsettled scraper runs", err)
+	}
+	return runs, nil
+}
+
+// FinishedSince returns the runs of a source finished at or after the given time, started by anyone, with
+// only the fields needed to count their searches: identity, start, target kinds and target outcomes.
+func (r *QueueRepository) FinishedSince(ctx context.Context, source model.Source, since time.Time) ([]model.ScraperRun, error) {
+	cursor, err := r.runs.Find(ctx, bson.M{"source": source, "finished_at": bson.M{"$gte": since}},
+		options.Find().SetProjection(bson.M{"started_at": 1, "input.targets.kind": 1, "target_results.kind": 1, "target_results.state": 1}))
+	if err != nil {
+		return nil, classifyMongoError(ctx, "list finished scraper runs", err)
+	}
+	var runs []model.ScraperRun
+	if err := cursor.All(ctx, &runs); err != nil {
+		return nil, classifyMongoError(ctx, "decode finished scraper runs", err)
 	}
 	return runs, nil
 }
