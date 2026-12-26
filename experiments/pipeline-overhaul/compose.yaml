@@ -78,12 +78,15 @@ services:
     image: overhaul-processor
     build: {context: ../.., dockerfile: apps/processor/Dockerfile}
     restart: unless-stopped
-    # Only MODAL_TOKEN_*, SANDBASE_API_KEY and OPENAI_API_KEY are used from this file; everything else is set below.
+    # Only SANDBASE_API_KEY and OPENAI_API_KEY are used from this file; everything else is set below.
     env_file: [{path: "${OVERHAUL_SECRETS_FILE:?}"}]
     environment:
       <<: *llm
       PROCESSOR_MONGODB_URI: ${OVERHAUL_MONGODB_URI:?}
       PROCESSOR_MONGODB_DATABASE: trend_overhaul
+      # Stored vectors cover both backtest histories, so Modal stays locked: a missing vector fails the run instead of costing money.
+      MODAL_TOKEN_ID: ${OVERHAUL_MODAL_TOKEN_ID-}
+      MODAL_TOKEN_SECRET: ${OVERHAUL_MODAL_TOKEN_SECRET-}
       KAFKA_BOOTSTRAP_SERVERS: not-used:9092
       SPARK_MASTER: ${OVERHAUL_SPARK_MASTER:-local[4]}
       PROCESSOR_SPARK_CONF: ""
