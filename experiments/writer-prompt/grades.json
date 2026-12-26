@@ -1,0 +1,122 @@
+{
+ "041b5672-60bd-5733-8d34-c85c099b48a0": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "subject is an authority that handles the story, not its main object"},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "301a7728-4701-51a0-96a4-8d707248df28": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "4899833b-1357-51b1-bb76-59c5eeaf9326": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "6e0dd9b1-26db-507f-8d4d-8b31774531fb": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "7cf5b4b6-d965-5d21-8ecc-1a0d628a7365": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "946839a6-c0d0-55e0-b884-5ee956f23121": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "a05dc63a-083a-5f18-98bd-d166a2a75ab1": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "b6df4135-4671-59ea-bfba-a6ccec3115e5": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": true, "broad": false, "matter_one_step": true, "note": "states the expected decision, not the meeting"},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "cd48a2ff-dd77-554b-8edc-1a2571ea6eca": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": true, "matter_one_step": false, "note": "no period, any staff cut fits"},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": true, "matter_one_step": false, "note": "no period, any staff cut fits"},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "e057daab-8145-5288-9e31-22ec2fd381d1": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "subject is an authority that handles the story, not its main object"},
+  "B": {"subject_wrong": true, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "Lang Chánh district is not in the posts; subject is an authority that handles the story, not its main object"},
+  "C": {"subject_wrong": true, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "Lang Chánh district is not in the posts"},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "071e6c70-476e-5a0b-a81c-3d8a7716659d": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "640aaa57-7c1c-5fc5-be2e-0df38f88383c": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "507b5305-853a-5227-8fe8-46e1e58c371f": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [6, 7, 13, 14], "one_step": true, "broad": false, "matter_one_step": true},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [6, 7, 13, 14], "one_step": true, "broad": false, "matter_one_step": true},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [6, 7, 13, 14], "one_step": true, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [6, 7, 13, 14], "one_step": true, "broad": false, "matter_one_step": true}
+ },
+ "9e530c72-8ca8-5862-a27e-ed03cc04d382": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": true, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "Ho Chi Minh City is not in the posts"}
+ },
+ "ef714cf9-29be-513a-baaf-ebed7b12847c": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": true, "matter_one_step": false, "note": "any shooting in Hai Phong fits"},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [1, 2, 9, 10, 11, 13, 14, 15, 16], "one_step": true, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": true, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "'landlord' is not in the posts"}
+ },
+ "f8ba6937-9a6b-539d-9ff7-1d5e432e2868": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [4, 5, 11], "one_step": false, "broad": false, "matter_one_step": false, "note": "price only, leaves out the brand dispute"},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [4, 5, 11], "one_step": false, "broad": false, "matter_one_step": false, "note": "price only, leaves out the brand dispute"},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [4, 5, 11], "one_step": false, "broad": false, "matter_one_step": false, "note": "price only, leaves out the brand dispute"}
+ },
+ "d7bd87d4-8cb1-5203-a518-0290e4de0db7": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": true, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false, "note": "other officials are not in the posts"},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": true, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "4af61c61-b83c-5f8e-9a34-b04fee48d3f2": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "fa5b086c-89d7-59a1-8314-abfd2125928b": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": false}
+ },
+ "d85b025b-2f4d-5f73-b1ad-f6558214156f": {
+  "A": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [1, 2, 3, 9, 10, 11, 12, 13, 15, 16, 17], "one_step": true, "broad": false, "matter_one_step": true},
+  "B": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": true, "broad": false, "matter_one_step": true},
+  "C": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [], "one_step": false, "broad": false, "matter_one_step": true},
+  "D": {"subject_wrong": false, "matter_wrong": false, "subject_extra": false, "missed": [4], "one_step": true, "broad": false, "matter_one_step": true}
+ }
+}
