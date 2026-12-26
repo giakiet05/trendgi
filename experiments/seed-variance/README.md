@@ -75,6 +75,35 @@ Mỗi cụm có một biểu thức từ khóa trong [`stories.json`](stories.js
 
 **Chỉ tìm nguyên nhân.** Không đề xuất thay thuật toán.
 
+## Bổ sung: bỏ bài lẻ thì lần gom hai đổi ra sao
+
+> Thêm ngày 27/12/2026 theo yêu cầu của đoạn chat chính, vì [nghiên cứu bài lẻ](../loose-posts/REPORT.md) khuyến nghị bỏ hẳn bài lẻ (A4) mà không gom lại được. Viết và commit trước khi chạy phần này. Lúc viết đã có kết quả truy nguyên nhân của 5 cụm ở câu 2, chưa có kết quả đổi seed nào.
+
+**Cái gì đổi trong code.** Trước lần gom hai, `_regroup` để dành những bài mà một topic **đang có cụm ở run đó** sẽ nhận làm bài lẻ. Bỏ bài lẻ thì các bài này vào lần gom hai. Hai tập bài:
+
+- **Hiện tại:** tập mà chuỗi gốc đã đem gom lại, dựng lại từ lịch sử. Số bài phải bằng số ghi trong log của run đó; không bằng thì bỏ run và ghi rõ.
+- **Bỏ bài lẻ:** tập trên cộng các bài được để dành.
+
+| Bộ | Run | Seed |
+|---|---|---|
+| `overhaul3-prod` | 14, 26, 28 | 42 tới 46 |
+| `overhaul3-regroup` | 17, 29, 41, 53 | 42 tới 46 |
+
+Lần gom đầu giữ nguyên cụm đã lưu. Mỗi seed chạy cả hai tập bài. Thiếu thời gian hoặc RAM thì bỏ seed 46, rồi 45.
+
+### Các số đo
+
+1. **Số cụm,** và số cụm **đủ nóng** để mở trend (40 bài, 10 kênh, 3 nguồn trong 24 giờ). LLM chủ yếu chỉ được hỏi về cụm đủ nóng nên đây là nhóm đáng quan tâm nhất.
+2. **Cụm cũ còn hay mất.** Dùng bốn kết cục còn, dính, tách, tan ở câu 1, chỉ tính trên các bài có ở cả hai tập. Báo cho mọi cụm, cho cụm đủ nóng và cho cụm đã thành topic ở chuỗi gốc.
+3. **Cụm mới.** Cụm của tập "bỏ bài lẻ" không phải là cụm tương ứng của cụm nào ở tập hiện tại. Đếm riêng cụm có từ nửa số bài là bài lẻ cũ: chúng thường là chuyện của một topic đã có cụm, nên có nguy cơ thành topic trùng.
+4. **Chuyện có nhãn của bộ 66k.** Sự kiện có từ 40 bài trong tập đem gom, có cụm riêng hay không (cùng định nghĩa ở câu 1), so từng run và từng seed: còn, mất, thêm.
+
+### Khi nào gọi là đáng kể
+
+Mốc so là **đổi seed mà giữ nguyên tập bài hiện tại**: tỷ lệ "còn" của mọi cặp seed. Bỏ bài lẻ chỉ gọi là làm cụm xáo trộn đáng kể khi tỷ lệ "còn" (cùng seed, khác tập bài) thấp hơn cặp seed thấp nhất. Tương tự với số cụm và số chuyện có nhãn: đáng kể khi trung bình của tập "bỏ bài lẻ" nằm ngoài khoảng thấp nhất–cao nhất giữa các seed của tập hiện tại.
+
+**Không đo được:** LLM có nhận các cụm mới hay không, và ảnh hưởng cộng dồn qua nhiều run khi topic không còn bài lẻ.
+
 ## Giới hạn biết trước
 
 - Một người đọc. Từ khóa có sai số.
