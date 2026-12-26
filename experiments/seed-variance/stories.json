@@ -1,0 +1,62 @@
+{
+  "f16": {
+    "topic": "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz",
+    "run": 4,
+    "pass": "first",
+    "cluster": 20,
+    "chars": 300,
+    "pattern": "f-?\\s?16",
+    "precision_on_read": 0.93,
+    "recall_on_read": 1.0
+  },
+  "gas": {
+    "topic": "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh",
+    "run": 2,
+    "pass": "first",
+    "cluster": 19,
+    "chars": 150,
+    "pattern": "(?=.*(\\bnổ|\\bgas?\\b|sập|hẻm 294))(?=.*(xô viết nghệ tĩnh|hàng xanh|tp\\.? ?hcm|tphcm|tp\\.? hồ chí minh|bình thạnh|thạnh mỹ tây|hẻm 294|nhân dân gia định))(?!.*(7\\.000 bình gas|tình huống báo cháy giả định))",
+    "precision_on_read": 1.0,
+    "recall_on_read": 0.97
+  },
+  "jensen": {
+    "topic": "Jensen Huang điều trần trước Quốc hội Mỹ",
+    "run": 14,
+    "pass": "first",
+    "cluster": 19,
+    "chars": 300,
+    "pattern": "jensen|nvidia",
+    "precision_on_read": 0.94,
+    "recall_on_read": 0.96
+  },
+  "pickleball": {
+    "topic": "Pickleball tại Đại hội Thể thao toàn quốc 2026",
+    "run": 9,
+    "pass": "first",
+    "cluster": 39,
+    "chars": 300,
+    "pattern": "(?=.*(pickle|vợt|đôi nam|đơn nam|đôi nữ|đơn nữ))(?=.*(đại hội thể thao|đại hội tdtt|đhtt|lý hoàng nam|phúc huỳnh|vinh hiển|sophia|viettel tam))",
+    "precision_on_read": 1.0,
+    "recall_on_read": 0.96
+  },
+  "giangsinh": {
+    "topic": "Thành phố Hồ Chí Minh đón Giáng sinh",
+    "run": 21,
+    "pass": "first",
+    "cluster": 34,
+    "chars": 300,
+    "pattern": "(?=.*(giáng sinh|noel|lên đèn|cây thông|nhà thờ đức bà|christmas))(?=.*(nhà thờ đức bà|nhathoducba|tp\\.? ?hcm|tphcm|sài gòn|hồ chí minh|mạc ty nho|phạm thế hiển))",
+    "precision_on_read": 1.0,
+    "recall_on_read": 0.93
+  },
+  "kosmik": {
+    "topic": "SpaceSpeakers tổ chức KOSMIK Live Concert",
+    "run": 26,
+    "pass": "second",
+    "cluster": 141,
+    "chars": 300,
+    "pattern": "kosmik|space ?speakers|rhymastic|justatee|\\bbinz\\b",
+    "precision_on_read": 0.96,
+    "recall_on_read": 0.96
+  }
+}
