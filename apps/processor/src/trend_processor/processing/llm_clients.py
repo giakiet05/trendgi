@@ -28,6 +28,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from trend_processor.config import LLMSettings
+from trend_processor.processing.llm_common import NO, YES
 
 logger = logging.getLogger(__name__)
 
@@ -435,6 +436,23 @@ class GeminiDecisionsClient(_RestDecisionsBase):
         )
 
 
+def _jev_questions(questions: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Convert questions for Jev, which answers a yes-or-no question (`noul`) with one probability."""
+
+    mapped = _questions_to_criteria_map(questions)
+    return {name: {"type": "noul", "instructions": question["instructions"]} if set(question["criteria"]) == {YES, NO} else question
+            for name, question in mapped.items()}
+
+
+def _jev_answers(raw_answers: Any) -> Any:
+    """Turn the single probability of every `noul` answer into the YES and NO choices the caller asked with."""
+
+    if not isinstance(raw_answers, Mapping):
+        return raw_answers
+    return {name: {"probabilities": {YES: answer["noul"], NO: 1 - answer["noul"]}}
+            if isinstance(answer, Mapping) and isinstance(answer.get("noul"), (int, float)) else answer for name, answer in raw_answers.items()}
+
+
 class JevDecisionsClient(_RestDecisionsBase):
     """Decisions API adapter targeting TypeSafe AI Jev (`POST /v1/systemone`), also through a gateway with the same body."""
 
@@ -455,7 +473,7 @@ class JevDecisionsClient(_RestDecisionsBase):
         self._url = (base_url or JEV_DECISIONS_DEFAULT_BASE_URL).rstrip("/")
 
     def create(self, *, model: str, input: str, questions: Sequence[Mapping[str, Any]]) -> DecisionResponse:
-        """Evaluate choice questions with TypeSafe Jev System One endpoint.
+        """Evaluate choice and yes-or-no questions with TypeSafe Jev System One endpoint.
 
         Args:
             model: Jev model ID (e.g. `jev-latest`).
@@ -470,7 +488,7 @@ class JevDecisionsClient(_RestDecisionsBase):
         payload = {
             "model": model,
             "state": input,
-            "questions": _questions_to_criteria_map(questions),
+            "questions": _jev_questions(questions),
         }
         data = self._post_json(self._url, headers, payload)
         expected = [str(q["name"]) for q in questions]
@@ -478,7 +496,7 @@ class JevDecisionsClient(_RestDecisionsBase):
         if raw_answers is None:
             raw_answers = data.get("results") or data.get("decisions")
         return DecisionResponse(
-            answers=_parse_decision_answers(raw_answers, expected),
+            answers=_parse_decision_answers(_jev_answers(raw_answers), expected),
             usage=_parse_rest_usage(data),
         )
 

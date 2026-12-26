@@ -283,7 +283,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         trend = world.trends(topic["_id"])[0]
         self.assertEqual((trend["status"], trend["end_reason"], trend["ended_at"]), ("ENDED", "TOPIC_REMOVED", T + 2 * RUN))
         check = self.db["topic_checks"].find_one({"topic_id": topic["_id"], "run_id": outcome.run_id})
-        self.assertEqual((check["signals"], check["outcome"], check["probabilities"]["UNDER_THIRD"]), (["PENDING", "SCHEDULED"], "REMOVED", 0.95))
+        self.assertEqual((check["signals"], check["outcome"], check["probabilities"]), (["PENDING", "SCHEDULED"], "REMOVED", {"ON_MATTER": 0.2}))
         match = world.run(T + 3 * RUN).counts("MATCH_TOPICS")
         self.assertEqual((match["topics_created"], match["topics_returned"]), (0, 1))
         self.assertEqual(world.topic("vang")["lifecycle_status"], "ARCHIVED")

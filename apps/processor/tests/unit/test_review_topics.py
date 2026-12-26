@@ -74,20 +74,22 @@ class WhenToAskTests(unittest.TestCase):
 
 
 class AnswerTests(unittest.TestCase):
-    """Every outcome needs 0.70."""
+    """What an answer does to a topic or a pair, at the exact limits."""
 
     def test_matter(self) -> None:
-        """Both sides pass at the threshold; in between the topic is watched."""
+        """More than half passes, a third to half is watched, less goes."""
 
-        cases = [((0.30, 0.70), REMOVED), ((0.31, 0.69), WATCH), ((0.70, 0.30), KEPT), ((0.69, 0.0), WATCH), ((0.0, 0.0), WATCH)]
-        for answer, outcome in cases:
-            with self.subTest(answer=answer):
-                self.assertEqual(judge_matter(*answer, 0.70), outcome)
+        self.assertEqual([judge_matter(count / 30) for count in (30, 16, 15, 10, 9, 0)], [KEPT, KEPT, WATCH, WATCH, REMOVED, REMOVED])
 
     def test_pair(self) -> None:
-        """A pair is merged, remembered or left open."""
+        """A part is merged only when half of the smaller topic is common; only a sure "different" is remembered."""
 
-        self.assertEqual([judge_pair(same, 0.70) for same in (0.70, 0.69, 0.31, 0.30)], [MERGED, UNSURE, UNSURE, DIFFERENT])
+        cases = [((0.70, 0.0, 0.30), 0.0, MERGED), ((0.69, 0.01, 0.30), 0.49, UNSURE), ((0.69, 0.01, 0.30), 0.50, MERGED),
+                 ((0.0, 1.0, 0.0), 0.50, MERGED), ((0.0, 1.0, 0.0), 0.49, UNSURE), ((0.0, 0.30, 0.70), 1.0, DIFFERENT),
+                 ((0.1, 0.25, 0.65), 1.0, UNSURE)]
+        for (same, part, different), shared, outcome in cases:
+            with self.subTest(same=same, part=part, shared=shared):
+                self.assertEqual(judge_pair({"SAME": same, "PART": part, "DIFFERENT": different}, shared, 0.70), outcome)
 
 
 class SettleTests(unittest.TestCase):
@@ -173,7 +175,7 @@ class MergeEventsTests(unittest.TestCase):
 
 
 class InspectorTests(unittest.TestCase):
-    """One question per call, answered with probabilities only."""
+    """One call per topic or pair, answered with probabilities only."""
 
     VIEW = TopicView("Harry Kane", "Đoạt Quả bóng Vàng", ["bài  một\nhai", "y" * 500], ["neo 1", "neo 2", "neo 3"])
 
@@ -195,8 +197,17 @@ class InspectorTests(unittest.TestCase):
         answer = LLMTopicInspector(SETTINGS, client(fake)).pair(self.VIEW, self.VIEW)
         self.assertEqual((answer.probabilities["SAME"], [question["name"] for question in fake.calls[0]["questions"]]), (0.9, ["pair"]))
         self.assertEqual(decode_inspection(encode_inspection(answer)).probabilities, answer.probabilities)
-        refused = LLMTopicInspector(SETTINGS, client(FakeDecisions({"matter": None}))).matter(self.VIEW)
+        refused = LLMTopicInspector(SETTINGS, client(FakeDecisions({"post_2": None}))).matter(self.VIEW)
         self.assertEqual((refused.probabilities, encode_inspection(refused)), ({}, None))
+
+    def test_posts_are_judged_one_by_one_and_counted_here(self) -> None:
+        """A post counts from one half on; the share is what the rule reads."""
+
+        fake = FakeDecisions({"post_1": 0.5, "post_2": 0.49, "post_3": 0.9})
+        answer = LLMTopicInspector(SETTINGS, client(fake)).matter(TopicView("A", "B", ["x", "y", "z"]))
+        self.assertAlmostEqual(answer.probabilities["ON_MATTER"], 2 / 3)
+        self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], ["post_1", "post_2", "post_3"])
+        self.assertEqual(len(fake.calls), 1)
 
 
 class ManualTests(unittest.TestCase):

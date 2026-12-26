@@ -13,10 +13,8 @@ type MatchingParameters struct {
 	LLMSamplePosts      int64   `bson:"llm_sample_posts" json:"llm_sample_posts"`
 	LLMMinProbability   float64 `bson:"llm_min_probability" json:"llm_min_probability"`
 	// MinClusterShare and MinTopicShare decide without the LLM, or when a call fails: both must hold.
-	MinClusterShare    float64 `bson:"min_cluster_share" json:"min_cluster_share"`
-	MinTopicShare      float64 `bson:"min_topic_share" json:"min_topic_share"`
-	LooseMinSimilarity float64 `bson:"loose_min_similarity" json:"loose_min_similarity"`
-	LooseMinMargin     float64 `bson:"loose_min_margin" json:"loose_min_margin"`
+	MinClusterShare float64 `bson:"min_cluster_share" json:"min_cluster_share"`
+	MinTopicShare   float64 `bson:"min_topic_share" json:"min_topic_share"`
 	// RegroupLeftovers is "on" or "off"; the worker default applies when an older snapshot has none.
 	RegroupLeftovers      string `bson:"regroup_leftovers,omitempty" json:"regroup_leftovers,omitempty"`
 	RegroupMinClusterSize int64  `bson:"regroup_min_cluster_size,omitempty" json:"regroup_min_cluster_size,omitempty"`
@@ -104,7 +102,7 @@ func DefaultProcessingParameters() ProcessingParameters {
 		MinClusterSize: 100, MinSamples: 5, UMAPNeighbors: 10, UMAPComponents: 5, Seed: 42,
 		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
 		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
-			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25, LooseMinSimilarity: 0.70, LooseMinMargin: 0.05,
+			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25,
 			RegroupLeftovers: "on", RegroupMinClusterSize: 40},
 		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 1, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, PairMinSimilarity: 0.85, PairMinShared: 0.30},

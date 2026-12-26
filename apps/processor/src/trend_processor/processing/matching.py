@@ -1,4 +1,4 @@
-"""Decide which topic every cluster and every loose post of a run belongs to.
+"""Decide which topic every cluster of a run belongs to.
 
 A cluster has no identity of its own: each run clusters the window again. These rules tell whether a cluster is an
 existing topic, a new one, or not worth a topic. They are pure, so the exact thresholds can be tested and replayed.
@@ -12,15 +12,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from trend_processor.processing.centering import center
 from trend_processor.worker.schemas import MatchingParameters
 
 JOINED, CREATED, DROPPED, SKIPPED = "JOINED", "CREATED", "DROPPED", "SKIPPED"
 # Why a cluster was dropped or skipped.
 NOT_VIETNAMESE, NOT_ONE_STORY, ADVERTISING, LLM_FAILED = "NOT_VIETNAMESE", "NOT_ONE_STORY", "ADVERTISING", "LLM_FAILED"
-# Posts of these clusters may still belong to a topic one by one; the others are not worth counting at all.
-LOOSE_REASONS = frozenset({NOT_ONE_STORY, LLM_FAILED})
-BY_CLUSTER, BY_POST = "CLUSTER", "LOOSE"
 TOPIC_NAMESPACE = uuid.UUID("6b9d2c1e-7a54-4c1b-9f0e-2d8a41c7e3b5")
 
 
@@ -237,34 +233,3 @@ def holds_two_topics(members: Set[str], candidates: Sequence[CandidateTopic], mi
     if not members:
         return False
     return sum(len(members & candidate.members) >= min_share * len(members) for candidate in candidates) >= 2
-
-
-def assign_loose_posts(vectors: np.ndarray, topic_ids: Sequence[str], centroids: np.ndarray, window_mean: np.ndarray,
-                       params: MatchingParameters) -> list[str | None]:
-    """Attach single posts to the topic they clearly belong to, for counting only.
-
-    Args:
-        vectors: Original unit vectors of the posts `(n, d)`.
-        topic_ids: Topics, aligned with `centroids`.
-        centroids: Mean vectors of the topics `(m, d)`.
-        window_mean: Mean vector of the window, subtracted from both sides.
-        params: Matching rules (`loose_min_similarity`, `loose_min_margin`).
-
-    Returns:
-        Topic ID per post, or None when no topic is close enough or two are about equally close.
-    """
-
-    if not len(vectors) or not topic_ids:
-        return [None] * len(vectors)
-    posts, _ = center(vectors, window_mean)
-    topics, _ = center(centroids, window_mean)
-    similarity = posts @ topics.T
-    best = similarity.argmax(axis=1)
-    top = similarity[np.arange(len(vectors)), best]
-    if len(topic_ids) > 1:
-        second = np.partition(similarity, -2, axis=1)[:, -2]
-    else:
-        second = np.full(len(vectors), -1.0)
-    # Rounded so a similarity stored as 0.7 in float32 still reaches a threshold of 0.70.
-    clear = (np.round(top, 6) >= params.loose_min_similarity) & (np.round(top - second, 6) >= params.loose_min_margin)
-    return [topic_ids[index] if ok else None for index, ok in zip(best, clear, strict=True)]

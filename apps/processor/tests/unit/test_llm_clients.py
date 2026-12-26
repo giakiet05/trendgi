@@ -23,6 +23,7 @@ from trend_processor.processing.llm_common import (
     judgement_from,
     scoring_identity,
     writing_identity,
+    yes_no_question,
 )
 from trend_processor.processing.topic_review import LLMTopicReviewer, ReviewInput
 from trend_processor.processing.topic_writer import (
@@ -386,6 +387,21 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         self.assertTrue(_is_sandbase("https://api.sandbase.ai/v1"))
         for address in (None, "", "https://example.com/sandbase.ai", "https://notsandbase.ai/v1"):
             self.assertFalse(_is_sandbase(address))
+
+    def test_jev_answers_yes_or_no_with_its_own_type(self) -> None:
+        sent: list[dict] = []
+
+        def fake_post(url, headers, body, timeout):
+            sent.append(json.loads(body)["questions"])
+            return HttpResult(200, {}, json.dumps({"answers": {"post_1": {"noul": 0.9, "type": "noul"}, "post_2": {"noul": 0, "type": "noul"}}}))
+
+        questions = [yes_no_question(name, "It counts.") for name in ("post_1", "post_2", "post_3")]
+        answers = JevDecisionsClient(api_key="k", transport=fake_post).create(model="m", input="x", questions=[*questions, QUESTIONS[0]]).answers
+        self.assertEqual(sent[0]["post_1"], {"type": "noul", "instructions": "It counts."})
+        self.assertEqual(sent[0]["coherence"]["type"], "choice")
+        self.assertEqual([judgement_from(answer).of("YES") for answer in answers[:2]], [0.9, 0.0])
+        self.assertEqual([answer.choice for answer in answers[:2]], ["YES", "NO"])
+        self.assertEqual(answers[2].type, "refusal")
 
     def test_a_proxy_timeout_is_asked_again(self) -> None:
         replies = [HttpResult(524, {}, "timeout"), HttpResult(200, {}, json.dumps({"answers": {}}))]

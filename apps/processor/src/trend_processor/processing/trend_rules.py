@@ -167,7 +167,7 @@ def decide_open(topic_posts: Sequence[Post], run_posts: Sequence[Post], evaluate
     """Decide whether a topic without an open trend starts one.
 
     Args:
-        topic_posts: Posts of the topic in this run, loose posts included.
+        topic_posts: Posts of the topic in this run.
         run_posts: Every post of the run.
         evaluated_at: Evaluation time T.
         confirmed: Whether the LLM confirmed the topic as one story.

@@ -191,7 +191,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		bson.M{"_id": "series-a:doc-1", "namespace": "series-a", "document_id": "doc-1", "content_item_id": "item-1", "topic_id": "topic-series", "source": "news", "evaluated_at": t3, "published_at": t1})
 	observation := func(id, topic string, at time.Time, posts int, trend, status any) bson.M {
 		return bson.M{"_id": id, "topic_id": topic, "namespace": nil, "run_id": id, "observed_at": at, "posts_24h": posts, "previous_posts_24h": 4,
-			"channels_24h": 12, "sources_24h": bson.M{"news": posts}, "posts": 26, "loose_posts": 2, "down_sources": bson.M{"tiktok": "NO_CRAWL"},
+			"channels_24h": 12, "sources_24h": bson.M{"news": posts}, "posts": 26, "down_sources": bson.M{"tiktok": "NO_CRAWL"},
 			"trend_id": trend, "trend_status": status, "low_streak": 0, "opening": nil}
 	}
 	before := observation("o-1", "topic-a", t1, 20, nil, nil)

@@ -17,7 +17,11 @@ from trend_processor.processing.embedding import identity_of
 from trend_processor.processing.llm_cache import MATTER_KIND
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
-from trend_processor.processing.topic_inspector import Inspection, TopicView
+from trend_processor.processing.topic_inspector import (
+    ON_MATTER,
+    Inspection,
+    TopicView,
+)
 from trend_processor.processing.topic_review import (
     KeywordVerdict,
     ReviewInput,
@@ -128,9 +132,7 @@ class FakeModel:
         self.calls["matter"] += 1
         if self.fail_inspector:
             raise RuntimeError("provider down")
-        share = self.matter_share.get(topic.subject, 1.0)
-        answer = "MORE_THAN_HALF" if share > 0.5 else "THIRD_TO_HALF" if share >= 1 / 3 else "UNDER_THIRD"
-        return Inspection({value: 0.95 if value == answer else 0.025 for value in ("MORE_THAN_HALF", "THIRD_TO_HALF", "UNDER_THIRD")}, USAGE)
+        return Inspection({ON_MATTER: self.matter_share.get(topic.subject, 1.0)}, USAGE)
 
     def pair(self, first: TopicView, second: TopicView) -> Inspection:
         """`vang` and `vang-ban2` are one story told twice; other neighbours are different stories."""

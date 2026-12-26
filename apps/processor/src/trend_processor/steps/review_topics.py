@@ -29,7 +29,6 @@ from trend_processor.processing.review_rules import (
     MERGED,
     PAIR,
     RETURNED,
-    WATCH,
     Pair,
     find_pairs,
     judge_pair,
@@ -37,7 +36,6 @@ from trend_processor.processing.review_rules import (
 )
 from trend_processor.processing.topic_inspector import (
     PAIR_POSTS,
-    SAME,
     Inspection,
     LLMTopicInspector,
     TopicInspector,
@@ -50,8 +48,8 @@ from trend_processor.steps.matter_check import (
     CHECK_COUNTERS,
     add_usage,
     check_matters,
-    in_doubt,
     load_texts,
+    taken_down,
 )
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
@@ -75,7 +73,10 @@ logger = logging.getLogger("trend_processor.steps.review_topics")
 
 
 class ReviewTopicsStep:
-    """Check doubtful topics first, then doubtful pairs, so nothing is merged into a topic that is about to go."""
+    """Check topics first, then pairs, so nothing is merged into a topic that was just taken down.
+
+    Watched topics are compared too; leaving them out kept most duplicates of a story apart.
+    """
 
     def __init__(self, settings: Settings, inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector) -> None:
         """Wire dependencies.
@@ -117,14 +118,13 @@ class ReviewTopicsStep:
             cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
             topics = self._topics(db, evaluated_at, run_id, params)
             context.checkpoint()
-            doubtful: set[str] = set()
+            gone: set[str] = set()
             if params.review.check_matter == "on":
-                doubtful = in_doubt(check_matters(db, self._to_check(db, topics, evaluated_at, run_id, params), params, evaluated_at, llm,
-                                                  self._inspector, cache, context, counts, step="REVIEW_TOPICS"))
+                gone = taken_down(check_matters(db, self._to_check(db, topics, evaluated_at, run_id, params), params, evaluated_at, llm,
+                                                self._inspector, cache, context, counts, step="REVIEW_TOPICS"))
             context.checkpoint()
             if params.review.merge_duplicates == "on":
-                sound = [topic for topic in topics if topic["_id"] not in doubtful and (topic.get("check") or {}).get("outcome") != WATCH]
-                self._merge(db, sound, params, evaluated_at, llm, cache, context, counts)
+                self._merge(db, [topic for topic in topics if topic["_id"] not in gone], params, evaluated_at, llm, cache, context, counts)
         logger.info("topics reviewed", extra={"run_id": run_id, "step": "REVIEW_TOPICS", "counts": dict(counts)})
         return StepResult(dict(counts), {"model": self._inspector.identity.model})
 
@@ -206,7 +206,7 @@ class ReviewTopicsStep:
         for order, (pair, (result, hit)) in enumerate(answers, start=len(topics)):
             add_usage(counts, result.usage, hit)
             found = result.probabilities
-            outcome = judge_pair(found[SAME], rules.llm_min_probability) if found else FAILED
+            outcome = judge_pair(found, pair.shared, rules.llm_min_probability) if found else FAILED
             if outcome == MERGED and changed & {pair.keep, pair.drop}:
                 # One of them just changed; the next run compares what is left with fresh evidence.
                 continue

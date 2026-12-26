@@ -12,6 +12,7 @@ from trend_processor.config import LLMSettings
 # Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
 LLM_MAX_RETRIES = 6
 OK, REFUSED, INCOMPLETE = "OK", "REFUSED", "INCOMPLETE"
+YES, NO = "YES", "NO"
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,13 @@ class Judgement:
         """Return the probability of one choice; 0 when it is unknown."""
 
         return self.probabilities.get(value, 0.0)
+
+
+def yes_no_question(name: str, statement: str) -> dict:
+    """Shape a question that asks whether one statement is true; providers with a type of their own for it use that."""
+
+    return {"type": "choice", "name": name, "instructions": statement, "choices": [
+        {"value": YES, "description": "The statement is true."}, {"value": NO, "description": "The statement is not true."}]}
 
 
 def judgement_from(answer: object | None) -> Judgement:

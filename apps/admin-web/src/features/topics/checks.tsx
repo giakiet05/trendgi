@@ -11,6 +11,8 @@ import { useT } from '../../lib/i18n';
 const signalText: Record<string, string> = { CLUSTER_DROPPED: 'Its main cluster was dropped', SCHEDULED: 'Regular check', PENDING: 'The previous check was not sure', NEW_TOPIC: 'New topic', RETURNED: 'It came back after being taken down' };
 /** What each LLM answer means; codes come from the review step's two questions. */
 const answerText: Record<string, string> = {
+  ON_MATTER: 'posts on topic',
+  // Checks made before v0.9.24 asked one question about the whole sample.
   MORE_THAN_HALF: 'more than half on topic', THIRD_TO_HALF: 'a third to half on topic', UNDER_THIRD: 'under a third on topic',
   SAME: 'same story', PART: 'one is part of the other', DIFFERENT: 'different stories',
 };

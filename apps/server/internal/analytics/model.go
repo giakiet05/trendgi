@@ -159,9 +159,8 @@ type TopicObservation struct {
 	PreviousPosts24h int64            `json:"previous_posts_24h"`
 	Channels24h      int64            `json:"channels_24h"`
 	Sources24h       map[string]int64 `json:"sources_24h"`
-	// Posts counts every post of the topic in the analysis window; LoosePosts those attached one by one.
-	Posts      int64 `json:"posts"`
-	LoosePosts int64 `json:"loose_posts"`
+	// Posts counts every post of the topic in the analysis window.
+	Posts int64 `json:"posts"`
 	// DownSources names the sources that were down at this run, with NO_CRAWL or LOW_VOLUME.
 	DownSources map[string]string `json:"down_sources"`
 	// TrendID and TrendStatus describe the open trend; null while the topic had none.

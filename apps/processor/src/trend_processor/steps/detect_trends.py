@@ -22,7 +22,6 @@ from trend_processor.processing.manual import (
     edited_by_user,
     may_open,
 )
-from trend_processor.processing.matching import BY_POST
 from trend_processor.processing.review_rules import cleared
 from trend_processor.processing.trend_rules import (
     EMERGING,
@@ -117,7 +116,7 @@ class DetectTrendsStep:
                     "trend_status": None, "low_streak": None, "peak_posts": None, "peak_at": None}
                 observations.append(ReplaceOne({"_id": f"{run_id}:{topic_id}"}, {
                     "run_id": run_id, "topic_id": topic_id, "namespace": namespace, "observed_at": evaluated_at, **numbers,
-                    "posts": len(own), "loose_posts": sum(row["assigned_by"] == BY_POST for row in posts.rows.get(topic_id, [])),
+                    "posts": len(own),
                     "sources": dict(sorted(Counter(post.source for post in own).items())), "down_sources": down,
                     "trend_id": trend_id, **state, "end_reason": None,
                     "opening": None if decision is None else {"opens": opened, "reason": decision.reason, "threshold": decision.threshold,

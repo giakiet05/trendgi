@@ -16,7 +16,7 @@ export const configGroups: { id: ConfigField['group']; title: string; descriptio
   { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page.' },
   { id: 'embedding', title: 'Embedding', description: 'How a post becomes a vector. Topics made with another profile are not continued.' },
   { id: 'clustering', title: 'Clustering', description: 'How posts are grouped with UMAP and HDBSCAN. A larger minimum size keeps only big stories.' },
-  { id: 'matching', title: 'Topic matching', description: 'When a cluster is dropped, joins a known topic or starts a new one, and when a loose post joins a topic.' },
+  { id: 'matching', title: 'Topic matching', description: 'When a cluster is dropped, joins a known topic or starts a new one.' },
   { id: 'trend_open', title: 'Opening a trend', description: 'What a topic needs in its last 24 hours to open a trend.' },
   { id: 'review', title: 'Topic review', description: 'When a topic is taken down for losing its story, and when two topics are merged.' },
   { id: 'trend_close', title: 'Following and ending a trend', description: 'When an open trend counts as rising or falling, and when it ends.' },

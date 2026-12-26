@@ -28,7 +28,7 @@ function demoObservations(index: number, trendId: string | null, at: (hours: num
     const ended = status === 'ENDED' && run >= RUNS - 2;
     return { id: uuid(), at: at((RUNS - 1 - run) * 6 + index * .1), posts_24h: posts, previous_posts_24h: previous, channels_24h: Math.max(3, Math.round(posts * .6)),
       sources_24h: { threads: Math.round(posts * .45), tiktok: Math.round(posts * .3), youtube: run === 8 ? 0 : Math.round(posts * .1), news: Math.round(posts * .15) },
-      posts: 40 + index * 6 + run * 14, loose_posts: run % 3, down_sources: run === 8 ? { youtube: 'NO_CRAWL' as const } : {}, trend_id: open && !(ended && run === RUNS - 1) ? trendId : null,
+      posts: 40 + index * 6 + run * 14, down_sources: run === 8 ? { youtube: 'NO_CRAWL' as const } : {}, trend_id: open && !(ended && run === RUNS - 1) ? trendId : null,
       trend_status: !open || (ended && run === RUNS - 1) ? null : ended ? 'ENDED' as const : status === 'EMERGING' || run < 7 ? 'EMERGING' as const : posts < previous ? 'FALLING' as const : 'RISING' as const, low_streak: open ? (posts < 20 ? 1 : 0) : null,
       opening: open ? null : { opens: false, reason: status ? 'few_posts' as const : index === 4 ? 'few_sources' as const : 'few_posts' as const, threshold: 40, growth: null } };
   });

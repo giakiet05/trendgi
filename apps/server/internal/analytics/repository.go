@@ -211,7 +211,6 @@ type storedObservation struct {
 	Channels24h      int64             `bson:"channels_24h"`
 	Sources24h       map[string]int64  `bson:"sources_24h"`
 	Posts            int64             `bson:"posts"`
-	LoosePosts       int64             `bson:"loose_posts"`
 	DownSources      map[string]string `bson:"down_sources"`
 	TrendID          *string           `bson:"trend_id"`
 	TrendStatus      *string           `bson:"trend_status"`
@@ -434,7 +433,7 @@ func storyEvents(stored []storedStoryEvent) []StoryEvent {
 // topicObservation maps a stored observation to the API shape.
 func topicObservation(row storedObservation) TopicObservation {
 	return TopicObservation{ID: row.ID, At: format(row.ObservedAt), Posts24h: row.Posts24h, PreviousPosts24h: row.PreviousPosts24h,
-		Channels24h: row.Channels24h, Sources24h: orEmptyMap(row.Sources24h), Posts: row.Posts, LoosePosts: row.LoosePosts,
+		Channels24h: row.Channels24h, Sources24h: orEmptyMap(row.Sources24h), Posts: row.Posts,
 		DownSources: orEmptyMap(row.DownSources), TrendID: row.TrendID, TrendStatus: row.TrendStatus, LowStreak: row.LowStreak, Opening: row.Opening}
 }
 

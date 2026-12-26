@@ -107,7 +107,8 @@ class MatchingParameters(Closed):
     """Rules of MATCH_TOPICS: which clusters are kept and which existing topic they continue.
 
     With the LLM on, `llm_min_probability` decides every question. With the LLM off, or when a call fails, a cluster
-    continues a topic only when both share rules hold. Loose posts are counted for a topic but never define it.
+    continues a topic only when both share rules hold. A post outside every cluster
+    belongs to no topic.
     """
 
     # A cluster is foreign when fewer than this share of its sampled posts contain Vietnamese-specific letters.
@@ -118,8 +119,6 @@ class MatchingParameters(Closed):
     llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
     min_cluster_share: float = Field(default=0.70, gt=0, le=1)
     min_topic_share: float = Field(default=0.25, ge=0, le=1)
-    loose_min_similarity: float = Field(default=0.70, gt=0, le=1)
-    loose_min_margin: float = Field(default=0.05, ge=0, le=1)
     # Cluster outliers and dropped clusters once more and ask about those hot enough to open a trend; needs the LLM.
     regroup_leftovers: Literal["on", "off"] = "on"
     regroup_min_cluster_size: int = Field(default=40, ge=10, strict=True)

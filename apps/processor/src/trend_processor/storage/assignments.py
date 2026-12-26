@@ -7,13 +7,11 @@ run starts from the same assignments and gives the same result.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 
 from pymongo import DeleteOne, ReplaceOne, UpdateOne
 from pymongo.database import Database
 
-from trend_processor.processing.matching import BY_CLUSTER
 from trend_processor.steps.batching import chunked
 from trend_processor.storage.processing import (
     ASSIGNMENTS,
@@ -23,18 +21,8 @@ from trend_processor.storage.processing import (
     EligibleDocument,
 )
 
-
-@dataclass(frozen=True)
-class Placement:
-    """Topic of one document in one run.
-
-    Attributes:
-        topic_id: Topic.
-        assigned_by: `CLUSTER` for a member of the topic's cluster, `LOOSE` for a post attached for counting only.
-    """
-
-    topic_id: str
-    assigned_by: str
+# How a document got its topic. Rows from before v0.9.24 may also say `LOOSE`: posts outside every cluster were counted then.
+BY_CLUSTER = "CLUSTER"
 
 
 def assignment_id(namespace: str | None, document_id: str) -> str:
@@ -84,17 +72,16 @@ def topic_members(db: Database, last_run: Mapping[str, str], since: datetime) ->
     return members
 
 
-def write_assignments(db: Database, documents: Sequence[EligibleDocument], placed: Mapping[str, Placement], *, run_id: str,
+def write_assignments(db: Database, documents: Sequence[EligibleDocument], placed: Mapping[str, str], *, run_id: str,
                       evaluated_at: datetime, namespace: str | None) -> None:
     """Record the topic of every placed document, on the run's own rows and on the current assignments.
 
-    Documents the run did not place keep their earlier row. A loose post keeps the cluster membership it had, because
-    only cluster members take part in matching the next run.
+    Documents the run did not place keep their earlier row.
 
     Args:
         db: Processor database, already restored with `restore_assignments`.
         documents: Kept documents of the run.
-        placed: Placement per document ID.
+        placed: Topic ID per document ID.
         run_id: Run.
         evaluated_at: Evaluation time T.
         namespace: Topic namespace; None for live data.
@@ -107,18 +94,15 @@ def write_assignments(db: Database, documents: Sequence[EligibleDocument], place
         stored = {row["_id"]: row for row in db[ASSIGNMENTS].find({"_id": {"$in": ids}})}
         current, per_run = [], []
         for document, row_id in zip(chunk, ids, strict=True):
-            placement = placed[document.id]
+            topic_id = placed[document.id]
             previous = {key: value for key, value in stored.get(row_id, {}).items() if key not in ("_id", "before")} or None
-            in_cluster = placement.assigned_by == BY_CLUSTER
             current.append(ReplaceOne({"_id": row_id}, {
                 "namespace": namespace, "document_id": document.id, "content_item_id": document.content_item_id,
-                "source": document.source, "published_at": document.published_at, "topic_id": placement.topic_id,
-                "assigned_by": placement.assigned_by, "run_id": run_id, "evaluated_at": evaluated_at,
-                "cluster_topic_id": placement.topic_id if in_cluster else (previous or {}).get("cluster_topic_id"),
-                "cluster_run_id": run_id if in_cluster else (previous or {}).get("cluster_run_id"),
-                "before": previous}, upsert=True))
+                "source": document.source, "published_at": document.published_at, "topic_id": topic_id,
+                "assigned_by": BY_CLUSTER, "run_id": run_id, "evaluated_at": evaluated_at,
+                "cluster_topic_id": topic_id, "cluster_run_id": run_id, "before": previous}, upsert=True))
             per_run.append(UpdateOne({"_id": f"{run_id}:{document.id}"}, {"$set": {
-                "topic_id": placement.topic_id, "assigned_by": placement.assigned_by}}))
+                "topic_id": topic_id, "assigned_by": BY_CLUSTER}}))
         db[ASSIGNMENTS].bulk_write(current, ordered=False)
         db[RUN_DOCUMENTS].bulk_write(per_run, ordered=False)
 

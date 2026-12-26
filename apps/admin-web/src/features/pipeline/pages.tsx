@@ -36,7 +36,7 @@ const stepDescriptions: Record<PipelineStepName, string> = {
   EMBED_DOCUMENTS: 'Encode selected documents and search queries that have no vector yet',
   FILTER_OFF_QUERY: 'Drop keyword-search posts far from their query',
   CLUSTER_DOCUMENTS: 'Subtract the mean vector, reduce with UMAP and group with HDBSCAN',
-  MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one; place loose posts',
+  MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one',
   REVIEW_TOPICS: 'Take down topics whose posts are no longer about their story and merge topics that tell the same story',
   ANALYZE_TOPICS: 'LLM names a confirmed topic once, then keeps its summary, developments, sentiment and risk up to date',
   DETECT_TRENDS: 'Count the last 24 hours of every topic and open a trend where it is hot enough',

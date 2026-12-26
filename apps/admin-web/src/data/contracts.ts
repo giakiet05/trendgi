@@ -74,7 +74,7 @@ export type OutageReason = 'NO_CRAWL' | 'LOW_VOLUME';
 /** Figures of a topic in one run; `trend_id` and `trend_status` are the trend the run left open or just ended. */
 export interface TopicObservation {
   id: string; at: string; posts_24h: number; previous_posts_24h: number; channels_24h: number; sources_24h: Partial<Record<Source, number>>;
-  posts: number; loose_posts: number; down_sources: Partial<Record<Source, OutageReason>>;
+  posts: number; down_sources: Partial<Record<Source, OutageReason>>;
   trend_id: string | null; trend_status: TrendStatus | null; low_streak: number | null; opening: TrendOpening | null;
 }
 /** Member documents published on one local day (YYYY-MM-DD, UTC+7), per source. */

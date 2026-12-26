@@ -1,4 +1,4 @@
-"""Matching rules at their exact thresholds: proposals, verdicts, the rule without a model, and loose posts."""
+"""Matching rules at their exact thresholds: proposals, verdicts, and the rule without a model."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from trend_processor.processing.matching import (
     CandidateTopic,
     ClusterVerdict,
     Proposal,
-    assign_loose_posts,
     decide_after_failure,
     decide_with_llm,
     decide_without_llm,
@@ -155,49 +154,6 @@ class IdentityTests(unittest.TestCase):
         self.assertTrue(holds_two_topics(ids("a", 75) | ids("b", 25), topics, 0.25))
         self.assertFalse(holds_two_topics(ids("a", 76) | ids("b", 24), topics, 0.25))
         self.assertFalse(holds_two_topics(frozenset(), topics, 0.25))
-
-
-class LoosePostTests(unittest.TestCase):
-    """Cosine of at least 0.70 and 0.05 above the runner-up."""
-
-    MEAN = np.zeros(3, dtype=np.float32)
-
-    def assign(self, vector: np.ndarray, centroids: list[np.ndarray]) -> str | None:
-        """Assign one post."""
-
-        return assign_loose_posts(vector[None, :], [f"t{n}" for n in range(len(centroids))], np.stack(centroids), self.MEAN, RULES)[0]
-
-    def at(self, cosine: float) -> np.ndarray:
-        """Return a unit vector with the given cosine to the first axis."""
-
-        return np.array([cosine, (1 - cosine ** 2) ** 0.5, 0], dtype=np.float32)
-
-    def test_similarity_threshold(self) -> None:
-        """0.70 is enough, 0.69 is not; a single topic needs no runner-up."""
-
-        self.assertEqual(self.assign(self.at(0.70), [unit(1, 0, 0)]), "t0")
-        self.assertIsNone(self.assign(self.at(0.69), [unit(1, 0, 0)]))
-
-    def test_margin(self) -> None:
-        """A post about equally near two topics stays loose."""
-
-        post = unit(1, 0, 0)
-        self.assertEqual(self.assign(post, [self.at(0.90), self.at(0.85)]), "t0")
-        self.assertIsNone(self.assign(post, [self.at(0.90), self.at(0.86)]))
-
-    def test_the_shared_direction_is_removed(self) -> None:
-        """Vectors that look alike only because of the window's common direction do not attach."""
-
-        mean = np.array([10, 0, 0], dtype=np.float32)
-        post, topic = unit(10, 1, 0), unit(10, -1, 0)
-        self.assertGreater(float(post @ topic), 0.9)
-        self.assertIsNone(assign_loose_posts(post[None, :], ["t"], topic[None, :], mean / 10, RULES)[0])
-
-    def test_empty_inputs(self) -> None:
-        """No topics or no posts assign nothing."""
-
-        self.assertEqual(assign_loose_posts(np.ones((2, 3)), [], np.zeros((0, 3)), self.MEAN, RULES), [None, None])
-        self.assertEqual(assign_loose_posts(np.zeros((0, 3)), ["t"], np.ones((1, 3)), self.MEAN, RULES), [])
 
 
 if __name__ == "__main__":
