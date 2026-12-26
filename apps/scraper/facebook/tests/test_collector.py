@@ -19,7 +19,6 @@ from facebook_scraper.collector import (
 )
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
-    AuthRequiredError,
     RateLimitedError,
     TargetUnavailableError,
 )
@@ -317,21 +316,22 @@ class SeedCollectorTests(unittest.TestCase):
         self.assertEqual(events, [])
 
     def test_throttle_and_checkpoint_stop_the_target(self) -> None:
-        """Facebook's throttle page and a checkpoint redirect raise stop errors."""
+        """Facebook's throttle page fails the target; a checkpoint redirect stops the poll as a block."""
 
-        with self.assertRaises(RateLimitedError):
+        with self.assertRaises(TargetUnavailableError) as unserved:
             self.collect(FakePage(page_documents(), state=THROTTLED))
+        self.assertEqual(unserved.exception.code, "PAGE_NOT_SERVED")
         page = FakePage(page_documents())
         page.goto = lambda url, **_: (setattr(page, "url", "https://www.facebook.com/checkpoint/1"),
                                       type("R", (), {"status": 200})())[1]
-        with self.assertRaises(AuthRequiredError):
+        with self.assertRaises(RateLimitedError):
             self.collect(page)
 
     def test_partial_events_survive_a_mid_scroll_throttle(self) -> None:
         """Posts seen before throttling are attached to the error."""
 
         page = FakePage(page_documents(), scroll_states=[THROTTLED])
-        with self.assertRaises(RateLimitedError) as caught:
+        with self.assertRaises(TargetUnavailableError) as caught:
             self.collect(page)
         self.assertEqual(len(caught.exception.events), 1)
 
@@ -463,8 +463,9 @@ class KeywordCollectorTests(unittest.TestCase):
         """Throttling after the first readable permalink keeps that post and stops."""
 
         page = FakePage(self.documents(), states_by_url={self.POST: THROTTLED})
-        with self.assertRaises(RateLimitedError) as caught:
+        with self.assertRaises(TargetUnavailableError) as caught:
             self.collect(page)
+        self.assertEqual(caught.exception.code, "PAGE_NOT_SERVED")
         self.assertEqual([event["external_id"] for event in caught.exception.events], ["2606503123163269"])
 
     def test_all_permalinks_unreadable_is_a_failure(self) -> None:

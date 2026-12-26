@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,8 +62,11 @@ from facebook_scraper.parser import utc_now
 from facebook_scraper.refresh import RefreshLedger
 from facebook_scraper.timeouts import Deadline
 
-# This many login redirects in a row mean Facebook gates the IP, not that every one of those seeds is private.
-LOGIN_REDIRECT_LIMIT = 3
+# This many refusals of one kind in a row mean Facebook gates the IP, not that each of those targets is private
+# or broken.
+REFUSAL_LIMITS = {"LOGIN_REQUIRED": 3, "PAGE_NOT_SERVED": 2}
+# Seconds to wait after an unserved page before the next target shows whether the IP is blocked.
+UNSERVED_PAUSE_SECONDS = (45.0, 75.0)
 
 
 class EventPublisher(Protocol):
@@ -316,13 +320,29 @@ class FacebookScraperService:
             if seconds > 0:
                 controlled_sleep(deadline.timeout(seconds), lambda duration: page.wait_for_timeout(duration * 1000))
 
+        refusals: Counter[str] = Counter()
+
+        def blocked_by(code: str) -> bool:
+            """Count refusals in a row; tell whether this one shows that Facebook blocks the IP."""
+
+            if code not in REFUSAL_LIMITS:
+                refusals.clear()
+                return False
+            refusals[code] += 1
+            return refusals[code] >= REFUSAL_LIMITS[code]
+
+        def pause_before_page(page: Page, minimum: float, maximum: float) -> None:
+            """Wait the usual delay, or longer when the page before was not served."""
+
+            pause_between(page, *(UNSERVED_PAUSE_SECONDS if refusals["PAGE_NOT_SERVED"] else (minimum, maximum)))
+
         def reopen(page: Page) -> None:
             """Observe the counters of the ledger's due posts again; an unreadable post is skipped."""
 
             now = datetime.now(timezone.utc)
             for post in self._refresh.due(now, exclude=events):
                 try:
-                    pause_between(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
+                    pause_before_page(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
                     self._refresh.opened(post, now)
                     remember(refresh_post(page, post, settings, poll_deadline=deadline, sampler=self._sampler), deadline.expires_at)
                 except CrawlTimeoutError as error:
@@ -331,14 +351,16 @@ class FacebookScraperService:
                 except (TargetUnavailableError, ValueError) as error:
                     log_event(self._logger, logging.WARNING, "refresh_failed", source=Source.FACEBOOK, poll_id=poll_id,
                               target_id=post.seed, error_code=getattr(error, "code", "INVALID_POST_DATA"))
+                    if blocked_by(getattr(error, "code", "INVALID_POST_DATA")):
+                        raise RateLimitedError("Facebook refuses every page", code="FACEBOOK_THROTTLED") from error
                 else:
+                    refusals.clear()
                     log_event(self._logger, logging.INFO, "refresh_completed", source=Source.FACEBOOK, poll_id=poll_id, target_id=post.seed, item_count=1)
 
         def collect(page: Page) -> None:
             """Collect every selected target on the runtime-owned page."""
 
             nonlocal completed
-            login_redirects = 0
             if settings.auth_mode == "session" and not has_session(page):
                 # Session mode never falls back to logged-out collection and never signs in again by itself.
                 raise AuthRequiredError("The Facebook profile holds no signed-in session; run --login", code="SESSION_MISSING")
@@ -357,9 +379,9 @@ class FacebookScraperService:
                             log_event(self._logger, logging.INFO, "batch_cooldown", source=Source.FACEBOOK, poll_id=poll_id)
                             controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
                     elif name in keywords or names[index - 1] in keywords:
-                        pause_between(page, settings.keyword_delay_min_seconds, settings.keyword_delay_max_seconds)
+                        pause_before_page(page, settings.keyword_delay_min_seconds, settings.keyword_delay_max_seconds)
                     else:
-                        pause_between(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
+                        pause_before_page(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
                     deadline.remaining()
                 try:
                     with failure_scope("facebook", "collection", poll_id=poll_id, target_id=name):
@@ -371,10 +393,9 @@ class FacebookScraperService:
                 except (TargetUnavailableError, CrawlTimeoutError) as error:
                     for event in error.events:
                         remember(event)
-                    login_redirects = login_redirects + 1 if error.code == "LOGIN_REQUIRED" else 0
-                    if login_redirects >= LOGIN_REDIRECT_LIMIT:
+                    if blocked_by(error.code):
                         outcomes.fail(name, "FACEBOOK_THROTTLED", error.events)
-                        raise RateLimitedError("Facebook redirects every target to login", code="FACEBOOK_THROTTLED") from error
+                        raise RateLimitedError("Facebook refuses every target", code="FACEBOOK_THROTTLED") from error
                     if error.code == "POLL_TIMEOUT":
                         outcomes.fail(name, error.code, error.events)
                         raise
@@ -390,7 +411,9 @@ class FacebookScraperService:
                     self._searches.blocked()
                     fail_target(name, error.code, error.events)
                     continue
-                login_redirects = 0
+                if found or name not in keywords:
+                    # A search without results opened no Facebook page, so it proves nothing.
+                    refusals.clear()
                 if name in keywords:
                     self._searches.succeeded()
                 completed += 1

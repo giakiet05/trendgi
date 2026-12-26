@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -147,5 +148,47 @@ func TestLateSeedsGoByTheirOwnPace(t *testing.T) {
 	starved := model.CrawlState{IntervalHours: 48, NextDueAt: queueNow.Add(-40 * time.Hour)}
 	if late := lateness(busy, queueNow); late <= lateness(quiet, queueNow) || late >= lateness(starved, queueNow) {
 		t.Fatalf("lateness = %.2f, %.2f, %.2f", late, lateness(quiet, queueNow), lateness(starved, queueNow))
+	}
+}
+
+// TestFacebookBlocksSlowDownWithoutStopping rests longer after each block, stretches the gap between batches
+// and returns to the normal pace after clean batches, without waiting for an admin.
+func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
+	state := model.SourceQueueState{Source: model.SourceFacebook}
+	settle := func(id int, status model.RunStatus, code string) {
+		run := model.ScraperRun{ID: strconv.Itoa(id), Source: model.SourceFacebook, Status: status, StartedAt: &queueNow}
+		if code != "" {
+			run.TargetResults = []model.TargetResult{{Kind: model.TargetKindSeed, State: model.TargetFailed, ErrorCode: &code}}
+		}
+		state = settleSource(state, run, time.Time{}, queueNow)
+	}
+	gap := func() time.Duration {
+		paid := state
+		paid.NextBatchAt = nil
+		return payForTargets(paid, 25, queueNow).NextBatchAt.Sub(queueNow)
+	}
+	if gap() != time.Hour {
+		t.Fatalf("normal gap = %v", gap())
+	}
+	for index, want := range []struct{ pause, gap time.Duration }{
+		{45 * time.Minute, 2 * time.Hour}, {90 * time.Minute, 4 * time.Hour}, {3 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour},
+	} {
+		settle(index, model.RunFailed, "FACEBOOK_THROTTLED")
+		if state.StoppedAt != nil || state.PausedUntil.Sub(queueNow) != want.pause || gap() != want.gap {
+			t.Fatalf("block %d: state = %+v, gap = %v", index+1, state, gap())
+		}
+	}
+	settle(10, model.RunCompleted, "PAGE_NOT_SERVED")
+	if state.PausedUntil != nil || gap() >= 4*time.Hour || gap() <= 3*time.Hour {
+		t.Fatalf("after one clean batch: state = %+v, gap = %v", state, gap())
+	}
+	for id := range 20 {
+		settle(20+id, model.RunCompleted, "")
+	}
+	if gap() != time.Hour {
+		t.Fatalf("after recovery: gap = %v", gap())
+	}
+	if full := payForTargets(model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
+		t.Fatalf("a large manual run blocks the queue for %v", full.NextBatchAt.Sub(queueNow))
 	}
 }

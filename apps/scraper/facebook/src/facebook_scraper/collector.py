@@ -560,6 +560,9 @@ def collect_keyword(
                 try:
                     story = _open_permalink(page, permalink, settings, budget, sampler)
                 except TargetUnavailableError as error:
+                    if error.code == "PAGE_NOT_SERVED":
+                        # Possibly a block: open nothing more here and let the service check with another target.
+                        raise
                     failures += 1
                     log_event(logger, logging.WARNING, "permalink_failed", source=Source.FACEBOOK, poll_id=poll_id, target_id=target,
                               error_code=error.code)

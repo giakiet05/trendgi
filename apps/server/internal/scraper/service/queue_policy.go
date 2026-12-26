@@ -50,6 +50,10 @@ const (
 	// included, because Facebook sees one IP and shares its browser lane with Threads. Lower it when Facebook
 	// starts to block; batches are then spaced further apart and quiet seeds wait longest.
 	facebookTargetsPerDay = 600
+	// facebookMaxPaceFactor limits how far repeated blocks stretch the gap between batches, and
+	// facebookPaceRecovery is the share of the factor each clean batch keeps.
+	facebookMaxPaceFactor = 4.0
+	facebookPaceRecovery  = 0.9
 	// Logged out, a Facebook visit shows only the 6 to 9 newest posts. A seed is visited again after
 	// facebookVisibleShare of the time in which its visible posts are replaced, within the two bounds.
 	facebookVisibleShare = 0.6
@@ -59,7 +63,8 @@ const (
 	queueErrorPause   = 5 * time.Minute
 	queueBlockedPause = 45 * time.Minute
 	queueMaxPause     = 6 * time.Hour
-	// queueMaxBlockedRuns is how many blocked runs in a row stop a source until an admin looks at it.
+	// queueMaxBlockedRuns is how many blocked runs in a row stop a source until an admin looks at it. Facebook
+	// is exempt: it is crawled without an account, so waiting longer each time is enough.
 	queueMaxBlockedRuns = 3
 
 	// Average pause between TikTok targets in seconds. The range is narrow because TikTok asks for a challenge
@@ -199,7 +204,7 @@ func dailyTargetCap(source model.Source) int {
 
 // payForTargets moves the earliest next batch of a capped source behind the share of the day that count
 // targets use up, at most one day. Spreading the cap this way also keeps a long backlog from hitting the
-// platform at once.
+// platform at once. After a block the share is stretched by the pace factor.
 //
 // Parameters:
 //   - state: queue state of the source.
@@ -210,7 +215,8 @@ func payForTargets(state model.SourceQueueState, count int, from time.Time) mode
 	if limit == 0 {
 		return state
 	}
-	next := from.Add(time.Duration(min(count, limit)) * 24 * time.Hour / time.Duration(limit))
+	gap := time.Duration(min(count, limit)) * 24 * time.Hour / time.Duration(limit)
+	next := from.Add(min(time.Duration(float64(gap)*max(state.PaceFactor, 1)), 24*time.Hour))
 	if state.NextBatchAt == nil || next.After(*state.NextBatchAt) {
 		state.NextBatchAt = &next
 	}
@@ -504,7 +510,8 @@ func isSearchBlockCode(code string) bool {
 }
 
 // onlySearchBlocked reports whether the platform refused the keywords of a run but none of its seeds, so
-// seeds may continue. Codes that need the account owner always concern the whole source.
+// seeds may continue. Codes that need the account owner always concern the whole source. So does a refusal by
+// Facebook itself, because its keywords are searched on DuckDuckGo and then open Facebook posts.
 func onlySearchBlocked(run model.ScraperRun) bool {
 	blocked := false
 	for _, result := range run.TargetResults {
@@ -513,6 +520,8 @@ func onlySearchBlocked(run model.ScraperRun) bool {
 		}
 		switch {
 		case needsOperator(run.Source, *result.ErrorCode):
+			return false
+		case run.Source == model.SourceFacebook && isBlockCode(*result.ErrorCode):
 			return false
 		case result.Kind == model.TargetKindKeyword:
 			blocked = blocked || isSearchBlockCode(*result.ErrorCode)
@@ -581,8 +590,16 @@ func settleSource(state model.SourceQueueState, run model.ScraperRun, resetAt, n
 		state.PausedUntil = &until
 		if index := slices.IndexFunc(codes, func(code string) bool { return needsOperator(run.Source, code) }); index >= 0 {
 			state.StoppedAt, state.StopReason = &now, codes[index]
-		} else if state.BlockedRuns >= queueMaxBlockedRuns {
+		} else if state.BlockedRuns >= queueMaxBlockedRuns && run.Source != model.SourceFacebook {
 			state.StoppedAt, state.StopReason = &now, "BLOCKED_REPEATEDLY"
+		}
+	}
+	if run.Source == model.SourceFacebook {
+		switch factor := max(state.PaceFactor, 1); {
+		case blocked:
+			state.PaceFactor = min(factor*2, facebookMaxPaceFactor)
+		case run.Status == model.RunCompleted:
+			state.PaceFactor = max(factor*facebookPaceRecovery, 1)
 		}
 	}
 	if run.Source == model.SourceTikTok && run.StartedAt != nil {

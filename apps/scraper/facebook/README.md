@@ -12,7 +12,7 @@ Collects public Facebook posts either **logged out** (default, [ADR-0025](../../
 - **Images:** photos and albums become `attachment` media (largest rendition), video posters and link previews `thumbnail` media; text-only posts have `media=[]` (COMPLETE); an album declaring more photos than rendered is PARTIAL. With `MEDIA_ARCHIVE_ENABLED=true` the shared archiver stores them for OCR.
 - **Parsing:** one parser maps `Story` nodes (`post_id`, `creation_time`, message, attachment title, `actors`, group, reaction/comment/share/view counts from the post's own summary) to `RawPostEvent`. Unobserved values stay null.
 - **Personal data:** authors with a `delegate_page` (Pages) and seed Pages (not seed Groups) keep their name, vanity and ID. Personal accounts keep only a salted one-way pseudonym (`anon:<hash>`) so the processor can still count distinct authors; no name is stored. Group name and ID are kept.
-- **Stops:** Facebook's throttle page or HTTP 429 (both `FACEBOOK_THROTTLED`, the code the server backs off on) and a checkpoint (`AUTH_REQUIRED`) stop the poll without retry. After a throttled poll the delays between targets double (up to 8 times) and ease by a fifth with every clean poll.
+- **Stops:** HTTP 429, a checkpoint or repeated refusals (all `FACEBOOK_THROTTLED`, the code the server backs off on) stop the poll without retry. One unserved page is not enough: it fails its target with `PAGE_NOT_SERVED`, the poll waits about a minute, and only a second one in a row counts as a block. No page of Facebook in between means no proof either way, so a search without results does not reset the count. The scraper never tries to get around a block; it waits. In session mode a checkpoint stays `AUTH_REQUIRED`. After a throttled poll the delays between targets double (up to 8 times) and ease by a fifth with every clean poll.
 - **Refused searches:** a DuckDuckGo challenge or HTTP 202/403/429 fails the keyword with `SEARCH_BLOCKED`, and the remaining keywords fail with the same code without a request. Searches pause for 1 hour, then 2, 4 and at most 6 while refusals continue. Seeds go on.
 - **Failures of one target:** a Page with no readable post (`NO_POSTS_OBSERVED`, also private Groups and personal profiles) or a keyword whose permalinks never yield a post (`DETAILS_UNAVAILABLE`) fail alone. See below for targets that need sign-in.
 
@@ -22,7 +22,8 @@ Collects public Facebook posts either **logged out** (default, [ADR-0025](../../
 |---|---|---|
 | `NOT_PUBLIC` | Facebook answers "content unavailable": the target needs sign-in, was removed, is mistyped, or is withheld in Vietnam | Switch the seed off after three failures in a row |
 | `LOGIN_REQUIRED` | Facebook redirects this target to its login page | Same |
-| `FACEBOOK_THROTTLED` | Three targets in a row were redirected to login: the IP is gated, not the seeds | Do not switch seeds off; the server pauses the source |
+| `PAGE_NOT_SERVED` | Facebook showed "This page isn't available right now" for this target only | Nothing; the target is crawled again later |
+| `FACEBOOK_THROTTLED` | HTTP 429, a checkpoint, two unserved pages in a row or three login redirects in a row: the IP is gated, not the seeds | Nothing; the server rests the source for 45 minutes, then up to 6 hours, crawls fewer targets a day and resumes by itself |
 
 Facebook serves the same page for a Page that needs sign-in and for one that does not exist (compared on 2026-12-26: same text, same JSON keys, same error route), so the scraper cannot tell them apart. A seed that worked in session mode and now reports `NOT_PUBLIC` most likely needs sign-in. In session mode the codes stay `CONTENT_UNAVAILABLE` and `AUTH_REQUIRED`.
 

@@ -35,5 +35,6 @@ Mỗi 6 giờ, một run cào toàn bộ target của một nguồn. Seed ít b�
   - **Lượt chạy tay trên 25 target** được rải giờ hẹn từ 0,5 đến 1,5 lần nhịp.
   - **Facebook theo số bài nhìn thấy.** Không đăng nhập, một lượt chỉ thấy 6–9 bài, nên seed còn đăng bài được cào lại sau 60% thời gian các bài đó bị thay hết, từ 2 đến 48 giờ.
   - **Facebook tối đa 600 target mỗi ngày**, tính cả lượt chạy tay (`facebookTargetsPerDay`), vì cả hệ thống dùng một IP. Mỗi lô phải chờ đủ phần thời gian của nó trong ngày rồi lô sau mới chạy; mốc chờ lưu ở `next_batch_at`. Bật thêm seed thì phải xem lại con số này.
+  - **Facebook bị chặn thì chậm lại, không tắt hẳn.** Nghỉ 45 phút, tăng gấp đôi tới tối đa 6 giờ rồi tự chạy lại. Khoảng cách giữa các lô cũng gấp đôi (tối đa 4 lần, tức còn khoảng 150 target mỗi ngày), mỗi lô sạch giảm 10%. Không áp dụng luật ba lô bị chặn thì dừng chờ admin, vì không có tài khoản nào để mất. Facebook từ chối ở một từ khóa cũng tính cho cả nguồn, vì từ khóa tìm qua DuckDuckGo.
   - **Seed xếp theo số lần nhịp đã trễ** thay vì số giờ trễ, để khi thiếu lượt thì seed thưa nhường seed dày.
 - Hạn chế: chỉ một server được chạy hàng đợi. Unique index một run mỗi nguồn vẫn chặn được cào trùng, nhưng hai server có thể mở hai trình duyệt trong cùng làn.

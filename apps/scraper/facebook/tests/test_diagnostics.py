@@ -10,6 +10,7 @@ from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
     AuthRequiredError,
     BrowserError,
+    RateLimitedError,
     TargetUnavailableError,
 )
 from facebook_scraper.timeouts import Deadline
@@ -32,18 +33,20 @@ class FacebookDiagnosticTests(unittest.TestCase):
                 self.assertEqual(logs.records[0].failure_diagnostic['category'], category)
 
     def test_logged_out_targets_that_need_sign_in_fail_alone(self) -> None:
-        """Logged out, a login redirect or an unavailable page fails one target; a checkpoint still stops."""
+        """Logged out, a login redirect or an unavailable page fails one target; a checkpoint blocks the IP."""
 
         unavailable = 'Bạn hiện không xem được nội dung này'
         withheld = 'Tài khoản không hiển thị tại Việt Nam'
-        for path, text, code in [('/login/?next=x', '', 'LOGIN_REQUIRED'), ('/page', unavailable, 'NOT_PUBLIC'), ('/page', withheld, 'NOT_PUBLIC')]:
+        for path, text, code in [('/login/?next=x', '', 'LOGIN_REQUIRED'), ('/page', unavailable, 'NOT_PUBLIC'), ('/page', withheld, 'NOT_PUBLIC'),
+                                 ('/page', 'Trang này hiện không hiển thị', 'PAGE_NOT_SERVED')]:
             with self.subTest(code=code), patch('facebook_scraper.browser.snapshot', return_value=PageSnapshot('https://www.facebook.com'+path, text, ())):
                 with self.assertLogs('scraper.facebook', 'WARNING'), self.assertRaises(TargetUnavailableError) as caught:
                     check_access(MagicMock(), ScraperSettings())
                 self.assertEqual(caught.exception.code, code)
         with patch('facebook_scraper.browser.snapshot', return_value=PageSnapshot('https://www.facebook.com/checkpoint/', '', ())):
-            with self.assertLogs('scraper.facebook', 'WARNING'), self.assertRaises(AuthRequiredError):
+            with self.assertLogs('scraper.facebook', 'WARNING'), self.assertRaises(RateLimitedError) as blocked:
                 check_access(MagicMock(), ScraperSettings())
+            self.assertEqual(blocked.exception.code, 'FACEBOOK_THROTTLED')
 
     def test_navigation_timeout_keeps_original_type_and_public_error_code(self) -> None:
         """Log a raw Patchright timeout without its signed URL or page data."""

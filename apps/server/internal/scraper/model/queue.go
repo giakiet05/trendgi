@@ -70,6 +70,9 @@ type SourceQueueState struct {
 	LastRunAt  *time.Time `bson:"last_run_at,omitempty"`
 	// NextBatchAt keeps a source with a daily target cap idle until its latest batch is paid for.
 	NextBatchAt *time.Time `bson:"next_batch_at,omitempty"`
+	// PaceFactor stretches the gap between batches of a source with a daily target cap after a block; zero
+	// means the normal gap.
+	PaceFactor float64 `bson:"pace_factor,omitempty"`
 	// TargetDelaySeconds is the adaptive delay between targets; zero means not adapted yet.
 	TargetDelaySeconds float64 `bson:"target_delay_seconds"`
 	LastRunID          string  `bson:"last_run_id,omitempty"`
