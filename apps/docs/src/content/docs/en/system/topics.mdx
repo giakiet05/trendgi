@@ -40,8 +40,8 @@ A **confirmed** topic is one the LLM judged to be one story. A topic made while 
 
 | Question | When it is asked | Result |
 |---|---|---|
-| Are the current posts still about the founding story? | In every run, when the topic has at least 10 posts | More than half: the topic **passes** and may open a trend. Between a third and a half: it stops taking loose posts and opens no new trend for now. Under a third: it is taken down, at once if it never passed, after two such runs in a row if it did |
-| Are two topics the same story? | The two are very similar, or shared many posts | The same story: merged into the earlier topic |
+| Are the current posts still about the founding story? Each of 30 sampled posts is asked about on its own | In every run, when the topic has at least 10 posts | More than half: the topic **passes** and may open a trend. Between a third and a half: it opens no new trend for now. Under a third: it is taken down, at once if it never passed, after two such runs in a row if it did |
+| Are two topics the same story? | The two are very similar, or shared many posts | The same story: merged into the earlier topic. One is a part of the other: merged only when they share at least half of the posts |
 
 A topic that was taken down is remembered for 7 days. When a similar group of posts about the same story appears, the old topic is checked again instead of making a new one: it is restored with its name and ID if it passes, and stays down if not.
 

@@ -52,24 +52,24 @@ Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
 | 6 | Còn lại | Tạo topic mới |
 
 - **Dịp có tên**: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có. "Halloween 2026" được, "tin bóng đá" không.
-- **Bài lẻ**: giống topic từ 0,70 ⚙ và hơn topic đứng nhì 0,05 ⚙ thì được đếm cho topic. Chỉ để đếm, không ảnh hưởng nội dung hay việc nối.
-- **Gom lại phần bị bỏ** ⚙: gom thêm một lần bài lẻ và cụm không phải một chuyện, cụm từ 40 bài ⚙. Chỉ hỏi LLM về cụm đủ nóng để mở trend hoặc giữ 25% ⚙ số bài của topic cũ.
+- **Bài ngoài mọi cụm** không thuộc topic nào và không được đếm.
+- **Gom lại phần bị bỏ** ⚙: gom thêm một lần các bài ngoài cụm và cụm không phải một chuyện, cụm từ 40 bài ⚙. Chỉ hỏi LLM về cụm đủ nóng để mở trend hoặc giữ 25% ⚙ số bài của topic cũ.
 - **LLM lỗi**: chỉ nối khi 70% ⚙ bài của cụm từng thuộc topic và cụm giữ 25% ⚙ bài của topic. Không đạt thì để run sau.
 
 ## 4. Soát topic: `REVIEW_TOPICS`
 
-**Mọi topic, mọi run**, kể cả topic vừa tạo. Hỏi: bao nhiêu trong 30 bài mẫu đúng chuyện gốc?
+**Mọi topic, mọi run**, kể cả topic vừa tạo. LLM xét từng bài trong 30 bài mẫu: có đúng chuyện gốc không? Code đếm.
 
 | Trả lời | Topic chưa từng đạt | Topic đã từng đạt |
 |---|---|---|
 | Hơn một nửa | Đạt | Đạt |
-| Một phần ba tới một nửa, hoặc không chắc | Theo dõi | Theo dõi |
+| Một phần ba tới một nửa | Theo dõi | Theo dõi |
 | Dưới một phần ba | Gỡ ngay | Gỡ nếu hai run liền |
 
 - **Đạt** mới được mở trend.
-- **Theo dõi** thì ngừng nhận bài lẻ và chưa mở trend mới. Trend đang mở vẫn chạy.
+- **Theo dõi** thì chưa mở trend mới. Trend đang mở vẫn chạy.
 - **Bị gỡ** thì đóng trend. Trong 7 ngày, cụm cùng chuyện mà đạt thì topic quay lại với ID và tên cũ.
-- **Gộp**: hai topic giống nhau từ 0,85 ⚙ hoặc chung từ 30% ⚙ số bài thì hỏi LLM; chắc là cùng một chuyện thì gộp vào topic ra đời trước.
+- **Gộp**: hai topic giống nhau từ 0,85 ⚙ hoặc chung từ 30% ⚙ số bài thì hỏi LLM. Cùng một chuyện thì gộp vào topic ra đời trước. Một cái là phần của cái kia thì chỉ gộp khi chung từ nửa số bài; ít hơn thì để riêng, run sau hỏi lại.
 - **Không đụng** topic người dùng đã sửa tay, và topic dưới 10 bài trong run.
 
 ## 5. Viết nội dung: `ANALYZE_TOPICS`

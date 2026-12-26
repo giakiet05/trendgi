@@ -29,7 +29,7 @@ All these numbers can be changed in the [processing configuration](/en/reference
 
 ## What about posts outside every cluster?
 
-Outliers are not thrown away. In [topic matching](/en/concepts/topic-matching/), a loose post that is very close to an existing topic is still counted for it.
+In [topic matching](/en/concepts/topic-matching/), outliers are clustered once more with a smaller minimum size to find small stories. A post that still joins no cluster counts for no topic in that run.
 
 ## Is every cluster good?
 

@@ -34,9 +34,9 @@ The system counts shared posts. A cluster joins a topic when **at least 70% of t
 
 If one LLM call fails during a run, that cluster only joins a topic when both rules hold; otherwise it waits for the next run.
 
-## Loose posts
+## Posts outside every cluster
 
-A post outside every cluster still counts for a topic when its similarity to that topic is at least **0.70** and at least **0.05** above the second-best topic.
+A post outside every cluster counts for no topic. Every number of a topic or trend only covers posts in its clusters.
 
 ## Every decision is recorded
 

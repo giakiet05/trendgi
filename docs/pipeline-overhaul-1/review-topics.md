@@ -21,16 +21,16 @@ Phần A chạy trước để không gộp nhầm vào một topic đang sai.
 
 **Khi nào hỏi:** mọi topic, mọi run. Topic đang có thì hỏi ở bước này. Topic vừa tạo thì hỏi ngay sau khi bước 10 viết xong danh tính gốc, vì trước đó chưa có gì để so. Topic dưới 10 bài trong run thì bỏ qua.
 
-**Câu hỏi:** trong 30 bài mẫu, bao nhiêu bài nói đúng chuyện gốc?
+**Câu hỏi:** hỏi riêng từng bài trong 30 bài mẫu, bài này có nói đúng chuyện gốc không. Code đếm số bài đúng. Trước v0.9.24 LLM phải tự đếm cả 30 bài và hay đếm sai ([REPORT](../../experiments/topic-questions/REPORT.md)).
 
-| Trả lời, chắc từ 70% | Topic chưa từng đạt | Topic đã từng đạt |
+| Số bài đúng chuyện | Topic chưa từng đạt | Topic đã từng đạt |
 |---|---|---|
 | Hơn một nửa | Đạt | Đạt |
-| Từ một phần ba tới một nửa, hoặc không chắc | Theo dõi | Theo dõi |
+| Từ một phần ba tới một nửa | Theo dõi | Theo dõi |
 | Dưới một phần ba | **Gỡ ngay** | Lần đầu thì theo dõi, **run liền sau vẫn vậy thì gỡ** |
 
-- **Đạt** thì topic được [mở trend](detect-trends.md) và nhận bài lẻ.
-- **Theo dõi** thì tạm ngừng nhận bài lẻ và chưa mở được trend mới. Trend đang mở vẫn chạy tiếp.
+- **Đạt** thì topic được [mở trend](detect-trends.md).
+- **Theo dõi** thì chưa mở được trend mới. Trend đang mở vẫn chạy tiếp.
 - **Gỡ** thì đóng trend, topic rời mọi danh sách.
 - Lần hỏi bị lỗi thì không tính là đạt hay trượt.
 
@@ -50,9 +50,16 @@ Không có phần này thì "Binance bị hack" bị gỡ rồi tạo lại ba l
 
 ### Phần B: gộp topic trùng
 
-**Tìm cặp:** hai vector trung bình giống nhau từ 0,85 sau khi trừ tâm, **hoặc** từng chung ít nhất 30% số bài của topic nhỏ hơn. Cần cả hai cách, vì hai nửa của cùng một concert chỉ giống nhau 0,63 nhưng đã đổi qua lại một phần ba số bài. Bỏ qua cặp LLM đã nói là khác chuyện.
+**Tìm cặp:** hai vector trung bình giống nhau từ 0,85 sau khi trừ tâm, **hoặc** từng chung ít nhất 30% số bài của topic nhỏ hơn. Cần cả hai cách, vì hai nửa của cùng một concert chỉ giống nhau 0,63 nhưng đã đổi qua lại một phần ba số bài. Topic đang "theo dõi" cũng được so. Bỏ qua cặp LLM đã nói là khác chuyện.
 
-**Câu hỏi:** hai topic là cùng một chuyện, một cái là phần của cái kia, hay khác chuyện? Chỉ gộp khi chắc từ 70% là **cùng một chuyện**. "Một phần của nhau" không gộp: đề xuất môn thi mới là chuyện riêng, không phải cả kỳ Đại hội.
+**Câu hỏi:** hai topic là cùng một chuyện, một cái là phần của cái kia, hay khác chuyện? Cần chắc từ 70%.
+
+| Trả lời | Chung từ nửa số bài của topic nhỏ hơn | Chung ít hơn |
+|---|---|---|
+| Cùng một chuyện | Gộp | Gộp |
+| Một phần của nhau | Gộp | Để riêng, run sau hỏi lại |
+| Khác chuyện | Để riêng, không hỏi lại | Để riêng, không hỏi lại |
+| Không chắc | Để riêng, run sau hỏi lại | Để riêng, run sau hỏi lại |
 
 **Gộp vào topic ra đời trước.** Mỗi topic tối đa một lần gộp trong một run.
 

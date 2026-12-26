@@ -28,7 +28,7 @@ Trend đã kết thúc không mở lại. Topic nóng lại thì mở trend mớ
 
 ### Biểu đồ
 
-Vẽ theo topic, liên tục theo thời gian như biểu đồ chứng khoán. Mỗi trend là một đoạn được đánh dấu trên cùng đường đó, bên dưới liệt kê từng đợt. Để đường không rơi về 0 khi topic hết cụm, bước 9 gắn thêm bài lẻ ([chi tiết](topic-matching.md#gắn-bài-lẻ)).
+Vẽ theo topic, liên tục theo thời gian như biểu đồ chứng khoán. Mỗi trend là một đoạn được đánh dấu trên cùng đường đó, bên dưới liệt kê từng đợt. Từ v0.9.24 bài ngoài cụm không được đếm, nên đường có thể rơi về 0 ở run mà topic mất cụm ([chi tiết](topic-matching.md#bài-ngoài-mọi-cụm)).
 
 ### Bỏ gì
 
