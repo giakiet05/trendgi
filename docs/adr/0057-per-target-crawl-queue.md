@@ -27,4 +27,10 @@ Mỗi 6 giờ, một run cào toàn bộ target của một nguồn. Seed ít b�
 - Tốt: seed đăng nhiều được cào dày hơn, scraper chết chỉ mất một lô, thêm seed không cần đổi lịch.
 - Đánh đổi: nhiều run nhỏ hơn trên trang admin; giờ neo và chu kỳ trong lịch bị bỏ qua với nguồn dùng hàng đợi, chỉ còn công tắc bật/tắt có tác dụng.
 - Bổ sung 25/12/2026: giữ cả hai cách chạy. Admin chọn cho từng nguồn bằng `schedule.mode`; `SCRAPER_QUEUE_SOURCES` chỉ còn là giá trị mặc định. Mỗi nguồn dùng một cách tại một thời điểm, và hai cách dùng chung làn trình duyệt.
+- Bổ sung 26/12/2026 (`experiments/queue-budget/REPORT.md`):
+  - **Từ khóa nghỉ riêng.** Nền tảng chỉ chặn tìm kiếm thì từ khóa của nguồn đó nghỉ, seed vẫn chạy. Mã lỗi cần chủ tài khoản xử lý vẫn dừng cả nguồn.
+  - **YouTube tối đa 90 lượt `search.list` mỗi ngày**, ngày bắt đầu lúc nửa đêm giờ Los Angeles. Đếm từ các run đã lưu, không dùng bộ đếm riêng, nên tính cả lượt chạy tay và không lệch khi server khởi động lại. Mỗi từ khóa một trang, không thử lại khi bị 429, vì vậy một từ khóa đúng bằng một lượt. Không xoay API key giữa nhiều project: chính sách YouTube cấm.
+  - **Nhịp từ khóa YouTube** là nhịp thưa nhất (6 giờ đến 3 ngày) mà dự kiến không quá 15 video mới. Từ khóa mới hoặc nóng thì tối đa 1 ngày.
+  - **Seed im lặng** 3 ngày thì 2 ngày một lần, 7 ngày thì 3 ngày một lần. Bỏ luật ép seed mới cào mỗi ngày trong tuần đầu.
+  - **Lượt chạy tay trên 25 target** được rải giờ hẹn từ 0,5 đến 1,5 lần nhịp.
 - Hạn chế: chỉ một server được chạy hàng đợi. Unique index một run mỗi nguồn vẫn chặn được cào trùng, nhưng hai server có thể mở hai trình duyệt trong cùng làn.
