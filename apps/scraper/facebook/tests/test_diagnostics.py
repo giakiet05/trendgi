@@ -22,14 +22,28 @@ class FacebookDiagnosticTests(unittest.TestCase):
     """Keep navigation/parse/collection evidence while preserving the existing public contract."""
 
     def test_checkpoint_is_distinguished_from_login_without_changing_public_code(self) -> None:
-        """Classify observed checkpoint versus login paths while preserving AUTH_REQUIRED."""
+        """Classify observed checkpoint versus login paths while preserving AUTH_REQUIRED in session mode."""
 
         for path, category in [('/checkpoint/', 'challenge'), ('/login/', 'auth')]:
             with self.subTest(path=path), patch('facebook_scraper.browser.snapshot', return_value=PageSnapshot('https://www.facebook.com'+path, '', ())):
                 with self.assertLogs('scraper.facebook', 'WARNING') as logs, self.assertRaises(AuthRequiredError) as caught:
-                    check_access(MagicMock(), ScraperSettings())
+                    check_access(MagicMock(), ScraperSettings(auth_mode='session'))
                 self.assertEqual(caught.exception.code, 'AUTH_REQUIRED')
                 self.assertEqual(logs.records[0].failure_diagnostic['category'], category)
+
+    def test_logged_out_targets_that_need_sign_in_fail_alone(self) -> None:
+        """Logged out, a login redirect or an unavailable page fails one target; a checkpoint still stops."""
+
+        unavailable = 'Bạn hiện không xem được nội dung này'
+        withheld = 'Tài khoản không hiển thị tại Việt Nam'
+        for path, text, code in [('/login/?next=x', '', 'LOGIN_REQUIRED'), ('/page', unavailable, 'NOT_PUBLIC'), ('/page', withheld, 'NOT_PUBLIC')]:
+            with self.subTest(code=code), patch('facebook_scraper.browser.snapshot', return_value=PageSnapshot('https://www.facebook.com'+path, text, ())):
+                with self.assertLogs('scraper.facebook', 'WARNING'), self.assertRaises(TargetUnavailableError) as caught:
+                    check_access(MagicMock(), ScraperSettings())
+                self.assertEqual(caught.exception.code, code)
+        with patch('facebook_scraper.browser.snapshot', return_value=PageSnapshot('https://www.facebook.com/checkpoint/', '', ())):
+            with self.assertLogs('scraper.facebook', 'WARNING'), self.assertRaises(AuthRequiredError):
+                check_access(MagicMock(), ScraperSettings())
 
     def test_navigation_timeout_keeps_original_type_and_public_error_code(self) -> None:
         """Log a raw Patchright timeout without its signed URL or page data."""

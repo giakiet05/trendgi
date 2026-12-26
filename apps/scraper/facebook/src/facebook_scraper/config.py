@@ -56,6 +56,8 @@ class ScraperSettings:
     interleave_keywords: bool = True
     permalink_delay_min_seconds: float = 1.5
     permalink_delay_max_seconds: float = 3
+    refresh_per_day: int = 50
+    refresh_per_poll: int = 5
     auth_mode: AuthMode = "logged_out"
     keyword_search: KeywordSearch = "auto"
     login_timeout_seconds: float = 900
@@ -174,6 +176,7 @@ _NUMERIC = (
     ("batch_cooldown_every", "20", 0, True),
     ("batch_cooldown_min_seconds", "45", 0, False), ("batch_cooldown_max_seconds", "90", 0, False),
     ("permalink_delay_min_seconds", "1.5", 0, False), ("permalink_delay_max_seconds", "3", 0, False),
+    ("refresh_per_day", "50", 0, True), ("refresh_per_poll", "5", 0, True),
     ("search_pages", "2", 1, True), ("login_timeout_seconds", "900", 1, False),
 )
 _RANGES = (
