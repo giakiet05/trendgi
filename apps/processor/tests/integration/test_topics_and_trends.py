@@ -430,7 +430,8 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.run()
         old = world.topic("vang")
         world.posts("vang-ban2", 42, at=T + RUN, spread_hours=5)
-        world.run(T + RUN)
+        # Nothing would compare the two, so the young topic opens at once.
+        world.run(T + RUN, review={"merge_duplicates": "off"})
         young = world.topic("vang-ban2")
         self.assertEqual(len(world.trends(young["_id"])), 1)
         outcome = world.run(T + 2 * RUN)
@@ -445,6 +446,26 @@ class TopicsAndTrendsTests(unittest.TestCase):
         # The next run continues the merged topic from both clusters and has nothing left to compare.
         after = world.run(T + 3 * RUN)
         self.assertEqual((after.counts("REVIEW_TOPICS")["pairs_compared"], after.counts("MATCH_TOPICS")["topics_matched"]), (0, 1))
+
+    def test_a_new_topic_alike_an_older_one_waits_for_the_comparison(self) -> None:
+        """A duplicate never opens a trend; a different story of the same celebrity opens one run later, an unrelated one at once."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.posts("hauhoang-lyhon", 45)
+        world.run()
+        world.posts("vang-ban2", 45, at=T + RUN, spread_hours=5)
+        world.posts("hauhoang-phim", 45, at=T + RUN, spread_hours=5)
+        world.posts("bao", 45, at=T + RUN, spread_hours=5)
+        run_id = str(uuid7())
+        outcome = world.run(T + RUN, run_id=run_id)
+        twin, film, storm = (world.topic(story)["_id"] for story in ("vang-ban2", "hauhoang-phim", "bao"))
+        reasons = {row["topic_id"]: row["opening"]["reason"] for row in self.db["topic_observations"].find({"run_id": run_id, "opening": {"$ne": None}})}
+        self.assertEqual((reasons[twin], reasons[film], reasons[storm]), ("not_compared", "not_compared", "confirmed"))
+        self.assertEqual(outcome.counts("DETECT_TRENDS")["topics_not_compared"], 2)
+        review = world.run(T + 2 * RUN).counts("REVIEW_TOPICS")
+        self.assertEqual((review["pairs_merged"], review["pairs_different"]), (1, 1))
+        self.assertEqual([[trend["started_at"] for trend in world.trends(topic)] for topic in (twin, film, storm)], [[], [T + 2 * RUN], [T + RUN]])
 
     def test_the_trend_of_a_younger_topic_survives_a_merge(self) -> None:
         """Only the younger topic is trending: its trend moves over and keeps its age and peak."""

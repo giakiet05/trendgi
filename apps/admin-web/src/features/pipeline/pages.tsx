@@ -70,7 +70,7 @@ const counterNames: Record<string, string> = {
   topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed',
   keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
   topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened · too few posts', topics_few_channels: 'Not opened · too few channels', topics_few_sources: 'Not opened · too few sources',
-  topics_not_growing: 'Not opened · not growing', topics_not_passed: 'Not opened · did not pass its check', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
+  topics_not_growing: 'Not opened · not growing', topics_not_passed: 'Not opened · did not pass its check', topics_not_compared: 'Not opened · waiting to be compared', topics_blocked: 'Not opened · dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
   trends_updated: 'Trends updated', trends_emerging: 'Trends emerging', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended · cooled down', trends_ended_topic_hidden: 'Ended · topic hidden', trends_ended_topic_removed: 'Ended · topic taken down',
 };
 /** Display a counter; `*_milli` counters are scores sent as integers times 1000. */

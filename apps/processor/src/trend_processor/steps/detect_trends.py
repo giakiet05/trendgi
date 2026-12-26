@@ -17,6 +17,7 @@ from trend_processor.processing.dynamics import (
     engagement_summary,
     topic_dynamics,
 )
+from trend_processor.processing.embedding import identity_of
 from trend_processor.processing.manual import (
     EDIT_FIELDS,
     edited_by_user,
@@ -31,6 +32,8 @@ from trend_processor.processing.trend_rules import (
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
+from trend_processor.steps.embed_documents import require_embedding
+from trend_processor.steps.topic_pairs import close_pairs, live_topics
 from trend_processor.steps.trend_inputs import load_posts, outages, trends_open_before
 from trend_processor.storage.mongo import OBSERVATIONS, connect
 from trend_processor.storage.observations import latest_metrics
@@ -41,7 +44,7 @@ from trend_processor.storage.processing import (
     TRENDS,
     item_channels,
 )
-from trend_processor.worker.schemas import JobInput
+from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.detect_trends")
 TREND_NAMESPACE = uuid.UUID("c1a7f0d4-3b52-4e0e-8c55-91f7b0a6d2e8")
@@ -80,7 +83,7 @@ class DetectTrendsStep:
         namespace, now = params.topic_namespace, datetime.now(timezone.utc)
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_observed", "trends_opened", "topics_few_posts", "topics_few_channels", "topics_few_sources", "topics_not_growing",
-            "topics_not_passed", "topics_blocked", "topics_with_open_trend", "sources_down"), 0))
+            "topics_not_passed", "topics_not_compared", "topics_blocked", "topics_with_open_trend", "sources_down"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -90,9 +93,20 @@ class DetectTrendsStep:
             open_trends = trends_open_before(db, run_id, namespace, evaluated_at)
             topic_ids = sorted({*posts.topics, *open_trends})
             topics = {row["_id"]: row for row in db[TOPICS].find({"_id": {"$in": topic_ids}}, projection={
-                "confirmed": 1, "removed": 1, "check": 1, **dict.fromkeys(EDIT_FIELDS, 1)})}
+                "confirmed": 1, "removed": 1, "check": 1, "created_by_run_id": 1, "identity_key": 1, "centroid": 1, **dict.fromkeys(EDIT_FIELDS, 1)})}
             # Without the language model nobody checks topics, and it never checks those a user decided on.
             checking = params.review.check_matter == "on" and params.analysis_mode == "full" and self._settings.llm is not None
+
+            def decide(topic_id: str, *, compared: bool = True) -> OpenDecision:
+                """Apply the opening rules to one topic without an open trend."""
+
+                topic = topics.get(topic_id, {})
+                return decide_open(posts.topics.get(topic_id, []), posts.everything, evaluated_at, confirmed=bool(topic.get("confirmed")), down=down,
+                                   params=params.trend, passed=not checking or edited_by_user(topic) or cleared(topic), compared=compared)
+
+            born = [topic for topic_id, topic in topics.items() if topic.get("created_by_run_id") == run_id and topic_id not in open_trends
+                    and not edited_by_user(topic) and may_open(topic, evaluated_at) and decide(topic_id).opens]
+            waiting = self._look_alikes(db, born, params, evaluated_at, run_id)
             context.checkpoint()
             observations, trends, opened_ids = [], [], set()
             for topic_id in topic_ids:
@@ -105,8 +119,7 @@ class DetectTrendsStep:
                 elif not may_open(topic, evaluated_at):
                     counts["topics_blocked"] += 1
                 else:
-                    decision = decide_open(own, posts.everything, evaluated_at, confirmed=bool(topic.get("confirmed")), down=down,
-                                           params=params.trend, passed=not checking or edited_by_user(topic) or cleared(topic))
+                    decision = decide(topic_id, compared=topic_id not in waiting)
                     counts["trends_opened" if decision.opens else f"topics_{decision.reason}"] += 1
                 opened = decision is not None and decision.opens
                 trend_id = trend["_id"] if trend else new_trend_id(run_id, topic_id) if opened else None
@@ -142,6 +155,30 @@ class DetectTrendsStep:
             self._describe_spread(db, posts.rows, evaluated_at)
         logger.info("trends detected", extra={"run_id": run_id, "step": "DETECT_TRENDS", "counts": dict(counts), "down_sources": down})
         return StepResult(dict(counts), {"down_sources": down})
+
+    def _look_alikes(self, db: Database, born: list[dict], params: ProcessingParameters, evaluated_at: datetime, run_id: str) -> set[str]:
+        """Return the new topics that look like an older one, by the same signals REVIEW_TOPICS picks its pairs with.
+
+        REVIEW_TOPICS runs before new topics have an identity, so it compares them one run later. Opening a trend at once
+        would show the same story twice until then. When nothing compares topics, waiting would not settle anything.
+
+        Args:
+            db: Processor database.
+            born: Topics created in this run that would open a trend.
+            params: Processing parameters.
+            evaluated_at: Evaluation time T.
+            run_id: Current run.
+
+        Returns:
+            IDs of the topics that wait for the comparison.
+        """
+
+        if not born or params.review.merge_duplicates != "on" or params.analysis_mode == "none" or self._settings.llm is None:
+            return set()
+        new = {topic["_id"] for topic in born}
+        encoder = identity_of(require_embedding(self._settings, params))
+        pairs = close_pairs(db, [*live_topics(db, evaluated_at, run_id, params), *born], encoder.key, params, evaluated_at, run_id)
+        return {pair.drop for pair in pairs if pair.drop in new and pair.keep not in new}
 
     @staticmethod
     def _describe_spread(db: Database, rows: dict[str, list[dict]], evaluated_at: datetime) -> None:
