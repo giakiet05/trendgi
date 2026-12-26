@@ -2,7 +2,7 @@
 
 > Tiêu chí ở [README.md](README.md), commit trước khi chạy. Không đổi luật, tham số hay tiêu chí sau khi thấy số.
 
-**Dùng được cho báo cáo khóa luận, nhưng chưa phải tốt hơn về mọi mặt.** Ba trong bốn tiêu chí đạt. Tiêu chí trend lẫn nằm đúng ở mức cho phép, đọc chặt hơn một chút là hụt. Đổi lại có thêm lỗi mới: trend trùng, sống khoảng một run rồi mới được gộp.
+**Dùng được cho báo cáo khóa luận, nhưng chưa phải tốt hơn về mọi mặt.** Ba trong bốn tiêu chí đạt. Tiêu chí trend lẫn nằm đúng ở mức cho phép, đọc chặt hơn một chút là hụt. Đổi lại có thêm lỗi mới: trend trùng, sống khoảng một run rồi mới được gộp. Lỗi này đã sửa sau backtest, xem [bên dưới](#sửa-sau-backtest).
 
 ## Bốn tiêu chí
 
@@ -54,9 +54,25 @@ France unrest, Halloween, iPhone Duo và hiến tạng đều còn trend, không
 - Mỗi bộ chạy một lần. Đổi seed có thể làm lệch khoảng 5/70 kỳ vọng, nên 55/71 so với 57/70 coi như ngang nhau.
 - Gói câu hỏi mới nguyên gói không đạt khi thử offline. Phần so cặp và câu nối topic mới được tách ra dùng sau khi đã thấy kết quả thử.
 
-## Hướng sửa, chưa làm
+## Sửa sau backtest
 
-Topic mới phải so cặp với topic cũ xong mới được mở trend. Cách này nhắm thẳng vào mục 1, nhưng nghĩ ra sau khi thấy kết quả, nên muốn biết có hiệu quả thật thì phải đo trên data chưa xem.
+> Làm **sau** khi thấy kết quả. Mọi số ở trên là của bản **chưa** có phần sửa này. Không chạy lại backtest.
+
+Topic vừa sinh mà giống một topic cũ thì phải đợi run sau so cặp xong mới được mở trend. "Giống" dùng đúng hai ngưỡng chọn cặp đang có, không thêm ngưỡng hay lời gọi LLM. Topic mới không giống ai vẫn mở ngay.
+
+Chạy luật này trên các trend đã lưu, xét những trend mở đúng lúc topic ra đời:
+
+| Chuỗi | Trend trùng phải đợi | Trend khác bị trễ một run | Trend khác mở ngay |
+|---|---:|---:|---:|
+| `overhaul3-prod` | không có | 3 | 20 |
+| `v0924-prod` | 14/14 | 5 | 33 |
+| `overhaul3-regroup` | không có | 2 | 4 |
+| `v0924-66k` | 7/7 | 1 | 10 |
+
+- Một trong 5 trend bị trễ của `v0924-prod` là Đại hội Thể thao ở run cuối, thật ra cũng là trùng.
+- Phép đếm dùng vector trung bình cuối chuỗi của topic, không phải lúc đó, nên số bị trễ có thể lệch một hai. Trend trùng thì chắc: cặp nào cũng chung ít nhất 76% số bài, trong khi ngưỡng là 30%.
+- Hai chuỗi này chính là nơi thấy lỗi, nên con số chỉ cho biết luật chặn đúng lỗi đã thấy.
+- Topic trùng vẫn được tạo ra rồi gộp ở run sau. Phần sửa này chỉ ngăn nó thành trend. Các mục 2 tới 5 ở trên còn nguyên.
 
 ## File
 

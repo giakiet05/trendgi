@@ -31,6 +31,7 @@ Trends had their own identity, name, summary, waves and score next to those of t
 14. **Posts outside every cluster are not counted** (added 2026-12-27, replaces 4). They made the 24-hour counts jump and let mixed topics look larger than they are. Replaying stored runs without them lost no trend ([report](../../experiments/loose-posts/REPORT.md)).
 15. **The model judges posts, the code counts** (added 2026-12-27). The review question of 11 asked one model answer about 30 posts at once; it now asks about each post. More than half on the matter passes, under a third counts against the topic ([report](../../experiments/topic-questions/REPORT.md)).
 16. **A part is merged when the posts are mostly the same** (added 2026-12-27). Two topics of which one is only a part of the other are merged when they share at least half of the smaller one's posts, otherwise they stay apart and are compared again in the next run. Watched topics are compared too.
+17. **A new topic that looks like an older one waits one run before it may open a trend** (added 2026-12-27). Topics are compared one run after they appear, so a duplicate used to open a trend that was merged away 6 hours later. The two signals that pick pairs for the comparison decide who waits; other new topics open at once ([report](../../experiments/v0924-backtest/REPORT.md)).
 
 ## Alternatives
 

@@ -84,10 +84,11 @@ Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
 
 ## 6. Mở trend: `DETECT_TRENDS`
 
-Topic chưa có trend mở thì phải qua **cả hai**:
+Topic chưa có trend mở thì phải qua **cả ba**:
 
 1. **Đủ nóng**: 40 bài, 10 kênh, 3 nguồn trong 24 giờ.
 2. **Đủ sạch**: đạt ở lần soát gần nhất.
+3. **Không nghi trùng**: topic vừa sinh trong run mà giống một topic cũ (đủ mức để đem so cặp ở mục 5) thì đợi run sau so xong. Không giống ai thì mở luôn. Tắt gộp topic hoặc tắt LLM thì bỏ điều kiện này.
 
 Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 
