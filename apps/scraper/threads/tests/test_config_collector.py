@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import unicodedata
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from threads_scraper.collector import (
     CARD_SETTLE_SECONDS,
     CARD_STATE_JS,
     OLD_CARD_STREAK,
+    _is_vietnamese_text,
     _wait_for_cards,
     collect_feed,
     collect_keyword,
@@ -483,3 +485,73 @@ class CardWaitTests(unittest.TestCase):
         collect_profile(self.page, "example", self.settings)
         self.assertGreater(scroll_count(self.page), idle_scrolls(self.settings))
         self.assertGreaterEqual(self.waited(), self.settings.target_idle_seconds)
+
+
+class VietnameseFilterTests(unittest.TestCase):
+    """Check which feed posts count as Vietnamese and that the dropped ones are counted."""
+
+    def test_short_vietnamese_posts_pass(self) -> None:
+        """Accept posts whose only distinctive letter carries a grave or acute tone mark."""
+
+        for text in ("Bài viết mới", "Cùng thắc mắc :v", "Còn thiếu gì không ta?", "Mình cần mua", "Chung kết", "Thế à",
+                     "Cố lên", "Trời ơi", "SỨC KHỎE", "Từ từ", "ăn gì", "đi chơi", "NGỦ NGON"):
+            with self.subTest(text=text):
+                self.assertTrue(_is_vietnamese_text(text))
+
+    def test_every_vietnamese_tone_letter_is_covered(self) -> None:
+        """Accept each letter that only Vietnamese spelling produces, in both cases."""
+
+        letters = "ấầẩẫậắằẳẵặếềểễệốồổỗộớờởỡợứừửữựảạẻẽẹỉịỏọủụỳỷỹỵăâđơư"
+        for letter in letters + letters.upper():
+            with self.subTest(letter=letter):
+                self.assertTrue(_is_vietnamese_text(letter))
+
+    def test_decomposed_vietnamese_passes(self) -> None:
+        """Accept text whose marks arrive as separate code points."""
+
+        self.assertTrue(_is_vietnamese_text(unicodedata.normalize("NFD", "Bài viết mới")))
+
+    def test_french_spanish_and_plain_text_do_not_pass(self) -> None:
+        """Reject accents that Vietnamese shares with French and Spanish, composed or not."""
+
+        for text in ("Voilà, c'est très bien, ça a été une fête à l'hôtel où naît Noël",
+                     "¡Feliz Navidad! El niño comió piñata, qué emoción, así está aquí tú", "Merry Christmas everyone",
+                     "Chung ket", "", None):
+            with self.subTest(text=text):
+                self.assertFalse(_is_vietnamese_text(text))
+                self.assertFalse(_is_vietnamese_text(unicodedata.normalize("NFD", text) if text else text))
+
+    def test_feed_logs_how_many_posts_each_filter_dropped(self) -> None:
+        """Report both filters on a normal stop and on a timeout, and stay silent for other targets."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [
+            dated_card("en1", 1, "Merry Christmas"), dated_card("en2", 1, "Feliz Navidad"),
+            dated_card("old", 200, "Bài viết mới"), dated_card("new", 1, "Bài viết mới"),
+        ]
+        now = [0.0]
+
+        def advance(milliseconds: float) -> None:
+            """Advance the fake monotonic clock by the requested browser wait."""
+
+            now[0] += milliseconds / 1000
+
+        def skipped(records: list) -> dict[str, int]:
+            """Map each filter to the number of posts it reported."""
+
+            return {record.error_code: record.item_count for record in records if record.getMessage() == "posts_skipped"}
+
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            self.assertEqual([event["external_id"] for event in collect_feed(self.page, self.settings)], ["new"])
+        self.assertEqual(skipped(logs.records), {"NOT_VIETNAMESE": 2, "OLDER_THAN_SINCE": 1})
+
+        self.page.wait_for_timeout.side_effect = advance
+        with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
+            with self.assertLogs("scraper.threads", level="INFO") as logs, self.assertRaises(CrawlTimeoutError):
+                collect_feed(self.page, replace(self.settings, feed_timeout_seconds=5))
+        self.assertEqual(skipped(logs.records), {"NOT_VIETNAMESE": 2, "OLDER_THAN_SINCE": 1})
+
+        self.page.wait_for_timeout.side_effect = None
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            collect_profile(self.page, "example", self.settings)
+        self.assertEqual(skipped(logs.records), {})

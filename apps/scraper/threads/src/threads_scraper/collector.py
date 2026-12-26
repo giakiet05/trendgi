@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from importlib.resources import files
 from typing import Callable
 from urllib.parse import quote, urlencode
@@ -47,17 +48,20 @@ CARD_STATE_JS = """() => {
     const links = document.querySelectorAll('a[href*="/post/"]');
     return [links.length ? `${links.length}|${links[links.length - 1].href}` : '', document.body?.textContent.length ?? 0];
 }"""
-# Distinctive Vietnamese characters (excluding accents shared with French/Spanish like é, è, ê, à, ô).
-# Used to filter non-Vietnamese posts surfaced by the algorithmic Home / For You feed.
-_VI_DISTINCTIVE_RE = re.compile(
-    r"[ăâđơưĂÂĐƠƯảãạẳẵặẩẫậẻẽẹểễệỉĩịỏõọổỗộởỡợủũụửữựỷỹỵẢÃẠẲẴẶẨẪẬẺẼẸỂỄỆỈĨỊỎÕỌỔỖỘỞỠỢỦŨỤỬỮỰỶỸỴ]"
-)
+# Letters that mark a feed post as Vietnamese: the Unicode block holding every tone-marked Vietnamese letter
+# (U+1EA0 to U+1EF9), plus the base letters outside it. Plain accents shared with French or Spanish (é, è, ê, à,
+# ô, ñ) do not count. The letters â, ă, ã and õ also occur in French, Romanian and Portuguese; they stay because
+# most feed posts whose only mark is â or ă are Vietnamese.
+_VI_DISTINCTIVE_RE = re.compile("[\u1EA0-\u1EF9ăâãđĩõơũưĂÂÃĐĨÕƠŨƯ]")
 
 
 def _is_vietnamese_text(text: str | None) -> bool:
-    """Return True when the text contains at least one distinctive Vietnamese character."""
+    """Return True when the text contains at least one distinctive Vietnamese character.
 
-    return bool(text and _VI_DISTINCTIVE_RE.search(text))
+    The text is composed first: some keyboards send a letter and its marks as separate code points.
+    """
+
+    return bool(text and _VI_DISTINCTIVE_RE.search(unicodedata.normalize("NFC", text)))
 
 
 def _card_state(page: Page) -> list | None:
@@ -375,6 +379,14 @@ def _collect_cards(
     except CrawlTimeoutError as error:
         error.events = list(events.values())
         raise
+    finally:
+        if feed is not None:
+            # Logged on every exit, zero included, so filter losses stay measurable on timed-out runs too.
+            for reason, skipped in (("NOT_VIETNAMESE", skipped_non_vi), ("OLDER_THAN_SINCE", skipped_old)):
+                log_event(
+                    logger, logging.INFO, "posts_skipped", source=Source.THREADS, poll_id=poll_id,
+                    target_id=target_id, item_count=len(skipped), error_code=reason,
+                )
     if not events and not skipped_old and not skipped_non_vi:
         raise TargetUnavailableError("Threads page exposed no parseable post cards")
     return list(events.values())
