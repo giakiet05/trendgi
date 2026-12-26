@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from collections.abc import Sequence
 
-from diagnose import label_precision, watch_after_kept
+from diagnose import jump_causes, label_precision, watch_after_kept
 from simulate import (
     EXACT,
     SKIPPED,
@@ -164,6 +164,12 @@ class CompareTest(unittest.TestCase):
         base = replay(runs)
         self.assertEqual(measure_jumps(base, base)["large_per_topic"], {"a": 1})
         self.assertEqual(measure_jumps(base, replay(runs, count_clusters))["large"], 0)
+
+    def test_jump_causes(self) -> None:
+        """A jump loose posts used to hide is new, and a topic without a cluster is told apart from a shrinking one."""
+
+        runs = [make_run(0, {"gone": (40, 0), "small": (50, 0)}, {"gone": "KEPT", "small": "KEPT"}), make_run(1, {"gone": (0, 40), "small": (5, 0)}, {})]
+        self.assertEqual(jump_causes(replay(runs), replay(runs, count_clusters), runs), {"had_clusters": 1, "new_no_cluster": 1})
 
     def test_verification_reports_a_difference(self) -> None:
         """A stored row the replay does not reproduce lowers the share and is listed."""

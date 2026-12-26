@@ -2950,6 +2950,12 @@
   "a4_openings": {
    "assumed": 25,
    "known": 22
+  },
+  "a4_jumps": {
+   "had_clusters": 59,
+   "had_no_cluster": 33,
+   "new_clusters": 15,
+   "new_no_cluster": 9
   }
  }
 }

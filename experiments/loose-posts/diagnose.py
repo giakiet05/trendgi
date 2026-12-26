@@ -8,7 +8,14 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
-from simulate import NO_POSTS, UNKNOWN, Replay, check_knowledge, stored_outcomes
+from simulate import (
+    NO_POSTS,
+    UNKNOWN,
+    Replay,
+    check_knowledge,
+    measure_jumps,
+    stored_outcomes,
+)
 from trend_processor.processing.review_rules import KEPT, WATCH
 from trend_processor.processing.trend_rules import ENDED
 
@@ -60,6 +67,29 @@ def open_runs(base: Replay, other: Replay, runs: Sequence[Mapping]) -> dict:
             result.update({"open_runs": 1, "empty_today": row["posts_24h"] == 0, "empty_without_loose": bare == 0, "posts": row["posts_24h"],
                            "loose_posts": row["posts_24h"] - bare, "no_cluster": not run["topics"].get(topic_id, NO_POSTS)["cluster"]})
     return dict(result)
+
+
+def jump_causes(base: Replay, other: Replay, runs: Sequence[Mapping]) -> dict[str, int]:
+    """Split the large jumps left without loose posts by whether they are new and whether the topic lost its cluster.
+
+    Args:
+        base: Replay of the current rules, which decides the pairs of runs looked at.
+        other: Replay without loose posts.
+        runs: Exported runs.
+
+    Returns:
+        Large jumps by `had` or `new` and by `no_cluster` or `clusters`.
+    """
+
+    causes: Counter[str] = Counter()
+    for position in range(1, len(runs)):
+        # One pair of runs at a time, so the jumps of every topic can be told apart.
+        pair = [Replay(rows=replay.rows[position - 1:position + 1]) for replay in (base, other)]
+        before = measure_jumps(pair[0], pair[0])["large_per_topic"]
+        for topic_id in measure_jumps(*pair)["large_per_topic"]:
+            held = all(run["topics"].get(topic_id, NO_POSTS)["cluster"] for run in runs[position - 1:position + 1])
+            causes[f"{'had' if topic_id in before else 'new'}_{'clusters' if held else 'no_cluster'}"] += 1
+    return dict(sorted(causes.items()))
 
 
 def opening_evidence(other: Replay, runs: Sequence[Mapping]) -> dict[str, int]:

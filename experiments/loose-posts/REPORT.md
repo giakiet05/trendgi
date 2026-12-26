@@ -43,7 +43,7 @@ Tính với trạng thái "đạt" đã lưu. Số run đếm từ 1.
 | UEFA Champions League | Lẫn | Đóng run 18 | Đóng run 17, sớm 1 run |
 | BIGBANG concert tại Hà Nội (bộ 66k) | Có nhãn | Mở run 5 | Mở run 7, trễ 2 run (12 giờ) |
 
-Còn lại 31 trend sạch, 8 trend lẫn, 1 trend trùng và 14 trend của bộ 66k mở và đóng y như cũ. Với trạng thái ước lượng thì cũng không mất trend nào.
+Còn lại 31 trend sạch, 9 trend lẫn, 1 trend trùng và 14 trend của bộ 66k mở và đóng y như cũ. Với trạng thái ước lượng thì cũng không mất trend nào.
 
 ## Được gì
 
@@ -85,7 +85,7 @@ Ngoại lệ ở nhóm sạch là U.17 World Cup: 345 còn 169.
 | Data prod, mức đổi trung vị | 743 | 26% | 24% |
 | Bộ 66k, nhảy lớn | 386 | 16 | **23 (tăng)** |
 
-92 trong 116 lần nhảy còn lại vốn đã có ở luật hiện tại: chúng do cụm lúc có lúc không. 24 lần là mới, vì topic mất cụm ở run đó thì không còn bài lẻ đỡ và số bài về 0. Số lượt trend đang mở mà 24 giờ không có bài nào tăng từ 53 lên 70 trên 791. Đây là vấn đề ở mục 8 của plan, A4 không sửa được.
+116 lần nhảy còn lại hoàn toàn do cụm: 74 lần cụm phình ra hoặc co lại, 42 lần topic mất hẳn cụm ở một trong hai run. 92 lần vốn đã có ở luật hiện tại, 24 lần là mới, vì không còn bài lẻ che bớt. Số lượt trend đang mở mà 24 giờ không có bài nào tăng từ 53 lên 70 trên 791. Đây là vấn đề ở mục 8 của plan, A4 không sửa được.
 
 **Bộ 66k giảm nhẹ:**
 
@@ -106,7 +106,7 @@ Mục bị mất là độ phủ của vụ Shark Bình (0,60 còn 0,48); trend 
 ## Đợt backtest phải kiểm
 
 1. **Số lần lật** so với 350. Mục tiêu của plan là từ 175 trở xuống.
-2. **Lần gom hai.** Bài lẻ hiện được giữ lại, không đưa vào lần gom hai. Bỏ bài lẻ thì mỗi run có thêm tối đa khoảng 2.500 bài vào đó, nên cụm có thể khác. Mô phỏng không tính được.
+2. **Lần gom hai.** Bài lẻ hiện được giữ lại, không đưa vào lần gom hai. Bỏ bài lẻ thì mỗi run có thêm trung bình tối đa khoảng 2.500 bài vào đó (run cuối 3.290), nên cụm có thể khác. Mô phỏng không tính được.
 3. **Gộp topic trùng và nhớ topic đã gỡ.** Hai luật "chung 30% số bài" đang tính cả bài lẻ, nên số cặp được hỏi có thể giảm. Liên quan tới gói B.
 4. **Lúc mở trend.** 25 trong 47 lần mở của A4 ở data prod dựa vào giả định: đọc cả bài lẻ mà "đạt" thì bỏ bài lẻ ra vẫn "đạt".
 

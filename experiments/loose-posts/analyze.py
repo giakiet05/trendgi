@@ -15,7 +15,13 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-from diagnose import label_precision, open_runs, opening_evidence, watch_after_kept
+from diagnose import (
+    jump_causes,
+    label_precision,
+    open_runs,
+    opening_evidence,
+    watch_after_kept,
+)
 from simulate import (
     EXACT,
     UNKNOWN,
@@ -187,7 +193,8 @@ def analyze(path: Path, verdicts: Mapping[str, str], labels_dir: Path | None) ->
     result |= {"loose": describe_loose(runs), "estimate_quality": judge_estimate(runs, sure), "flips": describe_flips(runs, sure),
                "jumps_today": measure_jumps(base, base), "variants": {name: describe_variant(base, replay, runs, names, verdicts) for name, replay in replays.items()}}
     bare = replays["a4_stored_checks"]
-    result["after_the_fact"] = {"watch_after_kept": watch_after_kept(runs), "open_runs": open_runs(base, bare, runs), "a4_openings": opening_evidence(bare, runs)}
+    result["after_the_fact"] = {"watch_after_kept": watch_after_kept(runs), "open_runs": open_runs(base, bare, runs), "a4_openings": opening_evidence(bare, runs),
+                                 "a4_jumps": jump_causes(base, bare, runs)}
     if items and labels_dir:
         labels = {row.content_item_id: row.label for row in parse_labels(read_jsonl(labels_dir / "labels.jsonl")).values() if not row.unsure}
         result["after_the_fact"]["label_precision"] = label_precision(runs, items, labels, names)

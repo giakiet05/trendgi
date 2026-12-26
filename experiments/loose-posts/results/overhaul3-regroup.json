@@ -1016,6 +1016,12 @@
    "assumed": 3,
    "known": 12
   },
+  "a4_jumps": {
+   "had_clusters": 9,
+   "had_no_cluster": 7,
+   "new_clusters": 1,
+   "new_no_cluster": 6
+  },
   "label_precision": {
    "Pháp xảy ra bạo loạn": {
     "story": "france_unrest",
