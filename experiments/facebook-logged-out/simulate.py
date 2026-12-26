@@ -55,19 +55,19 @@ def growth_curve(rows: list[list]) -> Callable[[float], float]:
     overlaps, growths, weights = [], [], []
     for observations in history.values():
         observations.sort()
-        for (age, before), (later, after) in zip(observations, observations[1:]):
+        for (age, before), (later, after) in zip(observations, observations[1:], strict=False):
             # Tiny counts and drops of over 20% are noise; ages outside the knots cannot be placed.
             if age < 0.5 or later > 120 or later - age < 0.5 or before < 10 or after < before * 0.8:
                 continue
             low, high = math.log(age), math.log(later)
-            overlaps.append([max(0.0, min(high, right) - max(low, left)) / (right - left) for left, right in zip(logs, logs[1:])])
+            overlaps.append([max(0.0, min(high, right) - max(low, left)) / (right - left) for left, right in zip(logs, logs[1:], strict=False)])
             growths.append(math.log(max(after, before) / before))
             weights.append(after ** 0.25)
     weight = np.array(weights)
     slopes = np.linalg.lstsq(np.array(overlaps) * weight[:, None], np.array(growths) * weight, rcond=None)[0].clip(0)
     total = np.concatenate([[0.0], np.cumsum(slopes)])
     shares = np.exp(total - total[-1])
-    print(f"growth curve from {len(growths)} pairs:", ", ".join(f"{knot:g}h {share:.0%}" for knot, share in zip(KNOTS, shares)))
+    print(f"growth curve from {len(growths)} pairs:", ", ".join(f"{knot:g}h {share:.0%}" for knot, share in zip(KNOTS, shares, strict=True)))
 
     def share_at(age: float) -> float:
         """Interpolate the fitted share over log age."""
