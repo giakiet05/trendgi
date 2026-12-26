@@ -35,7 +35,9 @@ type CrawlState struct {
 	IntervalHours int `bson:"interval_hours"`
 	// PostsPerDay is how often the target posts, nil until the first success: a moving average for seeds,
 	// the latest search for keywords.
-	PostsPerDay         *float64   `bson:"posts_per_day,omitempty"`
+	PostsPerDay *float64 `bson:"posts_per_day,omitempty"`
+	// VisiblePosts is how many posts the latest successful crawl saw.
+	VisiblePosts        int64      `bson:"visible_posts,omitempty"`
 	LatestPublishedAt   *time.Time `bson:"latest_published_at,omitempty"`
 	LastAttemptAt       *time.Time `bson:"last_attempt_at,omitempty"`
 	LastSuccessAt       *time.Time `bson:"last_success_at,omitempty"`
@@ -64,8 +66,10 @@ type SourceQueueState struct {
 	// StoppedAt keeps the source off until an admin saves its configuration or schedule after this time.
 	StoppedAt *time.Time `bson:"stopped_at,omitempty"`
 	// StopReason is the error code that stopped the source.
-	StopReason string `bson:"stop_reason,omitempty"`
-	LastRunAt   *time.Time `bson:"last_run_at,omitempty"`
+	StopReason string     `bson:"stop_reason,omitempty"`
+	LastRunAt  *time.Time `bson:"last_run_at,omitempty"`
+	// NextBatchAt keeps a source with a daily target cap idle until its latest batch is paid for.
+	NextBatchAt *time.Time `bson:"next_batch_at,omitempty"`
 	// TargetDelaySeconds is the adaptive delay between targets; zero means not adapted yet.
 	TargetDelaySeconds float64 `bson:"target_delay_seconds"`
 	LastRunID          string  `bson:"last_run_id,omitempty"`

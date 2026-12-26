@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"hash/fnv"
 	"slices"
 	"strings"
@@ -44,6 +45,16 @@ const (
 	youtubeSearchZone = "America/Los_Angeles"
 	// youtubeSearchBudget stays below the 100 search.list calls YouTube allows per day by default.
 	youtubeSearchBudget = 90
+
+	// facebookTargetsPerDay caps how many Facebook seeds and keywords are crawled in a day, manual runs
+	// included, because Facebook sees one IP and shares its browser lane with Threads. Lower it when Facebook
+	// starts to block; batches are then spaced further apart and quiet seeds wait longest.
+	facebookTargetsPerDay = 600
+	// Logged out, a Facebook visit shows only the 6 to 9 newest posts. A seed is visited again after
+	// facebookVisibleShare of the time in which its visible posts are replaced, within the two bounds.
+	facebookVisibleShare = 0.6
+	facebookMinInterval  = 2 * time.Hour
+	facebookMaxInterval  = 48 * time.Hour
 
 	queueErrorPause   = 5 * time.Minute
 	queueBlockedPause = 45 * time.Minute
@@ -122,13 +133,16 @@ func pullHotKeywords(states map[string]model.CrawlState, hot map[string]bool) {
 }
 
 // seedInterval chooses how often a seed is crawled: busy seeds by their posts per day, quiet ones by the
-// time since their last post. A seed that posts again returns to once a day with its next crawl.
+// time since their last post. A seed that posts again returns to once a day with its next crawl. Facebook
+// seeds that post are paced by how fast their few visible posts are replaced instead.
 func seedInterval(state model.CrawlState, now time.Time) time.Duration {
 	switch {
 	case state.Dormant:
 		return queueSlowestInterval
 	case state.PostsPerDay == nil:
 		return queueDailyInterval
+	case state.Source == model.SourceFacebook && state.VisiblePosts > 0 && state.LatestPublishedAt != nil && now.Sub(*state.LatestPublishedAt) < queueQuietAfter:
+		return visibleInterval(state.VisiblePosts, *state.PostsPerDay)
 	case *state.PostsPerDay >= queueBusyPostsPerDay:
 		return 6 * time.Hour
 	case *state.PostsPerDay >= queueActivePostsPerDay:
@@ -146,6 +160,68 @@ func seedInterval(state model.CrawlState, now time.Time) time.Duration {
 	default:
 		return queueDailyInterval
 	}
+}
+
+// visibleInterval returns when to visit a seed again so that its visible posts are not all replaced by then.
+//
+// Parameters:
+//   - visible: posts the latest visit saw.
+//   - postsPerDay: how often the seed posts.
+func visibleInterval(visible int64, postsPerDay float64) time.Duration {
+	if postsPerDay <= 0 {
+		return facebookMaxInterval
+	}
+	replaced := float64(visible) / postsPerDay * 24 * float64(time.Hour)
+	return time.Duration(min(max(replaced*facebookVisibleShare, float64(facebookMinInterval)), float64(facebookMaxInterval))).Truncate(time.Minute)
+}
+
+// dailyTargetCap returns how many targets of a source may be crawled in a day, or zero without a cap.
+func dailyTargetCap(source model.Source) int {
+	if source == model.SourceFacebook {
+		return facebookTargetsPerDay
+	}
+	return 0
+}
+
+// payForTargets moves the earliest next batch of a capped source behind the share of the day that count
+// targets use up, at most one day. Spreading the cap this way also keeps a long backlog from hitting the
+// platform at once.
+//
+// Parameters:
+//   - state: queue state of the source.
+//   - count: targets of the batch or manual run.
+//   - from: when the targets were requested.
+func payForTargets(state model.SourceQueueState, count int, from time.Time) model.SourceQueueState {
+	limit := dailyTargetCap(state.Source)
+	if limit == 0 {
+		return state
+	}
+	next := from.Add(time.Duration(min(count, limit)) * 24 * time.Hour / time.Duration(limit))
+	if state.NextBatchAt == nil || next.After(*state.NextBatchAt) {
+		state.NextBatchAt = &next
+	}
+	return state
+}
+
+// crawledTargets counts the targets a finished run tried; a run cancelled early costs only those.
+func crawledTargets(run model.ScraperRun) int {
+	count := 0
+	for _, result := range run.TargetResults {
+		if result.State != model.TargetNotAttempted {
+			count++
+		}
+	}
+	return count
+}
+
+// lateness returns how many of its own intervals a target is overdue. Under a backlog a seed due every
+// three hours goes before one due every other day, although the slow one has waited longer.
+func lateness(state model.CrawlState, now time.Time) float64 {
+	hours := state.IntervalHours
+	if hours == 0 {
+		hours = int(queueDailyInterval / time.Hour)
+	}
+	return now.Sub(state.NextDueAt).Hours() / float64(hours)
 }
 
 // searchLimits bounds the keyword searches a source may start; the zero value allows full batches.
@@ -200,8 +276,8 @@ func searchesUsed(runs []model.ScraperRun) int {
 	return used
 }
 
-// selectBatch picks the due targets of one run, hot keywords first, then other keywords and then the most
-// overdue seeds.
+// selectBatch picks the due targets of one run, hot keywords first, then other keywords and then the seeds
+// that are latest for their own pace.
 //
 // Parameters:
 //   - source: source the targets belong to.
@@ -250,7 +326,12 @@ func selectBatch(source model.Source, targets map[string]model.PollTarget, state
 		}
 		return byDue(a, b)
 	})
-	slices.SortFunc(seeds, byDue)
+	slices.SortFunc(seeds, func(a, b model.CrawlState) int {
+		if order := cmp.Compare(lateness(b, now), lateness(a, now)); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 	chosen := slices.Clone(keywords[:min(len(keywords), keywordQuota)])
 	chosen = append(chosen, seeds[:min(len(seeds), queueBatchSize-len(chosen))]...)
 	waited := slices.ContainsFunc(chosen, func(state model.CrawlState) bool { return now.Sub(state.NextDueAt) >= queueBatchWait })
@@ -345,7 +426,7 @@ func settleSuccess(state *model.CrawlState, result model.TargetResult, run model
 		if state.PostsPerDay != nil {
 			rate = *state.PostsPerDay*(1-queueRateWeight) + rate*queueRateWeight
 		}
-		state.PostsPerDay = &rate
+		state.PostsPerDay, state.VisiblePosts = &rate, result.ItemCount
 		lastPost := state.CreatedAt
 		if state.LatestPublishedAt != nil && state.LatestPublishedAt.After(lastPost) {
 			lastPost = *state.LatestPublishedAt

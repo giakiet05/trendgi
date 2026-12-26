@@ -35,10 +35,10 @@ func TestQueueRepositoryRoundTrip(t *testing.T) {
 	if fresh, err := repo.Source(ctx, model.SourceTikTok); err != nil || fresh.Source != model.SourceTikTok {
 		t.Fatalf("fresh = %+v, %v", fresh, err)
 	}
-	if err := repo.SaveSource(ctx, model.SourceQueueState{Source: model.SourceTikTok, FailedRuns: 2}); err != nil {
+	if err := repo.SaveSource(ctx, model.SourceQueueState{Source: model.SourceTikTok, FailedRuns: 2, NextBatchAt: &now}); err != nil {
 		t.Fatal(err)
 	}
-	if stored, err := repo.Source(ctx, model.SourceTikTok); err != nil || stored.FailedRuns != 2 {
+	if stored, err := repo.Source(ctx, model.SourceTikTok); err != nil || stored.FailedRuns != 2 || stored.NextBatchAt == nil || !stored.NextBatchAt.Equal(now) {
 		t.Fatalf("stored = %+v, %v", stored, err)
 	}
 	stopped := model.SourceQueueState{Source: model.SourceTikTok, StoppedAt: &now, StopReason: "AUTH_REQUIRED", PausedUntil: &now, FailedRuns: 3, BlockedRuns: 3, TargetDelaySeconds: 60,

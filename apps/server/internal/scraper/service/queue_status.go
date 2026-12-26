@@ -68,6 +68,9 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 		status.TargetDelaySeconds = tiktokDelay(queue)
 	}
 	next := nextBatchAt(source, targets, states, hot, limits, now)
+	if next != nil && isAfter(queue.NextBatchAt, *next) {
+		next = queue.NextBatchAt
+	}
 	switch {
 	case !cfg.IsEnabled || !cfg.Schedule.IsEnabled:
 		status.State = model.QueueOff

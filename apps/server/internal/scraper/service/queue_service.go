@@ -186,7 +186,7 @@ func (s *QueueService) Tick(ctx context.Context) error {
 				}
 				s.deps.Logger.InfoContext(ctx, "crawl queue source resumed", "source", source)
 			}
-			if enabled[source] && (queue.state.PausedUntil == nil || !queue.state.PausedUntil.After(s.now())) {
+			if enabled[source] && !isAfter(queue.state.PausedUntil, s.now()) && !isAfter(queue.state.NextBatchAt, s.now()) {
 				ready = append(ready, queue)
 			}
 		}
@@ -213,6 +213,9 @@ type sourceQueue struct {
 	hot     map[string]bool
 	limits  searchLimits
 }
+
+// isAfter reports whether an optional time lies in the future of now.
+func isAfter(at *time.Time, now time.Time) bool { return at != nil && at.After(now) }
 
 // lastRun returns when a source last started a batch, or the zero time.
 func lastRun(state model.SourceQueueState) time.Time {
@@ -320,6 +323,12 @@ func (s *QueueService) load(ctx context.Context, source model.Source) (sourceQue
 					"run_id", run.ID, "reason", queue.state.StopReason)
 			}
 		}
+		if crawled := crawledTargets(run); !run.Queued && crawled > 0 && dailyTargetCap(source) > 0 {
+			queue.state = payForTargets(queue.state, crawled, run.RequestedAt)
+			if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
+				return queue, err
+			}
+		}
 		if err := s.deps.Runs.MarkSettled(ctx, run.ID, now); err != nil {
 			return queue, err
 		}
@@ -354,6 +363,7 @@ func (s *QueueService) startBatch(ctx context.Context, queue sourceQueue) bool {
 		return false
 	}
 	queue.state.LastRunAt = &now
+	queue.state = payForTargets(queue.state, len(batch), now)
 	if err := s.deps.States.SaveSource(ctx, queue.state); err != nil {
 		s.deps.Logger.ErrorContext(ctx, "save crawl queue source failed", "source", source, "error", err)
 	}
