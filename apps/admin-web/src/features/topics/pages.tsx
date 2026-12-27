@@ -4,7 +4,7 @@ import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { trendRow } from '../../data/demo-lists';
 import { sources, type Item, type Topic } from '../../data/contracts';
 import { dailyTotals, isOpenTrend, topicName } from '../../data/topics';
-import { Badge, BackLink, Empty, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
+import { Badge, BackLink, Empty, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
 import { DailySourceBars, SourceChart } from '../../components/charts';
 import { date, day, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -24,7 +24,7 @@ import { StoryPanel, SuggestedActions } from './story';
 function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
   const t = useT(), analysis = topic.analysis, selected = analysis?.selected_posts ?? [];
   const titles = Object.fromEntries(selected.map(post => [post.item_id, post.display_title]));
-  const graded = (value: string | null | undefined) => value ? <Badge value={value}/> : <span className="muted">{t(analysis?.review_status === 'PENDING' ? 'Waiting for the next run' : 'Not analyzed yet')}</span>;
+  const graded = (value: string | null | undefined) => value ? <LevelText value={value}/> : <span className="muted">{t(analysis?.review_status === 'PENDING' ? 'Waiting for the next run' : 'Not analyzed yet')}</span>;
   return <Panel title="Analysis" description={analysis ? `${analysis.model} · ${date(analysis.analyzed_at)}` : 'Not analyzed by LLM yet'}>
     {analysis ? <>
       {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
@@ -34,7 +34,7 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
     {topic.matter && <div className="detail-pair"><span>{t('What it is about')}</span><span>{topic.matter}</span></div>}
     <DomainReview topic={topic}/>
     <div className="detail-pair"><span>{t('Sentiment')}</span>{graded(analysis?.sentiment)}</div>
-    <div className="detail-pair"><span>{t('Risk level')}</span>{graded(analysis?.risk)}</div>
+    <div className="detail-pair"><span>{t('Media risk')}</span>{graded(analysis?.risk)}</div>
     {analysis && analysis.entities.length > 0 && <><h3 className="section-label">{t('Entities')}</h3><div className="keyword-chips">{analysis.entities.map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
     {analysis && <SuggestedActions analysis={analysis}/>}
     {selected.length > 0 && <><h3 className="section-label">{t('Posts picked by the LLM')}</h3><EvidenceCards items={itemsOf(items, selected.map(post => post.item_id))} titles={titles}/></>}

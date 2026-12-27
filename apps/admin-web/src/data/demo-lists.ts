@@ -18,6 +18,18 @@ export function trendRow(trend: Trend, topic: Topic | undefined): AnalyticsListI
     status: trend.status, peak_posts: trend.peak_posts, started_at: trend.started_at, ended_at: trend.ended_at, end_reason: trend.end_reason, label: trend.label, updated_at: trend.updated_at };
 }
 
+/** Score open demo trends the way the server does (ADR-0058): logarithms against the largest value of each part. */
+function withScores(rows: AnalyticsListItem[]): AnalyticsListItem[] {
+  const parts = [{ weight: .5, of: (row: AnalyticsListItem) => row.posts_24h }, { weight: .25, of: (row: AnalyticsListItem) => row.size },
+    { weight: .25, of: (row: AnalyticsListItem) => row.engagement?.interactions_total ?? null }];
+  const open = rows.filter(row => !row.ended_at), scales = parts.map(part => Math.log1p(Math.max(0, ...open.map(row => part.of(row) ?? 0))) || 1);
+  return rows.map(row => {
+    const known = parts.flatMap((part, index) => { const value = part.of(row); return value == null ? [] : [{ weight: part.weight, share: Math.log1p(value) / scales[index] }]; });
+    const score = known.reduce((sum, part) => sum + part.weight * part.share, 0) / known.reduce((sum, part) => sum + part.weight, 0);
+    return { ...row, score: row.ended_at ? null : Math.round(score * 1000) / 10 };
+  });
+}
+
 /** Rows matching the filters shared by both lists; `NONE` and `UNCLASSIFIED` keep rows without a value. */
 function matches(row: AnalyticsListItem, params: URLSearchParams, text: string): boolean {
   const same = (key: string, value: string | null | undefined, none: string) => { const wanted = params.get(key); return !wanted || (wanted === none ? !value : value === wanted); };
@@ -51,14 +63,15 @@ export function demoList(state: Pick<DemoState, 'topics' | 'trends'>, collection
     rows = (tabs[tab] ?? tabs.ALL).sort(sort === 'name' ? byName : sort === 'recent' ? byRecent : (a, b) => b.size - a.size || byName(a, b));
   } else {
     const topics = new Map(state.topics.map(topic => [topic.id, topic])), label = params.get('label') || '';
+    const scores = new Map(withScores(state.trends.map(trend => trendRow(trend, topics.get(trend.topic_id)))).map(row => [row.id, row.score]));
     rows = state.trends.filter(trend => status === 'ALL' || (status === 'USER_DISMISSED' ? trend.dismissed_by === 'USER' : status ? trend.status === status : isOpenTrend(trend)))
       .filter(trend => !label || (label === 'NONE' ? !trend.label : trend.label?.value === label))
       // A trend matches a period when it was open on any day of it.
       .filter(trend => (!params.get('to') || inPeriod(trend.started_at, undefined, params.get('to') || undefined)) && (!params.get('from') || !trend.ended_at || inPeriod(trend.ended_at, params.get('from') || undefined, undefined)))
-      .map(trend => trendRow(trend, topics.get(trend.topic_id))).filter(row => matches(row, params, row.name));
+      .map(trend => ({ ...trendRow(trend, topics.get(trend.topic_id)), score: scores.get(trend.id) })).filter(row => matches(row, params, row.name));
     const growth = (row: AnalyticsListItem) => row.posts_24h / Math.max(1, row.previous_posts_24h);
     rows.sort(sort === 'name' ? byName : sort === 'updated' ? byRecent : sort === 'started' ? (a, b) => (b.started_at ?? '').localeCompare(a.started_at ?? '')
-      : sort === 'growth' ? (a, b) => growth(b) - growth(a) : (a, b) => b.posts_24h - a.posts_24h || byName(a, b));
+      : sort === 'growth' ? (a, b) => growth(b) - growth(a) : sort === 'posts' ? (a, b) => b.posts_24h - a.posts_24h || byName(a, b) : (a, b) => (b.score ?? -1) - (a.score ?? -1) || b.posts_24h - a.posts_24h || byName(a, b));
     counts = { ALL: rows.length };
   }
   const number = pageNumber(params.get('page')), total = Math.max(1, Math.ceil(rows.length / size));

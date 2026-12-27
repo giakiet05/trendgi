@@ -47,7 +47,7 @@ function Headline({ overview, pipeline, schedule }: { overview: Overview; pipeli
     <Kpi label="Active topics" value={insights ? number(insights.counts.ACTIVE) : '—'}>{insights ? t('{dormant} dormant · {archived} archived', { dormant: number(insights.counts.DORMANT), archived: number(insights.counts.ARCHIVED) }) : t(mode === 'demo' ? 'live data only' : 'live namespace')}</Kpi>
     <Kpi label="Open trends" value={open ? number(open.page.total_items) : '—'}>
       {open && open.page.total_items > 0 ? t('{count} rising', { count: number(insights?.rising) }) : t('none open')}
-      {topTrend && <span className="block">{t('Top')}: <Link className="text-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.name}</Link> · {number(topTrend.posts_24h)} {t('posts')}</span>}
+      {topTrend && <span className="block">{t('Top')}: <Link className="inline-link" to={`/admin/trends/${topTrend.id}`}>{topTrend.name}</Link> · {number(topTrend.posts_24h)} {t('posts')}</span>}
     </Kpi>
     <Kpi label="Kafka backlog" value={pipeline?.backlog.available ? number(pipeline.backlog.pending) : '—'}>
       {schedule?.enabled && schedule.next_run_at ? <>{t('next ingest')} <Time value={schedule.next_run_at}/></> : t('automatic ingest off')}

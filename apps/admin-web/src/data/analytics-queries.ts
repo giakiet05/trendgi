@@ -14,7 +14,7 @@ export interface AnalyticsListItem {
   confirmed?: boolean; archived?: boolean; hidden?: { reason: string; note: string } | null; /** Why the review step took it down, or null. */ removed?: string | null; open_trend_id?: string | null; sparkline?: number[];
   status?: TrendStatus | null;
   /** Trends only. */
-  topic_id?: string; peak_posts?: number; started_at?: string | null; ended_at?: string | null; end_reason?: string | null; label?: { value: string; note: string } | null;
+  topic_id?: string; /** Orders open trends, 0 to 100; null on closed ones. */ score?: number | null; peak_posts?: number; started_at?: string | null; ended_at?: string | null; end_reason?: string | null; label?: { value: string; note: string } | null;
 }
 
 /** `counts` holds the matching rows per tab over all pages (topics), or their total (trends). */

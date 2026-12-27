@@ -6,7 +6,7 @@ import type { StoryEvent, Trend } from '../../data/contracts';
 import { createDemoState } from '../../data/fixtures';
 import { trendStatusText } from '../analytics/list';
 import { trendBands } from './activity';
-import { buildStory, dayText, StoryPanel, SuggestedActions } from './story';
+import { buildStory, dayText, foldStory, StoryPanel, SuggestedActions } from './story';
 
 const event = (text: string, date: string | null, run: string, seen: string): StoryEvent => ({ text, date, major: false, first_seen_run_id: run, first_seen_at: seen });
 const trend = (id: string, started_at: string, ended_at: string | null): Pick<Trend, 'id' | 'status' | 'started_at' | 'ended_at'> => ({ id, status: ended_at ? 'ENDED' : 'RISING', started_at, ended_at });
@@ -24,6 +24,14 @@ describe('story of a topic', () => {
     const fresh = (events: StoryEvent[]) => buildStory(events, []).map(entry => entry.kind === 'event' && entry.isNew);
     expect(fresh([event('a', '2026-11-01', 'r1', '2026-11-01T06:00:00Z'), event('b', '2026-11-02', 'r2', '2026-11-02T06:00:00Z')])).toEqual([false, true]);
     expect(fresh([event('a', '2026-11-01', 'r1', '2026-11-01T06:00:00Z')])).toEqual([false]);
+  });
+
+  it('folds a busy day to its major developments, or to two', () => {
+    const at = '2026-11-05T00:00:00Z', major = (text: string, day: string) => ({ ...event(text, day, 'r1', at), major: true });
+    const story = buildStory([event('a', '2026-11-03', 'r1', at), major('b', '2026-11-03'), event('c', '2026-11-04', 'r1', at), event('d', '2026-11-04', 'r1', at), event('e', '2026-11-04', 'r1', at)], [trend('x', at, null)]);
+    const lines = (open: string[]) => foldStory(story, new Set(open)).map(line => line.kind === 'event' ? line.event.text : line.kind === 'more' ? `${line.count} more ${line.day}` : line.kind);
+    expect(lines([])).toEqual(['b', '1 more 2026-11-03', 'c', 'd', '1 more 2026-11-04', 'opened']);
+    expect(lines(['2026-11-03', '2026-11-04'])).toEqual(['a', 'b', 'c', 'd', 'e', 'opened']);
   });
 
   it('shows the newest first and can be reversed', async () => {

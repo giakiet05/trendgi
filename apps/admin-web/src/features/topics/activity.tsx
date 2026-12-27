@@ -1,5 +1,4 @@
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ActivityBars } from '../../components/charts';
 import { Badge, Empty, Panel, SourceBadge, statusNames } from '../../components/ui';
 import { sourceNames, type OutageReason, type Source, type TopicDynamics, type TopicObservation, type TrendOpening } from '../../data/contracts';
 import { date, number } from '../../lib/format';
@@ -112,7 +111,7 @@ export function RunFigures({ observations, limit = 12 }: { observations: TopicOb
 /** Percent text of a 0-1 share, or a dash. */
 function percent(value: number | null | undefined): string { return value == null ? '—' : `${Math.round(value * 100)}%`; }
 
-/** Numbers that answer how the topic spreads: posts and channels per window, platforms, seed share and concentration. */
+/** Numbers that answer how the topic spreads: posts and channels in the latest window, platforms, seed share and concentration. */
 export function SpreadPanel({ dynamics }: { dynamics: TopicDynamics | null }) {
   const t = useT();
   if (!dynamics) return <Panel title="How it spreads"><Empty title="Not measured yet" description="Spread numbers are measured by the next pipeline run."/></Panel>;
@@ -125,8 +124,6 @@ export function SpreadPanel({ dynamics }: { dynamics: TopicDynamics | null }) {
       <div><strong>{percent(dynamics.outside_seed_share)}</strong><span>{t('Posts from channels outside the seed list')}</span></div>
       <div><strong>{percent(dynamics.top_channels_share)}</strong><span>{t('Posts from the 3 largest of {count} channels', { count: number(dynamics.channels) })}</span></div>
     </div>
-    <h3 className="subheading">{t('Posts per window')}</h3>
-    <ActivityBars data={dynamics.windows.map(w => ({ at: w.start, items: w.posts }))}/>
     <div className="two-col">
       <div><h3 className="subheading">{t('Platforms')}</h3><ul className="plain-list">{Object.entries(dynamics.source_shares).map(([source, share]) => <li key={source}>{sourceNames[source as keyof typeof sourceNames] ?? source}: <strong>{percent(share)}</strong></li>)}</ul></div>
       <div><h3 className="subheading">{t('Largest channels')}</h3>{dynamics.top_channels.length ? <ul className="plain-list">{dynamics.top_channels.map(c => <li key={c.channel}><code>{c.channel}</code>: <strong>{number(c.posts)}</strong> {t('posts')}</li>)}</ul> : <p className="muted">{t('No channel is known for these posts.')}</p>}</div>

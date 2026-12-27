@@ -33,13 +33,19 @@ function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
     EMERGING: <Sprout size={12}/>, RISING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
   };
   if (value && specific[value]) return specific[value];
-  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: <span className="badge-dot"/> }[tone];
+  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: null }[tone];
 }
 
 /** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */
 export function Badge({ value, children }: { value?: string | null; children?: ReactNode }) {
   const tone = toneOf(value), t = useT();
   return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? t(statusNames[value] || value) : t('Not available'))}</span>;
+}
+
+/** Render a sentiment or risk level as plain coloured words; badges are kept for states that change. @param value Level code, or null for a dash. */
+export function LevelText({ value }: { value: string | null | undefined }) {
+  const t = useT();
+  return value ? <span className={`level-text ${toneOf(value)}`}>{t(statusNames[value] || value)}</span> : <span className="muted">—</span>;
 }
 
 /** Relative time ("2 h ago", or "in 5 min" for a future instant) with the absolute UTC+7 timestamp on hover and for assistive technology. */

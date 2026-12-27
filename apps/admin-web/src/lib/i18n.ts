@@ -125,7 +125,6 @@ const VI_CORE: Record<string, string> = {
   'Trend not found': 'Không tìm thấy xu hướng',
   'Last observed {time} (UTC+7)': 'Quan sát gần nhất {time} (UTC+7)',
   '{count} channels': '{count} kênh',
-  'Risk level': 'Mức độ rủi ro',
   'Not analyzed yet': 'Chưa phân tích',
   'Source distribution': 'Phân bổ nguồn',
   'Posts in the latest window': 'Bài viết trong cửa sổ gần nhất',

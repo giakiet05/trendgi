@@ -165,7 +165,9 @@ export const VI_PIPELINE: Record<string, string> = {
   'Still open': 'Vẫn đang mở', 'Sources in 24 hours': 'Nguồn trong 24 giờ', 'Other trends of this topic': 'Các xu hướng khác của chủ đề', 'No other trends': 'Không có xu hướng khác', 'Below the closing level for {count} runs in a row.': 'Dưới ngưỡng đóng {count} lượt chạy liên tiếp.',
 
   // List filters and dialogs
-  'Most posts': 'Nhiều bài nhất', 'Most posts in 24h': 'Nhiều bài nhất trong 24 giờ', 'Fastest growing': 'Tăng nhanh nhất', 'Recently opened': 'Mở gần đây',
+  'Most posts': 'Nhiều bài nhất', 'Most posts in 24h': 'Nhiều bài nhất trong 24 giờ', 'Highest score': 'Điểm cao nhất', 'Score': 'Điểm',
+  'From 0 to 100 against the leading open trend: 50% posts in 24 hours, 25% interactions, 25% all posts.': 'Từ 0 đến 100, so với xu hướng dẫn đầu: 50% số bài trong 24 giờ, 25% tương tác, 25% tổng bài.',
+  'Open trends with the highest score.': 'Các xu hướng đang mở có điểm cao nhất.', 'Show {count} more of {day}': 'Xem thêm {count} diễn biến ngày {day}', 'Show {count} more without a day': 'Xem thêm {count} diễn biến không rõ ngày', 'Fastest growing': 'Tăng nhanh nhất', 'Recently opened': 'Mở gần đây',
   'Recently seen': 'Thấy gần đây', 'Not trending': 'Không có xu hướng', 'Trend: Rising': 'Xu hướng: Đang tăng', 'Trend: Falling': 'Xu hướng: Hạ nhiệt',
   'Duplicate': 'Trùng lặp', 'Not an event': 'Không phải sự kiện', 'Out of scope': 'Ngoài phạm vi', 'Spam': 'Spam', 'Excluded': 'Đã loại',
   'Some targets failed; the run log names each one and why (CAPTCHA, timeouts, unavailable channels).': 'Một số mục tiêu bị lỗi; nhật ký lượt chạy ghi rõ từng mục và lý do (CAPTCHA, quá thời gian, kênh không truy cập được).',

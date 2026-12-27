@@ -7,7 +7,7 @@ import { topicDomains, UNCLASSIFIED_DOMAIN } from './domains';
 /** Sort choices of a list: `[value, label]`, the first one being the default. */
 export type SortOptions = readonly (readonly [string, string])[];
 
-export const trendSortOptions: SortOptions = [['', 'Most posts in 24h'], ['growth', 'Fastest growing'], ['started', 'Recently opened'], ['updated', 'Recently updated'], ['name', 'Name A–Z']];
+export const trendSortOptions: SortOptions = [['', 'Highest score'], ['posts', 'Most posts in 24h'], ['growth', 'Fastest growing'], ['started', 'Recently opened'], ['updated', 'Recently updated'], ['name', 'Name A–Z']];
 
 export const topicSortOptions: SortOptions = [['size', 'Most posts'], ['recent', 'Recently seen'], ['name', 'Name A–Z']];
 
@@ -35,7 +35,7 @@ export function AnalyticsFilters({ params, set, clear, statusOptions, risk = fal
     {activity && <Field label="Activity"><select value={params.get('activity') || 'ACTIVE'} onChange={event => set('activity', event.target.value === 'ACTIVE' ? '' : event.target.value)}><option value="ACTIVE">{t('Active')}</option><option value="DORMANT">{t('Dormant')}</option><option value="ARCHIVED">{t('Archived')}</option><option value="ALL">{t('All topics')}</option></select></Field>}
     {domain && <Field label="Domain"><select value={params.get('domain') || ''} onChange={event => set('domain', event.target.value)}><option value="">{t('All domains')}</option>{topicDomains.map(entry => <option key={entry.value} value={entry.value}>{t(entry.label)}</option>)}<option value={UNCLASSIFIED_DOMAIN}>{t('Unclassified')}</option></select></Field>}
     {statusOptions && <Field label="Status"><select value={params.get('status') || ''} onChange={event => set('status', event.target.value)}>{statusOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>}
-    {risk && <Field label="Risk"><select value={params.get('risk') || ''} onChange={event => set('risk', event.target.value)}><option value="">{t('All levels')}</option>{['LOW', 'MEDIUM', 'HIGH'].map(value => <option key={value} value={value}>{t(statusNames[value])}</option>)}<option value="NONE">{t('Not analyzed')}</option></select></Field>}
+    {risk && <Field label="Media risk"><select value={params.get('risk') || ''} onChange={event => set('risk', event.target.value)}><option value="">{t('All levels')}</option>{['LOW', 'MEDIUM', 'HIGH'].map(value => <option key={value} value={value}>{t(statusNames[value])}</option>)}<option value="NONE">{t('Not analyzed')}</option></select></Field>}
     {sentiment && <Field label="Sentiment"><select value={params.get('sentiment') || ''} onChange={event => set('sentiment', event.target.value)}><option value="">{t('All sentiments')}</option>{sentimentOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>}
     {labels && <Field label="Label"><select value={params.get('label') || ''} onChange={event => set('label', event.target.value)}><option value="">{t('All labels')}</option><option value="CONFIRMED">{t('Confirmed')}</option><option value="FALSE_ALARM">{t('False alarm')}</option><option value="NONE">{t('Not labelled')}</option></select></Field>}
     {topics && <Field label="Topic"><select value={params.get('topic') || ''} onChange={event => set('topic', event.target.value)}><option value="">{t('All topics')}</option><option value="unassigned">{t('Unassigned')}</option>{topics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></Field>}

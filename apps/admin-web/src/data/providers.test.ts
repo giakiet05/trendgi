@@ -26,11 +26,15 @@ describe('relational analytical fixtures',()=>{
     expect(data.trends.filter(trend => trend.topic_id === again.id && isOpenTrend(trend))).toHaveLength(1);
   });
   const list = (query: string, collection: 'topics' | 'trends' = 'trends') => demoList(demoSnapshot(), collection, new URLSearchParams(query), 100);
-  it('lists open trends by default, by most posts, and every state with status=ALL', () => {
+  it('lists open trends by default, by score, and every state with status=ALL', () => {
     const open = list('').items, data = demoSnapshot();
     expect(open.length).toBeGreaterThan(0);
     expect(open.every(row => ['EMERGING', 'RISING', 'FALLING'].includes(row.status!))).toBe(true);
-    expect(open.map(row => row.posts_24h)).toEqual(open.map(row => row.posts_24h).sort((a, b) => b - a));
+    expect(open.every(row => row.score! > 0 && row.score! <= 100)).toBe(true);
+    expect(open.map(row => row.score)).toEqual(open.map(row => row.score!).sort((a, b) => b - a));
+    const byPosts = list('sort=posts').items;
+    expect(byPosts.map(row => row.posts_24h)).toEqual(byPosts.map(row => row.posts_24h).sort((a, b) => b - a));
+    expect(byPosts.map(row => row.score).sort()).toEqual(open.map(row => row.score).sort());
     expect(list('status=ALL').items).toHaveLength(data.trends.length);
     expect(list('status=ENDED').items.every(row => row.status === 'ENDED')).toBe(true);
     expect(list('q=DOES_NOT_EXIST').items).toEqual([]);
