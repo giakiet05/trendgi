@@ -96,7 +96,7 @@ Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 
 | Nhãn | Khi nào |
 |---|---|
-| Mới nổi | 4 run đầu ⚙ |
+| Mới nổi | 4 run đầu ⚙, trừ khi đang giảm từ 10% ⚙ thì ghi Hạ nhiệt |
 | Đang tăng / đang giảm | Số bài 24 giờ đổi từ 10% ⚙ so với 24 giờ trước; ít hơn thì giữ nhãn cũ |
 | Kết thúc | Dưới 20 bài ở 8 run liền, hoặc topic bị ẩn, bị gỡ, bị gộp |
 

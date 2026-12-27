@@ -693,7 +693,7 @@ One hot period of a topic. It holds numbers and a status only; name and text com
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Trend ID. |
 | `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
-| `status` | `string` | R | — | — | App: EMERGING, RISING, FALLING, ENDED, DISMISSED | EMERGING in its first 4 runs, then the direction of the last run, ended, or dismissed by an operator. |
+| `status` | `string` | R | — | — | App: EMERGING, RISING, FALLING, ENDED, DISMISSED | EMERGING in its first 4 runs unless it loses posts, then the direction of the last run (never RISING under 20 posts), ended, or dismissed by an operator. |
 | `open_reason` | `string` | R | — | — | — | Rule that opened it, for example `confirmed` or `growing`. |
 | `open_threshold` | `int32/int64` | R | — | — | — | Post threshold that applied then. |
 | `started_at` | `date` | R | — | — | — | Evaluation time of the opening run. |

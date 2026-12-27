@@ -291,7 +291,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
           {topic.lifecycle && topic.lifecycle.length > 1 && <section class="card panel">
             <h2>Vòng đời xu hướng</h2>
             <LifecycleChart points={topic.lifecycle} daily={topic.daily} span={span}/>
-            <p class="note">Số bài đăng trong 24 giờ trước mỗi lần cập nhật. Phần tô màu là lúc chủ đề đang là xu hướng, đoạn không tô là lúc chưa thành xu hướng. Đường xám nét đứt đếm lại theo giờ đăng của các bài có trước khi hệ thống theo dõi chủ đề này.</p>
+            <p class="note">Số bài đăng trong 24 giờ trước mỗi lần cập nhật. Phần tô màu là lúc chủ đề đang là xu hướng, đoạn không tô là lúc chưa thành xu hướng. Đường xám nét đứt đếm lại theo giờ đăng của những bài có trước lần phân tích đầu tiên, nên chủ đề có thể đã nóng từ trước đó.</p>
           </section>}
 
           {topic.daily && topic.daily.length > 0 && <section class="card panel">

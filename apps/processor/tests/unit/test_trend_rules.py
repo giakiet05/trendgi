@@ -28,6 +28,7 @@ from trend_processor.processing.trend_rules import (
     follow_trend,
     growth,
     open_threshold,
+    trend_label,
 )
 from trend_processor.worker.schemas import TrendParameters
 
@@ -223,6 +224,24 @@ class FollowTests(unittest.TestCase):
         fifth = self.follow(0, 100, status=EMERGING, runs=4)
         self.assertEqual((fifth.status, fifth.runs), (RISING, 5))
         self.assertEqual(self.follow(0, 0, status=EMERGING, runs=4).status, FALLING)
+
+    def test_a_new_trend_that_loses_posts_is_falling(self) -> None:
+        """The wave can pass before the topic is found; a drop under ten percent is no fall yet."""
+
+        for today, before, expected in ((149, 606, FALLING), (90, 100, FALLING), (91, 100, EMERGING), (200, 100, EMERGING)):
+            with self.subTest(today=today, before=before):
+                own = posts(today) + posts(before, days_ago=1)
+                self.assertEqual(trend_label(EMERGING, 1, own, T, down={}, params=RULES), expected)
+                state = follow_trend(TrendState(EMERGING, 0, 700, T, runs=1), own, T, closed_by=None, down={}, params=RULES)
+                self.assertEqual(state.status, expected)
+
+    def test_a_quiet_trend_is_not_rising(self) -> None:
+        """Under the closing threshold a few more posts are noise; during an outage the count proves nothing."""
+
+        own = posts(19) + posts(4, days_ago=1)
+        self.assertEqual(trend_label(FALLING, 10, own, T, down={}, params=RULES), FALLING)
+        self.assertEqual(trend_label(FALLING, 10, posts(20) + posts(4, days_ago=1), T, down={}, params=RULES), RISING)
+        self.assertEqual(trend_label(FALLING, 10, own, T, down={"tiktok": "NO_CRAWL"}, params=RULES), RISING)
 
     def test_an_emerging_trend_can_end(self) -> None:
         """Taking the topic down ends its trend in any run; the low streak keeps counting from the start."""

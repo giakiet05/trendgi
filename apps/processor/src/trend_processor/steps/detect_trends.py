@@ -29,6 +29,7 @@ from trend_processor.processing.trend_rules import (
     OpenDecision,
     count_window,
     decide_open,
+    trend_label,
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
@@ -125,7 +126,8 @@ class DetectTrendsStep:
                 trend_id = trend["_id"] if trend else new_trend_id(run_id, topic_id) if opened else None
                 numbers = {"posts_24h": today.posts, "previous_posts_24h": before.posts, "channels_24h": today.channels,
                            "sources_24h": dict(today.sources)}
-                state = {"trend_status": EMERGING, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
+                status = trend_label(EMERGING, 1, own, evaluated_at, down=down, params=params.trend) if opened else None
+                state = {"trend_status": status, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
                     "trend_status": None, "low_streak": None, "peak_posts": None, "peak_at": None}
                 observations.append(ReplaceOne({"_id": f"{run_id}:{topic_id}"}, {
                     "run_id": run_id, "topic_id": topic_id, "namespace": namespace, "observed_at": evaluated_at, **numbers,
@@ -138,7 +140,7 @@ class DetectTrendsStep:
                 if opened:
                     opened_ids.add(trend_id)
                     trends.append(UpdateOne({"_id": trend_id}, {
-                        "$set": {**numbers, "status": EMERGING, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
+                        "$set": {**numbers, "status": status, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
                                  "open_reason": decision.reason, "open_threshold": decision.threshold, "ended_at": None, "end_reason": None,
                                  "ended_run_id": None, "last_run_id": run_id, "observed_at": evaluated_at, "updated_at": now},
                         "$setOnInsert": {"topic_id": topic_id, "namespace": namespace, "started_at": evaluated_at,
