@@ -366,6 +366,10 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 [event-filter](event-filter/REPORT.md): Jev 1.16 chấm từng diễn biến mới trước khi lưu, 83 lần gọi, phát lại các lần viết đã lưu. **Đạt** ở cả bộ viết câu hỏi và 8 topic chưa từng dùng: nhận định 3,1% và 1,1%, nhiều nhất 1 mục lặp mỗi topic, không mất việc nào. Nhãn do AI gán.
 
+## Nhận ra bài thiếu ý chính (27/12/2026)
+
+[missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58. Các bài thiếu đều thuộc một topic. Chưa đưa vào pipeline.
+
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
