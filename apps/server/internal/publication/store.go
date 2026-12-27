@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -25,7 +26,7 @@ type Store interface {
 	Topics(ctx context.Context) ([]TopicRecord, error)
 	// Trends returns the live trends of the given topics, newest first.
 	Trends(ctx context.Context, topicIDs []string) ([]TrendRecord, error)
-	// Evaluations returns the 24-hour post counts at the latest two evaluations of the given topics.
+	// Evaluations returns the ranked figures at the latest two evaluations of the given topics.
 	Evaluations(ctx context.Context, topicIDs []string) (Evaluations, error)
 	// Evidence returns up to `limit` items behind the given documents, in document order.
 	Evidence(ctx context.Context, documentIDs []string, limit int) ([]EvidenceRecord, error)
@@ -340,9 +341,9 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 // currentRow matches observations of this pipeline; rows of the previous one have no 24-hour count.
 var currentRow = bson.M{"$type": "number"}
 
-// Evaluations finds the two most recent evaluation times among the topics and their 24-hour post counts.
+// Evaluations finds the two most recent evaluation times among the topics and what the ranking reads there.
 func (s *MongoStore) Evaluations(ctx context.Context, topicIDs []string) (Evaluations, error) {
-	result := Evaluations{Current: map[string]int64{}, Previous: map[string]int64{}}
+	result := Evaluations{Current: map[string]ranking.Activity{}, Previous: map[string]ranking.Activity{}}
 	if len(topicIDs) == 0 {
 		return result, nil
 	}
@@ -373,24 +374,37 @@ func (s *MongoStore) Evaluations(ctx context.Context, topicIDs []string) (Evalua
 		at = append(at, previous)
 	}
 	cursor, err = collection.Find(ctx, bson.M{"topic_id": bson.M{"$in": topicIDs}, "observed_at": bson.M{"$in": at}, "posts_24h": currentRow},
-		options.Find().SetProjection(bson.M{"topic_id": 1, "observed_at": 1, "posts_24h": 1}))
+		options.Find().SetProjection(bson.M{"topic_id": 1, "observed_at": 1, "posts_24h": 1, "posts": 1, "interactions": 1}))
 	if err != nil {
 		return result, unavailable("find evaluations", err)
 	}
 	var rows []struct {
 		TopicID    string    `bson:"topic_id"`
 		ObservedAt time.Time `bson:"observed_at"`
-		Posts      int64     `bson:"posts_24h"`
+		Recent     int64     `bson:"posts_24h"`
+		Posts      int64     `bson:"posts"`
+		// Interactions is absent on runs before v0.9.25 and null when no source reports any.
+		Interactions bson.RawValue `bson:"interactions"`
 	}
 	if err := cursor.All(ctx, &rows); err != nil {
 		return result, unavailable("decode evaluations", err)
 	}
+	comparable := true
 	for _, row := range rows {
-		if row.ObservedAt.Equal(result.At) {
-			result.Current[row.TopicID] = row.Posts
-		} else {
-			result.Previous[row.TopicID] = row.Posts
+		activity := ranking.Activity{Recent: row.Recent, Posts: row.Posts}
+		if total, ok := row.Interactions.AsInt64OK(); ok {
+			activity.Interactions = &total
 		}
+		if row.ObservedAt.Equal(result.At) {
+			result.Current[row.TopicID] = activity
+			continue
+		}
+		result.Previous[row.TopicID] = activity
+		comparable = comparable && !row.Interactions.IsZero()
+	}
+	if !comparable {
+		clear(result.Previous)
+		result.PreviousAt = nil
 	}
 	return result, nil
 }

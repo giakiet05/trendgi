@@ -6,13 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"log/slog"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/giakiet05/thesis/apps/server/internal/apicache"
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 // vietnam is the site's calendar zone; Vietnam has no daylight saving, so a fixed offset is exact and needs no tzdata.
@@ -21,7 +23,7 @@ var vietnam = time.FixedZone("ICT", 7*60*60)
 // Tunables of the public views.
 const (
 	snapshotTTL     = 60 * time.Second
-	rankingLimit    = 50
+	rankingLimit    = 200
 	pageSize        = 20
 	evidenceLimit   = 5
 	relatedLimit    = 3
@@ -153,8 +155,8 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	snap := &snapshot{rules: rules, evals: evals, byID: map[string]*entry{}, byShort: map[string]*entry{}}
 	for _, topic := range topics {
 		e := &entry{topic: topic, trends: byTopic[topic.ID]}
-		if posts, ok := evals.Current[topic.ID]; ok {
-			e.posts24h = &posts
+		if activity, ok := evals.Current[topic.ID]; ok {
+			e.posts24h = &activity.Recent
 		}
 		for i := range e.trends {
 			if e.latest == nil {
@@ -176,23 +178,18 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 			snap.byShort[short] = e
 		}
 	}
-	current, previous := map[string]int64{}, map[string]int64{}
-	rankedEntries := []*entry{}
+	current, previous := map[string]ranking.Activity{}, map[string]ranking.Activity{}
 	for _, e := range snap.entries {
-		if e.decision.Placement == PlacementRanked {
-			current[e.topic.ID] = evals.Current[e.topic.ID]
-			previous[e.topic.ID] = evals.Previous[e.topic.ID]
-			rankedEntries = append(rankedEntries, e)
+		if e.open != nil {
+			current[e.topic.ID] = e.activity()
+			if before, ok := evals.Previous[e.topic.ID]; ok {
+				previous[e.topic.ID] = before
+			}
 		}
 	}
-	prevRankByID := map[string]*int{}
-	for _, ranked := range RankHot(current, previous) {
-		prevRankByID[ranked.TopicID] = ranked.PreviousRank
-	}
-	slices.SortStableFunc(rankedEntries, compareFeatured)
-	for idx, e := range rankedEntries {
-		rank := RankEntry{TopicID: e.topic.ID, Rank: idx + 1, PreviousRank: prevRankByID[e.topic.ID], Items: e.hot()}
-		e.rank = &rank
+	for _, ranked := range RankHot(current, previous, func(id string) bool { return snap.byID[id].decision.Placement == PlacementRanked }) {
+		e := snap.byID[ranked.TopicID]
+		e.rank = &ranked
 		snap.ranked = append(snap.ranked, e)
 	}
 	// Pinned topics lead the list but keep their numeric rank.
@@ -200,6 +197,23 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 		return cmp.Compare(boolRank(!isPinned(a)), boolRank(!isPinned(b)))
 	})
 	return snap, nil
+}
+
+// activity is what the ranking reads about the entry now: the numbers its card shows, so a reader can check the order.
+func (e *entry) activity() ranking.Activity {
+	activity := ranking.Activity{Recent: e.hot(), Posts: e.totalItems()}
+	if e.topic.Engagement != nil {
+		activity.Interactions = e.topic.Engagement.InteractionsTotal
+	}
+	return activity
+}
+
+// score is the entry's trend score, zero when it is not ranked.
+func (e *entry) score() float64 {
+	if e.rank == nil {
+		return 0
+	}
+	return e.rank.Score
 }
 
 // hot is the entry's 24-hour post count, zero when it was not part of the latest evaluation.
@@ -211,10 +225,10 @@ func (e *entry) hot() int64 {
 }
 
 // compareFeatured orders entries for the ranking and the default archive order: topics with an open trend first,
-// then posts of the last 24 hours, interactions, latest activity and topic ID.
+// then the trend score, posts of the last 24 hours, latest activity and topic ID.
 func compareFeatured(a, b *entry) int {
-	return cmp.Or(cmp.Compare(boolRank(a.open == nil), boolRank(b.open == nil)), cmp.Compare(b.hot(), a.hot()),
-		cmp.Compare(interactionsOrNeg(b.topic.Engagement), interactionsOrNeg(a.topic.Engagement)),
+	return cmp.Or(cmp.Compare(boolRank(a.open == nil), boolRank(b.open == nil)), cmp.Compare(b.score(), a.score()),
+		cmp.Compare(b.hot(), a.hot()),
 		b.topic.LastSeenAt.Compare(a.topic.LastSeenAt), cmp.Compare(a.topic.ID, b.topic.ID))
 }
 
@@ -265,7 +279,7 @@ func (e *entry) card() PublicTopicCard {
 		LastSeenAt: timeText(e.topic.LastSeenAt), Development: e.topic.Development, Summary: e.topic.Summary}
 	if e.rank != nil {
 		rank := e.rank.Rank
-		card.Rank, card.PreviousRank = &rank, e.rank.PreviousRank
+		card.Rank, card.PreviousRank, card.Score = &rank, e.rank.PreviousRank, &e.rank.Score
 	}
 	switch {
 	case e.open != nil:

@@ -101,7 +101,9 @@ type PublicTopicCard struct {
 	Domain       *string `json:"domain"`
 	Rank         *int    `json:"rank"`
 	PreviousRank *int    `json:"previous_rank"`
-	Pinned       bool    `json:"pinned"`
+	// Score orders the ranking, 0 to 100; null when the topic is not ranked.
+	Score  *float64 `json:"score"`
+	Pinned bool     `json:"pinned"`
 	// Items counts every post of the topic, Items24h those of the 24 hours before the latest evaluation.
 	Items      int64             `json:"items"`
 	Items24h   *int64            `json:"items_24h"`
