@@ -37,6 +37,15 @@ Cả 58 lần viết đều có câu lý do rủi ro, dài nhất 36 từ.
 
 "Lặp ý" là mục không nói thêm việc nào so với các mục khác của topic. Một người đọc, nên số này có thể lệch một hai mục.
 
+## Việc bị sót có lặp lại không
+
+Không thấy lặp lại. `repeat_first.py` viết lại đúng lần viết của `f27694b6` 10 lượt, cùng bài đọc và cùng prompt:
+
+- 0/10 lượt sót việc qua đời: 8 lượt có câu ghi rõ, 2 lượt chỉ nhắc trong mục hậu sự ("sau khi cô qua đời").
+- Tính cả lần thử là 1/11. Kết quả trên giữ là trượt vì tiêu chí chốt trước là không sót lần nào.
+- Ngày của mục này chưa ổn định: 5 lượt ghi 6/12 (đúng theo bài đọc), 4 lượt gắn vào 8/12, 1 lượt không có ngày.
+- Mới lặp trên một topic, nên chưa phải tỷ lệ sót chung.
+
 ## Vì sao còn lặp
 
 - Model **có thấy** các diễn biến đã ghi (prompt gửi tối đa 60 mục) và được dặn không ghi lại, nhưng ở topic `46b83db9` vẫn ghi quyết định của ngày 10/12 ở bốn lần viết liên tiếp, mỗi lần một câu khác.

@@ -360,7 +360,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 ## Prompt viết topic-writer-v4 (27/12/2026)
 
-[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn.
+[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn. Viết lại topic bị sót 10 lượt thì không lượt nào sót nữa.
 
 ## Lọc diễn biến lặp và nhận định (27/12/2026)
 
