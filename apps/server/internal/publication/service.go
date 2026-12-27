@@ -153,8 +153,8 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 	snap := &snapshot{rules: rules, evals: evals, byID: map[string]*entry{}, byShort: map[string]*entry{}}
 	for _, topic := range topics {
 		e := &entry{topic: topic, trends: byTopic[topic.ID]}
-		if activity, ok := evals.Current[topic.ID]; ok {
-			e.posts24h = &activity.Posts
+		if posts, ok := evals.Current[topic.ID]; ok {
+			e.posts24h = &posts
 		}
 		for i := range e.trends {
 			if e.latest == nil {
@@ -176,16 +176,23 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 			snap.byShort[short] = e
 		}
 	}
-	current, previous := map[string]Activity{}, map[string]Activity{}
+	current, previous := map[string]int64{}, map[string]int64{}
+	rankedEntries := []*entry{}
 	for _, e := range snap.entries {
 		if e.decision.Placement == PlacementRanked {
 			current[e.topic.ID] = evals.Current[e.topic.ID]
 			previous[e.topic.ID] = evals.Previous[e.topic.ID]
+			rankedEntries = append(rankedEntries, e)
 		}
 	}
+	prevRankByID := map[string]*int{}
 	for _, ranked := range RankHot(current, previous) {
-		e := snap.byID[ranked.TopicID]
-		e.rank = &ranked
+		prevRankByID[ranked.TopicID] = ranked.PreviousRank
+	}
+	slices.SortStableFunc(rankedEntries, compareFeatured)
+	for idx, e := range rankedEntries {
+		rank := RankEntry{TopicID: e.topic.ID, Rank: idx + 1, PreviousRank: prevRankByID[e.topic.ID], Items: e.hot()}
+		e.rank = &rank
 		snap.ranked = append(snap.ranked, e)
 	}
 	// Pinned topics lead the list but keep their numeric rank.
@@ -203,14 +210,10 @@ func (e *entry) hot() int64 {
 	return *e.posts24h
 }
 
-// compareFeatured orders entries for related topics and the default archive order: ranked topics as in the ranking
-// (pins aside), then other open trends, then posts of the last 24 hours, interactions, latest activity and topic ID.
+// compareFeatured orders entries for the ranking and the default archive order: topics with an open trend first,
+// then posts of the last 24 hours, interactions, latest activity and topic ID.
 func compareFeatured(a, b *entry) int {
-	if a.rank != nil && b.rank != nil {
-		return cmp.Compare(a.rank.Rank, b.rank.Rank)
-	}
-	return cmp.Or(cmp.Compare(boolRank(a.rank == nil), boolRank(b.rank == nil)),
-		cmp.Compare(boolRank(a.open == nil), boolRank(b.open == nil)), cmp.Compare(b.hot(), a.hot()),
+	return cmp.Or(cmp.Compare(boolRank(a.open == nil), boolRank(b.open == nil)), cmp.Compare(b.hot(), a.hot()),
 		cmp.Compare(interactionsOrNeg(b.topic.Engagement), interactionsOrNeg(a.topic.Engagement)),
 		b.topic.LastSeenAt.Compare(a.topic.LastSeenAt), cmp.Compare(a.topic.ID, b.topic.ID))
 }

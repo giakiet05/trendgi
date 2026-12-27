@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from trend_processor.processing.engagement import (
+from engagement import (
     MIN_GROUP_POSTS,
     EngagedPost,
     age_group,

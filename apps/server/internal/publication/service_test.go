@@ -84,9 +84,6 @@ func topic(id, name string) TopicRecord {
 		LastSeenAt: evaluatedAt, DocumentIDs: []string{"doc-1"}}
 }
 
-// active is a topic with the given posts, as many channels, two sources and no engagement score.
-func active(posts int64) Activity { return Activity{Posts: posts, Channels: posts, Sources: 2} }
-
 // newFixture builds a store with five topics covering the main placements.
 func newFixture() *fakeStore {
 	vang := topic("aaaa1111-0000-5000-8000-000000000001", "Giá vàng nhẫn lập đỉnh")
@@ -119,8 +116,8 @@ func newFixture() *fakeStore {
 				EndedAt: ptr(evaluatedAt.Add(-150 * time.Hour))},
 		},
 		evals: Evaluations{At: evaluatedAt, HasEvaluated: true, PreviousAt: ptr(evaluatedAt.Add(-6 * time.Hour)),
-			Current:  map[string]Activity{vang.ID: active(120), mua.ID: active(300), risky.ID: active(80), drama.ID: active(60), quiet.ID: active(4)},
-			Previous: map[string]Activity{vang.ID: active(150), mua.ID: active(90)}},
+			Current:  map[string]int64{vang.ID: 120, mua.ID: 300, risky.ID: 80, drama.ID: 60, quiet.ID: 4},
+			Previous: map[string]int64{vang.ID: 150, mua.ID: 90}},
 		evidence: []EvidenceRecord{
 			{Source: "news", URL: "https://vnexpress.net/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập"), Likes: ptr(int64(10))},
 			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường ngập"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
@@ -174,53 +171,12 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	}
 }
 
-// The ranking, the default archive order and the related topics must agree, also when engagement overturns the post count.
-func TestEngagementOrdersEveryRankedView(t *testing.T) {
-	ctx := context.Background()
-	store := newFixture()
-	vang, mua, risky := store.topics[0].ID, store.topics[1].ID, store.topics[2].ID
-	scored := func(posts, channels int64, score float64) Activity {
-		return Activity{Posts: posts, Channels: channels, Sources: 2, EngagementScore: &score, EngagementPosts: 20}
-	}
-	// mua has the most posts; vang has one place less, but the best engagement and the most channels.
-	store.evals.Current = map[string]Activity{mua: scored(300, 40, 0.2), vang: scored(280, 90, 0.8), risky: scored(80, 30, 0.5)}
-	store.evals.Previous = map[string]Activity{mua: scored(300, 40, 0.8), vang: scored(280, 30, 0.2), risky: scored(80, 20, 0.5)}
-	for i := range store.topics {
-		if store.topics[i].Domain == nil {
-			store.topics[i].Domain = ptr("ECONOMY")
-		}
-	}
-	service := newTestService(t, store)
-	names := func(cards []PublicTopicCard) []string {
-		ids := []string{}
-		for _, card := range cards {
-			ids = append(ids, card.ShortID)
-		}
-		return ids
-	}
-	ranking, err := service.HotRanking(ctx, "", "")
-	if err != nil || !slices.Equal(names(ranking.Entries), []string{ShortID(vang), ShortID(mua), ShortID(risky)}) {
-		t.Fatalf("ranking = %v, %v", names(ranking.Entries), err)
-	}
-	if *ranking.Entries[0].PreviousRank != 2 || *ranking.Entries[1].PreviousRank != 1 || *ranking.Entries[2].PreviousRank != 3 {
-		t.Fatalf("previous ranks must use the same formula: %v %v %v", *ranking.Entries[0].PreviousRank, *ranking.Entries[1].PreviousRank, *ranking.Entries[2].PreviousRank)
-	}
-	archive, err := service.Archive(ctx, ArchiveFilter{}, 1)
-	if err != nil || !slices.Equal(names(archive.Entries), []string{ShortID(vang), ShortID(mua), ShortID(risky), ShortID(store.topics[4].ID)}) {
-		t.Fatalf("archive = %v, %v; want the ranking order, then ended topics", names(archive.Entries), err)
-	}
-	page, err := service.Topic(ctx, ShortID(risky))
-	if err != nil || len(page.Related) != 2 || page.Related[0].ShortID != ShortID(vang) {
-		t.Fatalf("related = %+v, %v", page.Related, err)
-	}
-}
-
 func TestTopicsThatNeverTrendedStayOff(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
 	busy := topic("12345678-0000-5000-8000-000000000009", "Bản tin thời sự tổng hợp")
 	store.topics = append(store.topics, busy)
-	store.evals.Current[busy.ID] = active(5000)
+	store.evals.Current[busy.ID] = 5000
 	service := newTestService(t, store)
 	ranking, err := service.HotRanking(ctx, "", "")
 	if err != nil {
@@ -312,7 +268,7 @@ func TestPinLimit(t *testing.T) {
 		extra := topic(strings.Repeat(string(rune('1'+i)), 8)+"-0000-5000-8000-000000000000", "Chủ đề phụ")
 		store.topics = append(store.topics, extra)
 		store.trends = append(store.trends, TrendRecord{ID: "t-extra-" + extra.ID, TopicID: extra.ID, Status: "RISING", StartedAt: evaluatedAt, UpdatedAt: evaluatedAt})
-		store.evals.Current[extra.ID] = active(50)
+		store.evals.Current[extra.ID] = 50
 	}
 	service := newTestService(t, store)
 	for i := range MaxPinned {

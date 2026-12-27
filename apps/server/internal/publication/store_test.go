@@ -69,8 +69,7 @@ func TestMongoStore(t *testing.T) {
 	)
 	insert("topic_observations",
 		bson.M{"_id": "o1", "topic_id": "live-active", "observed_at": t1, "posts_24h": int64(10), "trend_status": nil},
-		bson.M{"_id": "o2", "topic_id": "live-active", "observed_at": t2, "posts_24h": int64(25), "trend_status": "RISING",
-			"channels_24h": int32(12), "sources_24h": bson.M{"news": int32(20), "tiktok": int32(5)}, "engagement_24h": bson.M{"score": 0.62, "posts": int32(5)}},
+		bson.M{"_id": "o2", "topic_id": "live-active", "observed_at": t2, "posts_24h": int64(25), "trend_status": "RISING"},
 		bson.M{"_id": "o0", "topic_id": "live-active", "observed_at": t1.Add(-6 * time.Hour), "posts_24h": int64(3), "trend_status": "ENDED"},
 		// A row written by the previous pipeline has no 24-hour count and must not become an evaluation.
 		bson.M{"_id": "old", "topic_id": "live-active", "observed_at": t2.Add(time.Hour), "items": int64(99)},
@@ -148,15 +147,8 @@ func TestMongoStore(t *testing.T) {
 	}
 
 	evals, err := store.Evaluations(ctx, []string{"live-active"})
-	if err != nil || !evals.At.Equal(t2) || evals.PreviousAt == nil || !evals.PreviousAt.Equal(t1) || evals.Current["live-active"].Posts != 25 || evals.Previous["live-active"].Posts != 10 {
+	if err != nil || !evals.At.Equal(t2) || evals.PreviousAt == nil || !evals.PreviousAt.Equal(t1) || evals.Current["live-active"] != 25 || evals.Previous["live-active"] != 10 {
 		t.Fatalf("evaluations = %+v, %v", evals, err)
-	}
-	if now := evals.Current["live-active"]; now.Channels != 12 || now.Sources != 2 || now.EngagementScore == nil || *now.EngagementScore != 0.62 || now.EngagementPosts != 5 {
-		t.Fatalf("activity = %+v", now)
-	}
-	// A run before the engagement score still ranks, on the other two parts.
-	if before := evals.Previous["live-active"]; before.EngagementScore != nil || before.EngagementPosts != 0 || before.Sources != 0 {
-		t.Fatalf("activity of an old run = %+v", before)
 	}
 	activity, err := store.LifecycleSeries(ctx, "live-active")
 	if err != nil || len(activity) != 3 || activity[0].Status != "ENDED" || activity[1].Status != "NONE" || activity[2].Posts != 25 || activity[2].Status != "RISING" {

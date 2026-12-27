@@ -1,8 +1,7 @@
-"""Score how much engagement a topic gets, for ranking only.
+"""Score how much engagement a topic gets: the ranking part this experiment tried.
 
 Raw interactions cannot be added across platforms, and they grow with the age of a post. A post is therefore placed among
-the posts of the same source and age, and a topic gets the average place of its posts. Nothing here opens, follows or
-closes a trend.
+the posts of the same source and age, and a topic gets the average place of its posts.
 """
 
 from __future__ import annotations

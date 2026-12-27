@@ -59,33 +59,19 @@ class TopicsAndTrendsTests(unittest.TestCase):
         # Posts of dropped clusters belong to no topic.
         self.assertEqual(self.db["topic_assignments"].count_documents({}), 75)
 
-    def test_engagement_is_recorded_per_run_and_never_moves_a_trend(self) -> None:
-        """The same posts with, without and with later metrics give the same trends; only the score of the run differs."""
+    def test_engagement_ignores_reads_after_the_evaluation_time(self) -> None:
+        """A run replayed later shows the interactions known at its own time, and later reads move no trend."""
 
-        runs = [str(uuid7()), str(uuid7())]
-        results = {}
-        for name, change in (("read", None), ("unread", {"$set": {"metrics": None}}),
-                             ("read_later", {"$set": {"collected_at": (T + 3 * RUN).isoformat().replace("+00:00", "Z")}})):
-            world = Scenario(f"processor_engagement_{name}_it")
-            self.addCleanup(world.close)
-            for run, (run_id, count) in enumerate(zip(runs, (45, 20), strict=True)):
-                world.posts("vang", count, at=T + run * RUN, spread_hours=5)
-                world.posts("bao", 60 if run else 30, at=T + run * RUN, spread_hours=5, sources=("news",) if run else SOURCES)
-                if change:
-                    world.db["item_observations"].update_many({}, change)
-                world.run(T + run * RUN, run_id=run_id)
-            rows = {row["_id"]: row for row in world.db["topic_observations"].find()}
-            engagement = {key: row.pop("engagement_24h") for key, row in rows.items()}
-            trends = {row["_id"]: {key: value for key, value in row.items() if key != "updated_at"} for row in world.db["trends"].find()}
-            results[name] = (rows, trends, engagement, world.topic("vang")["_id"])
-        rows, trends, engagement, gold = results["read"]
-        self.assertGreater(len(trends), 0)
-        for name in ("unread", "read_later"):
-            self.assertEqual(results[name][:2], (rows, trends), name)
-            self.assertEqual({(row["score"], row["posts"]) for row in results[name][2].values()}, {(None, 0)}, name)
-        first, second = (engagement[f"{run_id}:{gold}"] for run_id in runs)
-        self.assertEqual((first["posts"], second["posts"]), (45, 65))
-        self.assertTrue(0 < first["score"] < 1 and 0 < second["score"] < 1)
+        world = self.world
+        world.posts("vang", 45)
+        reads = list(self.db["item_observations"].find())
+        self.db["item_observations"].insert_many([
+            {**row, "_id": f"{row['_id']}-later", "collected_at": (T + RUN).isoformat().replace("+00:00", "Z"), "metrics": {"likes": 9000, "views": 9000}}
+            for row in reads])
+        world.run()
+        topic = world.topic("vang")
+        self.assertEqual((topic["engagement"]["interactions_total"], topic["engagement"]["views_total"]), (sum(range(45)), 4500))
+        self.assertEqual([(trend["status"], trend["posts_24h"]) for trend in world.trends(topic["_id"])], [("EMERGING", 45)])
 
     def test_identity_is_written_once(self) -> None:
         """A growing topic gets new content and new events, but keeps its name, matter and anchors."""

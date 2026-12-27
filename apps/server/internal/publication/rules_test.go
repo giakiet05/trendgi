@@ -60,6 +60,32 @@ func TestVisible(t *testing.T) {
 	}
 }
 
+func TestRankHot(t *testing.T) {
+	entries := RankHot(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}, map[string]int64{"a": 40, "b": 20, "e": 1})
+	ids := []string{}
+	for _, e := range entries {
+		ids = append(ids, e.TopicID)
+	}
+	if !slices.Equal(ids, []string{"b", "a", "c", "e", "d"}) {
+		t.Fatalf("order = %v, want b a c e d (ties by id, a trend with zero items last)", ids)
+	}
+	if entries[0].Rank != 1 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
+		t.Fatalf("b = %+v, want rank 1 from 2", entries[0])
+	}
+	if entries[1].PreviousRank == nil || *entries[1].PreviousRank != 1 {
+		t.Fatalf("a previous rank = %v, want 1", entries[1].PreviousRank)
+	}
+	if entries[2].PreviousRank != nil {
+		t.Fatalf("c is new, previous rank = %v", *entries[2].PreviousRank)
+	}
+	if got := RankHot(map[string]int64{"x": 2}, nil); len(got) != 1 || got[0].PreviousRank != nil {
+		t.Fatalf("single evaluation = %+v", got)
+	}
+	if got := RankHot(map[string]int64{}, nil); len(got) != 0 {
+		t.Fatalf("empty = %+v", got)
+	}
+}
+
 func TestSlugAndShortID(t *testing.T) {
 	cases := map[string]string{
 		"Giá vàng nhẫn lập đỉnh":          "gia-vang-nhan-lap-dinh",

@@ -25,7 +25,7 @@ type Store interface {
 	Topics(ctx context.Context) ([]TopicRecord, error)
 	// Trends returns the live trends of the given topics, newest first.
 	Trends(ctx context.Context, topicIDs []string) ([]TrendRecord, error)
-	// Evaluations returns the 24-hour activity at the latest two evaluations of the given topics.
+	// Evaluations returns the 24-hour post counts at the latest two evaluations of the given topics.
 	Evaluations(ctx context.Context, topicIDs []string) (Evaluations, error)
 	// Evidence returns up to `limit` items behind the given documents, in document order.
 	Evidence(ctx context.Context, documentIDs []string, limit int) ([]EvidenceRecord, error)
@@ -340,9 +340,9 @@ func (s *MongoStore) Trends(ctx context.Context, topicIDs []string) ([]TrendReco
 // currentRow matches observations of this pipeline; rows of the previous one have no 24-hour count.
 var currentRow = bson.M{"$type": "number"}
 
-// Evaluations finds the two most recent evaluation times among the topics and their 24-hour activity.
+// Evaluations finds the two most recent evaluation times among the topics and their 24-hour post counts.
 func (s *MongoStore) Evaluations(ctx context.Context, topicIDs []string) (Evaluations, error) {
-	result := Evaluations{Current: map[string]Activity{}, Previous: map[string]Activity{}}
+	result := Evaluations{Current: map[string]int64{}, Previous: map[string]int64{}}
 	if len(topicIDs) == 0 {
 		return result, nil
 	}
@@ -373,36 +373,23 @@ func (s *MongoStore) Evaluations(ctx context.Context, topicIDs []string) (Evalua
 		at = append(at, previous)
 	}
 	cursor, err = collection.Find(ctx, bson.M{"topic_id": bson.M{"$in": topicIDs}, "observed_at": bson.M{"$in": at}, "posts_24h": currentRow},
-		options.Find().SetProjection(bson.M{"topic_id": 1, "observed_at": 1, "posts_24h": 1, "channels_24h": 1, "sources_24h": 1, "engagement_24h": 1}))
+		options.Find().SetProjection(bson.M{"topic_id": 1, "observed_at": 1, "posts_24h": 1}))
 	if err != nil {
 		return result, unavailable("find evaluations", err)
 	}
 	var rows []struct {
-		TopicID    string           `bson:"topic_id"`
-		ObservedAt time.Time        `bson:"observed_at"`
-		Posts      int64            `bson:"posts_24h"`
-		Channels   int64            `bson:"channels_24h"`
-		Sources    map[string]int64 `bson:"sources_24h"`
-		// Engagement is missing in runs before ADR-0058.
-		Engagement struct {
-			Score *float64 `bson:"score"`
-			Posts int64    `bson:"posts"`
-		} `bson:"engagement_24h"`
+		TopicID    string    `bson:"topic_id"`
+		ObservedAt time.Time `bson:"observed_at"`
+		Posts      int64     `bson:"posts_24h"`
 	}
 	if err := cursor.All(ctx, &rows); err != nil {
 		return result, unavailable("decode evaluations", err)
 	}
 	for _, row := range rows {
-		activity := Activity{Posts: row.Posts, Channels: row.Channels, EngagementScore: row.Engagement.Score, EngagementPosts: row.Engagement.Posts}
-		for _, posts := range row.Sources {
-			if posts > 0 {
-				activity.Sources++
-			}
-		}
 		if row.ObservedAt.Equal(result.At) {
-			result.Current[row.TopicID] = activity
+			result.Current[row.TopicID] = row.Posts
 		} else {
-			result.Previous[row.TopicID] = activity
+			result.Previous[row.TopicID] = row.Posts
 		}
 	}
 	return result, nil
