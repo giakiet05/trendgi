@@ -14,12 +14,20 @@ from trend_processor.processing.cluster_judge import (
     LLMClusterJudge,
     render_cluster,
 )
+from trend_processor.processing.event_filter import (
+    EventVerdicts,
+    LLMEventFilter,
+    render_events,
+    worth_recording,
+)
 from trend_processor.processing.llm_cache import (
     CLUSTER_KIND,
     AnalysisCache,
     cache_key,
+    decode_events,
     decode_review,
     decode_writing,
+    encode_events,
     encode_judge,
     encode_review,
     encode_writing,
@@ -333,6 +341,48 @@ class MemoryStore:
         """Store the row."""
 
         self.rows[filter["_id"]] = dict(replacement)
+
+
+class EventFilterTests(unittest.TestCase):
+    """One call per writing with two questions per new event."""
+
+    RECORDED = [{"date": "2026-12-10", "text": "Fed tăng lãi suất\n0,25 điểm"}]
+    NEW = [{"date": "2026-12-10", "text": "Fed nâng lãi suất"}, {"date": None, "text": "Dư luận chờ đợi"}, {"date": "2026-12-11", "text": "Vàng giảm"}]
+
+    def check(self, answers: dict[str, float | None]) -> tuple[EventVerdicts, FakeDecisions]:
+        """Check the new events with prepared answers, 0.1 for the rest."""
+
+        fake = FakeDecisions(answers, default=0.1)
+        return LLMEventFilter(SETTINGS, client(fake)).check("Fed", "Lãi suất tháng 12", self.RECORDED, self.NEW), fake
+
+    def test_repeats_and_views_are_dropped(self) -> None:
+        """Either answer at the threshold drops an event; an unsure one keeps it."""
+
+        result, fake = self.check({"repeat_1": 0.9, "view_2": 0.7, "repeat_3": 0.69})
+        self.assertEqual([event["text"] for event in worth_recording(self.NEW, result.verdicts, 0.7)], ["Vàng giảm"])
+        self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], [f"{kind}_{n}" for n in (1, 2, 3) for kind in ("repeat", "view")])
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_rendering(self) -> None:
+        """Recorded and new events are flattened, dated and listed apart."""
+
+        text = render_events("Fed", "m", self.RECORDED, self.NEW)
+        self.assertIn("Recorded events:\n- [2026-12-10] Fed tăng lãi suất 0,25 điểm\nNew events:\n1. [2026-12-10] Fed nâng lãi suất\n2. [undated]", text)
+        self.assertIn("Recorded events:\n(none yet)", render_events("Fed", "m", [], self.NEW))
+
+    def test_any_refusal_keeps_everything(self) -> None:
+        """A half-answered call is a failed one: nothing is dropped and nothing is cached."""
+
+        result, _fake = self.check({"repeat_1": 0.9, "view_3": None})
+        self.assertEqual((result.verdicts, encode_events(result)), ((), None))
+        self.assertEqual(worth_recording(self.NEW, result.verdicts, 0.7), self.NEW)
+
+    def test_cached_answer(self) -> None:
+        """A stored answer gives the same verdicts and costs nothing."""
+
+        result, _fake = self.check({"repeat_1": 0.9})
+        again = decode_events(encode_events(result))
+        self.assertEqual((again.verdicts, again.usage["input_tokens"]), (result.verdicts, 0))
 
 
 class CacheTests(unittest.TestCase):

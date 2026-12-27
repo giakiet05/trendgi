@@ -11,12 +11,23 @@ from datetime import datetime, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.event_filter import (
+    EventFilter,
+    EventVerdicts,
+    LLMEventFilter,
+    render_events,
+    worth_recording,
+)
 from trend_processor.processing.llm_cache import (
+    EVENT_KIND,
     REVIEW_KIND,
     WRITING_KIND,
+    ZERO_USAGE,
     AnalysisCache,
+    decode_events,
     decode_review,
     decode_writing,
+    encode_events,
     encode_review,
     encode_writing,
 )
@@ -125,6 +136,12 @@ def writing_reason(topic: Mapping, identity_key: str, run_id: str, members: Call
     if analysis.get("analyzed_run_id") == run_id:
         return None
     return "members changed" if jaccard(members(analysis.get("analyzed_run_id")), members(run_id)) < threshold else None
+
+
+def new_events(evidence: TopicEvidence, result: Writing) -> list[dict]:
+    """Return the events a writing calls new; none when it read nothing new, because they were told before."""
+
+    return [] if all(post.role == BACKGROUND for post in evidence.posts) else result.content["new_events"]
 
 
 def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id: str, evaluated_at: datetime) -> list[dict]:
@@ -284,7 +301,8 @@ class AnalyzeTopicsStep:
 
     def __init__(self, settings: Settings, writer_factory: Callable[[LLMSettings], TopicWriter] = LLMTopicWriter,
                  reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer,
-                 inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector) -> None:
+                 inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector,
+                 filter_factory: Callable[[LLMSettings], EventFilter] = LLMEventFilter) -> None:
         """Wire dependencies.
 
         Args:
@@ -292,6 +310,7 @@ class AnalyzeTopicsStep:
             writer_factory: Builds the writer; tests inject a fake.
             reviewer_factory: Builds the reviewer; tests inject a fake.
             inspector_factory: Builds the inspector of new topics; tests inject a fake.
+            filter_factory: Builds the filter of new events; tests inject a fake.
         """
 
         self._settings = settings
@@ -301,6 +320,8 @@ class AnalyzeTopicsStep:
         self._reviewer: TopicReviewer | None = None
         self._inspector_factory = inspector_factory
         self._inspector: TopicInspector | None = None
+        self._filter_factory = filter_factory
+        self._filter: EventFilter | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics that got a cluster in this run.
@@ -318,13 +339,14 @@ class AnalyzeTopicsStep:
 
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
-            "topics_incomplete", "topics_failed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
+            "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
             "keyword_proposals_reviewed", *CHECK_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
         self._writer = self._writer or self._writer_factory(llm)
         self._reviewer = self._reviewer or self._reviewer_factory(llm)
+        self._filter = self._filter or self._filter_factory(llm)
         run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -373,7 +395,7 @@ class AnalyzeTopicsStep:
             counts["topics_reused"] += 1
             current.append((topic, topic["analysis"], False))
 
-        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Writing, bool] | None:
+        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Writing, bool, tuple[EventVerdicts, bool] | None] | None:
             """Write one topic; a failed call returns None so the other topics still finish."""
 
             topic, reason = entry
@@ -381,7 +403,7 @@ class AnalyzeTopicsStep:
                 evidence = load_reading(db, topic, run_id, job_input.evaluated_at, params.seed)
                 result, hit = cache.analyze(WRITING_KIND, writer.identity.key, render_evidence(evidence), lambda: writer.write(evidence),
                                             encode_writing, decode_writing, fresh=reason == "requested")
-                return evidence, result, hit
+                return evidence, result, hit, self._check_events(evidence, result, cache, run_id, topic["_id"])
             except Exception as error:
                 logger.warning("topic writing failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
@@ -391,14 +413,22 @@ class AnalyzeTopicsStep:
             if outcome is None:
                 counts["topics_failed"] += 1
                 continue
-            evidence, result, hit = outcome
+            evidence, result, hit, checked = outcome
             add_usage(counts, result.usage, hit)
             if result.status != OK:
                 counts["topics_refused" if result.status == REFUSED else "topics_incomplete"] += 1
                 logger.warning("topic not written", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                            "status": result.status, "reason": result.incomplete_reason})
                 continue
-            stored = self._save(db, topic, evidence, result, reason, job_input.evaluated_at, run_id, params.topic_namespace)
+            verdicts = ()
+            if checked:
+                add_usage(counts, checked[0].usage, checked[1])
+                verdicts = checked[0].verdicts
+                counts["event_checks_failed"] += not verdicts
+            new = new_events(evidence, result)
+            recorded = worth_recording(new, verdicts, params.review.llm_min_probability)
+            counts["events_dropped"] += len(new) - len(recorded)
+            stored = self._save(db, topic, evidence, result, recorded, reason, job_input.evaluated_at, run_id, params.topic_namespace)
             counts["topics_analyzed"] += 1
             counts["topics_created_identity"] += result.identity is not None
             current.append((topic, stored, True))
@@ -407,6 +437,28 @@ class AnalyzeTopicsStep:
                                                  "output_tokens": result.usage["output_tokens"]})
             context.report_progress(dict(counts))
         return current
+
+    def _check_events(self, evidence: TopicEvidence, result: Writing, cache: AnalysisCache, run_id: str,
+                      topic_id: str) -> tuple[EventVerdicts, bool] | None:
+        """Ask which of the new events are repeats or mere views.
+
+        A failed or refused check never costs the writing: its events are then kept as the writer gave them.
+
+        Returns:
+            The verdicts, empty when the check failed, and whether they came from the cache; None when there was nothing to ask.
+        """
+
+        new = new_events(evidence, result) if result.status == OK else []
+        identity = evidence.identity or result.identity
+        if not new or identity is None:
+            return None
+        call = (identity.subject, identity.matter, evidence.events, new)
+        try:
+            return cache.analyze(EVENT_KIND, self._filter.identity.key, render_events(*call), lambda: self._filter.check(*call),
+                                 encode_events, decode_events)
+        except Exception as error:
+            logger.warning("event check failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
+            return EventVerdicts((), dict(ZERO_USAGE)), False
 
     def _check_new(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext,
                    counts: Counter[str]) -> set[str]:
@@ -428,23 +480,21 @@ class AnalyzeTopicsStep:
                                  self._inspector, cache, context, counts, step="ANALYZE_TOPICS")
         return {topic_id for topic_id, outcome in outcomes.items() if outcome == REMOVED}
 
-    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, result: Writing, reason: str, evaluated_at: datetime,
-              run_id: str, namespace: str | None) -> dict:
-        """Store one written topic and its history record.
+    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, result: Writing, recorded: Sequence[Mapping], reason: str,
+              evaluated_at: datetime, run_id: str, namespace: str | None) -> dict:
+        """Store one written topic and its history record. `recorded` are the new events that passed the check.
 
         Returns:
             The stored `topics.analysis` record.
         """
 
         content = dict(result.content)
-        if all(post.role == BACKGROUND for post in evidence.posts):
-            # Nothing new was read, so whatever the model calls new was told before.
-            content["new_events"] = []
+        del content["new_events"]
         for audience in ("marketing", "social_management"):
             if len(content[audience]["actions"]) != MAX_ACTIONS:
                 logger.warning("advice has fewer actions than asked", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                                              "audience": audience, "actions": len(content[audience]["actions"])})
-        events = merge_events(topic.get("events") or [], content.pop("new_events"), run_id=run_id, evaluated_at=evaluated_at)
+        events = merge_events(topic.get("events") or [], recorded, run_id=run_id, evaluated_at=evaluated_at)
         content["selected_posts"] = [{"document_id": evidence.posts[entry["post_index"] - 1].document_id,
                                       "source": evidence.posts[entry["post_index"] - 1].source, "display_title": entry["display_title"]}
                                      for entry in content["selected_posts"]]
@@ -465,8 +515,10 @@ class AnalyzeTopicsStep:
         topic.update(saved)
         db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, {
             "topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace, "reason": reason,
-            "member_count": evidence.size, "read_document_ids": [post.document_id for post in evidence.posts], "name": saved["name"], "domain": saved["domain"],
-            "new_events": [event for event in events if event["first_seen_run_id"] == run_id], **stored}, upsert=True)
+            "member_count": evidence.size, "read_document_ids": [post.document_id for post in evidence.posts], "name": saved["name"],
+            "domain": saved["domain"],
+            "new_events": [event for event in events if event["first_seen_run_id"] == run_id],
+            "dropped_events": [event for event in new_events(evidence, result) if event not in recorded], **stored}, upsert=True)
         clear_reanalysis(db[TOPICS], topic)
         return stored
 

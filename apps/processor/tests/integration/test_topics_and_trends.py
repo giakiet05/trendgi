@@ -113,6 +113,23 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual(len([event for event in topic["events"] if event["date"] == "2026-12-01"]), 5)
         self.assertEqual(topic["analysis"]["risk_reason"], "Ít tranh cãi.")
 
+    def test_repeated_events_are_not_recorded(self) -> None:
+        """An event the check calls a repeat is dropped; when the check is down, the topic is still written with all its events."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        world.model.repeats = {"Diễn biến 105"}
+        world.posts("vang", 60, at=T + RUN, spread_hours=5)
+        counts = world.run(T + RUN).counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["events_dropped"], counts["event_checks_failed"], counts["topics_analyzed"]), (1, 0, 1))
+        self.assertEqual([event["text"] for event in world.topic("vang")["events"]], ["Diễn biến 45"])
+        world.model.fail_filter = True
+        world.posts("vang", 90, at=T + 2 * RUN, spread_hours=5)
+        counts = world.run(T + 2 * RUN).counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["events_dropped"], counts["event_checks_failed"], counts["topics_failed"]), (0, 1, 0))
+        self.assertEqual([event["text"] for event in world.topic("vang")["events"]], ["Diễn biến 45", "Diễn biến 195"])
+
     def test_unchanged_topic_costs_nothing(self) -> None:
         """A second run over the same posts reuses the content and the cached judgement."""
 

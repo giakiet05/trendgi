@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from uuid import uuid7
@@ -14,6 +14,7 @@ from trend_processor.config import EmbeddingSettings, LLMSettings, Settings
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.processing.cluster_judge import ClusterInput, JudgeResult
 from trend_processor.processing.embedding import identity_of
+from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_cache import MATTER_KIND
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
@@ -105,6 +106,8 @@ class FakeModel:
         fail_judge: Raise on every cluster judgement.
         fail_writer: Raise on every writing call.
         fail_inspector: Raise on every REVIEW_TOPICS question.
+        fail_filter: Raise on every check of new events.
+        repeats: Texts of new events the check calls already told.
         matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
         calls: Calls made per kind.
     """
@@ -112,6 +115,8 @@ class FakeModel:
     fail_judge: bool = False
     fail_writer: bool = False
     fail_inspector: bool = False
+    fail_filter: bool = False
+    repeats: set[str] = field(default_factory=set)
     matter_share: dict[str, float] = field(default_factory=dict)
     calls: Counter[str] = field(default_factory=Counter)
     identity: CallIdentity = CallIdentity("fake", "fake", "", "v1")
@@ -142,6 +147,14 @@ class FakeModel:
             raise RuntimeError("provider down")
         same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
         return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
+
+    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping]) -> EventVerdicts:
+        """Call the listed events repeats and every other one a new happening."""
+
+        self.calls["check"] += 1
+        if self.fail_filter:
+            raise RuntimeError("provider down")
+        return EventVerdicts(tuple(EventVerdict(0.95 if event["text"] in self.repeats else 0.05, 0.05) for event in new), USAGE)
 
     def write(self, evidence: TopicEvidence) -> Writing:
         """Name a topic after its story, once."""
@@ -252,7 +265,7 @@ class Scenario:
             "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
             "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
             "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
-            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 3),
+            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 4),
             "DETECT_TRENDS": DetectTrendsStep(self.settings),
             "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
         }
