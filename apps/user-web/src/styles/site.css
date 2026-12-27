@@ -499,6 +499,9 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 }
 
 .figure-grid > div {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
   padding:14px 0 14px 20px;
 }
 
@@ -516,12 +519,14 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 }
 
 .figure-grid dt {
+  line-height:1.45;
   font-size:13px;
   color:var(--muted);
 }
 
+/* Numbers of a row stay level when only one label wraps. */
 .figure-grid dd {
-  margin:0;
+  margin:auto 0 0;
   font-size:22px;
   font-weight:700;
   line-height:1.35;
