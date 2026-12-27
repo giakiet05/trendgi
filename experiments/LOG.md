@@ -358,6 +358,10 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 [trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. **Công thức thứ hai, đang dùng:** bài 24 giờ 50%, tương tác 25%, tổng bài 25%: 3/700 và 2/729 lượt đổi quá 2 hạng, đổi trọng số giữ khoảng 9/10 top 10; trúng topic nhiều bài của ngày sau 6,8 và 5,9/10, kém hơn chỉ dùng bài 24 giờ (7,2 và 6,7).
 
+## Prompt viết topic-writer-v4 (27/12/2026)
+
+[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn.
+
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
