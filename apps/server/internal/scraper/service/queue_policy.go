@@ -49,7 +49,7 @@ const (
 	// facebookTargetsPerDay caps how many Facebook seeds and keywords are crawled in a day, manual runs
 	// included, because Facebook sees one IP and shares its browser lane with Threads. Lower it when Facebook
 	// starts to block; batches are then spaced further apart and quiet seeds wait longest.
-	facebookTargetsPerDay = 600
+	facebookTargetsPerDay = 900
 	// facebookMaxPaceFactor limits how far repeated blocks stretch the gap between batches, and
 	// facebookPaceRecovery is the share of the factor each clean batch keeps.
 	facebookMaxPaceFactor = 4.0

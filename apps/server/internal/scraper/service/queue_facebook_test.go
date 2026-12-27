@@ -107,7 +107,7 @@ func TestManualFacebookRunCountsTowardsTheCap(t *testing.T) {
 		want           time.Duration
 	}{
 		"completed":       {facebookTargetsPerDay / 2, 0, 12 * time.Hour},
-		"cancelled early": {facebookTargetsPerDay / 24, 360, time.Hour},
+		"cancelled early": {facebookTargetsPerDay / 12, 360, 2 * time.Hour},
 		"larger than cap": {facebookTargetsPerDay + 500, 0, 24 * time.Hour},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -167,11 +167,12 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 		paid.NextBatchAt = nil
 		return payForTargets(paid, 25, queueNow).NextBatchAt.Sub(queueNow)
 	}
-	if gap() != time.Hour {
+	const normal = 25 * 24 * time.Hour / facebookTargetsPerDay
+	if gap() != normal {
 		t.Fatalf("normal gap = %v", gap())
 	}
 	for index, want := range []struct{ pause, gap time.Duration }{
-		{45 * time.Minute, 2 * time.Hour}, {90 * time.Minute, 4 * time.Hour}, {3 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour},
+		{45 * time.Minute, 2 * normal}, {90 * time.Minute, 4 * normal}, {3 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal},
 	} {
 		settle(index, model.RunFailed, "FACEBOOK_THROTTLED")
 		if state.StoppedAt != nil || state.PausedUntil.Sub(queueNow) != want.pause || gap() != want.gap {
@@ -179,13 +180,13 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 		}
 	}
 	settle(10, model.RunCompleted, "PAGE_NOT_SERVED")
-	if state.PausedUntil != nil || gap() >= 4*time.Hour || gap() <= 3*time.Hour {
+	if state.PausedUntil != nil || gap() >= 4*normal || gap() <= 3*normal {
 		t.Fatalf("after one clean batch: state = %+v, gap = %v", state, gap())
 	}
 	for id := range 20 {
 		settle(20+id, model.RunCompleted, "")
 	}
-	if gap() != time.Hour {
+	if gap() != normal {
 		t.Fatalf("after recovery: gap = %v", gap())
 	}
 	if full := payForTargets(model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
