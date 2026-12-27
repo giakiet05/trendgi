@@ -14,14 +14,14 @@ import { applyToEach, type BulkOutcome } from './bulk-actions';
 export const crawlFilters: { value: SeedCrawlFilter; label: string }[] = [
   { value: 'FAILING', label: 'Last crawl failed' },
   { value: 'SILENT', label: 'No post seen yet' },
-  { value: 'DORMANT', label: 'No post for 14 days' },
+  { value: 'DORMANT', label: 'No post for a long time' },
 ];
 
 /** What a filter means and what to check before turning its seeds off. */
 export const crawlFilterHints: Record<SeedCrawlFilter, string> = {
   FAILING: 'Their latest crawl failed. A single failure can be temporary; several in a row usually mean a removed or renamed channel.',
   SILENT: 'Crawled without error but no recent post came back. After only one or two crawls this can be a loading problem, so open a few channels first.',
-  DORMANT: 'No post for 14 days since the queue started following them. They are already crawled only once every 3 days.',
+  DORMANT: 'No post for a long time since the queue started following them. They are already crawled at the slowest pace.',
 };
 
 /** Error text of queue-only codes; scraper codes are explained by `explainCode`. */

@@ -18,7 +18,7 @@ func (q *queueStore) addKeywords(source model.Source, count int, age time.Durati
 	for index := range count {
 		query := fmt.Sprintf("query-%03d", index)
 		q.keywords[source] = append(q.keywords[source], model.ScraperKeyword{Source: source, Query: query, CreatedAt: queueNow.Add(-age)})
-		state := newCrawlState(source, model.TargetKindKeyword, query, queueNow.Add(-age))
+		state := newCrawlState(defaults(source), source, model.TargetKindKeyword, query, queueNow.Add(-age))
 		state.NextDueAt = queueNow.Add(-time.Hour)
 		q.states[state.ID] = state
 	}
@@ -76,15 +76,15 @@ func TestBlockedSearchesLeaveSeedsRunning(t *testing.T) {
 			if len(store.batches) != 2 {
 				t.Fatal("seeds stopped with the keywords")
 			}
-			if seeds, keywords := kinds(store.batches[1]); seeds != queueBatchSize || keywords != 0 {
+			if seeds, keywords := kinds(store.batches[1]); seeds != queueDefaults.BatchSize || keywords != 0 {
 				t.Fatalf("second batch = %d seeds, %d keywords", seeds, keywords)
 			}
 			source := store.sources[model.SourceYouTube]
-			if source.PausedUntil != nil || source.FailedRuns != 0 || source.StoppedAt != nil || !source.KeywordsPausedUntil.Equal(queueNow.Add(queueBlockedPause)) {
+			if source.PausedUntil != nil || source.FailedRuns != 0 || source.StoppedAt != nil || !source.KeywordsPausedUntil.Equal(queueNow.Add(queueDefaults.BlockedPause)) {
 				t.Fatalf("source = %+v", source)
 			}
 			store.finish(queueNow, model.RunCompleted, blockKeywords)
-			queue.clock(queueNow.Add(queueBlockedPause))
+			queue.clock(queueNow.Add(queueDefaults.BlockedPause))
 			tick(t, queue)
 			if _, keywords := kinds(store.batches[2]); keywords != 5 {
 				t.Fatalf("keywords after the pause = %d", keywords)
@@ -148,7 +148,7 @@ func TestOnlySearchBlocked(t *testing.T) {
 			if got := onlySearchBlocked(run); got != test.want {
 				t.Fatalf("only search blocked = %v", got)
 			}
-			state := settleSource(model.SourceQueueState{Source: test.source}, run, time.Time{}, queueNow)
+			state := settleSource(defaults(test.source), model.SourceQueueState{Source: test.source}, run, time.Time{}, queueNow)
 			if (state.KeywordsPausedUntil != nil) != test.want || test.want && (state.PausedUntil != nil || state.StoppedAt != nil) {
 				t.Fatalf("state = %+v", state)
 			}
@@ -162,20 +162,20 @@ func TestSettleSearches(t *testing.T) {
 	blocked := model.ScraperRun{Status: model.RunFailed, TargetResults: []model.TargetResult{{Kind: model.TargetKindKeyword, State: model.TargetFailed, ErrorCode: &code}}}
 	var state model.SourceQueueState
 	for _, want := range []time.Duration{45 * time.Minute, 90 * time.Minute, 3 * time.Hour, 6 * time.Hour, 6 * time.Hour} {
-		if state = settleSearches(state, blocked, time.Time{}, queueNow); state.KeywordsPausedUntil.Sub(queueNow) != want {
+		if state = settleSearches(defaults(model.SourceYouTube), state, blocked, time.Time{}, queueNow); state.KeywordsPausedUntil.Sub(queueNow) != want {
 			t.Fatalf("pause = %v, want %v", state.KeywordsPausedUntil.Sub(queueNow), want)
 		}
 	}
 	reset := queueNow.Add(time.Hour)
-	if capped := settleSearches(state, blocked, reset, queueNow); !capped.KeywordsPausedUntil.Equal(reset) {
+	if capped := settleSearches(defaults(model.SourceYouTube), state, blocked, reset, queueNow); !capped.KeywordsPausedUntil.Equal(reset) {
 		t.Fatalf("pause ends %v, quota resets %v", capped.KeywordsPausedUntil, reset)
 	}
 	seedsOnly := model.ScraperRun{Status: model.RunCompleted, TargetResults: []model.TargetResult{{Kind: model.TargetKindSeed, State: model.TargetCompleted}}}
-	if same := settleSearches(state, seedsOnly, time.Time{}, queueNow); same != state {
+	if same := settleSearches(defaults(model.SourceYouTube), state, seedsOnly, time.Time{}, queueNow); same != state {
 		t.Fatalf("a seed batch changed the keyword pause: %+v", same)
 	}
 	seedsOnly.TargetResults[0].Kind = model.TargetKindKeyword
-	if free := settleSearches(state, seedsOnly, time.Time{}, queueNow); free.KeywordsPausedUntil != nil || free.BlockedSearchRuns != 0 {
+	if free := settleSearches(defaults(model.SourceYouTube), state, seedsOnly, time.Time{}, queueNow); free.KeywordsPausedUntil != nil || free.BlockedSearchRuns != 0 {
 		t.Fatalf("a successful search kept the pause: %+v", free)
 	}
 }
@@ -246,12 +246,12 @@ func TestYouTubeSearchBudget(t *testing.T) {
 		searches += keywords
 		store.finish(queueNow, model.RunCompleted, complete)
 	}
-	if searches != youtubeSearchBudget-13 {
+	if searches != queueDefaults.SearchesPerDay-13 {
 		t.Fatalf("searches = %d after 13 manual ones", searches)
 	}
 	got := status(t, queue, store, model.SourceYouTube)
 	_, reset := searchDay(queueNow, queue.searchZone)
-	if got.SearchesUsed != youtubeSearchBudget || got.SearchBudget != youtubeSearchBudget || !got.SearchResetAt.Equal(reset) || got.Keywords.Due == 0 {
+	if got.SearchesUsed != queueDefaults.SearchesPerDay || got.SearchBudget != queueDefaults.SearchesPerDay || !got.SearchResetAt.Equal(reset) || got.Keywords.Due == 0 {
 		t.Fatalf("status = %+v", got)
 	}
 	if got.State != model.QueueIdle || got.NextBatchAt == nil || !got.NextBatchAt.Equal(reset) {
@@ -259,13 +259,13 @@ func TestYouTubeSearchBudget(t *testing.T) {
 	}
 	store.addDue(model.SourceYouTube, 30, time.Hour)
 	tick(t, queue)
-	if seeds, keywords := kinds(store.batches[len(store.batches)-1]); seeds != queueBatchSize || keywords != 0 {
+	if seeds, keywords := kinds(store.batches[len(store.batches)-1]); seeds != queueDefaults.BatchSize || keywords != 0 {
 		t.Fatalf("batch without budget = %d seeds, %d keywords", seeds, keywords)
 	}
 	store.finish(queueNow, model.RunCompleted, complete)
 	queue.clock(reset)
 	tick(t, queue)
-	if _, keywords := kinds(store.batches[len(store.batches)-1]); keywords != queueKeywordsPerRun {
+	if _, keywords := kinds(store.batches[len(store.batches)-1]); keywords != queueDefaults.KeywordsPerBatch {
 		t.Fatalf("keywords after the reset = %d", keywords)
 	}
 }
@@ -292,15 +292,15 @@ func TestKeywordIntervals(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			state := newCrawlState(test.source, model.TargetKindKeyword, "q", queueNow)
+			state := newCrawlState(defaults(test.source), test.source, model.TargetKindKeyword, "q", queueNow)
 			run := model.ScraperRun{ID: "r", Source: test.source, Status: model.RunCompleted, Queued: true}
-			settleSuccess(&state, model.TargetResult{PostsPerDay: test.lastDay, ItemCount: test.items}, run, test.hot, queueNow)
+			settleSuccess(defaults(model.SourceYouTube), &state, model.TargetResult{PostsPerDay: test.lastDay, ItemCount: test.items}, run, test.hot, queueNow)
 			if got := state.NextDueAt.Sub(queueNow); got != test.want {
 				t.Fatalf("interval = %v", got)
 			}
 		})
 	}
-	if got := keywordInterval(model.CrawlState{Source: model.SourceYouTube}, false); got != 24*time.Hour {
+	if got := keywordInterval(defaults(model.SourceYouTube), model.CrawlState{Source: model.SourceYouTube}, false); got != 24*time.Hour {
 		t.Fatalf("keyword that never succeeded = %v", got)
 	}
 }
@@ -321,7 +321,7 @@ func TestKeywordIsHot(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := keywordIsHot(test.keyword, queueNow); got != test.want {
+			if got := keywordIsHot(defaults(model.SourceYouTube), test.keyword, queueNow); got != test.want {
 				t.Fatalf("hot = %v", got)
 			}
 		})
@@ -343,11 +343,11 @@ func TestHotKeywordsGoFirst(t *testing.T) {
 // TestPullHotKeywords brings a rotating keyword forward once its topic gained items.
 func TestPullHotKeywords(t *testing.T) {
 	searched := queueNow.Add(-20 * time.Hour)
-	state := newCrawlState(model.SourceYouTube, model.TargetKindKeyword, "q", queueNow)
+	state := newCrawlState(defaults(model.SourceYouTube), model.SourceYouTube, model.TargetKindKeyword, "q", queueNow)
 	state.LastAttemptAt, state.UpdatedAt, state.NextDueAt = &searched, searched, searched.Add(72*time.Hour)
 	due := func(state model.CrawlState, hot bool) time.Duration {
 		states := map[string]model.CrawlState{state.ID: state}
-		pullHotKeywords(states, map[string]bool{state.ID: hot, "youtube:KEYWORD:unknown": true})
+		pullHotKeywords(defaults(model.SourceYouTube), states, map[string]bool{state.ID: hot, "youtube:KEYWORD:unknown": true})
 		return states[state.ID].NextDueAt.Sub(queueNow)
 	}
 	if got := due(state, true); got != 4*time.Hour {
@@ -358,8 +358,8 @@ func TestPullHotKeywords(t *testing.T) {
 		t.Fatalf("an earlier due time moved to %v", got)
 	}
 	earlier := queueNow.Add(-30 * time.Hour)
-	state.LastAttemptAt, state.UpdatedAt, state.NextDueAt = &earlier, queueNow, queueNow.Add(queueCancelDelay)
-	if got := due(state, true); got != queueCancelDelay {
+	state.LastAttemptAt, state.UpdatedAt, state.NextDueAt = &earlier, queueNow, queueNow.Add(queueDefaults.CancelDelay)
+	if got := due(state, true); got != queueDefaults.CancelDelay {
 		t.Fatalf("a cancelled keyword is due in %v", got)
 	}
 }
@@ -372,12 +372,12 @@ func TestLargeManualRunIsSpread(t *testing.T) {
 		states := map[string]model.CrawlState{}
 		for index := range count {
 			key := fmt.Sprint("seed", index)
-			state := newCrawlState(model.SourceTikTok, model.TargetKindSeed, key, queueNow)
+			state := newCrawlState(defaults(model.SourceTikTok), model.SourceTikTok, model.TargetKindSeed, key, queueNow)
 			states[state.ID] = state
 			run.Input.Targets = append(run.Input.Targets, model.PollTarget{Kind: model.TargetKindSeed, TargetKey: key})
 			run.TargetResults = append(run.TargetResults, model.TargetResult{Kind: model.TargetKindSeed, Key: key, State: model.TargetCompleted, PostsPerDay: 2, LatestPublishedAt: &queueNow})
 		}
-		return settleTargets(run, states, nil, queueNow)
+		return settleTargets(defaults(model.SourceYouTube), run, states, nil, queueNow)
 	}
 	perHour, total := map[int]int{}, time.Duration(0)
 	for _, state := range settle(600, false) {
@@ -396,7 +396,7 @@ func TestLargeManualRunIsSpread(t *testing.T) {
 	if average := total / 600; len(perHour) != 24 || average < 23*time.Hour || average > 25*time.Hour {
 		t.Fatalf("hours = %d, average wait = %v", len(perHour), average)
 	}
-	for _, state := range append(settle(queueBatchSize, false), settle(600, true)...) {
+	for _, state := range append(settle(queueDefaults.BatchSize, false), settle(600, true)...) {
 		if state.NextDueAt.Sub(queueNow) != 24*time.Hour {
 			t.Fatalf("wait = %v", state.NextDueAt.Sub(queueNow))
 		}

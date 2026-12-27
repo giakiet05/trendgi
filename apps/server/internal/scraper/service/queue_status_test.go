@@ -89,14 +89,14 @@ func TestStatusCountsTargets(t *testing.T) {
 	crawled := store.states[id]
 	crawled.LastAttemptAt, crawled.NextDueAt, crawled.ConsecutiveFailures = &recent, queueNow.Add(time.Hour), 1
 	store.states[id] = crawled
-	removed := newCrawlState(model.SourceTikTok, model.TargetKindSeed, "removed", queueNow.Add(-48*time.Hour))
+	removed := newCrawlState(defaults(model.SourceTikTok), model.SourceTikTok, model.TargetKindSeed, "removed", queueNow.Add(-48*time.Hour))
 	store.states[removed.ID] = removed
 	store.keywords[model.SourceTikTok] = []model.ScraperKeyword{{Query: "new"}}
 	got := status(t, queue, store, model.SourceTikTok)
 	if got.Seeds != (model.QueueTargetCounts{Active: 3, Due: 2, CrawledLastDay: 1, Failing: 1}) {
 		t.Fatalf("seeds = %+v", got.Seeds)
 	}
-	if got.Keywords != (model.QueueTargetCounts{Active: 1, Due: 1}) || got.TargetDelaySeconds != tiktokStartDelay {
+	if got.Keywords != (model.QueueTargetCounts{Active: 1, Due: 1}) || got.TargetDelaySeconds != queueDefaults.DelayStart.Seconds() {
 		t.Fatalf("keywords = %+v, delay = %v", got.Keywords, got.TargetDelaySeconds)
 	}
 }
@@ -109,22 +109,22 @@ func TestNextBatchAtMatchesSelectBatch(t *testing.T) {
 		step  time.Duration
 		want  time.Duration
 	}{
-		"few targets wait for the gathering time": {count: 2, first: time.Hour, step: 3 * time.Hour, want: time.Hour + queueBatchWait},
-		"a full batch starts at once":             {count: queueBatchSize, first: time.Hour, want: time.Hour},
+		"few targets wait for the gathering time": {count: 2, first: time.Hour, step: 3 * time.Hour, want: time.Hour + queueDefaults.BatchWait},
+		"a full batch starts at once":             {count: queueDefaults.BatchSize, first: time.Hour, want: time.Hour},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			targets, states := map[string]model.PollTarget{}, map[string]model.CrawlState{}
 			for index := range test.count {
-				state := newCrawlState(model.SourceYouTube, model.TargetKindSeed, string(rune('a'+index)), queueNow)
+				state := newCrawlState(defaults(model.SourceYouTube), model.SourceYouTube, model.TargetKindSeed, string(rune('a'+index)), queueNow)
 				state.NextDueAt = queueNow.Add(test.first + time.Duration(index)*test.step)
 				states[state.ID], targets[state.ID] = state, model.PollTarget{Kind: state.Kind, TargetKey: state.Key}
 			}
-			got := nextBatchAt(targets, states, nil, searchLimits{}, defaultBatchRule, queueNow)
+			got := nextBatchAt(queueDefaults, targets, states, nil, searchLimits{}, queueNow)
 			if got == nil || !got.Equal(queueNow.Add(test.want)) {
 				t.Fatalf("next = %v, want %v", got, queueNow.Add(test.want))
 			}
-			if selectBatch(targets, states, nil, searchLimits{}, defaultBatchRule, *got) == nil || selectBatch(targets, states, nil, searchLimits{}, defaultBatchRule, got.Add(-time.Second)) != nil {
+			if selectBatch(queueDefaults, targets, states, nil, searchLimits{}, *got) == nil || selectBatch(queueDefaults, targets, states, nil, searchLimits{}, got.Add(-time.Second)) != nil {
 				t.Fatal("the estimate is not the first moment a batch starts")
 			}
 		})

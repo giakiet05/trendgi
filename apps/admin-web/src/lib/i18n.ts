@@ -4,6 +4,7 @@ import { VI_PUBLIC_SITE } from './i18n-vi-public-site';
 import { VI_DOMAINS } from './i18n-vi-domains';
 import { VI_ENGAGEMENT } from './i18n-vi-engagement';
 import { VI_PIPELINE } from './i18n-vi-pipeline';
+import { VI_QUEUE } from './i18n-vi-queue';
 
 /** Supported Dashboard interface languages (plan v0.9 3.21). */
 export type Locale = 'en' | 'vi';
@@ -158,7 +159,7 @@ const VI_CORE: Record<string, string> = {
 };
 
 /** Combined Vietnamese dictionary: core curated labels override extended page translations. */
-const VI: Record<string, string> = { ...VI_EXTENDED, ...VI_PUBLIC_SITE, ...VI_DOMAINS, ...VI_ENGAGEMENT, ...VI_PIPELINE, ...VI_CORE };
+const VI: Record<string, string> = { ...VI_EXTENDED, ...VI_PUBLIC_SITE, ...VI_DOMAINS, ...VI_ENGAGEMENT, ...VI_PIPELINE, ...VI_QUEUE, ...VI_CORE };
 
 let currentLocale: Locale = readStoredLocale();
 const listeners = new Set<() => void>();

@@ -57,7 +57,7 @@ describe('queue card', () => {
   it('explains a stop and resumes only on request', async () => {
     const resume = vi.spyOn(scraperApi('demo'), 'resumeQueue');
     const card = await mountConfig(queue({ state: 'STOPPED', stop_reason: 'BLOCKED_REPEATEDLY' }));
-    expect(card.getByText(/blocked three batches in a row/)).toBeInTheDocument();
+    expect(card.getByText(/blocked several batches in a row/)).toBeInTheDocument();
     expect(resume).not.toHaveBeenCalled();
     await userEvent.setup().click(card.getByRole('button', { name: 'Resume crawling' }));
     expect(resume).toHaveBeenCalledWith('tiktok');

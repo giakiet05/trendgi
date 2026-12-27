@@ -34,9 +34,14 @@ Mỗi 6 giờ, một run cào toàn bộ target của một nguồn. Seed ít b�
   - **Seed im lặng** 3 ngày thì 2 ngày một lần, 7 ngày thì 3 ngày một lần. Bỏ luật ép seed mới cào mỗi ngày trong tuần đầu.
   - **Lượt chạy tay trên 25 target** được rải giờ hẹn từ 0,5 đến 1,5 lần nhịp.
   - **Facebook theo số bài nhìn thấy.** Không đăng nhập, một lượt chỉ thấy 6–9 bài, nên seed còn đăng bài được cào lại sau 60% thời gian các bài đó bị thay hết, từ 2 đến 48 giờ.
-  - **Facebook tối đa 900 target mỗi ngày**, tính cả lượt chạy tay (`facebookTargetsPerDay`), vì cả hệ thống dùng một IP. Mỗi lô phải chờ đủ phần thời gian của nó trong ngày rồi lô sau mới chạy; mốc chờ lưu ở `next_batch_at`. Bật thêm seed thì phải xem lại con số này.
+  - **Facebook tối đa 600 target mỗi ngày**, tính cả lượt chạy tay (`targets_per_day`), vì cả hệ thống dùng một IP. Mỗi lô phải chờ đủ phần thời gian của nó trong ngày rồi lô sau mới chạy; mốc chờ lưu ở `next_batch_at`. Bật thêm seed thì phải xem lại con số này.
   - **Facebook bị chặn thì chậm lại, không tắt hẳn.** Nghỉ 45 phút, tăng gấp đôi tới tối đa 6 giờ rồi tự chạy lại. Khoảng cách giữa các lô cũng gấp đôi (tối đa 4 lần, tức còn khoảng 150 target mỗi ngày), mỗi lô sạch giảm 10%. Không áp dụng luật ba lô bị chặn thì dừng chờ admin, vì không có tài khoản nào để mất. Facebook từ chối ở một từ khóa cũng tính cho cả nguồn, vì từ khóa tìm qua DuckDuckGo.
   - **Seed xếp theo số lần nhịp đã trễ** thay vì số giờ trễ, để khi thiếu lượt thì seed thưa nhường seed dày.
 - Bổ sung 27/12/2026: **từ khóa TikTok cào lại bình thường**, 6 giờ một lần như Threads và Facebook, tối đa 5 từ khóa một lô. Trước đó cả nguồn chỉ dò một từ khóa mỗi ngày vì ngày 22-23/12 tìm kiếm không ra bài nào; từ 24/12 cả 32 lượt tìm đều ra bài. Nếu TikTok lại trả kết quả rỗng (`SEARCH_RESULTS_UNVERIFIED`) thì từ khóa nghỉ riêng như luật ở trên, seed vẫn chạy.
-- Bổ sung 27/12/2026: **mức Facebook tăng từ 600 lên 900 target mỗi ngày**, tức một lô 25 target mỗi 40 phút. 396 kênh đang bật và 23 từ khóa cần khoảng 820 lượt mỗi ngày nên mức cũ làm hàng chờ dài ra, trong khi 15 lô liền trước đó không bị chặn lần nào.
+- Bổ sung 27/12/2026: **mọi con số của hàng đợi chỉnh được trên trang admin**, theo từng nguồn, không cần build hay khởi động lại. Các số nêu trong ADR này là giá trị mặc định.
+  - Danh sách, đơn vị, mặc định và giới hạn nằm ở `model.QueueSettings`; API là `GET` và `PUT /admin/scrapers/:source/queue/settings`. Collection `scraper_queue_settings` chỉ lưu số khác mặc định, nên số chưa đổi vẫn theo mặc định của bản mới.
+  - Hàng đợi đọc lại ở mỗi lần kiểm tra (30 giây). Nhịp ngắn lại thì mục đã hẹn được kéo sớm lên; nhịp dài ra thì tính từ lần cào sau. Đổi mức mỗi ngày thì bỏ khoảng chờ của mức cũ.
+  - Số đã lưu mà không còn hợp lệ sau khi nâng cấp thì nguồn chạy bằng mặc định và ghi log lỗi.
+  - Biến môi trường `SCRAPER_QUEUE_TIKTOK_*` chỉ còn đặt giá trị mặc định cho TikTok; số lưu trên trang admin được ưu tiên.
+  - Facebook giữ mặc định 600. 396 kênh và 23 từ khóa đang bật cần khoảng 820 lượt mỗi ngày, nhưng mức cao hơn 600 chưa chạy thử lô nào.
 - Hạn chế: chỉ một server được chạy hàng đợi. Unique index một run mỗi nguồn vẫn chặn được cào trùng, nhưng hai server có thể mở hai trình duyệt trong cùng làn.

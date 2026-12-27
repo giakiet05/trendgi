@@ -19,7 +19,7 @@ func TestTikTokPaceChangesOnlyTikTok(t *testing.T) {
 	for _, run := range store.batches {
 		sizes[run.Source] = len(run.Input.Targets)
 	}
-	if sizes[model.SourceTikTok] != 50 || sizes[model.SourceYouTube] != queueBatchSize {
+	if sizes[model.SourceTikTok] != 50 || sizes[model.SourceYouTube] != queueDefaults.BatchSize {
 		t.Fatalf("batch sizes = %v", sizes)
 	}
 }
@@ -54,8 +54,8 @@ func TestTikTokTargetDelay(t *testing.T) {
 		want   float64
 	}{
 		"adaptive":           {stored: 25, want: 25},
-		"stored above limit": {stored: 120, want: tiktokMaxDelay},
-		"nothing stored":     {want: tiktokStartDelay},
+		"stored above limit": {stored: 120, want: queueDefaults.DelayMax.Seconds()},
+		"nothing stored":     {want: queueDefaults.DelayStart.Seconds()},
 		"pinned":             {pinned: 50 * time.Second, stored: 25, want: 50},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -84,15 +84,15 @@ func TestTikTokDelayStaysInRange(t *testing.T) {
 		pauses int64
 		want   float64
 	}{
-		"limited": {pauses: 1, want: tiktokMaxDelay},
-		"clean":   {want: tiktokMinDelay},
+		"limited": {pauses: 1, want: queueDefaults.DelayMax.Seconds()},
+		"clean":   {want: queueDefaults.DelayMin.Seconds()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			state := model.SourceQueueState{Source: model.SourceTikTok, TargetDelaySeconds: 25}
 			for i := range 10 {
 				run := model.ScraperRun{ID: strconv.Itoa(i), Source: model.SourceTikTok, Status: model.RunCompleted, StartedAt: &queueNow}
 				run.Counts.RateLimitPauses = test.pauses
-				state = settleSource(state, run, time.Time{}, queueNow)
+				state = settleSource(defaults(model.SourceTikTok), state, run, time.Time{}, queueNow)
 			}
 			if state.TargetDelaySeconds != test.want {
 				t.Fatalf("delay = %v, want %v", state.TargetDelaySeconds, test.want)

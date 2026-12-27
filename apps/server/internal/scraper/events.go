@@ -93,3 +93,12 @@ func (q publishingQueue) Resume(ctx context.Context, source model.Source) error 
 	}
 	return err
 }
+
+// SaveSettings stores queue settings and announces them as a configuration change.
+func (q publishingQueue) SaveSettings(ctx context.Context, source model.Source, expectedRevision int64, values map[string]float64) (model.QueueSettingsView, error) {
+	view, err := q.QueueService.SaveSettings(ctx, source, expectedRevision, values)
+	if err == nil {
+		q.events.Publish(events.Event{Type: events.TypeScraperConfig, Source: string(source)})
+	}
+	return view, err
+}
