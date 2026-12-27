@@ -45,6 +45,7 @@ from trend_processor.processing.post_picker import (
     CANDIDATES_PER_PLATFORM,
     LLMPostPicker,
     PostPicker,
+    arrange_picks,
     choose_candidates,
     rank_members,
     render_candidates,
@@ -599,7 +600,7 @@ class AnalyzeTopicsStep:
 
     def _pick_posts(self, db: Database, topic: Mapping, identity: Identity, evaluated_at: datetime, cache: AnalysisCache, run_id: str,
                     *, fresh: bool) -> Picked:
-        """Pick the posts readers see for one topic, at most one per platform; a failure never costs the writing.
+        """Pick the posts readers see for one topic, a few per platform; a failure never costs the writing.
 
         Args:
             db: Processor database.
@@ -632,9 +633,7 @@ class AnalyzeTopicsStep:
             logger.warning("posts not picked", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"], "status": result.status})
             return Picked(None, calls)
         count = {row["document_id"]: interactions.get(row["content_item_id"], -1.0) for row in members}
-        posts = [{"document_id": candidates[position].document_id, "source": candidates[position].source, "display_title": title}
-                 for position, title in result.picks]
-        return Picked(sorted(posts, key=lambda post: -count[post["document_id"]]), calls)
+        return Picked(arrange_picks(result.picks, candidates, count), calls)
 
     def _check_new(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext,
                    counts: Counter[str]) -> set[str]:

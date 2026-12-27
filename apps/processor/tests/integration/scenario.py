@@ -182,13 +182,15 @@ class FakeModel:
         return Writing("OK", identity=identity, content=content, usage=USAGE)
 
     def choose(self, topic: Identity, candidates: Sequence[Candidate]) -> PostPicks:
-        """Take the first post of every platform."""
+        """Take the first three posts of every platform."""
 
         self.calls["pick"] += 1
         if self.fail_picker:
             raise RuntimeError("provider down")
-        first = {candidate.source: position for position, candidate in reversed(list(enumerate(candidates)))}
-        return PostPicks("OK", tuple((position, f"Tiêu đề {source}") for source, position in sorted(first.items())), USAGE)
+        places: dict[str, list[int]] = {}
+        for position, candidate in enumerate(candidates):
+            places.setdefault(candidate.source, []).append(position)
+        return PostPicks("OK", tuple((position, f"Tiêu đề {source}") for source, held in places.items() for position in held[:3]), USAGE)
 
     def review(self, item: ReviewInput) -> ReviewResult:
         """Approve every keyword."""

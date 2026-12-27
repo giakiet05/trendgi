@@ -53,10 +53,12 @@ from trend_processor.processing.llm_common import (
 )
 from trend_processor.processing.post_picker import (
     CANDIDATES_PER_PLATFORM,
+    PICKS_PER_PLATFORM,
     Candidate,
     LLMPostPicker,
     PickedPost,
     PlatformPicks,
+    arrange_picks,
     choose_candidates,
     rank_members,
     render_candidates,
@@ -397,17 +399,17 @@ class EventFilterTests(unittest.TestCase):
 
 
 class PostPickerTests(unittest.TestCase):
-    """The code ranks the posts of every platform; the model picks one that is about the story."""
+    """The code ranks the posts of every platform; the model picks up to three that are about the story."""
 
     CANDIDATES = [Candidate("n1", "news", "Báo một"), Candidate("t1", "tiktok", "Clip lạc đề"), Candidate("t2", "tiktok", "Clip đúng chuyện")]
 
-    def choose(self, **picks: tuple[int, str]):
+    def choose(self, candidates: list[Candidate] = CANDIDATES, **picks: list[tuple[int, str]]):
         """Return the picks of one prepared answer; platforms left out have no post."""
 
-        parsed = PlatformPicks(**{source: PickedPost(post_index=index, display_title=title) for source, (index, title) in {
-            **dict.fromkeys(PlatformPicks.model_fields, (0, "")), **picks}.items()})
+        parsed = PlatformPicks(**{source: [PickedPost(post_index=index, display_title=title) for index, title in picks.get(source, [])]
+                                  for source in PlatformPicks.model_fields})
         fake = FakeResponses(parsed)
-        return LLMPostPicker(SETTINGS, client(responses=fake)).choose(IDENTITY, self.CANDIDATES), fake
+        return LLMPostPicker(SETTINGS, client(responses=fake)).choose(IDENTITY, candidates), fake
 
     def test_ranking(self) -> None:
         """Most interactions first; the press reports none, so its newest post leads."""
@@ -437,11 +439,28 @@ class PostPickerTests(unittest.TestCase):
     def test_only_posts_of_their_own_platform_count(self) -> None:
         """A number of another platform or out of range is dropped; a missing title falls back to the post."""
 
-        result, fake = self.choose(tiktok=(3, "Tiêu đề"), news=(1, " "), youtube=(2, "Sai nền tảng"), facebook=(9, "Không có"))
+        result, fake = self.choose(tiktok=[(3, "Tiêu đề"), (1, "Sai nền tảng"), (3, "Lặp")], news=[(1, " "), (0, "Không có")], youtube=[(2, "Sai nền tảng")],
+                                   facebook=[(9, "Không có")])
         self.assertEqual((result.status, result.picks), (OK, ((0, "Báo một"), (2, "Tiêu đề"))))
         self.assertIs(fake.calls[0]["text_format"], PlatformPicks)
         again = decode_picks(encode_picks(result))
         self.assertEqual((again.picks, again.usage["input_tokens"]), (result.picks, 0))
+
+    def test_a_platform_never_gives_more_than_its_share(self) -> None:
+        """An answer with too many posts keeps the first ones."""
+
+        candidates = [Candidate(f"t{n}", "tiktok", f"Clip {n}") for n in range(6)]
+        result, _fake = self.choose(candidates, tiktok=[(n, f"Tiêu đề {n}") for n in (2, 1, 4, 5, 6)])
+        self.assertEqual([position for position, _title in result.picks], [1, 0, 3])
+        self.assertEqual(len(result.picks), PICKS_PER_PLATFORM)
+
+    def test_posts_of_one_platform_stay_together(self) -> None:
+        """The platform with the most popular post leads; the press, without counts, comes last."""
+
+        candidates = [Candidate("n1", "news", "a"), Candidate("t1", "tiktok", "b"), Candidate("t2", "tiktok", "c"), Candidate("y1", "youtube", "d")]
+        posts = arrange_picks([(0, "A"), (1, "B"), (2, "C"), (3, "D")], candidates, {"n1": -1.0, "t1": 5.0, "t2": 90.0, "y1": 40.0})
+        self.assertEqual([post["document_id"] for post in posts], ["t2", "t1", "y1", "n1"])
+        self.assertEqual(posts[0], {"document_id": "t2", "source": "tiktok", "display_title": "C"})
 
     def test_no_fitting_post_is_an_answer(self) -> None:
         """An empty answer is complete and kept; a refused or cut one is not."""

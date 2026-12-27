@@ -288,6 +288,18 @@ func TestPinLimit(t *testing.T) {
 	}
 }
 
+func TestGroupBySource(t *testing.T) {
+	records := []EvidenceRecord{{Source: "tiktok", URL: "t1"}, {Source: "news", URL: "n1"}, {Source: "tiktok", URL: "t2"}, {Source: "tiktok", URL: "t3"},
+		{Source: "news", URL: "n2"}, {Source: "tiktok", URL: "t4"}}
+	urls := []string{}
+	for _, record := range groupBySource(records, 3) {
+		urls = append(urls, record.URL)
+	}
+	if !slices.Equal(urls, []string{"t1", "t2", "t3", "n1", "n2"}) {
+		t.Fatalf("grouped = %v", urls)
+	}
+}
+
 func TestTopicPage(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
