@@ -29,6 +29,7 @@ from trend_processor.processing.trend_rules import (
     OpenDecision,
     count_window,
     decide_open,
+    trend_label,
 )
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.batching import chunked
@@ -125,11 +126,13 @@ class DetectTrendsStep:
                 trend_id = trend["_id"] if trend else new_trend_id(run_id, topic_id) if opened else None
                 numbers = {"posts_24h": today.posts, "previous_posts_24h": before.posts, "channels_24h": today.channels,
                            "sources_24h": dict(today.sources)}
-                state = {"trend_status": EMERGING, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
+                status = trend_label(EMERGING, 1, own, evaluated_at, down=down, params=params.trend) if opened else None
+                state = {"trend_status": status, "low_streak": 0, "peak_posts": today.posts, "peak_at": evaluated_at} if opened else {
                     "trend_status": None, "low_streak": None, "peak_posts": None, "peak_at": None}
                 observations.append(ReplaceOne({"_id": f"{run_id}:{topic_id}"}, {
                     "run_id": run_id, "topic_id": topic_id, "namespace": namespace, "observed_at": evaluated_at, **numbers,
-                    "posts": len(own),
+                    # Filled in below, once the metrics of the run are read; the ranking compares it with the next run.
+                    "posts": len(own), "interactions": None,
                     "sources": dict(sorted(Counter(post.source for post in own).items())), "down_sources": down,
                     "trend_id": trend_id, **state, "end_reason": None,
                     "opening": None if decision is None else {"opens": opened, "reason": decision.reason, "threshold": decision.threshold,
@@ -137,7 +140,7 @@ class DetectTrendsStep:
                 if opened:
                     opened_ids.add(trend_id)
                     trends.append(UpdateOne({"_id": trend_id}, {
-                        "$set": {**numbers, "status": EMERGING, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
+                        "$set": {**numbers, "status": status, "peak_posts": today.posts, "peak_at": evaluated_at, "low_streak": 0,
                                  "open_reason": decision.reason, "open_threshold": decision.threshold, "ended_at": None, "end_reason": None,
                                  "ended_run_id": None, "last_run_id": run_id, "observed_at": evaluated_at, "updated_at": now},
                         "$setOnInsert": {"topic_id": topic_id, "namespace": namespace, "started_at": evaluated_at,
@@ -152,7 +155,7 @@ class DetectTrendsStep:
                 for chunk in chunked(operations, LOOKUP_BATCH):
                     db[collection].bulk_write(chunk, ordered=False)
             context.checkpoint()
-            self._describe_spread(db, posts.rows, evaluated_at)
+            self._describe_spread(db, posts.rows, evaluated_at, run_id)
         logger.info("trends detected", extra={"run_id": run_id, "step": "DETECT_TRENDS", "counts": dict(counts), "down_sources": down})
         return StepResult(dict(counts), {"down_sources": down})
 
@@ -181,12 +184,15 @@ class DetectTrendsStep:
         return {pair.drop for pair in pairs if pair.drop in new and pair.keep not in new}
 
     @staticmethod
-    def _describe_spread(db: Database, rows: dict[str, list[dict]], evaluated_at: datetime) -> None:
-        """Store engagement and spread numbers on the topics of this run, for display only."""
+    def _describe_spread(db: Database, rows: dict[str, list[dict]], evaluated_at: datetime, run_id: str) -> None:
+        """Store engagement and spread numbers on the topics of this run, and their interactions on its observations.
+
+        No opening or closing rule reads them: they are shown and they order the open trends (ADR-0058).
+        """
 
         items = sorted({row["content_item_id"] for own in rows.values() for row in own})
         metrics, channels = latest_metrics(db[OBSERVATIONS], items, evaluated_at), item_channels(db, items)
-        operations = []
+        operations, observed = [], []
         for topic_id, own in rows.items():
             members = []
             for row in own:
@@ -194,7 +200,10 @@ class DetectTrendsStep:
                 members.append(Member(row["published_at"], row["source"], row.get("channel"), found.interactions if found else None,
                                       row["document_id"], found.views if found else None))
             seeds = {row["channel"] for row in own if row.get("channel") and (known := channels.get(row["content_item_id"])) and known.seed}
+            engagement = engagement_summary(members)
+            observed.append(UpdateOne({"_id": f"{run_id}:{topic_id}"}, {"$set": {"interactions": (engagement or {}).get("interactions_total")}}))
             operations.append(UpdateOne({"_id": topic_id}, {"$set": {
-                "engagement": engagement_summary(members), "dynamics": topic_dynamics(members, seeds, evaluated_at, DYNAMICS_WINDOW_HOURS)}}))
-        for chunk in chunked(operations, LOOKUP_BATCH):
-            db[TOPICS].bulk_write(chunk, ordered=False)
+                "engagement": engagement, "dynamics": topic_dynamics(members, seeds, evaluated_at, DYNAMICS_WINDOW_HOURS)}}))
+        for collection, updates in ((TOPICS, operations), (TOPIC_OBSERVATIONS, observed)):
+            for chunk in chunked(updates, LOOKUP_BATCH):
+                db[collection].bulk_write(chunk, ordered=False)

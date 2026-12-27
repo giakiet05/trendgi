@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setTopicDomain } from '../../data/analytics-api';
 import { topicDomain } from '../../data/topics';
-import { DomainBadge, domainLabel } from './domains';
+import { DomainName, domainLabel } from './domains';
 
 describe('topic domain (ADR-0047)', () => {
   it('uses the override, then the domain fixed with the identity', () => {
@@ -14,9 +14,9 @@ describe('topic domain (ADR-0047)', () => {
 
   it('labels domains and marks topics without one', () => {
     expect([domainLabel('SPORTS'), domainLabel(null), domainLabel('X')]).toEqual(['Sports', 'Unclassified', 'X']);
-    const { rerender } = render(<DomainBadge domain="ECONOMY"/>);
+    const { rerender } = render(<DomainName domain="ECONOMY"/>);
     expect(screen.getByText('Economy & finance')).toBeTruthy();
-    rerender(<DomainBadge domain={null}/>);
+    rerender(<DomainName domain={null}/>);
     expect(screen.getByText('Unclassified')).toBeTruthy();
   });
 });

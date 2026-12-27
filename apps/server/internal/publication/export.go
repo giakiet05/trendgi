@@ -314,7 +314,7 @@ func encodePublicCardsCSV(entries []PublicTopicCard) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"rank", "short_id", "name", "domain", "status", "trend_number", "ended_at", "sentiment", "risk",
+		"rank", "score", "short_id", "name", "domain", "status", "trend_number", "ended_at", "sentiment", "risk",
 		"items_24h", "total_posts", "interactions", "views",
 		"news", "youtube", "tiktok", "facebook", "threads",
 		"last_seen_at", "development", "summary",
@@ -337,8 +337,13 @@ func encodePublicCardsCSV(entries []PublicTopicCard) ([]byte, error) {
 			interactions = formatInt64Ptr(e.Engagement.InteractionsTotal)
 			views = formatInt64Ptr(e.Engagement.ViewsTotal)
 		}
+		score := ""
+		if e.Score != nil {
+			score = strconv.FormatFloat(*e.Score, 'f', 1, 64)
+		}
 		record := []string{
 			rank,
+			score,
 			e.ShortID,
 			e.Name,
 			derefStr(e.Domain),
@@ -477,10 +482,10 @@ func encodePublicTopicMarkdown(topic PublicTopic) []byte {
 		fmt.Fprintf(&b, "- **Lĩnh vực**: `%s`\n", *topic.Domain)
 	}
 	if topic.Sentiment != nil && *topic.Sentiment != "" {
-		fmt.Fprintf(&b, "- **Sắc thái**: `%s`\n", *topic.Sentiment)
+		fmt.Fprintf(&b, "- **Cảm xúc**: `%s`\n", *topic.Sentiment)
 	}
 	if topic.Risk != nil && *topic.Risk != "" {
-		fmt.Fprintf(&b, "- **Mức độ rủi ro**: `%s`\n", *topic.Risk)
+		fmt.Fprintf(&b, "- **Rủi ro truyền thông**: `%s`\n", *topic.Risk)
 	}
 	fmt.Fprintf(&b, "- **Bài viết**: %d tổng", topic.Items)
 	if topic.Items24h != nil {

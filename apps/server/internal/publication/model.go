@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 // ErrTopicNotFound marks a topic that does not exist or is not live data.
@@ -233,11 +235,13 @@ type EvidenceRecord struct {
 	Reposts      *int64
 }
 
-// Evaluations holds the posts of the last 24 hours per topic at the latest and the previous evaluation.
+// Evaluations holds what the ranking reads per topic at the latest and the previous evaluation. PreviousAt is
+// nil and Previous empty when that run did not store interactions yet: comparing ranks of two different scores would show
+// moves nobody made.
 type Evaluations struct {
 	At           time.Time
 	PreviousAt   *time.Time
-	Current      map[string]int64
-	Previous     map[string]int64
+	Current      map[string]ranking.Activity
+	Previous     map[string]ranking.Activity
 	HasEvaluated bool
 }

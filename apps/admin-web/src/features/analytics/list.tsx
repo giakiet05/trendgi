@@ -3,16 +3,16 @@ import { Download, Eye, EyeOff } from 'lucide-react';
 import { Link } from 'react-router';
 import { useAnalyticsList, type AnalyticsListItem } from '../../data/analytics-queries';
 import { analyticsExportUrl, hideTopicAction, trendLabelsCsvUrl, unhideTopicAction, useActiveNamespace, useAnalyticsAction } from '../../data/analytics-api';
-import { Badge, Button, Empty, ErrorBox, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, statusNames } from '../../components/ui';
+import { Badge, Button, Empty, ErrorBox, Field, PageHeading, Pagination, Panel, QueryState, statusNames } from '../../components/ui';
 import { RecordRow } from '../../components/records';
 import { SourceMix, Sparkline } from '../../components/charts';
 import { usePreferences } from '../../app/context';
 import { useFilters } from '../../lib/hooks';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
-import type { Source, TopicTab } from '../../data/contracts';
+import type { TopicTab } from '../../data/contracts';
 import { AnalyticsFilters, topicSortOptions, trendSortOptions, type SortOptions } from './filters';
-import { DomainBadge } from './domains';
+import { DomainName } from './domains';
 import { EngagementCell } from './engagement';
 import { hideReasons, ReasonModal, reasonName } from './manual-actions';
 
@@ -91,7 +91,7 @@ function TopicRows({ rows, review }: { rows: AnalyticsListItem[]; review: boolea
   </tr></thead><tbody>{rows.map(row => <RecordRow key={row.id} to={`/admin/topics/${row.id}`}>
     <td className="topic-cell"><Link className="record-title" to={`/admin/topics/${row.id}`}>{row.name}</Link>
       <div className="badge-row">{row.hidden && <span title={row.hidden.note || undefined}><Badge value="HIDDEN">{t(reasonName(row.hidden.reason))}</Badge></span>}{row.removed && <RemovedBadge reason={row.removed}/>}{row.archived && <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>}{!row.confirmed && !row.archived && <small className="muted">{t('Not confirmed by the LLM')}</small>}</div></td>
-    <td><DomainBadge domain={row.domain}/></td>
+    <td><DomainName domain={row.domain}/></td>
     <td>{row.open_trend_id ? <Link className="badge-link" to={`/admin/trends/${row.open_trend_id}`}><TrendStatusBadge trend={row}/></Link> : <span className="muted">—</span>}</td>
     <td className="numeric"><PostsDelta row={row}/></td>
     <td className="numeric">{number(row.size)}</td>
@@ -101,20 +101,24 @@ function TopicRows({ rows, review }: { rows: AnalyticsListItem[]; review: boolea
   </RecordRow>)}</tbody></table></div>;
 }
 
-/** Trend rows ranked by the current sort: status, activity, peak, sources and life span. */
+/** What the score is made of (ADR-0058). */
+const scoreHint = 'From 0 to 100 against the leading open trend: 50% posts in 24 hours, 25% interactions, 25% all posts.';
+
+/** Trend rows ranked by the current sort: status, score, activity, peak, sources and life span. The score is left out when every row is closed. */
 function TrendRows({ rows, offset, compact }: { rows: AnalyticsListItem[]; offset: number; compact: boolean }) {
-  const t = useT();
+  const t = useT(), scored = rows.some(row => row.score != null);
   return <div className="table-wrap"><table><thead><tr>
-    <th className="trend-rank">#</th><th>{t('Trend')}</th>{!compact && <th>{t('Domain')}</th>}<th>{t('Status')}</th><th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Peak')}</th>{!compact && <th className="numeric">{t('Channels')}</th>}<th>{t('Sources')}</th>{!compact && <th className="numeric">{t('Engagement')}</th>}<th>{t('Opened')}</th><th>{t('Ended')}</th>
+    <th className="trend-rank">#</th><th>{t('Trend')}</th>{!compact && <th>{t('Domain')}</th>}<th>{t('Status')}</th>{scored && <th className="numeric" title={t(scoreHint)}>{t('Score')}</th>}<th className="numeric">{t('Posts (24h)')}</th><th className="numeric">{t('Peak')}</th>{!compact && <th className="numeric">{t('Channels')}</th>}<th>{t('Sources')}</th>{!compact && <th className="numeric">{t('Engagement')}</th>}<th>{t('Opened')}</th><th>{t('Ended')}</th>
   </tr></thead><tbody>{rows.map((row, index) => <RecordRow key={row.id} to={`/admin/trends/${row.id}`}>
     <td className="trend-rank">{offset + index + 1}</td>
     <td className="topic-cell"><Link className="record-title" to={`/admin/trends/${row.id}`}>{row.name}</Link></td>
-    {!compact && <td><DomainBadge domain={row.domain}/></td>}
+    {!compact && <td><DomainName domain={row.domain}/></td>}
     <td><div className="badge-row"><TrendStatusBadge trend={row}/>{row.label && <span title={row.label.note || undefined}><Badge value={row.label.value}/></span>}</div></td>
+    {scored && <td className="numeric">{row.score != null ? <strong>{row.score.toFixed(1)}</strong> : '—'}</td>}
     <td className="numeric"><PostsDelta row={row}/></td>
     <td className="numeric">{number(row.peak_posts)}</td>
     {!compact && <td className="numeric">{number(row.channels_24h)}</td>}
-    <td><div className="source-stack">{Object.entries(row.sources).filter(([, count]) => (count ?? 0) > 0).map(([source, count]) => <span key={source} title={`${number(count)} ${t('posts')}`}><SourceBadge source={source as Source}/></span>)}</div></td>
+    <td className="mix-cell"><SourceMix counts={row.sources}/></td>
     {!compact && <td className="numeric"><EngagementCell engagement={row.engagement}/></td>}
     <td className="muted nowrap">{date(row.started_at)}</td><td className="muted nowrap">{row.ended_at ? date(row.ended_at) : '—'}</td>
   </RecordRow>)}</tbody></table></div>;

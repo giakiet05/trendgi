@@ -1,6 +1,6 @@
 # ADR-0053: Remove TrendScore and Adopt Transparent Tiered Ranking
 
-- **Status:** Accepted, amended by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)
+- **Status:** Accepted, amended by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24); ranking superseded by [ADR-0058](0058-three-part-trend-ranking.md) (2026-12-27)
 - **Date:** 2026-12-09
 - **Related:** [ADR-0046](0046-public-site-trendgi-and-trend-publication.md), [ADR-0052](0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md), [v0.9.14-plan.md](../v0.9.14-plan.md)
 

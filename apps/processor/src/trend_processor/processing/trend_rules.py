@@ -246,15 +246,36 @@ def follow_trend(before: TrendState, topic_posts: Sequence[Post], evaluated_at: 
         low_streak = before.low_streak if down else before.low_streak + 1
     if low_streak >= params.close_after_runs and not down:
         return TrendState(ENDED, low_streak, peak_posts, peak_at, COOLED_DOWN, runs)
-    if runs <= params.emerging_runs:
-        return TrendState(EMERGING, low_streak, peak_posts, peak_at, runs=runs)
-    if today.posts == 0 and not down:
-        # Two empty days in a row are no change, which would keep a trend without posts rising.
-        return TrendState(FALLING, low_streak, peak_posts, peak_at, runs=runs)
+    status = trend_label(before.status, runs, topic_posts, evaluated_at, down=down, params=params)
+    return TrendState(status, low_streak, peak_posts, peak_at, runs=runs)
+
+
+def trend_label(before: str, runs: int, topic_posts: Sequence[Post], evaluated_at: datetime, *, down: Mapping[str, str],
+                params: TrendParameters) -> str:
+    """Return the label of an open trend: EMERGING in its first runs, then RISING or FALLING.
+
+    A trend that is losing posts is FALLING from its first run on: the wave may have passed before the topic was found.
+
+    Args:
+        before: Label after the previous run; EMERGING for a trend that opens now.
+        runs: Runs the trend was open in, this one included.
+        topic_posts: Posts of the topic in this run.
+        evaluated_at: Evaluation time T.
+        down: Sources that are down; only the live ones are compared.
+        params: Trend rules.
+
+    Returns:
+        EMERGING, RISING or FALLING.
+    """
+
+    if not down and count_window(topic_posts, evaluated_at).posts < params.close_below_posts:
+        # So quiet that the run counts towards closing: 2 posts after an empty day are noise, not a rise.
+        return FALLING
     live = [post for post in topic_posts if post.source not in down]
     current, previous = count_window(live, evaluated_at).posts, count_window(live, evaluated_at, 1).posts
-    label = RISING if before.status == EMERGING else before.status
-    return TrendState(direction(label, current, previous, params.direction_min_change), low_streak, peak_posts, peak_at, runs=runs)
+    if runs <= params.emerging_runs:
+        return FALLING if direction(EMERGING, current, previous, params.direction_min_change) == FALLING else EMERGING
+    return direction(RISING if before == EMERGING else before, current, previous, params.direction_min_change)
 
 
 def direction(label: str, current: int, previous: int, min_change: float) -> str:

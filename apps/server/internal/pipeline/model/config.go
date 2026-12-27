@@ -138,7 +138,7 @@ var ConfigFields = []ConfigField{
 	field("trend.growth_baseline_days", groupTrendOpen, "Growth baseline (days)", "integer", "Days before today the growth is compared with.", 1, 6),
 	field("trend.close_below_posts", groupTrendClose, "Quiet below", "integer", "A run is quiet when the topic has fewer posts than this in 24 hours.", 1, 100000),
 	field("trend.close_after_runs", groupTrendClose, "Quiet runs to end", "integer", "Quiet runs in a row that end a trend.", 1, 100),
-	field("trend.emerging_runs", groupTrendClose, "Emerging (runs)", "integer", "A new trend stays Emerging for this many runs before it is called rising or falling.", 1, 100),
+	field("trend.emerging_runs", groupTrendClose, "Emerging (runs)", "integer", "A new trend is Emerging for this many runs before it is called rising. It is falling at once when it loses posts.", 1, 100),
 	field("trend.direction_min_change", groupTrendClose, "Rise or fall", "number", "Change against the 24 hours before that switches the label; a smaller one keeps it.", 0, 0.99),
 	field("trend.outage_after_hours", groupOutage, "No crawl for (hours)", "integer", "A source without a successful crawl for this long counts as down.", 1, 168),
 	field("trend.outage_max_volume_ratio", groupOutage, "Volume drop", "number", "A source also counts as down when its 24-hour volume is below this share of its usual volume.", 0, 0.99),

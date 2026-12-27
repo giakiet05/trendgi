@@ -616,6 +616,7 @@ The numbers of one topic in one run; also the history of its trends.
 | `channels_24h` | `int32/int64` | R | — | — | — | Different channels in the last 24 hours. |
 | `sources_24h` | `document<string, int32/int64>` | R | — | — | — | Posts per platform in the last 24 hours. |
 | `posts` | `int32/int64` | R | — | — | — | Posts of the 7-day window. |
+| `interactions` | `int32/int64/double` | O; null allowed | — | — | — | Total interactions of the topic as known at T; null when no source reports any, missing in runs before v0.9.25. Used for the previous rank. |
 | `loose_posts` | `int32/int64` | O | — | — | — | Posts attached one by one, without a cluster; only in runs before v0.9.24. |
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Posts of the window per platform. |
 | `down_sources` | `document` | R | — | — | — | Platforms that collected far less than usual, with their share of the topic; they lower the opening threshold. |
@@ -692,7 +693,7 @@ One hot period of a topic. It holds numbers and a status only; name and text com
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Trend ID. |
 | `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
-| `status` | `string` | R | — | — | App: EMERGING, RISING, FALLING, ENDED, DISMISSED | EMERGING in its first 4 runs, then the direction of the last run, ended, or dismissed by an operator. |
+| `status` | `string` | R | — | — | App: EMERGING, RISING, FALLING, ENDED, DISMISSED | EMERGING in its first 4 runs unless it loses posts, then the direction of the last run (never RISING under 20 posts), ended, or dismissed by an operator. |
 | `open_reason` | `string` | R | — | — | — | Rule that opened it, for example `confirmed` or `growing`. |
 | `open_threshold` | `int32/int64` | R | — | — | — | Post threshold that applied then. |
 | `started_at` | `date` | R | — | — | — | Evaluation time of the opening run. |

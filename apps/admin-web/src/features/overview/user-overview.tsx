@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { useInsights } from '../../data/analytics-queries';
 import { ActivityBars, DailySourceBars, SourceChart, SourceMix } from '../../components/charts';
-import { Badge, Empty, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
+import { Empty, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
 import { AnalyticsRows, TrendStatusBadge } from '../analytics/list';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -35,8 +35,8 @@ export function UserOverview() {
         <div className="spotlight-score"><span>{number(top.row.posts_24h)}</span><small>{t('Posts (24h)')}</small><ActivityBars data={top.activity.map(run => ({ at: run.at, items: run.posts }))}/></div>
       </div> : <Empty title="No rising trend" description="No open trend is rising right now."/>}
     </Panel>
-    <Panel title="Public reaction" description="Active topics by the reaction the LLM read in their posts.">{Object.keys(data.sentiment).length ? <div className="badge-row">{['POSITIVE', 'NEUTRAL', 'NEGATIVE'].filter(value => data.sentiment[value]).map(value => <span key={value}><Badge value={value}/> {number(data.sentiment[value])}</span>)}</div> : <Empty title="Not graded yet" description="Reactions are graded when the LLM is on."/>}</Panel>
-    <Panel title="Trend leaderboard" description="Open trends with the most posts in the last 24 hours." action={<Link className="text-link" to="/admin/trends">{t('All trends')} <ArrowRight size={14}/></Link>}>
+    <Panel title="Public reaction" description="Active topics by the reaction the LLM read in their posts.">{Object.keys(data.sentiment).length ? <div className="badge-row">{['POSITIVE', 'NEUTRAL', 'NEGATIVE'].filter(value => data.sentiment[value]).map(value => <span key={value}><LevelText value={value}/> {number(data.sentiment[value])}</span>)}</div> : <Empty title="Not graded yet" description="Reactions are graded when the LLM is on."/>}</Panel>
+    <Panel title="Trend leaderboard" description="Open trends with the highest score." action={<Link className="text-link" to="/admin/trends">{t('All trends')} <ArrowRight size={14}/></Link>}>
       <AnalyticsRows collection="trends" rows={data.leaderboard} compact empty={{ title: 'No open trend', description: 'A trend opens when a topic has enough posts, channels and sources in 24 hours.' }}/>
     </Panel>
   </>;

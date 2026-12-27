@@ -71,6 +71,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.run()
         topic = world.topic("vang")
         self.assertEqual((topic["engagement"]["interactions_total"], topic["engagement"]["views_total"]), (sum(range(45)), 4500))
+        self.assertEqual(self.db["topic_observations"].find_one({"topic_id": topic["_id"]})["interactions"], sum(range(45)))
         self.assertEqual([(trend["status"], trend["posts_24h"]) for trend in world.trends(topic["_id"])], [("EMERGING", 45)])
 
     def test_identity_is_written_once(self) -> None:
@@ -183,7 +184,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.posts("bao", 30, at=late)
         outcome = world.run(late)
         row = self.db["topic_observations"].find_one({"_id": f"{outcome.run_id}:{topic['_id']}"})
-        self.assertEqual((row["posts"], row["posts_24h"], row["low_streak"], row["trend_status"]), (0, 0, 1, "EMERGING"))
+        self.assertEqual((row["posts"], row["posts_24h"], row["low_streak"], row["trend_status"]), (0, 0, 1, "FALLING"))
 
     def test_source_outage_does_not_end_a_trend(self) -> None:
         """Without crawls the quiet streak is frozen and marked; the same silence with live crawlers counts."""

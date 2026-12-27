@@ -15,7 +15,7 @@ export function TimelineChart({ data, series, height = 240 }: { data: object[]; 
 }
 
 /** Show per-platform counts without implying collection covers the whole platform. */
-export function SourceChart({ counts }: { counts: Partial<Record<Source, number>> }) { return <div className="source-distribution">{sources.map(source => <div key={source}><div className="source-distribution-label"><span><i style={{ background: palette[source] }}/>{sourceNames[source]}</span><strong>{number(counts[source])}</strong></div><div className="bar-track"><span style={{ background: palette[source], width: counts[source] == null ? '0%' : `${Math.max(1, (counts[source]! / Math.max(1, ...Object.values(counts).filter((v): v is number => v != null))) * 100)}%` }}/></div></div>)}</div>; }
+export function SourceChart({ counts }: { counts: Partial<Record<Source, number>> }) { return <div className="source-distribution">{sources.map(source => <div key={source}><div className="source-distribution-label"><span>{sourceNames[source]}</span><strong>{number(counts[source])}</strong></div><div className="bar-track"><span style={{ background: palette[source], width: counts[source] == null ? '0%' : `${Math.max(1, (counts[source]! / Math.max(1, ...Object.values(counts).filter((v): v is number => v != null))) * 100)}%` }}/></div></div>)}</div>; }
 
 /** Render a small scoped activity histogram with accessible descriptive text. */
 export function ActivityBars({ data }: { data: { at: string; items: number }[] }) {

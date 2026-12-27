@@ -32,7 +32,7 @@ export function EngagementCell({ engagement }: { engagement?: Pick<EngagementSum
 /**
  * Detailed engagement panel of the topic page (plan v0.9.8 3.2).
  * Always breaks numbers down by platform so TikTok view volume does not obscure other sources,
- * keeps News (and any platform without metrics) as an em dash rather than 0, and lists top posts by interactions.
+ * leaves News out, shows an em dash rather than 0 for a number a platform does not report, and lists top posts by interactions.
  *
  * @param engagement Precomputed engagement summary for the topic.
  * @param items Snapshot items used to resolve `engagement.top_item_ids`.
@@ -48,7 +48,8 @@ export function EngagementPanel({ engagement, items }: {
       <Empty title="Not measured yet" description="Engagement totals appear after the next pipeline run."/>
     </Panel>;
   }
-  const presentSources = sources.filter(source => Boolean(engagement.by_source[source]));
+  // Press reports no interactions, so it has no row.
+  const presentSources = sources.filter(source => source !== 'news' && Boolean(engagement.by_source[source]));
   const maxInteractions = Math.max(1, ...presentSources.map(source => engagement.by_source[source]?.interactions ?? 0));
   const maxViews = Math.max(1, ...presentSources.map(source => engagement.by_source[source]?.views ?? 0));
   const itemById = new Map(items.map(item => [item.id, item]));

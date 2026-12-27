@@ -1,6 +1,6 @@
 import { useTopicAnalyses } from '../../data/analytics-api';
 import type { TopicAnalysisRecord } from '../../data/contracts';
-import { Badge, Empty, Panel, QueryState } from '../../components/ui';
+import { Empty, LevelText, Panel, QueryState } from '../../components/ui';
 import { usePreferences } from '../../app/context';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -12,12 +12,12 @@ const reasonText: Record<string, string> = { new: 'First analysis', 'members cha
 export function HistoryRows({ analyses }: { analyses: TopicAnalysisRecord[] }) {
   const t = useT();
   if (!analyses.length) return <Empty title="No analysis history" description="Every LLM analysis of this topic is recorded here."/>;
-  return <div className="table-wrap"><table><thead><tr><th>{t('Run at')}</th><th>{t('Latest development')}</th><th>{t('Sentiment')}</th><th>{t('Risk level')}</th><th className="numeric">{t('Posts')}</th><th>{t('Why')}</th></tr></thead><tbody>
+  return <div className="table-wrap"><table><thead><tr><th>{t('Run at')}</th><th>{t('Latest development')}</th><th>{t('Sentiment')}</th><th>{t('Media risk')}</th><th className="numeric">{t('Posts')}</th><th>{t('Why')}</th></tr></thead><tbody>
     {[...analyses].sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at)).map(analysis => <tr key={analysis.run_id}>
       <td className="nowrap">{date(analysis.evaluated_at)}</td>
       <td>{analysis.development || analysis.summary || <span className="muted">—</span>}</td>
-      <td>{analysis.sentiment ? <Badge value={analysis.sentiment}/> : '—'}</td>
-      <td>{analysis.risk ? <Badge value={analysis.risk}/> : '—'}</td>
+      <td><LevelText value={analysis.sentiment}/></td>
+      <td><LevelText value={analysis.risk}/></td>
       <td className="numeric">{number(analysis.member_count)}</td>
       <td className="muted">{t(reasonText[analysis.reason] ?? analysis.reason)}</td>
     </tr>)}

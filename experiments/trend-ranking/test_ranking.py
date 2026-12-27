@@ -6,6 +6,7 @@ import unittest
 
 from compare import without_best_post
 from ranking import Topic, new_order, old_order, without_engagement
+from three_parts import ordered, scores
 
 
 def topic(name: str, posts: int, channels: int, sources: int, score: float | None = None, scored: int = 0, total: float | None = None) -> Topic:
@@ -30,6 +31,13 @@ class RankingTests(unittest.TestCase):
 
         topics = [topic("a", 30, 3, 3), topic("b", 20, 2, 2, 1.0, 4), topic("c", 10, 1, 1)]
         self.assertEqual(new_order(topics), ["a", "b", "c"])
+
+    def test_three_parts_follow_the_server(self) -> None:
+        """Same cases as apps/server/internal/ranking: a missing number is not a zero, and size can beat freshness."""
+
+        values = scores({"all": (200, 1_000_000, 2000), "press": (200, None, 2000), "silent": (200, 0, 2000), "empty": (0, None, 0)})
+        self.assertEqual({topic: round(value, 1) for topic, value in values.items()}, {"all": 100, "press": 100, "silent": 75, "empty": 0})
+        self.assertEqual(ordered(scores({"fresh": (80, 400, 85), "large": (70, 1_200_000, 900)})), ["large", "fresh"])
 
     def test_best_post_leaves_with_its_channel_and_source(self) -> None:
         """Posts, channels, sources and the average are all recounted."""

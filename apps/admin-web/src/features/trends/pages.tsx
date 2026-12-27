@@ -6,12 +6,12 @@ import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { trendRow } from '../../data/demo-lists';
 import { sources, type Trend, type TrendEndReason, type TrendLabelValue } from '../../data/contracts';
 import { topicDomain, topicName } from '../../data/topics';
-import { Badge, BackLink, Button, Empty, ErrorBox, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
+import { Badge, BackLink, Button, Empty, ErrorBox, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
 import { SourceChart } from '../../components/charts';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { AnalyticsListPage, AnalyticsRows, TrendStatusBadge } from '../analytics/list';
-import { DomainBadge } from '../analytics/domains';
+import { DomainName } from '../analytics/domains';
 import { ActionHistory, dismissReasons, ReasonModal, reasonName } from '../analytics/manual-actions';
 import { ActivityTimeline, openingText, RunFigures } from '../topics/activity';
 import { TopicBanner } from '../topics/pages';
@@ -68,14 +68,14 @@ export function TrendDetailPage() {
   return <>
     <BackLink to="/admin/trends">Trends</BackLink>
     <PageHeading title={topic ? topicName(topic) : trend.name} description={[t('Opened {time}', { time: date(trend.started_at) }), trend.ended_at ? t('Ended {time}', { time: date(trend.ended_at) }) : null, trend.observed_at ? t('Last observed {time} (UTC+7)', { time: date(trend.observed_at) }) : null].filter(Boolean).join(' · ')}
-      action={<div className="badge-row"><TrendStatusBadge trend={trend}/><DomainBadge domain={topic ? topicDomain(topic) : trend.domain}/>{trend.label && <Badge value={trend.label.value}/>}</div>}/>
+      action={<div className="badge-row"><TrendStatusBadge trend={trend}/><DomainName domain={topic ? topicDomain(topic) : trend.domain}/>{trend.label && <Badge value={trend.label.value}/>}</div>}/>
     <TopicBanner topic={topic} topicId={trend.topic_id}/>
     {summary && <Panel title="Summary"><p className="body-copy analysis-summary">{summary}</p></Panel>}
     <div className="stats-grid">
       <Stat label="Posts (24h)" value={number(trend.posts_24h)} note={t('{count} posts in the 24 hours before', { count: number(trend.previous_posts_24h) })}/>
       <Stat label="Peak" value={number(trend.peak_posts)} note={trend.peak_at ? t('Posts in 24 hours, at {time}', { time: date(trend.peak_at) }) : undefined}/>
       <Stat label="Channels (24h)" value={number(trend.channels_24h)} note={t('{count} of {total} sources', { count: Object.values(trend.sources_24h).filter(count => count > 0).length, total: sources.length })}/>
-      <Stat label="Risk level" value={<Badge value={topic?.analysis?.risk ?? trend.risk}/>} detail="From the topic's analysis"/>
+      <Stat label="Media risk" value={<LevelText value={topic?.analysis?.risk ?? trend.risk}/>} detail="From the topic's analysis"/>
     </div>
     <ActivityTimeline observations={trend.observations}/>
     <div className="two-col">

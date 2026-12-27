@@ -158,7 +158,7 @@ class TrendParameters(Closed):
     growth_baseline_days: int = Field(default=3, ge=1, le=6, strict=True)
     close_below_posts: int = Field(default=20, ge=1, strict=True)
     close_after_runs: int = Field(default=8, ge=1, strict=True)
-    # A trend stays EMERGING in its first runs, the opening one included; only then is its direction judged.
+    # A trend is EMERGING in its first runs, the opening one included, unless it is already losing posts.
     emerging_runs: int = Field(default=4, ge=1, strict=True)
     direction_min_change: float = Field(default=0.10, ge=0, lt=1)
     # A source is down after this long without a successful crawl, or when its 24h volume collapses.

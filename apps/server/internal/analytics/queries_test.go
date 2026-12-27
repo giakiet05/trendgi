@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -150,6 +151,58 @@ func TestDatabasePaginationAndDetailIsolation(t *testing.T) {
 }
 
 // TestTrendFiltersBeforePagination checks topic joins, order, open-day bounds and nulls.
+// TestTrendScoreMatchesTheRanking keeps the database expression equal to ranking.Score and sorts by it.
+func TestTrendScoreMatchesTheRanking(t *testing.T) {
+	db, ctx := queryDatabase(t), context.Background()
+	at := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+	count := func(value int64) *int64 { return &value }
+	activities := map[string]ranking.Activity{
+		"fresh": {Recent: 80, Posts: 85, Interactions: count(400)}, "large": {Recent: 70, Posts: 900, Interactions: count(1_200_000)},
+		"press": {Recent: 60, Posts: 120}, "quiet": {Recent: 0, Posts: 45, Interactions: count(0)},
+	}
+	for id, activity := range activities {
+		topic := bson.M{"_id": id, "name": id, "size": activity.Posts, "engagement": bson.M{"interactions_total": activity.Interactions}}
+		trend := bson.M{"_id": "trend-" + id, "topic_id": id, "status": "RISING", "started_at": at, "updated_at": at, "posts_24h": activity.Recent}
+		if _, err := db.Collection("topics").InsertOne(ctx, topic); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Collection("trends").InsertOne(ctx, trend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A closed trend neither has a score nor raises the peaks.
+	if _, err := db.Collection("trends").InsertOne(ctx, bson.M{"_id": "ended", "topic_id": "large", "status": "ENDED", "started_at": at, "updated_at": at,
+		"ended_at": at, "posts_24h": 5000}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewRepository(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := r.List(ctx, "trends", ListQuery{Number: 1, Size: 10, Status: "ALL"})
+	if err != nil || len(result.Items) != 5 {
+		t.Fatalf("list = %+v, %v", result, err)
+	}
+	peaks := ranking.PeaksOf(activities)
+	for _, row := range result.Items[:4] {
+		if want := ranking.Score(activities[row.TopicID], peaks); row.Score == nil || *row.Score != want {
+			t.Errorf("%s score = %v, want %v", row.TopicID, row.Score, want)
+		}
+	}
+	if result.Items[0].TopicID != "large" || result.Items[4].ID != "ended" || result.Items[4].Score != nil {
+		t.Fatalf("order = %+v, want the best score first and the closed trend last", result.Items)
+	}
+	// A filter hides rows without changing the scores of the others.
+	filtered, err := r.List(ctx, "trends", ListQuery{Number: 1, Size: 10, Search: "fresh"})
+	if err != nil || len(filtered.Items) != 1 || *filtered.Items[0].Score != ranking.Score(activities["fresh"], peaks) {
+		t.Fatalf("filtered = %+v, %v", filtered, err)
+	}
+	byPosts, err := r.List(ctx, "trends", ListQuery{Number: 1, Size: 10, Sort: "posts"})
+	if err != nil || byPosts.Items[0].TopicID != "fresh" {
+		t.Fatalf("by posts = %+v, %v", byPosts, err)
+	}
+}
+
 func TestTrendFiltersBeforePagination(t *testing.T) {
 	db := queryDatabase(t)
 	ctx := context.Background()

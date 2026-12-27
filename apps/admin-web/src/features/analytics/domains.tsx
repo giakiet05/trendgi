@@ -3,7 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useUpdateTopicDomain } from '../../data/analytics-api';
 import type { Topic, TopicDomain } from '../../data/contracts';
 import { topicDomain, topicName } from '../../data/topics';
-import { Badge, Button, ErrorBox, Modal } from '../../components/ui';
+import { Button, ErrorBox, Modal } from '../../components/ui';
 import { useT } from '../../lib/i18n';
 
 /** Filter value of topics without a domain yet: the LLM is off, or has not written them. */
@@ -34,10 +34,10 @@ export function domainLabel(domain: string | null | undefined): string {
   return topicDomains.find(entry => entry.value === domain)?.label ?? domain;
 }
 
-/** Neutral badge naming a domain; "Unclassified" when missing. @param domain Effective domain code. */
-export function DomainBadge({ domain }: { domain: string | null | undefined }) {
+/** Name of a domain in plain words; "Unclassified" when missing. @param domain Effective domain code. */
+export function DomainName({ domain }: { domain: string | null | undefined }) {
   const t = useT();
-  return <Badge value={domain ? 'DOMAIN' : 'UNKNOWN'}>{t(domainLabel(domain))}</Badge>;
+  return <span className={domain ? undefined : 'muted'}>{t(domainLabel(domain))}</span>;
 }
 
 /**
@@ -81,7 +81,7 @@ export function DomainReview({ topic }: { topic: Topic }) {
   return <div className="detail-pair">
     <span>{t('Domain')}</span>
     <div className="category-review">
-      <DomainBadge domain={topicDomain(topic)}/>
+      <DomainName domain={topicDomain(topic)}/>
       <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title={t('Change the domain of this topic')}><Pencil size={13}/>{t('Change domain')}</Button>
       {topic.domain_override && <span className="reviewed-tag">{t('Edited')}</span>}
       <small className="muted">{topic.domain_override ? t('Human override · LLM: {domain}', { domain: t(domainLabel(topic.domain)) }) : t(topic.domain ? 'Classified by LLM' : 'Not classified yet')}</small>

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 // fakeStore is an in-memory Store for service and handler tests.
@@ -116,8 +118,9 @@ func newFixture() *fakeStore {
 				EndedAt: ptr(evaluatedAt.Add(-150 * time.Hour))},
 		},
 		evals: Evaluations{At: evaluatedAt, HasEvaluated: true, PreviousAt: ptr(evaluatedAt.Add(-6 * time.Hour)),
-			Current:  map[string]int64{vang.ID: 120, mua.ID: 300, risky.ID: 80, drama.ID: 60, quiet.ID: 4},
-			Previous: map[string]int64{vang.ID: 150, mua.ID: 90}},
+			Current: map[string]ranking.Activity{vang.ID: {Recent: 120, Posts: 200}, mua.ID: {Recent: 300, Posts: 412}, risky.ID: {Recent: 80, Posts: 90},
+				drama.ID: {Recent: 60, Posts: 60}, quiet.ID: {Recent: 4, Posts: 40}},
+			Previous: map[string]ranking.Activity{vang.ID: {Recent: 150, Posts: 190}, mua.ID: {Recent: 90, Posts: 100}}},
 		evidence: []EvidenceRecord{
 			{Source: "news", URL: "https://vnexpress.net/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập"), Likes: ptr(int64(10))},
 			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường ngập"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
@@ -156,6 +159,9 @@ func TestHotRankingAppliesRulesAndRanks(t *testing.T) {
 	if *first.Rank != 1 || *first.PreviousRank != 2 || first.Trend == nil || first.Trend.Status != "RISING" || first.Trend.Number != 2 || *first.Items24h != 300 || first.Items != 412 || first.EndedAt != nil {
 		t.Fatalf("first entry = %+v", first)
 	}
+	if first.Score == nil || *first.Score != 100 || *ranking.Entries[1].Score >= 100 {
+		t.Fatalf("scores = %v %v, want 100 for the leader of every part", first.Score, ranking.Entries[1].Score)
+	}
 	if first.Development == nil || *first.Development != "Mưa trở lại giờ tan tầm" || first.Slug != "mua-lon-gay-ngap-tp-hcm" {
 		t.Fatalf("first entry story = %+v", first)
 	}
@@ -176,7 +182,7 @@ func TestTopicsThatNeverTrendedStayOff(t *testing.T) {
 	store := newFixture()
 	busy := topic("12345678-0000-5000-8000-000000000009", "Bản tin thời sự tổng hợp")
 	store.topics = append(store.topics, busy)
-	store.evals.Current[busy.ID] = 5000
+	store.evals.Current[busy.ID] = ranking.Activity{Recent: 5000}
 	service := newTestService(t, store)
 	ranking, err := service.HotRanking(ctx, "", "")
 	if err != nil {
@@ -268,7 +274,7 @@ func TestPinLimit(t *testing.T) {
 		extra := topic(strings.Repeat(string(rune('1'+i)), 8)+"-0000-5000-8000-000000000000", "Chủ đề phụ")
 		store.topics = append(store.topics, extra)
 		store.trends = append(store.trends, TrendRecord{ID: "t-extra-" + extra.ID, TopicID: extra.ID, Status: "RISING", StartedAt: evaluatedAt, UpdatedAt: evaluatedAt})
-		store.evals.Current[extra.ID] = 50
+		store.evals.Current[extra.ID] = ranking.Activity{Recent: 50}
 	}
 	service := newTestService(t, store)
 	for i := range MaxPinned {
@@ -394,7 +400,7 @@ func TestStorageErrorsPropagate(t *testing.T) {
 
 // allowedKeys is the ADR-0046 allowlist of JSON keys a public response may contain.
 var allowedKeys = map[string]bool{
-	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "pinned": true, "items": true, "items_24h": true,
+	"short_id": true, "slug": true, "name": true, "domain": true, "rank": true, "previous_rank": true, "score": true, "pinned": true, "items": true, "items_24h": true,
 	"sources": true, "trend": true, "trends": true, "status": true, "development": true, "summary": true, "last_seen_at": true,
 	"created_at": true, "timeline": true, "story_events": true, "major": true, "first_seen_at": true, "entities": true, "sentiment": true, "number": true, "started_at": true,
 	"peak_at": true, "peak_posts": true, "ended_at": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,

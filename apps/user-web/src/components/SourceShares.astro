@@ -14,7 +14,7 @@ const shares = sourceShares(Astro.props.counts)
   : shares.map(share => (
     <div class="share-row">
       <div class="share-label">
-        <span><span class="dot" style={`background:${sourcePalette[share.key!]}`}></span> {sourceLabelsVi[share.key!]}</span>
+        <span>{sourceLabelsVi[share.key!]}</span>
         <span class="muted">{share.percent}% · {formatNumber(share.count)} bài</span>
       </div>
       <div class="bar" role="img" aria-label={`${sourceLabelsVi[share.key!]} ${share.percent}%`}>

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 func ptr[T any](value T) *T { return &value }
@@ -61,7 +63,15 @@ func TestVisible(t *testing.T) {
 }
 
 func TestRankHot(t *testing.T) {
-	entries := RankHot(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}, map[string]int64{"a": 40, "b": 20, "e": 1})
+	posts := func(counts map[string]int64) map[string]ranking.Activity {
+		activities := map[string]ranking.Activity{}
+		for id, count := range counts {
+			activities[id] = ranking.Activity{Recent: count, Posts: count}
+		}
+		return activities
+	}
+	all := func(string) bool { return true }
+	entries := RankHot(posts(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}), posts(map[string]int64{"a": 40, "b": 20, "d": 0, "e": 1}), all)
 	ids := []string{}
 	for _, e := range entries {
 		ids = append(ids, e.TopicID)
@@ -69,20 +79,40 @@ func TestRankHot(t *testing.T) {
 	if !slices.Equal(ids, []string{"b", "a", "c", "e", "d"}) {
 		t.Fatalf("order = %v, want b a c e d (ties by id, a trend with zero items last)", ids)
 	}
-	if entries[0].Rank != 1 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
+	if entries[0].Rank != 1 || entries[0].Score != 100 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
 		t.Fatalf("b = %+v, want rank 1 from 2", entries[0])
 	}
 	if entries[1].PreviousRank == nil || *entries[1].PreviousRank != 1 {
 		t.Fatalf("a previous rank = %v, want 1", entries[1].PreviousRank)
 	}
-	if entries[2].PreviousRank != nil {
-		t.Fatalf("c is new, previous rank = %v", *entries[2].PreviousRank)
+	if entries[2].PreviousRank != nil || entries[4].PreviousRank != nil {
+		t.Fatalf("c is new and d had no posts, previous ranks = %v %v", entries[2].PreviousRank, entries[4].PreviousRank)
 	}
-	if got := RankHot(map[string]int64{"x": 2}, nil); len(got) != 1 || got[0].PreviousRank != nil {
+	if got := RankHot(posts(map[string]int64{"x": 2}), nil, all); len(got) != 1 || got[0].PreviousRank != nil {
 		t.Fatalf("single evaluation = %+v", got)
 	}
-	if got := RankHot(map[string]int64{}, nil); len(got) != 0 {
+	if got := RankHot(nil, nil, all); len(got) != 0 {
 		t.Fatalf("empty = %+v", got)
+	}
+}
+
+func TestRankHotReadsAllThreeParts(t *testing.T) {
+	big, small := int64(1_200_000), int64(400)
+	entries := RankHot(map[string]ranking.Activity{
+		"fresh": {Recent: 80, Posts: 85, Interactions: &small},
+		"large": {Recent: 70, Posts: 900, Interactions: &big},
+	}, nil, func(string) bool { return true })
+	if entries[0].TopicID != "large" || entries[0].Score <= entries[1].Score {
+		t.Fatalf("entries = %+v, want the larger story first although it has fewer posts today", entries)
+	}
+}
+
+func TestRankHotMeasuresAgainstUnlistedTrends(t *testing.T) {
+	topics := map[string]ranking.Activity{"waiting": {Recent: 500, Posts: 900}, "shown": {Recent: 50, Posts: 90}}
+	entries := RankHot(topics, topics, func(id string) bool { return id != "waiting" })
+	want := ranking.Score(topics["shown"], ranking.PeaksOf(topics))
+	if len(entries) != 1 || entries[0].Rank != 1 || *entries[0].PreviousRank != 1 || entries[0].Score != want || want >= 100 {
+		t.Fatalf("entries = %+v, want only the listed trend, first, with score %v", entries, want)
 	}
 }
 

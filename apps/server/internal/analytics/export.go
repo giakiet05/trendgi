@@ -129,7 +129,7 @@ func encodeTrendsExportCSV(items []ListItem) ([]byte, error) {
 	buf.Write(utf8BOM)
 	w := csv.NewWriter(&buf)
 	header := []string{
-		"id", "topic_id", "name", "domain", "status", "started_at", "ended_at", "end_reason", "posts_24h", "previous_posts_24h",
+		"id", "topic_id", "name", "domain", "status", "started_at", "ended_at", "end_reason", "score", "posts_24h", "previous_posts_24h",
 		"channels_24h", "peak_posts", "sentiment", "risk", "label", "label_note", "interactions", "views",
 		"news", "youtube", "tiktok", "facebook", "threads", "updated_at",
 	}
@@ -147,7 +147,7 @@ func encodeTrendsExportCSV(items []ListItem) ([]byte, error) {
 		}
 		record := []string{
 			it.ID, it.TopicID, it.Name, formatOptionalString(it.Domain), it.Status,
-			formatOptionalTime(it.StartedAt), formatOptionalTime(it.EndedAt), formatOptionalString(it.EndReason),
+			formatOptionalTime(it.StartedAt), formatOptionalTime(it.EndedAt), formatOptionalString(it.EndReason), formatOptionalFloat(it.Score),
 			formatOptionalInt64(it.Posts24h), formatOptionalInt64(it.PreviousPosts24h), formatOptionalInt64(it.Channels24h),
 			formatOptionalInt64(it.PeakPosts), formatOptionalString(it.Sentiment), formatOptionalString(it.Risk), labelVal, labelNote,
 			interactions, views,
@@ -208,6 +208,14 @@ func formatOptionalInt64(v *int64) string {
 		return ""
 	}
 	return strconv.FormatInt(*v, 10)
+}
+
+// formatOptionalFloat formats an optional number with one decimal; "" when missing.
+func formatOptionalFloat(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*v, 'f', 1, 64)
 }
 
 // formatOptionalTime formats an optional time; "" when missing.

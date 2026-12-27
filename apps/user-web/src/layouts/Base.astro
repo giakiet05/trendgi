@@ -8,7 +8,7 @@ import '@thesis/ui/tokens.css';
 import '../styles/site.css';
 import { canonicalUrl, pageTitle, siteName, tagline } from '../lib/seo.ts';
 import { api, appVersion, devMode, devNamespaceCookie, readDevNamespace, siteOrigin } from '../lib/server.ts';
-import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+import { sourceKeys, sourceLabelsVi } from '@thesis/ui/palette';
 
 interface Props { title?: string; description?: string; path: string; jsonLd?: string; current?: 'home' | 'archive' | 'about'; noindex?: boolean; ogType?: string }
 const { title, description = tagline, path, jsonLd, current, noindex = false, ogType = 'website' } = Astro.props;
@@ -122,7 +122,7 @@ const nav = [
           <p class="footer-desc">Nền tảng tổng hợp và phân tích xu hướng nổi bật từ mạng xã hội và báo chí Việt Nam.</p>
           <div class="footer-platforms" aria-label="Nền tảng theo dõi">
             {sourceKeys.map(src => (
-              <span class="footer-platform"><i class="dot" style={`background:${sourcePalette[src]}`}></i>{sourceLabelsVi[src]}</span>
+              <span class="footer-platform">{sourceLabelsVi[src]}</span>
             ))}
           </div>
         </div>
@@ -146,7 +146,6 @@ const nav = [
         <span>Dữ liệu tổng hợp tự động, chỉ hiển thị số liệu thống kê và liên kết về bài gốc.</span>
         <div class="footer-meta-right">
           <span class="traffic-strip" id="traffic-strip" aria-live="polite">
-            <i class="online-dot" aria-hidden="true"></i>
             <strong id="stat-online">—</strong> đang online
             <span aria-hidden="true">·</span>
             Hôm nay: <strong id="stat-today">—</strong>

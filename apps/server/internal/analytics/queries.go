@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -37,6 +38,8 @@ type ListItem struct {
 	Posts24h         *int64 `bson:"posts_24h" json:"posts_24h"`
 	PreviousPosts24h *int64 `bson:"previous_posts_24h" json:"previous_posts_24h"`
 	Channels24h      *int64 `bson:"channels_24h" json:"channels_24h"`
+	// Score orders open trends, 0 to 100 (ADR-0058); null on closed trends and on topics.
+	Score *float64 `bson:"score" json:"score,omitempty"`
 	// Sources counts the topic's posts per source; on a trend only those of the last 24 hours.
 	Sources    map[string]int64 `bson:"sources" json:"sources"`
 	Engagement *ListEngagement  `bson:"engagement" json:"engagement,omitempty"`
@@ -111,7 +114,7 @@ func ParseListQuery(values url.Values, collection string) (ListQuery, error) {
 			return q, errors.New("unsupported filter value")
 		}
 	}
-	sorts := "posts|growth|started|updated|name"
+	sorts := "score|posts|growth|started|updated|name"
 	if collection == "topics" {
 		sorts = "size|recent|name"
 	}
@@ -221,6 +224,51 @@ func trendStages(q ListQuery, scope any) (mongo.Pipeline, error) {
 	}, nil
 }
 
+// trendPeaks reads the largest value of each ranked part among the open trends of a namespace. Filters do not apply: a
+// trend keeps its score whatever the list shows.
+func (r *Repository) trendPeaks(ctx context.Context, scope any) (ranking.Peaks, error) {
+	cursor, err := r.trends.Aggregate(ctx, mongo.Pipeline{
+		stage("$match", bson.M{"namespace": scope, "status": bson.M{"$in": openTrendStatuses}}),
+		stage("$lookup", bson.M{"from": "topics", "localField": "topic_id", "foreignField": "_id",
+			"pipeline": mongo.Pipeline{stage("$project", bson.M{"size": 1, "engagement.interactions_total": 1})}, "as": "topic"}),
+		stage("$set", bson.M{"topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}),
+		stage("$group", bson.M{"_id": nil, "recent": bson.M{"$max": "$posts_24h"}, "posts": bson.M{"$max": "$topic.size"},
+			"interactions": bson.M{"$max": "$topic.engagement.interactions_total"}}),
+	})
+	if err != nil {
+		return ranking.Peaks{}, classify(ctx, "read trend peaks", err)
+	}
+	var rows []struct {
+		Recent       int64 `bson:"recent"`
+		Posts        int64 `bson:"posts"`
+		Interactions int64 `bson:"interactions"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return ranking.Peaks{}, classify(ctx, "decode trend peaks", err)
+	}
+	if len(rows) == 0 {
+		return ranking.Peaks{}, nil
+	}
+	return ranking.Peaks{Recent: rows[0].Recent, Posts: rows[0].Posts, Interactions: rows[0].Interactions}, nil
+}
+
+// scoreExpression is ranking.Score in the database's language, so pages can be sorted by it; a test keeps both equal.
+func scoreExpression(peaks ranking.Peaks) bson.M {
+	part := func(field string, peak int64) bson.M {
+		return bson.M{"$divide": bson.A{bson.M{"$ln": bson.M{"$add": bson.A{1, bson.M{"$max": bson.A{fallback(field, 0), 0}}}}}, ranking.Scale(peak)}}
+	}
+	interactions := "$topic.engagement.interactions_total"
+	measured := bson.M{"$ne": bson.A{fallback(interactions, nil), nil}}
+	total := bson.M{"$add": bson.A{
+		bson.M{"$multiply": bson.A{ranking.RecentWeight, part("$posts_24h", peaks.Recent)}},
+		bson.M{"$multiply": bson.A{ranking.PostsWeight, part("$topic.size", peaks.Posts)}},
+		bson.M{"$multiply": bson.A{ranking.InteractionsWeight, part(interactions, peaks.Interactions)}},
+	}}
+	weight := bson.M{"$cond": bson.A{measured, ranking.RecentWeight + ranking.PostsWeight + ranking.InteractionsWeight, ranking.RecentWeight + ranking.PostsWeight}}
+	return bson.M{"$cond": bson.A{bson.M{"$in": bson.A{"$status", openTrendStatuses}},
+		bson.M{"$round": bson.A{bson.M{"$multiply": bson.A{ranking.MaxScore, bson.M{"$divide": bson.A{total, weight}}}}, 1}}, nil}}
+}
+
 // List executes filters, sorting, counts and page selection in MongoDB, then decorates only that page.
 func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (ListResult, error) {
 	scope := namespaceScope(q.Namespace)
@@ -232,9 +280,13 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		if err != nil {
 			return ListResult{}, err
 		}
-		pipe = append(pipe, stages...)
+		peaks, err := r.trendPeaks(ctx, scope)
+		if err != nil {
+			return ListResult{}, err
+		}
+		pipe = append(append(pipe, stages...), stage("$set", bson.M{"score": scoreExpression(peaks)}))
 		source, sources = r.trends, "$sources_24h"
-		sort = bson.D{{Key: "posts_24h", Value: -1}, {Key: "updated", Value: -1}, {Key: "_id", Value: 1}}
+		sort = bson.D{{Key: "score", Value: -1}, {Key: "posts_24h", Value: -1}, {Key: "updated", Value: -1}, {Key: "_id", Value: 1}}
 	} else {
 		pipe = append(pipe, topicStages(q, scope)...)
 	}
@@ -277,6 +329,8 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		sort = bson.D{{Key: "display_name", Value: 1}, {Key: "_id", Value: 1}}
 	case "recent", "updated":
 		sort = bson.D{{Key: "updated", Value: -1}, {Key: "size", Value: -1}, {Key: "_id", Value: 1}}
+	case "posts":
+		sort = bson.D{{Key: "posts_24h", Value: -1}, {Key: "updated", Value: -1}, {Key: "_id", Value: 1}}
 	case "growth":
 		sort = bson.D{{Key: "growth", Value: -1}, {Key: "posts_24h", Value: -1}, {Key: "_id", Value: 1}}
 	case "started":
@@ -289,7 +343,7 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		row["removed"] = "$removed.reason"
 		row["archived"] = bson.M{"$eq": bson.A{"$archived_model", true}}
 	} else {
-		for _, field := range []string{"topic_id", "posts_24h", "previous_posts_24h", "channels_24h", "peak_posts", "started_at", "ended_at", "end_reason", "label"} {
+		for _, field := range []string{"topic_id", "score", "posts_24h", "previous_posts_24h", "channels_24h", "peak_posts", "started_at", "ended_at", "end_reason", "label"} {
 			row[field] = 1
 		}
 	}

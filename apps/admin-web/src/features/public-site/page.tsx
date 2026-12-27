@@ -168,7 +168,7 @@ function RulesForm() {
   const rules = draft ?? query.data;
   const change = (patch: Partial<PublicationRules>) => { if (rules) setDraft({ ...rules, ...patch }); };
   return <QueryState query={query}>{rules && <div className="form-grid publication-rules">
-    <Field label="HIGH-risk trends" hint="Risk is never shown on the public site; it only decides whether a topic needs review.">
+    <Field label="HIGH-risk trends" hint="The public site shows the risk level on the topic page only; it also decides whether a topic needs review.">
       <select disabled={!isAdmin} value={rules.high_risk} onChange={event => change({ high_risk: event.target.value as PublicationRules['high_risk'] })}>
         <option value="PUBLISH">{t('Publish automatically')}</option><option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
       </select>
