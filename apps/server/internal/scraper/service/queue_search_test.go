@@ -287,7 +287,7 @@ func TestKeywordIntervals(t *testing.T) {
 		"daily":                    {source: model.SourceYouTube, lastDay: 15, items: 50, want: 24 * time.Hour},
 		"busy":                     {source: model.SourceYouTube, lastDay: 30, items: 50, want: 12 * time.Hour},
 		"a page fills within days": {source: model.SourceYouTube, lastDay: 50, items: 50, hot: true, want: 6 * time.Hour},
-		"tiktok":                   {source: model.SourceTikTok, lastDay: 50, items: 50, want: 24 * time.Hour},
+		"tiktok":                   {source: model.SourceTikTok, lastDay: 50, items: 50, want: 6 * time.Hour},
 		"threads":                  {source: model.SourceThreads, hot: true, want: 6 * time.Hour},
 	}
 	for name, test := range tests {

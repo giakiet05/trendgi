@@ -109,27 +109,22 @@ func keywordIsHot(keyword model.ScraperKeyword, now time.Time) bool {
 	return now.Sub(keyword.LiveSince()) < keywordNewFor || (keyword.LastHitAt != nil && now.Sub(*keyword.LastHitAt) < keywordHotFor)
 }
 
-// keywordInterval returns how often a source searches one keyword. TikTok search is slow and
-// may be blocked again, so each keyword is searched once a day. YouTube allows few searches a day: a keyword
-// rests for one to three days, at most one while it is hot, and less only when more videos appear than one
-// search returns.
+// keywordInterval returns how often a source searches one keyword: every six hours, except
+// on YouTube. YouTube allows few searches a day: a keyword rests for one to three days, at most one while it
+// is hot, and less only when more videos appear than one search returns.
 func keywordInterval(state model.CrawlState, hot bool) time.Duration {
-	switch state.Source {
-	case model.SourceYouTube:
-		if state.PostsPerDay == nil {
-			return queueDailyInterval
-		}
-		for _, interval := range []time.Duration{queueSlowestInterval, queueSlowInterval, queueDailyInterval, 12 * time.Hour} {
-			if (!hot || interval <= queueDailyInterval) && *state.PostsPerDay*interval.Hours()/24 <= keywordPostsPerSearch {
-				return interval
-			}
-		}
-		return 6 * time.Hour
-	case model.SourceTikTok:
-		return queueDailyInterval
-	default:
+	if state.Source != model.SourceYouTube {
 		return 6 * time.Hour
 	}
+	if state.PostsPerDay == nil {
+		return queueDailyInterval
+	}
+	for _, interval := range []time.Duration{queueSlowestInterval, queueSlowInterval, queueDailyInterval, 12 * time.Hour} {
+		if (!hot || interval <= queueDailyInterval) && *state.PostsPerDay*interval.Hours()/24 <= keywordPostsPerSearch {
+			return interval
+		}
+	}
+	return 6 * time.Hour
 }
 
 // pullHotKeywords brings forward keywords that became hot after their next search was scheduled: the
