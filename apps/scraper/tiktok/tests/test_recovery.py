@@ -57,7 +57,7 @@ class RecoveryTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.settings = ScraperSettings(pacing_enabled=False, browsing_enabled=False,
             target_delay_min_seconds=0, target_delay_max_seconds=0,
-            recovery_pause_min_seconds=0, recovery_pause_max_seconds=0,
+            recovery_pause_min_seconds=0, recovery_pause_max_seconds=0, rate_limit_pause_seconds=0,
             report_root=Path(self.directory.name))
         self.runtime = ReplacingRuntime()
         self.publisher = FakePublisher()
@@ -105,7 +105,8 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(SearchResultsUnverifiedError) as raised:
             self.service(5).run_poll()
         self.assertEqual(collect.call_count, 4)
-        self.assertEqual((raised.exception.outcome.targets_failed, raised.exception.outcome.items_published), (5, 0))
+        self.assertEqual((raised.exception.outcome.targets_failed, raised.exception.outcome.items_published), (3, 0))
+        self.assertEqual([row["state"] for row in raised.exception.outcome.targets], ["FAILED"] * 3 + ["NOT_ATTEMPTED"] * 2)
         self.assertEqual([row["state"] for row in self.report()],
                          ["EMPTY_UNVERIFIED"] * 3 + ["NOT_ATTEMPTED"] * 2)
 
@@ -161,13 +162,40 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual((collect.call_count, self.waits, self.runtime.replaced), (1, [], []))
 
     @patch("tiktok_scraper.service.collect_keyword")
-    def test_repeated_rate_limit_stops_after_one_retry(self, collect: MagicMock) -> None:
-        """Do not create an unbounded retry loop even when Retry-After is zero."""
+    def test_target_limited_twice_fails_alone(self, collect: MagicMock) -> None:
+        """Give up on a target after its retry is limited too, pause again, and collect the next one."""
 
-        collect.side_effect = [RateLimitedError("Limited", retry_after_seconds=0), RateLimitedError("Limited", retry_after_seconds=0)]
-        with self.assertRaises(RateLimitedError):
-            self.service(2).run_poll()
-        self.assertEqual((collect.call_count, len(self.runtime.replaced)), (2, 1))
+        collect.side_effect = [RateLimitedError("Limited"), RateLimitedError("Limited"), [self.event]]
+        result = self.service(2).run_poll()
+        self.assertEqual([call.args[1] for call in collect.call_args_list], ["topic 0", "topic 0", "topic 1"])
+        self.assertEqual((result.targets_failed, result.items_published, result.rate_limit_pauses), (1, 1, 2))
+        self.assertEqual([(row["state"], row["error_code"]) for row in result.targets], [("FAILED", "RATE_LIMITED"), ("COMPLETED", None)])
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    def test_rate_limit_pauses_grow_and_are_bounded(self, collect: MagicMock) -> None:
+        """Wait 1x, 2x, then 3x the configured pause, and stop the poll at the fourth limit."""
+
+        collect.side_effect = lambda *args, **kwargs: (_ for _ in ()).throw(RateLimitedError("Limited"))
+        service = TikTokScraperService(replace(self.settings, rate_limit_pause_seconds=10), {}, self.publisher,
+                                       logging.getLogger("test.recovery"), browser_runtime=self.runtime,
+                                       keywords={f"keyword:topic {index}": f"topic {index}" for index in range(5)},
+                                       sleep=self.waits.append, sampler=lambda minimum, maximum: (minimum + maximum) / 2)
+        with self.assertRaises(RateLimitedError) as raised:
+            service.run_poll()
+        self.assertAlmostEqual(sum(self.waits), 60)
+        self.assertEqual(collect.call_count, 4)
+        outcome = raised.exception.outcome
+        self.assertEqual((outcome.rate_limit_pauses, outcome.targets_failed), (3, 2))
+        self.assertEqual([row["state"] for row in outcome.targets], ["FAILED"] * 2 + ["NOT_ATTEMPTED"] * 3)
+
+    @patch("tiktok_scraper.service.collect_keyword")
+    def test_empty_search_recovery_does_not_use_up_rate_limit_pauses(self, collect: MagicMock) -> None:
+        """Keep the two recoveries independent: a limit after an empty chain is still waited out."""
+
+        collect.side_effect = [empty_error(), empty_error(), empty_error(), [self.event], [self.event], [self.event],
+                               RateLimitedError("Limited"), [self.event]]
+        result = self.service(4).run_poll()
+        self.assertEqual((result.status, result.targets_failed, result.rate_limit_pauses), ("HEALTHY", 0, 1))
 
     @patch("tiktok_scraper.service.collect_keyword")
     def test_explicit_denial_or_challenge_never_recycles_to_retry(self, collect: MagicMock) -> None:

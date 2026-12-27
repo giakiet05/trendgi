@@ -48,9 +48,9 @@ func TestAppKeywordProposalFlow(t *testing.T) {
 	// Python writes `revision: 0` as a 32-bit integer; the server must decode and match it.
 	proposals := []any{
 		bson.M{"_id": "6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a10", "topic_id": "topic-storm", "query": "bão yagi", "status": "PENDING",
-			"topic_name": "Bão Yagi đổ bộ", "coherence": "COHERENT", "created_by_run_id": "run-1", "created_at": created, "revision": int32(0)},
+			"topic_name": "Bão Yagi đổ bộ", "created_by_run_id": "run-1", "created_at": created, "revision": int32(0)},
 		bson.M{"_id": "6f1c2c43-5d0e-5b7e-9a51-0e5d4f3b2a11", "topic_id": "topic-gold", "query": "giá vàng hôm nay", "status": "PENDING",
-			"topic_name": "Giá vàng", "coherence": "COHERENT", "created_by_run_id": "run-1", "created_at": created.Add(time.Minute), "revision": int32(0)},
+			"topic_name": "Giá vàng", "created_by_run_id": "run-1", "created_at": created.Add(time.Minute), "revision": int32(0)},
 	}
 	if _, err := database.Collection("keyword_proposals").InsertMany(ctx, proposals); err != nil {
 		t.Fatal(err)

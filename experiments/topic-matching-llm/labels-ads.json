@@ -1,0 +1,9 @@
+{"_note": "Written before any LLM call. AD: most sampled posts come from the seller, brand or a paid partner and promote buying, deals, a campaign or the brand itself. NOT: news or public talk, even about a brand. ?: mixed or paid celebrity coverage of a brand event, reported but not scored. Decision threshold fixed at 0.5.",
+"01a26868-8ae6:48": "AD", "01a269b2-21e6:62": "AD", "01a26ed8-bcf7:59": "AD", "01a27692-0673:74": "AD", "01a261f8-97ff:30": "AD",
+"01a27e4b-d64d:64": "AD", "01a28e99-c68d:77": "AD", "01a280df-0438:29": "AD", "01a24bc3-47bb:87": "AD",
+"01a27a1a-ec28:268648c0:topic": "AD", "01a27a1f-0306:268648c0:topic": "AD", "01a27a2b-dc10:268648c0:topic": "AD",
+"01a27a35-88a2:50c4c7f7:topic": "AD", "01a27a35-88a2:12d68c53:topic": "AD", "01a27a05-dd80:67215b63:topic": "AD",
+"01a25b88-c3fe:52": "?", "01a26c45-8eda:22": "?", "01a27a30-4119:336019d0:topic": "?", "01a25b88-c3fe:30": "?",
+"01a27a43-e851:18a5019b:topic": "?", "01a28df0-c4c3:69": "?",
+"01a24d0c-b8bd:21": "NOT", "01a24d0c-b8bd:36": "NOT", "01a248dd-b3e0:68": "NOT", "01a24500-c5e2:26": "NOT", "01a2464a-a31d:14": "NOT",
+"01a2716b-c901:69": "NOT", "01a26afb-be58:41": "NOT", "01a27a13-6a46:7a23c12b:topic": "NOT"}

@@ -13,7 +13,7 @@ import type { ReclusterPreview } from '../../data/contracts';
 /** Collections in the order the reset reports them, with what each holds. */
 const resetLabels: Record<string, string> = {
   topics: 'Topics', topic_assignments: 'Topic memberships', topic_observations: 'Topic observations', topic_analyses: 'Topic analysis history', trends: 'Trends',
-  trend_observations: 'Trend observations', run_clusters: 'Run clusters', run_documents: 'Run document lists',
+  run_clusters: 'Run clusters', run_documents: 'Run document lists',
   keyword_proposals: 'Keyword proposals', manual_actions: 'Manual action history',
 };
 
@@ -55,7 +55,7 @@ function ResetPanel() {
     <ErrorBox error={reset.error}/>
     <div className="form-actions"><Button variant="danger" busy={reset.isPending} disabled={confirm !== 'RESET'} onClick={() => reset.mutate()}><Trash2 size={15}/>{t('Delete topics and trends')}</Button></div>
     {reset.data && <div className="dev-result" role="status">
-      <p><strong>{t('Reset')} {date(reset.data.at)}</strong> · {t(reset.data.include_backtests ? 'live data and every backtest series' : 'live data')}</p>
+      <p><strong>{t('Reset')} {date(reset.data.at)}</strong>: {t(reset.data.include_backtests ? 'live data and every backtest series' : 'live data')}</p>
       <table><tbody>{Object.keys(resetLabels).map(name => <tr key={name}><td>{t(resetLabels[name])}</td><td className="numeric">{number(reset.data.deleted[name] ?? 0)}</td></tr>)}</tbody></table>
     </div>}
   </Panel>;
@@ -86,7 +86,7 @@ function ReclusterPanel() {
         <dt>{t('Window')}</dt><dd>{data.window_hours ? t('{hours} hours ({days} days), from {earliest}', { hours: number(data.window_hours), days: Math.round(data.window_hours / 24), earliest: date(data.earliest) }) : t('No document in the 90 days before T')}</dd>
         <dt>{t('Documents')}</dt><dd>{t('{count} of version {version}', { count: number(data.documents), version: data.preprocessing_version || '—' })}</dd>
         <dt>{t('Without a vector')}</dt><dd>{number(data.missing_vectors)}</dd>
-        <dt>{t('Stored versions')}</dt><dd>{Object.entries(data.stored_versions ?? {}).sort().map(([version, count]) => `${version}: ${number(count)}`).join(' · ') || t('None')}</dd>
+        <dt>{t('Stored versions')}</dt><dd>{Object.entries(data.stored_versions ?? {}).sort().map(([version, count]) => `${version}: ${number(count)}`).join(', ') || t('None')}</dd>
       </dl>
       {missingVersion(data) && <Notice>{t('The Processor selects {version} documents, but none is stored in this window. Run', { version: data.preprocessing_version })} <strong>Processing → Reprocess…</strong> {t("over the items' last-seen dates first to build {version} documents from the stored items.", { version: data.preprocessing_version })}</Notice>}
       {data.missing_vectors > 0 && <Notice>{t('Embed documents will encode {count} documents on Modal. To reuse vectors from the lab first, run', { count: number(data.missing_vectors) })} <code>trend-processor lab import-embeddings</code> {t('in the processor container.')}</Notice>}

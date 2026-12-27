@@ -205,10 +205,10 @@ func pageNumber(c *gin.Context) (int, bool) {
 var monthPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 
 var (
-	validArchiveStatuses   = map[string]bool{"": true, "ACTIVE": true, "CANDIDATE": true, "RISING": true, "STABLE": true, "PEAKED": true, "FALLING": true, "ENDED": true}
+	validArchiveStatuses   = map[string]bool{"": true, "ACTIVE": true, "EMERGING": true, "RISING": true, "FALLING": true, "ENDED": true}
 	validArchiveSentiments = map[string]bool{"": true, "POSITIVE": true, "NEUTRAL": true, "NEGATIVE": true}
 	validArchiveRisks      = map[string]bool{"": true, "LOW": true, "MEDIUM": true, "HIGH": true}
-	validArchiveSorts      = map[string]bool{"": true, "featured": true, "recent": true, "score": true, "interactions": true, "items": true}
+	validArchiveSorts      = map[string]bool{"": true, "featured": true, "recent": true, "interactions": true, "items": true}
 )
 
 // archive serves GET /archive?month=YYYY-MM&q=&domain=&status=&sentiment=&risk=&sort=&page=.

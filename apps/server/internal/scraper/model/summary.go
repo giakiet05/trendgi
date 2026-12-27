@@ -20,6 +20,9 @@ type ScraperSummary struct {
 	Config        *ScraperConfig
 	ServiceStatus ServiceStatus
 	LastRun       *ScraperRun
-	// NextRunAt is the next scheduled slot while the source and its schedule are enabled.
+	// NextRunAt is the next scheduled slot while the source and its schedule are enabled; for a source in
+	// the crawl queue it is when the next batch can start.
 	NextRunAt *time.Time
+	// Queue is the crawl queue's view of the source; nil when the source runs on its schedule.
+	Queue *QueueStatus
 }

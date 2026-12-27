@@ -105,13 +105,12 @@ type KeywordProposal struct {
 	Query          string `bson:"query"`
 	Status         Status `bson:"status"`
 	TopicName      string `bson:"topic_name"`
-	Coherence      string `bson:"coherence"`
 	CreatedByRunID string `bson:"created_by_run_id"`
 	// Namespace is the topic namespace of the creating run: nil for live data, the series name for a backtest.
-	Namespace *string         `bson:"namespace"`
-	CreatedAt time.Time       `bson:"created_at"`
-	Revision  int64           `bson:"revision"`
-	DecidedAt *time.Time      `bson:"decided_at,omitempty"`
+	Namespace *string    `bson:"namespace"`
+	CreatedAt time.Time  `bson:"created_at"`
+	Revision  int64      `bson:"revision"`
+	DecidedAt *time.Time `bson:"decided_at,omitempty"`
 	// DecidedBy records ADMIN or LLM when decided; empty on legacy or expired proposals.
 	DecidedBy string          `bson:"decided_by,omitempty"`
 	Keywords  []LinkedKeyword `bson:"keywords,omitempty"`

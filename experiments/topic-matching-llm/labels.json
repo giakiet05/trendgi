@@ -1,0 +1,8 @@
+{"_note": "Draft labels written before any LLM call. kind: ONE story, FIELD (many stories, one field), MIXED (unrelated). same: Y/N per candidate in order; ? = unsure, not scored; - = candidate without identity.",
+"01a2648b:19": ["?", "NNN"], "01a2648b:58": ["FIELD", "Y?N"], "01a2648b:42": ["FIELD", "YNN"], "01a2648b:20": ["FIELD", "YNN"],
+"01a2648b:26": ["FIELD", "YNN"], "01a2648b:66": ["?", "??N"], "01a2648b:3": ["FIELD", "NYN"], "01a2648b:4": ["FIELD", "YNN"],
+"01a2648b:53": ["ONE", "-YN"], "01a2648b:35": ["ONE", "Y-N"], "01a2648b:6": ["FIELD", "?NN"], "01a2648b:24": ["?", "?NN"],
+"01a2648b:38": ["ONE", "YNN"], "01a29051:9": ["FIELD", "?NN"], "01a29051:15": ["FIELD", "YNN"], "01a29051:19": ["ONE", "YNN"],
+"01a29051:26": ["ONE", "Y-N"], "01a29051:45": ["?", "?NN"], "01a29051:22": ["?", "?NN"], "01a29051:54": ["MIXED", "NNN"],
+"01a29051:6": ["FIELD", "NNN"], "01a29051:10": ["ONE", "YNN"], "01a29051:13": ["ONE", "YNN"], "01a29051:50": ["?", "NNN"],
+"01a29051:7": ["FIELD", "Y?N"], "01a29051:62": ["?", "?NN"]}

@@ -8,7 +8,7 @@ import { ApiError } from '../../data/client';
 import { keywordSources, sourceNames, type KeywordPolicy, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
 import { useActiveNamespace } from '../../data/analytics-api';
 import { proposalApi } from '../../data/proposal-api';
-import { Badge, Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
+import { Badge, Button, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
@@ -26,7 +26,7 @@ const tabs = ['proposals', 'archive', 'settings'] as const;
 type Tab = typeof tabs[number];
 
 /**
- * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for coherent event topics,
+ * Admin review of keyword proposals: ANALYZE_TOPICS proposes search queries for confirmed topics,
  * and nothing is crawled until an admin approves a query for chosen sources.
  *
  * Proposals, expired Archive (with Restore) and Policy Settings live in separate tabs (plan v0.9 3.8, 3.13).
@@ -37,7 +37,7 @@ export function KeywordProposalsPage() {
   const tab: Tab = tabs.includes(filters.params.get('tab') as Tab) ? filters.params.get('tab') as Tab : 'proposals';
   const policyQuery = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
   return <>
-    <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from coherent event topics. Approved queries become active scraper keywords for the chosen sources; expired proposals move to Archive and can be restored."
+    <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from confirmed topics. Approved queries become active scraper keywords for the chosen sources; expired proposals move to Archive and can be restored."
       action={tab !== 'settings' && <Button variant="secondary" onClick={() => { void client.invalidateQueries({ queryKey: ['proposals', mode] }); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
     <Tabs.Root value={tab} onValueChange={value => filters.set('tab', value === 'proposals' ? '' : value)}>
       <Tabs.List className="resource-tabs" aria-label={t('Keyword proposal sections')}>
@@ -69,7 +69,7 @@ function ProposalList({ policy }: { policy?: KeywordPolicy }) {
       {query.data.items.length ? <div className="table-wrap"><table className="proposals-table">
         <thead><tr><th>{t('Query')}</th><th>{t('Topic')}</th><th>{t('TTL')}</th><th>{t('Remaining')}</th><th>{t('Sources')}</th><th>{t('Decision')}</th></tr></thead>
         <tbody>{query.data.items.map(proposal => <ProposalRow key={proposal.id} proposal={proposal} policy={policy} readOnly={Boolean(namespace)} onDecided={setNotice}/>)}</tbody>
-      </table></div> : <Empty title={status === 'PENDING' ? 'No pending proposals' : 'No matching proposals'} description="New proposals appear after an Evaluate run analyzes coherent event topics."/>}
+      </table></div> : <Empty title={status === 'PENDING' ? 'No pending proposals' : 'No matching proposals'} description="New proposals appear after an Evaluate run analyzes confirmed topics."/>}
       <Pagination page={query.data.page} onPage={value => filters.set('page', String(value))}/>
     </>}</QueryState>
   </Panel>;
@@ -122,7 +122,7 @@ export function ReviewNote({ review }: { review: ProposalReview }) {
   const t = useT();
   const failed = (Object.entries(review.flags) as [string, boolean][]).filter(([, ok]) => !ok).map(([name]) => name);
   return <span className="review-note block">
-    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>{t(review.decision === 'APPROVE' ? 'LLM suggests approve' : 'LLM suggests reject')}{review.score !== null ? ` · ${review.score}` : ''}</Badge>
+    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>{t(review.decision === 'APPROVE' ? 'LLM suggests approve' : 'LLM suggests reject')}{review.score !== null ? ` (${review.score})` : ''}</Badge>
     <small className="block muted">{review.reason}{failed.length ? ` (${t('not')} ${failed.join(', ')})` : ''}</small>
   </span>;
 }
@@ -165,8 +165,8 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
   const ttl = proposalTtlInfo(proposal, policy);
   return <tr>
     <td className="proposal-query-cell">
-      <div className="badge-row"><strong className="record-title">{proposal.query}</strong>{proposal.is_renewal && <Badge value="CANDIDATE">{t('Renewal')}</Badge>}</div>
-      <small>{t('Coherence')}: {t(proposal.coherence.toLowerCase())} · <Time value={proposal.restored_at || proposal.created_at}/></small>
+      <div className="badge-row"><strong className="record-title">{proposal.query}</strong>{proposal.is_renewal && <Badge value="PENDING">{t('Renewal')}</Badge>}</div>
+      <small><Time value={proposal.restored_at || proposal.created_at}/></small>
       {proposal.review && <ReviewNote review={proposal.review}/>}
     </td>
     <td className="proposal-topic-cell">
@@ -216,7 +216,7 @@ function ReplaceKeywordsModal({ proposal, active, cap, busy, error, onConfirm, o
       {active.map(entry => <label className="check-field" key={entry.query}>
         <input type="checkbox" checked={picked.includes(entry.query)} disabled={busy}
           onChange={event => setPicked(previous => event.target.checked ? [...previous, entry.query] : previous.filter(query => query !== entry.query))}/>
-        <span><strong>{entry.query}</strong><small className="block muted">{entry.sources.map(source => sourceNames[source]).join(', ')} · {t('active since')} <Time value={entry.since}/></small></span>
+        <span><strong>{entry.query}</strong><small className="block muted"><Facts items={[entry.sources.map(source => sourceNames[source]).join(', '), <>{t('active since')} <Time value={entry.since}/></>]}/></small></span>
       </label>)}
     </fieldset>
     {picked.length < needed && <Notice>{t('Choose at least {needed} keywords to replace.', { needed })}</Notice>}

@@ -1,0 +1,78 @@
+{
+ "runs": 13,
+ "gated_items": 14320,
+ "gated_kinds": {
+  "event": 8758,
+  "noise": 5254,
+  "unsure": 308
+ },
+ "dropped_items": 2865,
+ "dropped_kinds": {
+  "noise": 2330,
+  "event": 471,
+  "unsure": 64
+ },
+ "dropped_sources": {
+  "threads": 2618,
+  "tiktok": 158,
+  "youtube": 89
+ },
+ "events": {
+  "a2_prison_escape": [
+   0,
+   141
+  ],
+  "bigbang": [
+   203,
+   2733
+  ],
+  "binance_hack": [
+   2,
+   151
+  ],
+  "california_fitness": [
+   57,
+   490
+  ],
+  "ecco": [
+   0,
+   37
+  ],
+  "france_unrest": [
+   23,
+   791
+  ],
+  "halloween": [
+   15,
+   942
+  ],
+  "iphone_duo": [
+   7,
+   968
+  ],
+  "laos_na_visit": [
+   0,
+   40
+  ],
+  "olympia": [
+   23,
+   1153
+  ],
+  "organ_donation": [
+   138,
+   2355
+  ],
+  "quan_nha_haha": [
+   2,
+   377
+  ],
+  "shark_binh_trial": [
+   0,
+   193
+  ],
+  "us_midterms": [
+   1,
+   153
+  ]
+ }
+}

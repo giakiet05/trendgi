@@ -42,13 +42,32 @@ class PollProgressPayload(MediaCountersPayload):
     items_published: int = 0
 
 
+class TargetOutcomePayload(BaseModel):
+    """Expose one target's final state and publication counts for per-target scheduling."""
+
+    kind: Literal["SEED", "KEYWORD"]
+    key: str
+    state: Literal["COMPLETED", "FAILED", "NOT_ATTEMPTED"]
+    item_count: int = 0
+    posts_per_day: float = 0.0
+    latest_published_at: str | None = None
+    error_code: str | None = None
+
+
 class PollResultPayload(MediaCountersPayload):
-    """Expose the final source health and bounded result counters."""
+    """Expose the final source health and bounded result counters.
+
+    `targets_failed` counts only targets that were tried; the rest of a stopped poll is
+    `targets_not_attempted`. `targets` is empty for sources that do not report outcomes.
+    """
 
     health_status: HealthStatus
     targets_requested: int
     targets_failed: int
     items_published: int
+    targets_not_attempted: int = 0
+    rate_limit_pauses: int = 0
+    targets: list[TargetOutcomePayload] = Field(default_factory=list)
 
 
 class PollErrorPayload(BaseModel):

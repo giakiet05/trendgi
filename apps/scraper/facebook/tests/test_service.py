@@ -4,6 +4,8 @@ import json
 import logging
 import tempfile
 import unittest
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 from uuid import uuid7
@@ -16,6 +18,7 @@ from facebook_scraper.errors import (
     TargetUnavailableError,
 )
 from facebook_scraper.parser import story_event
+from facebook_scraper.refresh import RefreshLedger, RefreshPost
 from facebook_scraper.service import FacebookScraperService
 from scraper_shared.api.commands import (
     KeywordTarget,
@@ -28,7 +31,7 @@ from trend_contracts import HealthStatus
 SETTINGS = ScraperSettings(
     target_delay_min_seconds=0, target_delay_max_seconds=0,
     keyword_delay_min_seconds=0, keyword_delay_max_seconds=0,
-    batch_cooldown_every=0,
+    batch_cooldown_every=0, block_media=False,
 )
 LOGGER = logging.getLogger("test.facebook")
 LOGGER.addHandler(logging.NullHandler())
@@ -175,12 +178,17 @@ class ServiceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             service = self.make(keywords={})
+            # Only a signed-in feed is long enough for a shorter window to save scrolling.
+            service._settings = replace(SETTINGS, auth_mode="session")
             service._ledger = TargetLedger(Path(directory) / "ledger.json", refresh_hours=24)
-            with mock.patch("facebook_scraper.service.collect_page", page):
+            with mock.patch("facebook_scraper.service.collect_page", page), mock.patch("facebook_scraper.service.has_session", return_value=True):
                 service.run_poll()
+                service.run_poll()
+                service._settings = SETTINGS
                 service.run_poll()
             stored = set(json.loads((Path(directory) / "ledger.json").read_text(encoding="utf-8")))
-        self.assertEqual(windows, [("thanhnien", 168), ("baotuoitre", 168), ("thanhnien", 24), ("baotuoitre", 168)])
+        self.assertEqual(windows, [("thanhnien", 168), ("baotuoitre", 168), ("thanhnien", 24), ("baotuoitre", 168),
+                                   ("thanhnien", 168), ("baotuoitre", 168)])
         self.assertEqual(stored, {"thanhnien"})
 
     def test_image_download_request_archives_and_text_posts_stay_healthy(self) -> None:
@@ -273,9 +281,200 @@ class ServiceTests(unittest.TestCase):
                 service.run_poll()
         self.assertEqual(calls, ["thanhnien"])
         self.assertEqual(caught.exception.outcome.status, HealthStatus.DEGRADED)
-        self.assertEqual(caught.exception.outcome.targets_failed, 3)
+        self.assertEqual(caught.exception.outcome.targets_failed, 1)
+        self.assertEqual([(row["key"], row["state"], row["error_code"], row["item_count"]) for row in caught.exception.outcome.targets],
+                         [("thanhnien", "FAILED", "FACEBOOK_THROTTLED", 1), ("baotuoitre", "NOT_ATTEMPTED", None, 0),
+                          ("giá vàng", "NOT_ATTEMPTED", None, 0)])
         self.assertEqual([item["external_id"] for item in self.publisher.raw], [pid("seen")])
         self.assertEqual(self.publisher.health[-1]["status"], HealthStatus.DEGRADED)
+
+    def test_refused_search_pauses_keywords_but_not_seeds(self) -> None:
+        """After one refusal the other keywords fail without a request, also in the next poll; seeds go on."""
+
+        searched, seeds = [], []
+
+        def keyword(page, query, settings, **kwargs):
+            searched.append(query)
+            raise RateLimitedError("refused", code="SEARCH_BLOCKED")
+
+        def page(page, seed, settings, **kwargs):
+            seeds.append(seed)
+            return [event(seed)]
+
+        service = self.make(seeds={f"seed{index}": "" for index in range(4)}, keywords={"keyword:a": "a", "keyword:b": "b"})
+        with mock.patch("facebook_scraper.service.collect_page", page), mock.patch("facebook_scraper.service.collect_keyword", keyword):
+            result = service.run_poll()
+            again = service.run_poll()
+        self.assertEqual(searched, ["a"])
+        self.assertEqual(len(seeds), 8)
+        for outcome in (result, again):
+            self.assertEqual({row["key"]: row["error_code"] for row in outcome.targets if row["kind"] == "KEYWORD"},
+                             {"a": "SEARCH_BLOCKED", "b": "SEARCH_BLOCKED"})
+            self.assertEqual((outcome.targets_failed, outcome.status), (2, HealthStatus.DEGRADED))
+
+    def test_repeated_login_redirects_stop_the_poll_as_throttled(self) -> None:
+        """One private seed fails alone; three in a row mean the IP is gated."""
+
+        private = {"seed1", "seed3", "seed4", "seed5"}
+        calls = []
+
+        def page(page, seed, settings, **kwargs):
+            calls.append(seed)
+            if seed in private:
+                raise TargetUnavailableError("sign in", code="LOGIN_REQUIRED")
+            return [event(seed)]
+
+        service = self.make(seeds={f"seed{index}": "" for index in range(1, 8)}, keywords={})
+        with mock.patch("facebook_scraper.service.collect_page", page), self.assertRaises(RateLimitedError) as caught:
+            service.run_poll()
+        self.assertEqual(calls, [f"seed{index}" for index in range(1, 6)])
+        self.assertEqual([row["error_code"] for row in caught.exception.outcome.targets],
+                         ["LOGIN_REQUIRED", None, "LOGIN_REQUIRED", "LOGIN_REQUIRED", "FACEBOOK_THROTTLED", None, None])
+
+    def poll_with_unserved(self, unserved: set[str], keywords: dict[str, str] | None = None) -> tuple[list[str], list[float], object]:
+        """Poll seeds s1 to s4 where some pages are not served; return the calls, the waits and the outcome."""
+
+        calls: list[str] = []
+        waits: list[float] = []
+
+        def page(page, seed, settings, **kwargs):
+            calls.append(seed)
+            if seed in unserved:
+                raise TargetUnavailableError("not now", code="PAGE_NOT_SERVED")
+            return [event(seed)]
+
+        service = self.make(seeds={f"s{index}": "" for index in range(1, 5)}, keywords=keywords or {})
+        service._settings = replace(SETTINGS, target_delay_min_seconds=10, target_delay_max_seconds=10)
+        with mock.patch.object(FakePage, "wait_for_timeout", lambda page, milliseconds: waits.append(milliseconds / 1000)), \
+                mock.patch("facebook_scraper.service.collect_page", page), mock.patch("facebook_scraper.service.collect_keyword", return_value=[]):
+            try:
+                return calls, waits, service.run_poll()
+            except RateLimitedError as error:
+                self.assertEqual(error.code, "FACEBOOK_THROTTLED")
+                return calls, waits, error
+
+    def test_one_unserved_page_fails_alone_after_a_longer_pause(self) -> None:
+        """Unserved pages with a served one between them do not stop the poll."""
+
+        calls, waits, result = self.poll_with_unserved({"s1", "s3"})
+        self.assertEqual(calls, ["s1", "s2", "s3", "s4"])
+        self.assertEqual([row["error_code"] for row in result.targets], ["PAGE_NOT_SERVED", None, "PAGE_NOT_SERVED", None])
+        self.assertTrue(waits[0] >= 45 and waits[1] == 10 and waits[2] >= 45, waits)
+
+    def test_two_unserved_pages_in_a_row_stop_the_poll_as_throttled(self) -> None:
+        """The second unserved page confirms the block; nothing more is opened."""
+
+        calls, _, error = self.poll_with_unserved({"s2", "s3"})
+        self.assertIsInstance(error, RateLimitedError)
+        self.assertEqual(calls, ["s1", "s2", "s3"])
+        self.assertEqual([row["error_code"] for row in error.outcome.targets], [None, "PAGE_NOT_SERVED", "FACEBOOK_THROTTLED", None])
+
+    def test_an_empty_search_does_not_prove_that_facebook_answers(self) -> None:
+        """A search without results between two unserved pages opened no Facebook page."""
+
+        calls, _, error = self.poll_with_unserved({"s1", "s2", "s3", "s4"}, {"keyword:a": "a"})
+        self.assertIsInstance(error, RateLimitedError)
+        self.assertEqual(calls, ["s1", "s2"])
+
+    def test_unserved_refreshes_stop_the_poll(self) -> None:
+        """Two known posts in a row that Facebook does not serve count as a block too."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.refreshing(directory, ["a", "b", "c"])
+            with mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]), \
+                    mock.patch("facebook_scraper.service.refresh_post", side_effect=TargetUnavailableError("not now", code="PAGE_NOT_SERVED")) as refresh, \
+                    self.assertRaises(RateLimitedError):
+                service.run_poll()
+        self.assertEqual(refresh.call_count, 2)
+
+    def test_delays_grow_after_a_throttled_poll_and_ease_after_clean_ones(self) -> None:
+        """The poll after a throttle waits twice as long between targets."""
+
+        waits: list[float] = []
+        service = self.make(keywords={})
+        service._settings = replace(SETTINGS, target_delay_min_seconds=10, target_delay_max_seconds=10)
+        with mock.patch.object(FakePage, "wait_for_timeout", lambda page, milliseconds: waits.append(milliseconds / 1000)):
+            with mock.patch("facebook_scraper.service.collect_page", side_effect=RateLimitedError("slow", code="FACEBOOK_THROTTLED")), \
+                    self.assertRaises(RateLimitedError):
+                service.run_poll()
+            with mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]):
+                service.run_poll()
+                service.run_poll()
+        self.assertEqual(waits, [20.0, 16.0])
+
+    def refreshing(self, directory: str, due: list[str]) -> FacebookScraperService:
+        """Build a service whose ledger holds the given posts as due."""
+
+        service = self.make(keywords={})
+        now = datetime.now(timezone.utc)
+        published = now - timedelta(hours=30)
+        ledger = RefreshLedger.in_directory(Path(directory), 50, 5)
+        ledger.record([{**event(label), "published_at": published.isoformat(), "collected_at": (published + timedelta(hours=2)).isoformat(),
+                        "metrics": {"likes": 100 - index, "comments": 0, "shares": 0}} for index, label in enumerate(due)], now)
+        service._refresh = ledger
+        return service
+
+    def test_due_posts_are_observed_again_after_the_targets(self) -> None:
+        """Due posts are published after the targets; one seen in the feed or unreadable is not, and each is opened once."""
+
+        opened = []
+
+        def refresh(page, post: RefreshPost, settings, **kwargs):
+            opened.append(post.external_id)
+            if post.external_id == pid("gone"):
+                raise TargetUnavailableError("gone", code="NOT_PUBLIC")
+            return event("due")
+
+        def page(page, seed, settings, **kwargs):
+            kwargs["on_event"](event("seen"), 0)
+            return [event("seen")]
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.refreshing(directory, ["seen", "gone", "due"])
+            with mock.patch("facebook_scraper.service.collect_page", page), mock.patch("facebook_scraper.service.refresh_post", refresh):
+                result = service.run_poll()
+                service.run_poll()
+        self.assertEqual(opened, [pid("gone"), pid("due")])
+        self.assertEqual([item["external_id"] for item in self.publisher.raw], [pid("seen"), pid("due"), pid("seen")])
+        # Refreshes are not targets: they change neither target counts nor health.
+        self.assertEqual((result.status, result.targets_failed, [row["item_count"] for row in result.targets]), (HealthStatus.HEALTHY, 0, [1, 1]))
+
+    def test_throttle_during_a_refresh_stops_the_poll_and_keeps_its_posts(self) -> None:
+        """A throttled refresh opens nothing more; collected posts and outcomes survive."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.refreshing(directory, ["a", "b"])
+            with mock.patch("facebook_scraper.service.collect_page", side_effect=lambda page, seed, *args, **kwargs: [kwargs["on_event"](event(seed), 0) or event(seed)]), \
+                    mock.patch("facebook_scraper.service.refresh_post", side_effect=RateLimitedError("slow", code="FACEBOOK_THROTTLED")) as refresh, \
+                    self.assertRaises(RateLimitedError) as caught:
+                service.run_poll()
+        self.assertEqual(refresh.call_count, 1)
+        self.assertEqual(len(self.publisher.raw), 2)
+        self.assertEqual({row["state"] for row in caught.exception.outcome.targets}, {"COMPLETED"})
+
+    def test_signed_in_polls_do_not_refresh(self) -> None:
+        """A signed-in feed shows old posts again by itself."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.refreshing(directory, ["a"])
+            service._settings = replace(SETTINGS, auth_mode="session")
+            with mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]), \
+                    mock.patch("facebook_scraper.service.has_session", return_value=True), \
+                    mock.patch("facebook_scraper.service.refresh_post") as refresh:
+                service.run_poll()
+        refresh.assert_not_called()
+
+    def test_media_is_blocked_only_while_nothing_archives_it(self) -> None:
+        """Block media for polls without an archiver, unless the switch is off."""
+
+        for archiver, enabled, expected in ((None, True, 1), (mock.Mock(archive=mock.Mock(return_value=0)), True, 0), (None, False, 0)):
+            service = FacebookScraperService(replace(SETTINGS, block_media=enabled), {"thanhnien": "thanhnien"}, FakePublisher(), LOGGER,
+                                             browser_runtime=FakeRuntime(), sampler=lambda low, high: low, archiver=archiver)
+            with self.subTest(archiver=archiver is not None, enabled=enabled), \
+                    mock.patch("facebook_scraper.service.collect_page", return_value=[event("p")]), \
+                    mock.patch("facebook_scraper.service.block_media") as block:
+                service.run_poll()
+                self.assertEqual(block.call_count, expected)
 
     def test_nothing_collected_is_down(self) -> None:
         """A poll where every target failed without items reports DOWN."""
@@ -354,7 +553,7 @@ class ServiceTests(unittest.TestCase):
             target_delay_min_seconds=2, target_delay_max_seconds=2,
             keyword_delay_min_seconds=10, keyword_delay_max_seconds=10,
             batch_cooldown_every=4, batch_cooldown_min_seconds=50, batch_cooldown_max_seconds=50,
-            interleave_keywords=True,
+            interleave_keywords=True, block_media=False,
         )
         publisher = FakePublisher()
         service = FacebookScraperService(

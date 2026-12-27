@@ -121,14 +121,19 @@ class YouTubeApiClient:
         )
 
     def get(self, endpoint: str, params: dict[str, str], deadline: Deadline) -> dict:
-        """Return one JSON API page or raise a sanitized, deadline-aware source failure."""
+        """Return one JSON API page or raise a sanitized, deadline-aware source failure.
+
+        HTTP 429 is retried after a short wait, except for `search`: its small daily quota does not come back
+        within seconds, and the server counts exactly one call per keyword.
+        """
 
         if not self._api_key:
             raise YouTubeError("Configure YOUTUBE_API_KEY before collection", code="API_KEY_MISSING")
         if endpoint not in {"channels", "playlistItems", "videos", "search", "commentThreads"}:
             raise ValueError("Unsupported YouTube API endpoint")
         request = Request(f"{API_ROOT}/{endpoint}?{urlencode({**params, 'key': self._api_key})}", headers={"Accept": "application/json"})  # noqa: S310 - fixed https API_ROOT and an allow-listed endpoint
-        for attempt in range(self._rate_limit_retries + 1):
+        retries = 0 if endpoint == "search" else self._rate_limit_retries
+        for attempt in range(retries + 1):
             started_at = time.monotonic()
             stage = "navigation"
             http_status = None
@@ -146,7 +151,7 @@ class YouTubeApiClient:
                     stage = "parse"
                     payload = json.loads(b"".join(chunks))
             except HTTPError as error:
-                if error.code == 429 and attempt < self._rate_limit_retries:
+                if error.code == 429 and attempt < retries:
                     fallback = self._rate_limit_backoff_seconds[min(attempt, len(self._rate_limit_backoff_seconds) - 1)]
                     delay = _retry_after_seconds(error, fallback)
                     error.close()

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException
-from scraper_shared.api.commands import OPTION_FIELDS, runtime_defaults
+from scraper_shared.api.commands import OPTION_FIELDS, RuntimeOptions, runtime_defaults
 from scraper_shared.api.routes import ApiRuntime, get_runtime_config, router
 from trend_contracts import Source
 
@@ -78,6 +78,8 @@ class RuntimeConfigTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("kafka_bootstrap_servers", str(result))
                 self.assertEqual(result["defaults"], defaults)
         self.assertEqual(runtime_defaults(Source.NEWS, Settings())["item_limit_per_feed"], 0)
+        # The server sends the defaults back with every run, so the command must accept them.
+        RuntimeOptions.model_validate(runtime_defaults(Source.NEWS, Settings()))
 
     async def test_missing_startup_defaults_return_unavailable(self) -> None:
         """Reject incomplete runtime state instead of supplying guessed values."""

@@ -1,0 +1,1124 @@
+{
+ "name": "overhaul-a2-qwen",
+ "namespace": "overhaul-a2-qwen",
+ "labeled_set": "benchmark-66k-v2",
+ "parameters": {
+  "first": {
+   "analysis_mode": "full",
+   "burst_alpha": 0.01,
+   "burst_mode": "off",
+   "burst_window_hours": 48,
+   "cluster_selection_method": "eom",
+   "cluster_window_hours": 168,
+   "compose_recipe": "v3",
+   "discovery_scope": "all",
+   "embedding_profile": "e5-large",
+   "keyword_review_mode": "MANUAL",
+   "matching.candidate_topics": 3,
+   "matching.language_sample_posts": 100,
+   "matching.llm_min_probability": 0.7,
+   "matching.llm_sample_posts": 30,
+   "matching.loose_min_margin": 0.05,
+   "matching.loose_min_similarity": 0.7,
+   "matching.min_cluster_share": 0.7,
+   "matching.min_topic_share": 0.25,
+   "matching.vietnamese_min_share": 0.3,
+   "min_cluster_size": 100,
+   "min_samples": 5,
+   "query_relevance_min": 0.21,
+   "reduction": "umap",
+   "seed": 42,
+   "topic_namespace": "overhaul-a2-qwen",
+   "trend.close_after_runs": 8,
+   "trend.close_below_posts": 20,
+   "trend.direction_min_change": 0.1,
+   "trend.growth_baseline_days": 3,
+   "trend.open_min_channels": 10,
+   "trend.open_min_posts": 40,
+   "trend.open_min_sources": 3,
+   "trend.outage_after_hours": 12,
+   "trend.outage_baseline_days": 6,
+   "trend.outage_ignore_after_days": 7,
+   "trend.outage_max_volume_ratio": 0.3,
+   "trend.outage_min_open_posts": 30,
+   "trend.outage_posts_discount": 5,
+   "trend.unconfirmed_min_growth": 1.5,
+   "umap_components": 5,
+   "umap_neighbors": 10
+  },
+  "changed": {}
+ },
+ "parameter_overrides": {
+  "analysis_mode": "full"
+ },
+ "preprocessing_versions": [
+  "v3"
+ ],
+ "runs": 8,
+ "first_evaluated_at": "2026-11-02T11:00:00Z",
+ "last_evaluated_at": "2026-11-04T05:00:00Z",
+ "labels": {
+  "documents": 68028,
+  "unsure_dropped": 538,
+  "by_label": {
+   "a2_prison_escape": 155,
+   "bigbang": 3754,
+   "binance_hack": 156,
+   "california_fitness": 641,
+   "ecco": 40,
+   "france_unrest": 1035,
+   "halloween": 1100,
+   "iphone_duo": 1185,
+   "laos_na_visit": 64,
+   "noise": 54034,
+   "olympia": 1336,
+   "organ_donation": 3184,
+   "quan_nha_haha": 399,
+   "shark_binh_trial": 222,
+   "us_midterms": 185
+  }
+ },
+ "pairs": 153023,
+ "detection_measured": true,
+ "expectations_met": {
+  "met": 39,
+  "checked": 65,
+  "percent": 60.0,
+  "labels_all_met": 1,
+  "labels_scored": 12
+ },
+ "micro_events": {
+  "labeled_detected": [],
+  "labeled_total": 2,
+  "extra_detected": [],
+  "extra_total": 6,
+  "total_detected": 0,
+  "total_known": 8
+ },
+ "false_positives": {
+  "count": 0,
+  "extra_valid_events": 0,
+  "unknown": 0,
+  "trends": 6
+ },
+ "negative_control_violations": [],
+ "partition": {
+  "pairs": 44138,
+  "ari": 0.4963,
+  "nmi": 0.6755
+ },
+ "trends_by_label": {
+  "organ_donation": {
+   "pairs": 11666,
+   "main_topic": "fbebd9bf-5f4f-5a21-9e38-5357ce9e153b",
+   "coverage": 0.9237,
+   "purity": 0.9638,
+   "fragments": 1,
+   "clustered_share": 0.9237,
+   "tier": "core",
+   "onset": "2026-10-21T11:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "2f732b81-e97c-58b9-9c19-25a6d7d552c3",
+    "opened_at": "2026-11-02T11:00:00Z",
+    "delay_hours": 288.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "FALLING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.7",
+     "value": 0.9237,
+     "met": true
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.9638,
+     "met": true
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": 288.0,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "2..3",
+     "value": 1,
+     "met": false
+    }
+   ],
+   "met": 4,
+   "checked": 6,
+   "all_met": false
+  },
+  "iphone_duo": {
+   "pairs": 2566,
+   "main_topic": "3310e93b-8747-521c-8028-452f1e4761a1",
+   "coverage": 0.0058,
+   "purity": 0.0081,
+   "fragments": 0,
+   "clustered_share": 0.0062,
+   "tier": "core",
+   "onset": "2026-10-21T11:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.7",
+     "value": 0.0058,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.0081,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 2,
+   "checked": 5,
+   "all_met": false
+  },
+  "bigbang": {
+   "pairs": 5613,
+   "main_topic": "cb6d0d89-225e-50f1-9437-f25df350c2d7",
+   "coverage": 0.5448,
+   "purity": 0.7431,
+   "fragments": 1,
+   "clustered_share": 0.5457,
+   "tier": "core",
+   "onset": "2026-10-24T05:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "b6fe8623-5b03-552d-96dd-33f603048def",
+    "opened_at": "2026-11-02T23:00:00Z",
+    "delay_hours": 234.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "RISING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.5448,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.8",
+     "value": 0.7431,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 3",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 12h",
+     "value": 234.0,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "1..2",
+     "value": 1,
+     "met": true
+    }
+   ],
+   "met": 3,
+   "checked": 6,
+   "all_met": false
+  },
+  "california_fitness": {
+   "pairs": 1792,
+   "main_topic": "3310e93b-8747-521c-8028-452f1e4761a1",
+   "coverage": 0.8248,
+   "purity": 0.7985,
+   "fragments": 1,
+   "clustered_share": 0.8248,
+   "tier": "core",
+   "onset": "2026-10-23T17:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "4d0bfea5-f4f7-5025-afd6-35f8d161af6b",
+    "opened_at": "2026-11-03T11:00:00Z",
+    "delay_hours": 258.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "RISING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.5",
+     "value": 0.8248,
+     "met": true
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.6",
+     "value": 0.7985,
+     "met": true
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "opened before 2026-11-03T17:00:00Z",
+     "value": 258.0,
+     "met": true
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "1..1",
+     "value": 1,
+     "met": true
+    }
+   ],
+   "met": 6,
+   "checked": 6,
+   "all_met": true
+  },
+  "halloween": {
+   "pairs": 6286,
+   "main_topic": "cb6d0d89-225e-50f1-9437-f25df350c2d7",
+   "coverage": 0.0068,
+   "purity": 0.0104,
+   "fragments": 0,
+   "clustered_share": 0.0068,
+   "tier": "core",
+   "onset": "2026-10-30T11:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.7",
+     "value": 0.0068,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.0104,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 2,
+   "checked": 5,
+   "all_met": false
+  },
+  "olympia": {
+   "pairs": 8266,
+   "main_topic": "9bc76b96-0475-50da-8192-a7e8c1f5114a",
+   "coverage": 0.9669,
+   "purity": 0.9571,
+   "fragments": 1,
+   "clustered_share": 0.9669,
+   "tier": "core",
+   "onset": "2026-10-31T23:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "24764def-e0b5-55e1-a785-8e31b6c7b6e9",
+    "opened_at": "2026-11-02T11:00:00Z",
+    "delay_hours": 36.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "FALLING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.7",
+     "value": 0.9669,
+     "met": true
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.9571,
+     "met": true
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": 36.0,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "1..1",
+     "value": 1,
+     "met": true
+    }
+   ],
+   "met": 5,
+   "checked": 6,
+   "all_met": false
+  },
+  "a2_prison_escape": {
+   "pairs": 747,
+   "main_topic": "5cf1c4c0-ad8f-5025-a1c7-7f41cd1da443",
+   "coverage": 0.0094,
+   "purity": 0.0028,
+   "fragments": 0,
+   "clustered_share": 0.0094,
+   "tier": "core",
+   "onset": "2026-10-20T17:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.0094,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.0028,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 2,
+   "checked": 5,
+   "all_met": false
+  },
+  "us_midterms": {
+   "pairs": 713,
+   "main_topic": "8cc93e1a-c610-58eb-9b26-7452dc221124",
+   "coverage": 0.4642,
+   "purity": 0.6714,
+   "fragments": 1,
+   "clustered_share": 0.4698,
+   "tier": "core",
+   "onset": "2026-11-02T17:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "af5b6558-3c57-50b8-be78-263ed3c902af",
+    "opened_at": "2026-11-03T17:00:00Z",
+    "delay_hours": 24.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "RISING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.4642,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.6714,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": 24.0,
+     "met": true
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "1..1",
+     "value": 1,
+     "met": true
+    }
+   ],
+   "met": 4,
+   "checked": 6,
+   "all_met": false
+  },
+  "laos_na_visit": {
+   "pairs": 178,
+   "main_topic": null,
+   "coverage": 0.0,
+   "purity": null,
+   "fragments": 0,
+   "clustered_share": 0.0,
+   "tier": "micro",
+   "onset": "2026-11-02T17:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.0,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": false
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 1,
+   "checked": 5,
+   "all_met": false
+  },
+  "shark_binh_trial": {
+   "pairs": 1120,
+   "main_topic": "5cf1c4c0-ad8f-5025-a1c7-7f41cd1da443",
+   "coverage": 0.025,
+   "purity": 0.0113,
+   "fragments": 0,
+   "clustered_share": 0.0268,
+   "tier": "core",
+   "onset": "2026-10-25T17:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.025,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.0113,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 2,
+   "checked": 5,
+   "all_met": false
+  },
+  "quan_nha_haha": {
+   "pairs": 1923,
+   "main_topic": "faee6e2b-4861-5f04-b73e-9aebd6096197",
+   "coverage": 0.1388,
+   "purity": 0.7629,
+   "fragments": 1,
+   "clustered_share": 0.1404,
+   "tier": "core",
+   "onset": "2026-10-21T17:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.1388,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.7629,
+     "met": true
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 24h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 3,
+   "checked": 5,
+   "all_met": false
+  },
+  "ecco": {
+   "pairs": 166,
+   "main_topic": null,
+   "coverage": 0.0,
+   "purity": null,
+   "fragments": 0,
+   "clustered_share": 0.0,
+   "tier": "micro",
+   "onset": "2026-11-01T17:00:00Z",
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.0,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.6",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 1",
+     "value": 0,
+     "met": false
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 12h",
+     "value": null,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 1,
+   "checked": 5,
+   "all_met": false
+  },
+  "binance_hack": {
+   "pairs": 1122,
+   "main_topic": "5cf1c4c0-ad8f-5025-a1c7-7f41cd1da443",
+   "coverage": 0.9421,
+   "purity": 0.4255,
+   "fragments": 1,
+   "clustered_share": 0.9421,
+   "tier": "core",
+   "onset": "2026-10-29T17:00:00Z",
+   "detection": {
+    "detected": true,
+    "trend_id": "b0d64745-d229-5193-83c9-33cf718c2357",
+    "opened_at": "2026-11-02T11:00:00Z",
+    "delay_hours": 90.0
+   },
+   "lifecycle": {
+    "trend_count": 1,
+    "max_wave": 1,
+    "statuses": [
+     "RISING"
+    ]
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.9421,
+     "met": true
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.6",
+     "value": 0.4255,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "detection",
+     "target": "delay <= 12h",
+     "value": 90.0,
+     "met": false
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 1,
+     "met": true
+    },
+    {
+     "check": "waves",
+     "target": "1..1",
+     "value": 1,
+     "met": true
+    }
+   ],
+   "met": 4,
+   "checked": 6,
+   "all_met": false
+  },
+  "france_unrest": {
+   "pairs": 1980,
+   "main_topic": "8cc93e1a-c610-58eb-9b26-7452dc221124",
+   "coverage": 0.0051,
+   "purity": 0.0203,
+   "fragments": 0,
+   "clustered_share": 0.0091,
+   "tier": "core",
+   "onset": null,
+   "detection": {
+    "detected": false,
+    "trend_id": null,
+    "opened_at": null,
+    "delay_hours": null
+   },
+   "lifecycle": {
+    "trend_count": 0,
+    "max_wave": null,
+    "statuses": []
+   },
+   "checks": [
+    {
+     "check": "coverage",
+     "target": ">= 0.6",
+     "value": 0.0051,
+     "met": false
+    },
+    {
+     "check": "purity",
+     "target": ">= 0.7",
+     "value": 0.0203,
+     "met": false
+    },
+    {
+     "check": "fragments",
+     "target": "<= 2",
+     "value": 0,
+     "met": true
+    },
+    {
+     "check": "duplicate_trends",
+     "target": "<= 1",
+     "value": 0,
+     "met": true
+    }
+   ],
+   "met": 2,
+   "checked": 4,
+   "all_met": false
+  }
+ },
+ "stored_trends": [
+  {
+   "trend_id": "24764def-e0b5-55e1-a785-8e31b6c7b6e9",
+   "topic_id": "9bc76b96-0475-50da-8192-a7e8c1f5114a",
+   "opened_at": "2026-11-02T11:00:00Z",
+   "title": "Chung kết Đường lên đỉnh Olympia 2026",
+   "labeled": 965,
+   "majority": "olympia",
+   "noise_share": 0.0373,
+   "tracked_label": "olympia",
+   "tracked_share": 0.9627,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "FALLING"
+  },
+  {
+   "trend_id": "2f732b81-e97c-58b9-9c19-25a6d7d552c3",
+   "topic_id": "fbebd9bf-5f4f-5a21-9e38-5357ce9e153b",
+   "opened_at": "2026-11-02T11:00:00Z",
+   "title": "Chính phủ rút đề xuất hiến tạng trẻ em",
+   "labeled": 1221,
+   "majority": "organ_donation",
+   "noise_share": 0.0516,
+   "tracked_label": "organ_donation",
+   "tracked_share": 0.9484,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "FALLING"
+  },
+  {
+   "trend_id": "b0d64745-d229-5193-83c9-33cf718c2357",
+   "topic_id": "5cf1c4c0-ad8f-5025-a1c7-7f41cd1da443",
+   "opened_at": "2026-11-02T11:00:00Z",
+   "title": "Vụ tấn công mạng Binance",
+   "labeled": 282,
+   "majority": "noise",
+   "noise_share": 0.5603,
+   "tracked_label": "binance_hack",
+   "tracked_share": 0.422,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "RISING"
+  },
+  {
+   "trend_id": "b6fe8623-5b03-552d-96dd-33f603048def",
+   "topic_id": "cb6d0d89-225e-50f1-9437-f25df350c2d7",
+   "opened_at": "2026-11-02T23:00:00Z",
+   "title": "BIGBANG World Tour XX: COSMOS tại Hà Nội",
+   "labeled": 740,
+   "majority": "bigbang",
+   "noise_share": 0.1865,
+   "tracked_label": "bigbang",
+   "tracked_share": 0.8068,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "RISING"
+  },
+  {
+   "trend_id": "4d0bfea5-f4f7-5025-afd6-35f8d161af6b",
+   "topic_id": "3310e93b-8747-521c-8028-452f1e4761a1",
+   "opened_at": "2026-11-03T11:00:00Z",
+   "title": "Chuỗi California Fitness tạm ngưng hoạt động",
+   "labeled": 230,
+   "majority": "california_fitness",
+   "noise_share": 0.1739,
+   "tracked_label": "california_fitness",
+   "tracked_share": 0.8261,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "RISING"
+  },
+  {
+   "trend_id": "af5b6558-3c57-50b8-be78-263ed3c902af",
+   "topic_id": "8cc93e1a-c610-58eb-9b26-7452dc221124",
+   "opened_at": "2026-11-03T17:00:00Z",
+   "title": "Cuộc bầu cử giữa nhiệm kỳ Hoa Kỳ 2026",
+   "labeled": 165,
+   "majority": "us_midterms",
+   "noise_share": 0.3636,
+   "tracked_label": "us_midterms",
+   "tracked_share": 0.6121,
+   "extra_event": null,
+   "negative_control": null,
+   "false_positive": false,
+   "status": "RISING"
+  }
+ ],
+ "per_run": [
+  {
+   "run_id": "01a2a471-3bad-750b-8e51-ab6d1a199709",
+   "evaluated_at": "2026-11-02T11:00:00Z",
+   "population": 16547,
+   "unsure_dropped": 196,
+   "unclustered": 13834,
+   "trend_documents": 5199,
+   "trend_unclustered": 2794,
+   "ari": 0.4013,
+   "nmi": 0.6445
+  },
+  {
+   "run_id": "01a2a475-e709-7711-ab27-9c1839f33987",
+   "evaluated_at": "2026-11-02T17:00:00Z",
+   "population": 17364,
+   "unsure_dropped": 199,
+   "unclustered": 14472,
+   "trend_documents": 5385,
+   "trend_unclustered": 2759,
+   "ari": 0.4334,
+   "nmi": 0.6452
+  },
+  {
+   "run_id": "01a2a476-b22c-7ead-8984-d9112256b038",
+   "evaluated_at": "2026-11-02T23:00:00Z",
+   "population": 17524,
+   "unsure_dropped": 199,
+   "unclustered": 13865,
+   "trend_documents": 5398,
+   "trend_unclustered": 2160,
+   "ari": 0.5656,
+   "nmi": 0.7161
+  },
+  {
+   "run_id": "01a2a478-021b-7690-b55e-49127d3e9032",
+   "evaluated_at": "2026-11-03T05:00:00Z",
+   "population": 18567,
+   "unsure_dropped": 208,
+   "unclustered": 14985,
+   "trend_documents": 5502,
+   "trend_unclustered": 2383,
+   "ari": 0.4984,
+   "nmi": 0.6785
+  },
+  {
+   "run_id": "01a2a479-0bb9-7951-b3ed-92db767b8ebf",
+   "evaluated_at": "2026-11-03T11:00:00Z",
+   "population": 19954,
+   "unsure_dropped": 208,
+   "unclustered": 16125,
+   "trend_documents": 5581,
+   "trend_unclustered": 2330,
+   "ari": 0.5281,
+   "nmi": 0.6947
+  },
+  {
+   "run_id": "01a2a47a-349b-719c-902f-13a7d43b4b8a",
+   "evaluated_at": "2026-11-03T17:00:00Z",
+   "population": 21066,
+   "unsure_dropped": 210,
+   "unclustered": 16761,
+   "trend_documents": 5711,
+   "trend_unclustered": 2118,
+   "ari": 0.5927,
+   "nmi": 0.7292
+  },
+  {
+   "run_id": "01a2a47b-6549-755d-bfb7-889bd9548267",
+   "evaluated_at": "2026-11-03T23:00:00Z",
+   "population": 21064,
+   "unsure_dropped": 210,
+   "unclustered": 17140,
+   "trend_documents": 5706,
+   "trend_unclustered": 2317,
+   "ari": 0.5323,
+   "nmi": 0.6979
+  },
+  {
+   "run_id": "01a2a47c-4f9f-7d80-946f-176812d26b35",
+   "evaluated_at": "2026-11-04T05:00:00Z",
+   "population": 20937,
+   "unsure_dropped": 208,
+   "unclustered": 16474,
+   "trend_documents": 5656,
+   "trend_unclustered": 2192,
+   "ari": 0.5647,
+   "nmi": 0.7148
+  }
+ ],
+ "thresholds": {
+  "x_points": 5,
+  "y_false_positives": 2
+ }
+}

@@ -9,7 +9,7 @@ test('live topic list paginates at the server, persists size and loads detail on
   const initial = await page.request.get('/api/v1/admin/analytics/topics?page[size]=10&activity=ALL');
   expect(initial.status()).toBe(200);
   const { meta } = await initial.json();
-  const tab = ['EVENT', 'GENERAL', 'NOISE', 'UNANALYZED', 'HIDDEN'].find(key => meta.counts[key] > 0);
+  const tab = ['ALL', 'HIDDEN'].find(key => meta.counts[key] > 0);
   expect(tab).toBeTruthy();
   const urls: string[] = []; page.on('request', request => { if (request.url().includes('/api/v1/admin/analytics/')) urls.push(request.url()); });
   await page.goto(`/admin/topics?activity=ALL&tab=${tab}`);

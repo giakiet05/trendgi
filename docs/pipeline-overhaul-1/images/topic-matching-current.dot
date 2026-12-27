@@ -1,0 +1,37 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="Tất cả cụm của run này", fillcolor="#f1f5f9", color="#64748b"]
+  count [label="1. ĐẾM BÀI TRÙNG\lSo toàn bộ bài của cụm với toàn bộ bài của topic ở run gần nhất có nó.\lBài từng nằm ở nhiều topic thì tính cho topic giữ nó gần đây nhất.\l"]
+  sort [label="2. LẬP VÀ XẾP CÁC CẶP CỤM - TOPIC\lChỉ giữ cặp mà ít nhất 20% bài của cụm từng thuộc topic.\lCặp trùng nhiều bài hơn được xét trước.\lNếu topic tách thành hai phần gần bằng nhau: ưu tiên phần giữ bài tiêu biểu.\l"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  cont [label="3. Cụm giữ ít nhất 25% bài của topic,\nvà cả hai chưa được ghép?"]
+  split [label="4. Là mảnh tách từ topic đã được ghép?\nÍt nhất 50% bài từ topic, gần nghĩa và\ntrùng từ khóa với cụm đã giữ ID"]
+  merged [label="5. Cụm trộn từ hai topic cũ trở lên?\nMỗi topic có ít nhất 30 bài\nvà chiếm ít nhất 30% cụm"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
+  keep [label="NỐI VÀO TOPIC CŨ\nCụm này giữ ID"]
+  join [label="NHẬP CHUNG VÀO TOPIC CŨ\nNhiều cụm, một topic"]
+  new [label="TẠO TOPIC MỚI"]
+
+  node [fillcolor="#bfdbfe", color="#2563eb"]
+  back [label="TRẢ BÀI VỀ TOPIC CŨ\nPhần còn lại theo topic đã chọn,\nquá ít thì bỏ"]
+  save [label="6. LƯU, GHI ĐÈ MÔ TẢ TOPIC\nDanh sách bài, từ khóa, nội dung trung bình\nlấy theo cụm của run này"]
+  absorbed [label="7. DỌN TOPIC CŨ KHÔNG CÓ CỤM\nPhần lớn bài đã sang topic khác và rất gần nghĩa:\nđánh dấu đã nhập. Còn lại giữ nguyên"]
+  analyze [label="BƯỚC SAU: ANALYZE_TOPICS\nDECISIONS API: chấm sự kiện / chủ đề chung / nhiễu\nRESPONSES API: viết tên, tóm tắt", fillcolor="#fed7aa", color="#ea580c"]
+
+  start -> count -> sort -> cont
+  cont -> keep [label="  Có"]
+  cont -> split [label="  Không"]
+  split -> join [label="  Có"]
+  split -> new [label="  Không"]
+  keep -> merged
+  join -> merged
+  new -> merged
+  merged -> back [label="  Có"]
+  merged -> save [label="  Không"]
+  back -> save -> absorbed -> analyze
+}

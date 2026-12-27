@@ -80,6 +80,8 @@ class ScraperSettings:
     challenge_pause_max_seconds: float = 40
     recovery_pause_min_seconds: float = 300
     recovery_pause_max_seconds: float = 600
+    rate_limit_pause_seconds: float = 600
+    rate_limit_max_pauses: int = 3
     empty_target_threshold: int = 3
     empty_confirm_seconds: float = 1
     report_root: Path = Path("/app/tmp")
@@ -219,6 +221,7 @@ def load_settings() -> ScraperSettings:
         ("browsing_budget_seconds", "45", 0.1, False),
         ("challenge_pause_min_seconds", "20", 0, False), ("challenge_pause_max_seconds", "40", 0, False),
         ("recovery_pause_min_seconds", "300", 0, False), ("recovery_pause_max_seconds", "600", 0, False),
+        ("rate_limit_pause_seconds", "600", 0, False), ("rate_limit_max_pauses", "3", 0, True),
         ("empty_target_threshold", "3", 1, True), ("empty_confirm_seconds", "1", 0.1, False),
         ("captcha_max_attempts", "3", 1, True), ("captcha_api_timeout_seconds", "20", 0.1, False),
     ):

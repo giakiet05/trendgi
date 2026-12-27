@@ -15,6 +15,7 @@ from trend_contracts import Source
 from news_scraper.api.routes import ApiRuntime, router
 from news_scraper.api.worker import PollManager
 from news_scraper.config import load_settings
+from news_scraper.ledger import ArticleLedger
 from news_scraper.service import NewsScraperService
 
 
@@ -31,7 +32,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
             delivery_timeout_seconds=settings.kafka_delivery_timeout_seconds,
         )
     )
-    service = NewsScraperService(settings, {}, publisher, logger)
+    service = NewsScraperService(settings, {}, publisher, logger, ledger=ArticleLedger(settings.ledger_path))
     manager = PollManager(service, logger, source=Source.NEWS)
     await manager.start()
     application.state.runtime = ApiRuntime(manager, publisher, Source.NEWS, runtime_defaults=runtime_defaults(Source.NEWS, settings))

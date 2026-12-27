@@ -67,6 +67,9 @@ func TestModuleWiresRoutes(t *testing.T) {
 	}
 	want := map[string]bool{
 		"POST /api/v1/admin/scrapers/runs/:run_id/pause":                       true,
+		"POST /api/v1/admin/scrapers/:source/queue/resume":                     true,
+		"GET /api/v1/admin/scrapers/:source/queue/settings":                    true,
+		"PUT /api/v1/admin/scrapers/:source/queue/settings":                    true,
 		"POST /api/v1/admin/scrapers/runs/:run_id/resume":                      true,
 		"POST /api/v1/admin/scrapers/runs/:run_id/cancel":                      true,
 		"GET /api/v1/admin/scrapers/:source/runtime-config":                    true,
@@ -75,6 +78,7 @@ func TestModuleWiresRoutes(t *testing.T) {
 		"POST /api/v1/admin/scrapers/:source/runs/keywords":                    true,
 		"POST /api/v1/admin/scrapers/:source/runs":                             true,
 		"GET /api/v1/admin/scrapers/runs":                                      true,
+		"GET /api/v1/admin/scrapers/runs/daily":                                true,
 		"GET /api/v1/admin/scrapers/runs/:run_id":                              true,
 		"GET /api/v1/admin/scrapers/:source/config":                            true,
 		"PUT /api/v1/admin/scrapers/:source/config":                            true,

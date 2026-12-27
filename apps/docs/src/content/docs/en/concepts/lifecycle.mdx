@@ -1,36 +1,41 @@
 ---
 title: "Trend lifecycle"
-description: "How a trend lives after it opens: a step-by-step sample story, the states, the 4 anti-jitter guards and a simulator."
+description: "How a trend lives after it opens: emerging, rising, falling, ended, and why a new hot spell is a new trend."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+A trend has four statuses, and they only look at the **posts in the last 24 hours**.
 
-Click **Next** to follow a topic from an ordinary day, through heating up, peaking and cooling, to the end. The sections below explain each stage in detail.
+| Status | Meaning |
+|---|---|
+| **Emerging** (`EMERGING`) | In its first 4 runs. It passed every opening rule; there is just not enough data yet to say rising or falling |
+| **Rising** (`RISING`) | 24-hour posts are up at least 10% on the 24 hours before |
+| **Falling** (`FALLING`) | 24-hour posts are down at least 10% |
+| **Ended** (`ENDED`) | It went quiet, or its topic was hidden, taken down or merged |
 
-<Figure name="words-trend" />
+When the change is under 10%, the trend keeps its status, so the label does not flicker between runs. A person can also **dismiss** a trend (`DISMISSED`).
 
-## The life of a trend, step by step
+## Example
 
-<Figure name="story" />
+| Run | 24-hour posts | The 24 hours before | Status |
+|---|---|---|---|
+| 1 | 62 | 15 | Emerging (just opened) |
+| 2 | 90 | 20 | Emerging |
+| 5 | 88 | 86 | Rising (under 10%, unchanged) |
+| 7 | 60 | 89 | Falling |
+| 12 to 19 | under 20 | | Falling; counting 8 quiet runs |
+| 19 | 6 | 11 | Ended |
 
-## Every 6 hours the system does three things with trends
+*The numbers are illustrative.*
 
-<Figure name="three-tasks" />
+## A new hot spell is a new trend
 
-## How does a trend change state?
+An ended trend never reopens. If the story heats up again, the system opens **a new trend on the same topic**. The topic page lists all its trends, so the history stays visible.
 
-After it opens, at each scoring run the system only compares the **current heat** with the **peak** the trend reached and with the **normal level** before the trend rose. Every state follows from those three numbers.
+## Two steps in every run
 
-<Figure name="states" />
+- `DETECT_TRENDS` records the numbers of every topic and opens new trends.
+- `UPDATE_TRENDS` updates the trends that were already open.
 
-## Four guards that stop a trend from jittering
+A topic with an open trend gets a row of numbers in every run, even without new posts, so its chart has no holes.
 
-<Figure name="guards" />
-
-## Try it: drag the points up and down
-
-<Figure name="simulator" />
-
-<Figure name="lifecycle-tech" />
-
-How a trend ends and whether it can come back: see [How trends end](/en/concepts/trend-endings/).
+How trends end: see [How trends end](/en/concepts/trend-endings/).

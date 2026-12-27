@@ -1,6 +1,6 @@
 # ADR-0018: Khớp topic qua các run bằng bài chung
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-11-23<br>
 > Sửa đổi: cách khớp của step `MATCH_TOPICS` (trước đây là cosine tâm cụm, chuyển thể từ BERTrend)<br>
 > Liên quan: v0.4.0-plan.md (local reference: `docs/plans/v0.4.0-plan.md`) đợt 0b và mục 3.10, [ADR-0016](0016-seasonal-z-score-trend-detection.md), [report](../../experiments/trend-detection/reports/detect-series-v4-matching/REPORT.md)

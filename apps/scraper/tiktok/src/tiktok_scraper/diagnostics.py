@@ -67,7 +67,8 @@ def browser_state(page: Page) -> dict:
 
 
 def log_browser_failure(page: Page, settings: ScraperSettings, error: Exception, *,
-                        operation: str, target: str, poll_id: str | None, response: dict) -> None:
+                        operation: str, target: str, poll_id: str | None, response: dict,
+                        profile: dict | None = None) -> None:
     """Log safe original-error metadata on the existing scraper and run-log handlers.
 
     Args:
@@ -78,6 +79,7 @@ def log_browser_failure(page: Page, settings: ScraperSettings, error: Exception,
         target: Existing public seed or keyword identity.
         poll_id: Correlation identity, or None outside API-managed polls.
         response: Allowlisted counters from TikTokItemCapture.summary().
+        profile: Account state from ProfileObservation.diagnostic(), for a profile without videos.
     Returns:
         None. No raw exception message, traceback source or page payload is logged.
     """
@@ -90,6 +92,8 @@ def log_browser_failure(page: Page, settings: ScraperSettings, error: Exception,
                   "exception_module": module if module.startswith(("playwright.", "patchright.", "tiktok_scraper.")) else "exception",
                   "exception_message": message, "stack": safe_stack(error),
                   "browser": browser_state(page), "response": response}
+    if profile is not None:
+        diagnostic["profile"] = profile
     logging.getLogger("scraper.tiktok").warning(
         "browser_failure_diagnostic", extra={"source": "tiktok", "poll_id": poll_id,
                                               "target_id": target, "browser_diagnostic": diagnostic})

@@ -1,0 +1,758 @@
+[
+ {
+  "arm": "centered:100:5:eom",
+  "gate": 0,
+  "expectations": [
+   69.09,
+   63.64,
+   70.91
+  ],
+  "all_met": [
+   5,
+   4,
+   5
+  ],
+  "ari": [
+   0.7726,
+   0.7818,
+   0.7864
+  ],
+  "false_positives": [
+   16,
+   15,
+   15
+  ],
+  "small_purity_met": [
+   0,
+   0,
+   0
+  ],
+  "topics_per_run": [
+   24.6,
+   24.2,
+   24.6
+  ],
+  "labels": [
+   {
+    "organ_donation": {
+     "coverage": 0.9267,
+     "purity": 0.9447,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9267,
+     "purity": 0.7162,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.7842,
+     "purity": 0.7385,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "california_fitness": {
+     "coverage": 0.7661,
+     "purity": 0.7965,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "halloween": {
+     "coverage": 0.8561,
+     "purity": 0.9197,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9221,
+     "purity": 0.888,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "a2_prison_escape": {
+     "coverage": 0.3564,
+     "purity": 0.4336,
+     "fragments": 3,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.4923,
+     "purity": 0.6146,
+     "fragments": 2,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.4,
+     "purity": 0.0339,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.6997,
+     "purity": 0.2675,
+     "fragments": 2,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.2305,
+     "purity": 0.0222,
+     "fragments": 2,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.8012,
+     "purity": 0.0423,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.9377,
+     "purity": 0.2093,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.9252,
+     "purity": 0.7833,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   },
+   {
+    "organ_donation": {
+     "coverage": 0.9323,
+     "purity": 0.9416,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9369,
+     "purity": 0.7184,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.7861,
+     "purity": 0.7523,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "california_fitness": {
+     "coverage": 0.7766,
+     "purity": 0.7729,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "halloween": {
+     "coverage": 0.8675,
+     "purity": 0.9041,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9211,
+     "purity": 0.9004,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "a2_prison_escape": {
+     "coverage": 0.3865,
+     "purity": 0.4687,
+     "fragments": 4,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.4413,
+     "purity": 0.0461,
+     "fragments": 2,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.4585,
+     "purity": 0.0244,
+     "fragments": 2,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.8223,
+     "purity": 0.3025,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.2237,
+     "purity": 0.5659,
+     "fragments": 2,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.4699,
+     "purity": 0.093,
+     "fragments": 1,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.94,
+     "purity": 0.3793,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.9248,
+     "purity": 0.7828,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   },
+   {
+    "organ_donation": {
+     "coverage": 0.9328,
+     "purity": 0.9436,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9294,
+     "purity": 0.7177,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.7893,
+     "purity": 0.8012,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "california_fitness": {
+     "coverage": 0.7771,
+     "purity": 0.7881,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "halloween": {
+     "coverage": 0.8677,
+     "purity": 0.7685,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9629,
+     "purity": 0.6954,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "a2_prison_escape": {
+     "coverage": 0.3535,
+     "purity": 0.4289,
+     "fragments": 4,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.45,
+     "purity": 0.6265,
+     "fragments": 2,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.6732,
+     "purity": 0.1457,
+     "fragments": 2,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.8287,
+     "purity": 0.2635,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.2851,
+     "purity": 0.5495,
+     "fragments": 2,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.9277,
+     "purity": 0.1282,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.9396,
+     "purity": 0.2054,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.9271,
+     "purity": 0.7836,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   }
+  ]
+ },
+ {
+  "arm": "hybrid:100:5:eom",
+  "gate": 0,
+  "expectations": [
+   67.27,
+   69.09,
+   69.09
+  ],
+  "all_met": [
+   6,
+   6,
+   6
+  ],
+  "ari": [
+   0.8881,
+   0.8855,
+   0.8895
+  ],
+  "false_positives": [
+   13,
+   12,
+   18
+  ],
+  "small_purity_met": [
+   0,
+   0,
+   0
+  ],
+  "topics_per_run": [
+   23.4,
+   23.6,
+   23.8
+  ],
+  "labels": [
+   {
+    "organ_donation": {
+     "coverage": 0.9335,
+     "purity": 0.9421,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9566,
+     "purity": 0.695,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.9244,
+     "purity": 0.9344,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "california_fitness": {
+     "coverage": 0.7803,
+     "purity": 0.803,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "halloween": {
+     "coverage": 0.8388,
+     "purity": 0.8948,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9241,
+     "purity": 0.9219,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "a2_prison_escape": {
+     "coverage": 0.3877,
+     "purity": 0.5409,
+     "fragments": 3,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.824,
+     "purity": 0.0788,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.3805,
+     "purity": 0.3362,
+     "fragments": 3,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.8549,
+     "purity": 0.315,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.4096,
+     "purity": 0.652,
+     "fragments": 1,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.9217,
+     "purity": 0.0297,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.9368,
+     "purity": 0.1976,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.933,
+     "purity": 0.7786,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   },
+   {
+    "organ_donation": {
+     "coverage": 0.9288,
+     "purity": 0.9436,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9554,
+     "purity": 0.6855,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.9255,
+     "purity": 0.9042,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "california_fitness": {
+     "coverage": 0.7728,
+     "purity": 0.7955,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "halloween": {
+     "coverage": 0.8439,
+     "purity": 0.8858,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9239,
+     "purity": 0.9039,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "a2_prison_escape": {
+     "coverage": 0.4202,
+     "purity": 0.4559,
+     "fragments": 3,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.8212,
+     "purity": 0.0757,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.5707,
+     "purity": 0.3611,
+     "fragments": 2,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.8601,
+     "purity": 0.3254,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.3897,
+     "purity": 0.614,
+     "fragments": 1,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.9217,
+     "purity": 0.04,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.9373,
+     "purity": 0.1973,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.9334,
+     "purity": 0.779,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   },
+   {
+    "organ_donation": {
+     "coverage": 0.9313,
+     "purity": 0.9431,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "iphone_duo": {
+     "coverage": 0.9583,
+     "purity": 0.6754,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "bigbang": {
+     "coverage": 0.9256,
+     "purity": 0.925,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "california_fitness": {
+     "coverage": 0.7739,
+     "purity": 0.7825,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "halloween": {
+     "coverage": 0.8546,
+     "purity": 0.8924,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "olympia": {
+     "coverage": 0.9236,
+     "purity": 0.9157,
+     "fragments": 1,
+     "met": 4,
+     "checked": 4,
+     "all_met": true
+    },
+    "a2_prison_escape": {
+     "coverage": 0.3889,
+     "purity": 0.493,
+     "fragments": 4,
+     "met": 0,
+     "checked": 4,
+     "all_met": false
+    },
+    "us_midterms": {
+     "coverage": 0.5856,
+     "purity": 0.0667,
+     "fragments": 3,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "laos_na_visit": {
+     "coverage": 0.6732,
+     "purity": 0.3115,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "shark_binh_trial": {
+     "coverage": 0.8862,
+     "purity": 0.3308,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "quan_nha_haha": {
+     "coverage": 0.322,
+     "purity": 0.6291,
+     "fragments": 1,
+     "met": 1,
+     "checked": 4,
+     "all_met": false
+    },
+    "ecco": {
+     "coverage": 0.9217,
+     "purity": 0.0295,
+     "fragments": 1,
+     "met": 2,
+     "checked": 4,
+     "all_met": false
+    },
+    "binance_hack": {
+     "coverage": 0.9386,
+     "purity": 0.2044,
+     "fragments": 1,
+     "met": 3,
+     "checked": 4,
+     "all_met": false
+    },
+    "france_unrest": {
+     "coverage": 0.934,
+     "purity": 0.7735,
+     "fragments": 1,
+     "met": 3,
+     "checked": 3,
+     "all_met": true
+    }
+   }
+  ]
+ }
+]

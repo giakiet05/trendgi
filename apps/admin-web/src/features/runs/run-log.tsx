@@ -270,7 +270,7 @@ const TARGET_FAILURES = new Set(['target_failed', 'target_timed_out', 'feed_fail
  * Group scraper log lines by target. A target's outcome comes from its terminal lines, the last one winning:
  * `target_completed` or `feed_published` mark it done (a retried target that failed first and then completed
  * is done), a failure message or an ERROR line with a code marks it failed. A WARNING with a code only
- * records that code, so a completed target can show `Done · DETAILS_INCOMPLETE`.
+ * records that code, so a completed target can show `Done, DETAILS_INCOMPLETE`.
  *
  * @param lines Scraper run lines in write order.
  * @returns Targets in the order they first appeared.

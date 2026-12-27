@@ -1,0 +1,260 @@
+[
+ {
+  "arm": "vc-old-0",
+  "percent": 76.36,
+  "ari": 0.8569,
+  "false_positives": 4,
+  "missed": {
+   "iphone_duo": [
+    "detection"
+   ],
+   "a2_prison_escape": [
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage",
+    "purity"
+   ],
+   "laos_na_visit": [
+    "purity"
+   ],
+   "shark_binh_trial": [
+    "purity",
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "coverage",
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "purity",
+    "detection"
+   ],
+   "binance_hack": [
+    "fragments"
+   ]
+  }
+ },
+ {
+  "arm": "vc-old-100",
+  "percent": 69.09,
+  "ari": 0.8081,
+  "false_positives": 2,
+  "missed": {
+   "iphone_duo": [
+    "detection"
+   ],
+   "a2_prison_escape": [
+    "coverage",
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage"
+   ],
+   "laos_na_visit": [
+    "coverage",
+    "purity",
+    "detection"
+   ],
+   "shark_binh_trial": [
+    "purity",
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "coverage",
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "purity",
+    "detection"
+   ],
+   "binance_hack": [
+    "coverage",
+    "fragments",
+    "detection"
+   ]
+  }
+ },
+ {
+  "arm": "vc-smart-0",
+  "percent": 80.0,
+  "ari": 0.8562,
+  "false_positives": 4,
+  "missed": {
+   "iphone_duo": [
+    "detection"
+   ],
+   "a2_prison_escape": [
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage"
+   ],
+   "shark_binh_trial": [
+    "purity",
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "coverage",
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "fragments",
+    "detection"
+   ],
+   "binance_hack": [
+    "fragments"
+   ]
+  }
+ },
+ {
+  "arm": "vc-smart-100",
+  "percent": 69.09,
+  "ari": 0.8081,
+  "false_positives": 2,
+  "missed": {
+   "iphone_duo": [
+    "detection"
+   ],
+   "a2_prison_escape": [
+    "coverage",
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage"
+   ],
+   "laos_na_visit": [
+    "coverage",
+    "purity",
+    "detection"
+   ],
+   "shark_binh_trial": [
+    "purity",
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "coverage",
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "purity",
+    "detection"
+   ],
+   "binance_hack": [
+    "coverage",
+    "fragments",
+    "detection"
+   ]
+  }
+ },
+ {
+  "arm": "oracle-old-0",
+  "percent": 94.55,
+  "ari": 0.9368,
+  "false_positives": 6,
+  "missed": {
+   "a2_prison_escape": [
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "detection"
+   ],
+   "ecco": [
+    "detection"
+   ]
+  }
+ },
+ {
+  "arm": "oracle-old-100",
+  "percent": 74.55,
+  "ari": 0.9076,
+  "false_positives": 4,
+  "missed": {
+   "a2_prison_escape": [
+    "coverage",
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage"
+   ],
+   "laos_na_visit": [
+    "coverage",
+    "purity",
+    "fragments",
+    "detection"
+   ],
+   "shark_binh_trial": [
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "purity",
+    "fragments",
+    "detection"
+   ],
+   "binance_hack": [
+    "detection"
+   ]
+  }
+ },
+ {
+  "arm": "oracle-smart-0",
+  "percent": 94.55,
+  "ari": 0.9368,
+  "false_positives": 6,
+  "missed": {
+   "a2_prison_escape": [
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "detection"
+   ],
+   "ecco": [
+    "detection"
+   ]
+  }
+ },
+ {
+  "arm": "oracle-smart-100",
+  "percent": 74.55,
+  "ari": 0.9076,
+  "false_positives": 4,
+  "missed": {
+   "a2_prison_escape": [
+    "coverage",
+    "detection"
+   ],
+   "us_midterms": [
+    "coverage"
+   ],
+   "laos_na_visit": [
+    "coverage",
+    "purity",
+    "fragments",
+    "detection"
+   ],
+   "shark_binh_trial": [
+    "detection"
+   ],
+   "quan_nha_haha": [
+    "detection"
+   ],
+   "ecco": [
+    "coverage",
+    "purity",
+    "fragments",
+    "detection"
+   ],
+   "binance_hack": [
+    "detection"
+   ]
+  }
+ }
+]

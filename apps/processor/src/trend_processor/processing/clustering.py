@@ -1,36 +1,33 @@
-"""Cluster one evaluation window on precomputed embeddings and describe the clusters with BERTopic c-TF-IDF.
+"""Cluster one evaluation window: center the vectors, reduce them with UMAP, group them with HDBSCAN.
 
-The algorithm is a strategy picked by `clustering_method` (ADR-0048, `clustering_strategies`). The UMAP + HDBSCAN
-primitives below mirror experiments/bertopic/bertopic.ipynb so experiment results transfer.
+Vectors of one window share a common direction, which makes unrelated posts look alike; subtracting the window mean
+removes it. Centered vectors are only used to cluster. Stored centroids are means of the original vectors, because
+every window has its own mean and centered vectors of two runs cannot be compared.
 """
 
 from __future__ import annotations
 
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from trend_processor.processing.clustering_strategies import Reducer, strategy_for
-from trend_processor.processing.keywords import (
-    analyze_tokens,
-    display_term,
-    keyword_documents,
-    keyword_models,
-)
+from trend_processor.processing.centering import center, unit_rows
 from trend_processor.worker.schemas import ProcessingParameters
 
 logger = logging.getLogger("trend_processor.processing.clustering")
 
-TOP_N_WORDS = 10
+Reducer = Callable[[np.ndarray, ProcessingParameters], np.ndarray]
+
 # DBCV and silhouette are quadratic in the number of points; a fixed-seed sample keeps them to seconds.
 VALIDITY_SAMPLE = 5000
 # Scores are reported as integer counters (the Backend stores counts as int64), scaled by this factor.
 VALIDITY_SCALE = 1000
 REPRESENTATIVE_DOCUMENTS = 3
-# Random members let a later LLM step spot incoherent clusters; centroid-near documents always look coherent.
+# Random members show a reader what the cluster really holds; centroid-near documents always look coherent.
 SAMPLE_DOCUMENTS = 10
 
 
@@ -39,10 +36,9 @@ class Cluster:
     """One discovered cluster.
 
     Attributes:
-        label: BERTopic label within this run (>= 0).
+        label: Label within this run (>= 0), 0 being the largest cluster.
         members: Indices of member documents in the input order.
         centroid: L2-normalized mean embedding of the members.
-        keywords: `(term, c-TF-IDF weight)` pairs, best first.
         representative: Member indices closest to the centroid.
         sample: Seeded random member indices.
     """
@@ -50,7 +46,6 @@ class Cluster:
     label: int
     members: list[int]
     centroid: np.ndarray
-    keywords: list[tuple[str, float]]
     representative: list[int]
     sample: list[int]
 
@@ -63,7 +58,6 @@ class ClusteringResult:
         clusters: Clusters ordered by label.
         labels: Label per input document; -1 marks an outlier.
         skipped_reason: Set when too few documents made clustering impossible.
-        stages: Optional per-document macro labels and carved flags in original input order.
         validity: Cluster quality counters from `cluster_validity` (scores times 1000); empty when not computable.
     """
 
@@ -71,7 +65,6 @@ class ClusteringResult:
     labels: list[int]
     skipped_reason: str | None = None
     validity: dict[str, int] = field(default_factory=dict)
-    stages: dict = field(default_factory=dict)
 
 
 def normalize(vector: np.ndarray) -> np.ndarray:
@@ -89,7 +82,7 @@ def normalize(vector: np.ndarray) -> np.ndarray:
 
 
 def too_few_documents(count: int, params: ProcessingParameters) -> bool:
-    """Tell whether a window is too small for the run's clustering strategy.
+    """Tell whether a window is too small: UMAP needs more points than neighbors, HDBSCAN one possible cluster.
 
     Args:
         count: Number of documents to cluster.
@@ -97,12 +90,9 @@ def too_few_documents(count: int, params: ProcessingParameters) -> bool:
 
     Returns:
         True when clustering must be skipped.
-
-    Raises:
-        ValueError: `params.clustering_method` has no registered strategy.
     """
 
-    return count < strategy_for(params).min_documents(params)
+    return count < max(params.min_cluster_size, params.umap_neighbors + 1, params.umap_components + 2)
 
 
 def reduce(embeddings: np.ndarray, params: ProcessingParameters) -> np.ndarray:
@@ -145,7 +135,7 @@ def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
     from hdbscan import HDBSCAN
 
     model = HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
-                    metric="euclidean", cluster_selection_method=params.cluster_selection_method or "eom", prediction_data=True)
+                    metric="euclidean", cluster_selection_method=params.cluster_selection_method, prediction_data=True)
     model.fit(reduced)
     return np.asarray(model.labels_, dtype=int)
 
@@ -155,11 +145,13 @@ BURST_MIN_SIZE, BURST_MAX_SIZE = 15, 40
 BURST_TIME_SHARE = 0.7
 # A burst cluster may leave its parent cluster only when less than half of the parent falls in the burst window.
 BURST_PARENT_RECENT_SHARE = 0.5
+# A burst cluster this close (centered cosine) to a main cluster is a part of it, not a new story.
+BURST_MAX_MAIN_COSINE = 0.5
 
 
 def merge(labels: np.ndarray, embeddings: np.ndarray, params: ProcessingParameters, reduced: np.ndarray | None = None,
           ages_hours: np.ndarray | None = None) -> np.ndarray:
-    """Adjust the HDBSCAN labels before keywords: the burst pass when enabled, otherwise unchanged.
+    """Adjust the HDBSCAN labels: the burst pass when enabled, otherwise unchanged.
 
     Args:
         labels: Labels from `cluster`.
@@ -185,7 +177,7 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
     min_cluster_size = clamp(burst_alpha x documents in the window, 15, 40). A burst cluster is kept when at least
     70% of it falls in the window and either it lies mostly inside one main cluster whose posts are mostly older than
     the window (a fresh burst inside a long-running topic), or, spread over outliers and several clusters, its
-    centred centroid stays below `topic_join_min_cos` to every main cluster. Kept clusters take their outliers, and
+    centered centroid stays below `BURST_MAX_MAIN_COSINE` to every main cluster. Kept clusters take their outliers, and
     members of a main cluster only while that cluster keeps `min_cluster_size` documents.
 
     Args:
@@ -201,8 +193,6 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
 
     from hdbscan import HDBSCAN
 
-    from trend_processor.processing.matching import centred
-
     labels = np.asarray(labels, dtype=int).copy()
     in_window = ages_hours <= params.burst_window_hours
     pool = np.flatnonzero((labels < 0) | in_window)
@@ -212,8 +202,7 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
     burst = HDBSCAN(min_cluster_size=size, min_samples=params.min_samples, metric="euclidean",
                     cluster_selection_method="eom").fit(reduced[pool]).labels_
     mean = embeddings.mean(axis=0)
-    mains = {label: centred(embeddings[labels == label].mean(axis=0), mean) for label in sorted(set(labels) - {-1})}
-    join_cos = params.topic_join_min_cos if params.topic_join_min_cos is not None else 0.5
+    mains = {label: _centered_row(embeddings[labels == label].mean(axis=0), mean) for label in sorted(set(labels) - {-1})}
     remaining = {label: int((labels == label).sum()) for label in mains}
     next_label = max(mains, default=-1) + 1
     for burst_label in sorted(set(burst) - {-1}):
@@ -229,8 +218,8 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
             if in_window[labels == dominant].mean() >= BURST_PARENT_RECENT_SHARE:
                 continue
         else:
-            centroid = centred(embeddings[members].mean(axis=0), mean)
-            if any(float(np.dot(centroid, main)) >= join_cos for main in mains.values()):
+            centroid = _centered_row(embeddings[members].mean(axis=0), mean)
+            if any(float(np.dot(centroid, main)) >= BURST_MAX_MAIN_COSINE for main in mains.values()):
                 continue
         taken = []
         for index in members:
@@ -248,76 +237,77 @@ def burst_pass(labels: np.ndarray, reduced: np.ndarray, embeddings: np.ndarray, 
     return labels
 
 
-def describe(texts: Sequence[str], embeddings: np.ndarray, labels: np.ndarray,
-             params: ProcessingParameters, tokens: Sequence[str | None] | None = None) -> ClusteringResult:
-    """Describe given clusters with c-TF-IDF keywords, representative and sampled members.
+def _centered_row(vector: np.ndarray, mean: np.ndarray) -> np.ndarray:
+    """Return one vector minus the window mean, L2-normalized."""
 
-    BERTopic runs in manual mode: dimensionality reduction and clustering are replaced by pass-through
-    models and the labels are supplied as `y`, so BERTopic only renumbers clusters by size and
-    computes keywords. `y` must never reach a real UMAP model, which would turn it into supervised UMAP.
-    Keywords come from `keyword_models`: segmented Vietnamese words without stop words, with frequent-word damping.
-    Each document is segmented on its own (stored tokens from BUILD_DOCUMENTS when given, plan v0.7
-    section 3.12), so a bigram never spans two documents of a cluster.
+    return normalize(vector - mean)
+
+
+def renumber_by_size(labels: np.ndarray) -> list[int]:
+    """Number clusters by descending size, so label 0 is the largest whatever HDBSCAN called it.
 
     Args:
-        texts: Analysis texts in the same order as `embeddings`.
-        embeddings: L2-normalized float32 matrix `(n, d)`.
-        labels: Final cluster label per document; -1 marks an outlier.
-        params: Run parameters (seed for the member sample).
-        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
+        labels: Raw labels; negative values mark outliers.
 
     Returns:
-        Clusters renumbered by descending size, with keywords, representative and sampled members.
+        New label per document; clusters of the same size keep the order of their first document.
     """
 
-    from bertopic import BERTopic
-    from bertopic.cluster import BaseCluster
-    from bertopic.dimensionality import BaseDimensionalityReduction
-
-    vectorizer, ctfidf = keyword_models(analyze_tokens)
-    model = BERTopic(
-        embedding_model=None,
-        umap_model=BaseDimensionalityReduction(),
-        hdbscan_model=BaseCluster(),
-        vectorizer_model=vectorizer,
-        ctfidf_model=ctfidf,
-        # Without an embedding model BERTopic defaults to "english", which strips Vietnamese diacritics from keywords.
-        language="multilingual",
-        top_n_words=TOP_N_WORDS,
-        calculate_probabilities=False,
-        verbose=False,
-    )
-    documents = keyword_documents(list(texts), None if tokens is None else list(tokens))
-    final = [int(label) for label in model.fit_transform(documents, embeddings=embeddings, y=np.asarray(labels))[0]]
-    return _clusters(model, final, embeddings, params)
+    sizes = Counter(int(label) for label in labels if label >= 0)
+    first = {}
+    for index, label in enumerate(labels):
+        first.setdefault(int(label), index)
+    order = {label: position for position, label in enumerate(sorted(sizes, key=lambda label: (-sizes[label], first[label])))}
+    return [order.get(int(label), -1) for label in labels]
 
 
-def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: ProcessingParameters,
-                      reducer: Reducer | None = None, on_phase: Callable[[str, float], None] | None = None,
-                      tokens: Sequence[str | None] | None = None, ages_hours: Sequence[float] | None = None) -> ClusteringResult:
-    """Cluster documents with the run's strategy (ADR-0048), then describe and score every cluster.
+def describe(embeddings: np.ndarray, labels: Sequence[int], seed: int) -> list[Cluster]:
+    """Build the record of every cluster from the original vectors.
 
     Args:
-        texts: Analysis texts in the same order as `embeddings`.
-        embeddings: L2-normalized float32 matrix `(n, d)`.
-        params: Run parameters; `clustering_method` picks the strategy.
-        reducer: Replaces `reduce` for HDBSCAN, e.g. with a cached version in experiments; must return the same result.
-        on_phase: Called after each phase (the strategy's phases, then `keywords`, `validity`) with its duration in seconds,
-            so the caller can log and report progress during a long run.
-        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
-        ages_hours: Hours from publication to T per text; the burst pass needs them.
+        embeddings: L2-normalized original vectors `(n, d)`.
+        labels: Final label per document; -1 marks an outlier.
+        seed: Run seed for the member sample.
 
     Returns:
-        Clusters with keywords, representative and sampled members.
-
-    Raises:
-        ValueError: `texts` and `embeddings` differ in length, or the clustering method is unknown.
+        Clusters ordered by label.
     """
 
-    if len(texts) != embeddings.shape[0]:
-        raise ValueError("texts and embeddings must have the same length")
-    if too_few_documents(len(texts), params):
-        return ClusteringResult([], [-1] * len(texts), skipped_reason="TOO_FEW_DOCUMENTS")
+    members: dict[int, list[int]] = {}
+    for index, label in enumerate(labels):
+        if label >= 0:
+            members.setdefault(label, []).append(index)
+    clusters = []
+    for label in sorted(members):
+        indices = members[label]
+        centroid = normalize(embeddings[indices].mean(axis=0))
+        similarity = embeddings[indices] @ centroid
+        closest = [indices[i] for i in np.argsort(-similarity, kind="stable")[:REPRESENTATIVE_DOCUMENTS]]
+        rng = np.random.default_rng(seed + label)
+        sample = sorted(int(i) for i in rng.choice(indices, size=min(SAMPLE_DOCUMENTS, len(indices)), replace=False))
+        clusters.append(Cluster(label, indices, centroid, closest, sample))
+    return clusters
+
+
+def cluster_documents(embeddings: np.ndarray, params: ProcessingParameters, reducer: Reducer | None = None,
+                      on_phase: Callable[[str, float], None] | None = None,
+                      ages_hours: Sequence[float] | None = None) -> ClusteringResult:
+    """Cluster one window, then describe and score every cluster.
+
+    Args:
+        embeddings: L2-normalized float32 matrix `(n, d)`.
+        params: Run parameters.
+        reducer: Replaces `reduce`, e.g. with a cached version in experiments; must return the same result.
+        on_phase: Called after each phase (`center`, `umap`, `hdbscan`, `merge`, `describe`, `validity`) with its
+            duration in seconds, so the caller can log and report progress during a long run.
+        ages_hours: Hours from publication to T per document; the burst pass needs them.
+
+    Returns:
+        Clusters with centroids, representative and sampled members.
+    """
+
+    if too_few_documents(len(embeddings), params):
+        return ClusteringResult([], [-1] * len(embeddings), skipped_reason="TOO_FEW_DOCUMENTS")
     report = on_phase or (lambda _phase, _seconds: None)
     started = time.perf_counter()
 
@@ -326,14 +316,20 @@ def cluster_documents(texts: Sequence[str], embeddings: np.ndarray, params: Proc
         report(name, time.perf_counter() - started)
         started = time.perf_counter()
 
-    partition = strategy_for(params).partition(
-        texts, embeddings, params, reducer=reducer, phase_done=phase_done, tokens=tokens,
-        ages_hours=None if ages_hours is None else np.asarray(ages_hours, dtype=float))
-    result = describe(texts, embeddings, partition.labels, params, tokens)
-    phase_done("keywords")
-    validity = cluster_validity(partition.validity_space, embeddings, result.labels, params.seed)
+    original = unit_rows(embeddings)
+    centered, _mean = center(original)
+    phase_done("center")
+    reduced = (reducer or reduce)(centered, params)
+    phase_done("umap")
+    raw = cluster(reduced, params)
+    phase_done("hdbscan")
+    labels = renumber_by_size(merge(raw, original, params, reduced, None if ages_hours is None else np.asarray(ages_hours, dtype=float)))
+    phase_done("merge")
+    clusters = describe(original, labels, params.seed)
+    phase_done("describe")
+    validity = cluster_validity(reduced, original, labels, params.seed)
     phase_done("validity")
-    return ClusteringResult(result.clusters, result.labels, result.skipped_reason, validity, partition.stages)
+    return ClusteringResult(clusters, labels, None, validity)
 
 
 def cluster_validity(reduced: np.ndarray | None, embeddings: np.ndarray, labels: Sequence[int], seed: int,
@@ -387,89 +383,3 @@ def cluster_validity(reduced: np.ndarray | None, embeddings: np.ndarray, labels:
         if np.isfinite(value):
             counts[name] = round(value * VALIDITY_SCALE)
     return counts
-
-
-def _clusters(model: object, labels: list[int], embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
-    """Build cluster records from a fitted BERTopic model and its final labels."""
-
-    members: dict[int, list[int]] = {}
-    for index, label in enumerate(labels):
-        if label >= 0:
-            members.setdefault(label, []).append(index)
-    clusters = []
-    for label in sorted(members):
-        indices = members[label]
-        centroid = normalize(embeddings[indices].mean(axis=0))
-        similarity = embeddings[indices] @ centroid
-        closest = [indices[i] for i in np.argsort(-similarity, kind="stable")[:REPRESENTATIVE_DOCUMENTS]]
-        rng = np.random.default_rng(params.seed + label)
-        sample = sorted(int(i) for i in rng.choice(indices, size=min(SAMPLE_DOCUMENTS, len(indices)), replace=False))
-        keywords = _readable_keywords(model.get_topic(label) or [])
-        clusters.append(Cluster(label, indices, centroid, keywords, closest, sample))
-    return ClusteringResult(clusters, labels)
-
-
-def group_keywords(texts: Sequence[str], groups: Sequence[str], *, top_n: int = TOP_N_WORDS,
-                   tokens: Sequence[str | None] | None = None) -> dict[str, list[tuple[str, float]]]:
-    """Compute c-TF-IDF keywords for arbitrary groups of documents, as `describe` does for clusters.
-
-    Used when the merge guard splits a cluster between topics after clustering (ADR-0026): every
-    document of the run takes part, so weights stay comparable to the run's cluster keywords.
-
-    Args:
-        texts: Analysis texts.
-        groups: Group key of each text, in the same order (e.g. a cluster, a topic or the outliers).
-        top_n: Keywords kept per group.
-        tokens: Stored keyword tokens per text (None where missing), or None to segment every text.
-
-    Returns:
-        `(readable term, weight)` pairs per group key, best first; groups without any term map to [].
-
-    Raises:
-        ValueError: `texts` and `groups` (or `tokens`) differ in length.
-    """
-
-    if len(texts) != len(groups):
-        raise ValueError("texts and groups must have the same length")
-    keys = sorted(set(groups))
-    if not keys:
-        return {}
-    joined: dict[str, list[str]] = {key: [] for key in keys}
-    for encoded, group in zip(keyword_documents(list(texts), None if tokens is None else list(tokens)), groups, strict=True):
-        joined[group].append(encoded)
-    vectorizer, ctfidf = keyword_models(analyze_tokens)
-    try:
-        counts = vectorizer.fit_transform([" ".join(joined[key]) for key in keys])
-    except ValueError:
-        # Every text was empty or only stop words: the vectorizer has no vocabulary.
-        return {key: [] for key in keys}
-    weights = ctfidf.fit_transform(counts).toarray()
-    terms = vectorizer.get_feature_names_out()
-    result: dict[str, list[tuple[str, float]]] = {}
-    for row, key in enumerate(keys):
-        best = [index for index in np.argsort(-weights[row], kind="stable") if weights[row][index] > 0][:top_n]
-        result[key] = _readable_keywords([(str(terms[index]), float(weights[row][index])) for index in best])
-    return result
-
-
-def _readable_keywords(topic: Sequence[tuple[str, float]]) -> list[tuple[str, float]]:
-    """Turn BERTopic topic terms into display form, keeping the best weight of terms that read the same.
-
-    A segmented word (`iphone_duo`) and the bigram of its syllables (`iphone duo`) are separate features
-    but one keyword for a reader.
-
-    Args:
-        topic: `(term, weight)` pairs from `BERTopic.get_topic`, best first.
-
-    Returns:
-        `(readable term, weight)` pairs, best first, without empty or repeated terms.
-    """
-
-    keywords: list[tuple[str, float]] = []
-    seen: set[str] = set()
-    for term, weight in topic:
-        readable = display_term(str(term))
-        if readable and readable not in seen:
-            seen.add(readable)
-            keywords.append((readable, float(weight)))
-    return keywords

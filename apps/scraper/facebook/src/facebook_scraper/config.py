@@ -56,6 +56,8 @@ class ScraperSettings:
     interleave_keywords: bool = True
     permalink_delay_min_seconds: float = 1.5
     permalink_delay_max_seconds: float = 3
+    refresh_per_day: int = 50
+    refresh_per_poll: int = 5
     auth_mode: AuthMode = "logged_out"
     keyword_search: KeywordSearch = "auto"
     login_timeout_seconds: float = 900
@@ -64,6 +66,7 @@ class ScraperSettings:
     search_region: str = "vn-vi"
     headless: bool = False
     disable_gpu: bool = False
+    block_media: bool = True
     browser_channel: str = "chrome"
     timezone_id: str = "Asia/Ho_Chi_Minh"
     author_hash_salt: str = "socitrend-facebook"
@@ -173,6 +176,7 @@ _NUMERIC = (
     ("batch_cooldown_every", "20", 0, True),
     ("batch_cooldown_min_seconds", "45", 0, False), ("batch_cooldown_max_seconds", "90", 0, False),
     ("permalink_delay_min_seconds", "1.5", 0, False), ("permalink_delay_max_seconds", "3", 0, False),
+    ("refresh_per_day", "50", 0, True), ("refresh_per_poll", "5", 0, True),
     ("search_pages", "2", 1, True), ("login_timeout_seconds", "900", 1, False),
 )
 _RANGES = (
@@ -233,6 +237,7 @@ def load_settings() -> ScraperSettings:
         keywords_path=Path(os.getenv("FACEBOOK_KEYWORDS_PATH", "/app/config/keywords.json")),
         headless=_boolean("FACEBOOK_HEADLESS", False),
         disable_gpu=_boolean("FACEBOOK_DISABLE_GPU", False),
+        block_media=_boolean("FACEBOOK_BLOCK_MEDIA", True),
         interleave_keywords=_boolean("FACEBOOK_INTERLEAVE_KEYWORDS", True),
         browser_channel=browser_channel, timezone_id=timezone_id,
         auth_mode=auth_mode, keyword_search=keyword_search,

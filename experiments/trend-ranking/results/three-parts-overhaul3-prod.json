@@ -1,0 +1,49 @@
+{
+  "series": "overhaul3-prod",
+  "runs": 28,
+  "stability": {
+    "cases": 729,
+    "moved_over_2": {
+      "three parts": 2,
+      "old": 5,
+      "first try": 43
+    },
+    "moved_over_2_in_top10": {
+      "three parts": 1,
+      "old": 0,
+      "first try": 9
+    },
+    "new_in_top10_per_run": {
+      "three parts": 2.78,
+      "old": 2.37,
+      "first try": 2.81
+    },
+    "falling_share_of_top10": {
+      "three parts": 0.36,
+      "old": 0.27,
+      "first try": 0.28
+    }
+  },
+  "weights": {
+    "50/25/25": {
+      "top10_shared": 10,
+      "top10_hit_next_day": 5.9
+    },
+    "40/30/30": {
+      "top10_shared": 9.1,
+      "top10_hit_next_day": 5.3
+    },
+    "60/20/20": {
+      "top10_shared": 9.3,
+      "top10_hit_next_day": 6.2
+    },
+    "24h only": {
+      "top10_shared": 8.2,
+      "top10_hit_next_day": 6.7
+    },
+    "with growth 40/20/20/20": {
+      "top10_shared": 8.0,
+      "top10_hit_next_day": 6.2
+    }
+  }
+}

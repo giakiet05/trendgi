@@ -59,9 +59,9 @@ Chọn **B**.
      - Story & hành động: `development`, `summary`, `key_events`, `entities` (loại bỏ tên người), `guidance` (Marketing & Quản trị xã hội: stance, độ tin cậy, rationale, actions), `recommendations`, `risk`.
      - Sắc thái: `sentiment_choice` và `sentiment_breakdown` (tỷ lệ Tích cực / Trung lập / Tiêu cực), ghi rõ là đánh giá tự động.
      - Số liệu & biểu đồ: `latest_score` (điểm TrendScore và phân rã `B, V, S, C, E` kèm trọng số), `engagement` (tổng tương tác/lượt xem tách theo nền tảng), `dynamics` (số kênh, bài đầu tiên, tỷ lệ ngoài seed, khung 6h — không lộ handle kênh nhỏ), `daily` theo nền tảng, chuỗi `z_series`, chuỗi `volume`.
-     - 3–5 bài tiêu biểu (tiêu đề, nguồn, ngày, số tương tác, link gốc) và bình luận nổi bật đã ẩn danh hoàn toàn người viết.
+     - bài tiêu biểu, mỗi nền tảng tối đa 3 bài (tiêu đề, nguồn, tên kênh, ngày, link gốc) và bình luận nổi bật đã ẩn danh hoàn toàn người viết.
    - **Không cho xem:** email/ghi chú admin, trạng thái `publication`, `on_story`, mọi dữ liệu pipeline và cluster, nội dung thô bài viết (text, transcript, OCR, ảnh), danh tính người bình luận.
-   - **Tên kênh trong bài tiêu biểu:** báo thì hiện tên báo. Kênh mạng xã hội chỉ hiện tên khi `author.followers ≥ channel_name_min_followers`, còn lại ghi "tài khoản công khai".
+   - **Tên kênh trong bài tiêu biểu:** báo thì hiện tên báo. Kênh mạng xã hội cũng hiện tên (Kiệt chốt 27/12/2026, `channel_name_min_followers = 0`). Trước đó chỉ hiện khi có từ 100.000 người theo dõi, nên kênh YouTube và Facebook luôn bị ẩn vì không cào được số này. Đặt ngưỡng lớn hơn 0 trên admin web thì kênh nhỏ hơn hoặc không rõ số người theo dõi lại ghi "tài khoản công khai".
 10. **Bảng xếp hạng.**
     - **"Hot nhất"** chỉ gồm topic có trend đang mở, xếp theo số bài ở lần đánh giá gần nhất (`topic_observations.items`). Biến động hạng so với lần đánh giá trước đó. Đây là khác biệt có chủ đích với mục 3.12 (BXH "Hot nhất" của admin gồm cả topic chưa thành trend).
     - **"Tăng bất thường"** dùng metric của mục 3.12. Chưa có 3.12 thì tab này ẩn.

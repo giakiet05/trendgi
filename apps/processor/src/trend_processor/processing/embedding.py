@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import logging
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
@@ -136,6 +137,8 @@ class ModalEmbedder:
         self._settings = settings
         self._lookup = lookup
         self._remote: Any = None
+        # Batches are encoded from several threads; the handle must be built and checked once.
+        self._lock = threading.Lock()
         self.identity = identity_of(settings)
 
     def _instance(self) -> Any:
@@ -145,25 +148,26 @@ class ModalEmbedder:
             RuntimeError: The app reports a different revision than the pinned one.
         """
 
-        if self._remote is None:
-            lookup = self._lookup
-            if lookup is None:
-                import modal
+        with self._lock:
+            if self._remote is None:
+                lookup = self._lookup
+                if lookup is None:
+                    import modal
 
-                lookup = modal.Cls.from_name
-            parameters = {"model_id": self._settings.model, "revision": self._settings.revision,
-                          "max_seq_length": self._settings.max_seq_length}
-            if self._settings.trust_remote_code:
-                # Sent only when needed: an app deployed before this parameter existed rejects unknown ones.
-                parameters["trust_remote_code"] = True
-            remote = lookup(self._settings.modal_app, "Embedder")(**parameters)
-            info = remote.describe.remote()
-            if info.get("resolved_revision") != self._settings.revision:
-                raise RuntimeError(f"Modal embedder loaded a different model revision than profile {self._settings.profile!r} pins")
-            logger.info("modal embedder ready", extra={"model": self._settings.model, "device": info.get("device"),
-                                                        "dimension": info.get("dimension")})
-            self._remote = remote
-        return self._remote
+                    lookup = modal.Cls.from_name
+                parameters = {"model_id": self._settings.model, "revision": self._settings.revision,
+                              "max_seq_length": self._settings.max_seq_length}
+                if self._settings.trust_remote_code:
+                    # Sent only when needed: an app deployed before this parameter existed rejects unknown ones.
+                    parameters["trust_remote_code"] = True
+                remote = lookup(self._settings.modal_app, "Embedder")(**parameters)
+                info = remote.describe.remote()
+                if info.get("resolved_revision") != self._settings.revision:
+                    raise RuntimeError(f"Modal embedder loaded a different model revision than profile {self._settings.profile!r} pins")
+                logger.info("modal embedder ready", extra={"model": self._settings.model, "device": info.get("device"),
+                                                            "dimension": info.get("dimension")})
+                self._remote = remote
+            return self._remote
 
     def encode(self, texts: Sequence[str]) -> np.ndarray:
         """Encode one batch remotely.

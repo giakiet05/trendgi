@@ -1,6 +1,6 @@
 # ADR-0027: Trend giữ câu chuyện lúc mở, topic được phép trôi
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md)<br>
 > Date: 2026-11-26<br>
 > Liên quan: [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (vòng đời, `SCOPE_GENERAL`), [ADR-0026](0026-topic-merge-guard.md) (merge guard), v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.11
 

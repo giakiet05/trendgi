@@ -2,13 +2,16 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Gauge, Hourglass, RefreshCw, RotateCcw, Save, SlidersHorizontal, Timer } from 'lucide-react';
 import { usePreferences } from '../../app/context';
-import { runScopeNames, type RunTargetScope, type RuntimeValues, type Schedule, type ScraperConfig, type Source } from '../../data/contracts';
+import { runScopeNames, type RunTargetScope, type RuntimeValues, type Schedule, type ScheduleMode, type ScraperConfig, type Source } from '../../data/contracts';
 import { scraperApi } from '../../data/scraper-api';
 import { ApiError } from '../../data/client';
 import { configFingerprint, overrideInputs } from '../../lib/scraper-config';
 import { Button, ErrorBox, Field, Notice, Panel, Time } from '../../components/ui';
 import { ScheduleCard } from '../../components/schedule-card';
 import { useSummaries } from './hooks';
+import { ModePicker } from './mode-picker';
+import { QueueCard } from './queue-card';
+import { QueueSettingsForm } from './queue-settings-form';
 import { fieldLabels, overrideFields, parseOverrides, validateSchedule } from '../../lib/validation';
 import { number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -38,7 +41,7 @@ function runtimeValue(value: number | boolean | undefined, field: string): strin
   return typeof value === 'boolean' ? (value ? 'On' : 'Off') : value === 0 && field === 'item_limit_per_feed' ? '0 (unlimited)' : number(value);
 }
 
-/** Numeric override inputs: the default is the placeholder; a saved override adds a short "Default · saved" hint. */
+/** Numeric override inputs: the default is the placeholder; a saved override adds a short "Saved (default)" hint. */
 function OverrideFields({ fields, overrides, defaults, saved, onChange }: {
   fields: string[]; overrides: Record<string, string>; defaults?: RuntimeValues; saved: RuntimeValues | null; onChange: (values: Record<string, string>) => void;
 }) {
@@ -52,7 +55,7 @@ function OverrideFields({ fields, overrides, defaults, saved, onChange }: {
 const scopeOptions = (['ALL', 'SEEDS', 'KEYWORDS'] as const).map(scope => ({ value: scope, label: runScopeNames[scope] }));
 
 /**
- * Configuration tab of one scraper (plan v0.9 section 3.8): the schedule card with the scraper switch on top,
+ * Configuration tab of one scraper (plan v0.9 section 3.8): the schedule card (or the crawl queue card) with the scraper switch on top,
  * then the runtime parameters. The switches save on click and the schedule times with the card's Save, through
  * `PUT /schedule` or a config save of the stored values, so neither touches the parameter draft. The parameter
  * form saves only parameters.
@@ -87,23 +90,49 @@ export function ConfigForm({ config }: { config: ScraperConfig }) {
     onSuccess: next => { adopt(saved, next); setNotice(t(next.is_enabled ? 'Scraper enabled (revision {rev}).' : 'Scraper disabled (revision {rev}).', { rev: next.revision })); },
     onError: error => { setNotice(''); void reloadAfterConflict(error); },
   });
+  const resume = useMutation({
+    mutationFn: () => scraperApi(mode).resumeQueue(config.source),
+    onSuccess: () => { setNotice(t('Crawling resumed. The next batch starts within a minute if targets are due.')); void client.invalidateQueries({ queryKey: ['scraper', mode] }); },
+    onError: () => setNotice(''),
+  });
   const summary = summaries.data?.find(item => item.source === config.source);
+  // Without a stored choice the server default applies, which only the summary shows.
+  const crawlMode: ScheduleMode = config.source === 'news' ? 'SCHEDULE' : saved.schedule.mode ?? (summary?.queue ? 'QUEUE' : 'SCHEDULE');
+  /** Save the crawl mode with automatic crawling off; runs in progress are frozen commands and keep going. */
+  const changeMode = (next: ScheduleMode) => {
+    setNotice('');
+    schedule.mutate({ ...saved.schedule, mode: next, is_enabled: false }, { onSuccess: () => setNotice(t(next === 'QUEUE'
+      ? 'Switched to continuous crawling. Automatic crawling is off; turn it on below when you are ready.'
+      : 'Switched to fixed times. Automatic crawling is off; check the times below, then turn it on. Each run crawls every active target at once.')) });
+  };
   const scope = config.source === 'news' ? undefined : { label: 'Collect targets', value: saved.schedule.target_scope ?? 'ALL', options: scopeOptions };
+  const busy = schedule.isPending || enable.isPending;
+  /** Save the switch of the schedule, which also turns the crawl queue of the source on or off. */
+  const toggle = (is_enabled: boolean) => { setNotice(''); schedule.mutate({ ...saved.schedule, is_enabled }); };
+  const scraperSwitch = <>
+    <div className="divider"/>
+    <div className="switch-row">
+      <label className="switch"><input type="checkbox" role="switch" aria-label={t('Enable scraper')} checked={saved.is_enabled} disabled={busy} onChange={event => { setNotice(''); enable.mutate(event.target.checked); }}/><span aria-hidden="true"/>{t('Enable scraper')}</label>
+      <span className="muted text-sm">{t('A disabled scraper starts no run, manual or scheduled.')}</span>
+    </div>
+  </>;
   return <>
-    <ScheduleCard title="Collection schedule" busy={schedule.isPending || enable.isPending} error={schedule.error ?? enable.error}
+    {config.source !== 'news' && <ModePicker mode={crawlMode} busy={busy} onChange={changeMode}/>}
+    {crawlMode === 'QUEUE' && !summary?.queue ? <Panel title="Continuous crawling"><p className="muted">{t('Loading the queue status…')}</p><ErrorBox error={summaries.error}/></Panel>
+      : crawlMode === 'QUEUE' && summary?.queue
+      ? <QueueCard queue={summary.queue} enabled={saved.schedule.is_enabled} busy={busy || resume.isPending} error={schedule.error ?? enable.error ?? resume.error}
+        onToggle={toggle} onResume={() => { setNotice(''); resume.mutate(); }}>{scraperSwitch}</QueueCard>
+      : <ScheduleCard title="Collection schedule" busy={busy} error={schedule.error ?? enable.error}
       description="Starts a run of the active targets at the first time each day, then every interval until midnight; the sequence restarts the next day."
-      schedule={{ enabled: saved.schedule.is_enabled, anchor_time: saved.schedule.anchor_time, interval_minutes: saved.schedule.interval_minutes, timezone: saved.schedule.timezone, next_run_at: summary?.next_run_at ?? null }}
+      schedule={{ enabled: saved.schedule.is_enabled, anchor_time: saved.schedule.anchor_time, interval_minutes: saved.schedule.interval_minutes, timezone: saved.schedule.timezone, next_run_at: summary?.queue ? null : summary?.next_run_at ?? null }}
       switchLabel="Collection schedule on" offText="Off: no run starts on its own." scope={scope}
-      onToggle={is_enabled => { setNotice(''); schedule.mutate({ ...saved.schedule, is_enabled }); }}
+      onToggle={toggle}
       onSave={edit => { setNotice(''); return schedule.mutateAsync({ ...saved.schedule, anchor_time: edit.anchor_time, interval_minutes: edit.interval_minutes, ...(scope ? { target_scope: edit.scope as RunTargetScope } : {}) }); }}>
       {config.source === 'news' && <p className="body-copy">{t('Scheduled News runs collect seed publishers and RSS feeds. Keyword collection is unavailable.')}</p>}
-      <div className="divider"/>
-      <div className="switch-row">
-        <label className="switch"><input type="checkbox" role="switch" aria-label={t('Enable scraper')} checked={saved.is_enabled} disabled={enable.isPending || schedule.isPending} onChange={event => { setNotice(''); enable.mutate(event.target.checked); }}/><span aria-hidden="true"/>{t('Enable scraper')}</label>
-        <span className="muted text-sm">{t('A disabled scraper starts no run, manual or scheduled.')}</span>
-      </div>
-    </ScheduleCard>
+      {scraperSwitch}
+    </ScheduleCard>}
     {notice && <Notice success>{notice}</Notice>}
+    {crawlMode === 'QUEUE' && <QueueSettingsForm source={config.source}/>}
     <ParametersForm source={config.source} saved={saved} revision={paramsRevision}
       onSaved={next => { setSaved(structuredClone(next)); setParamsRevision(next.revision); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }}
       onAdoptLatest={latest => { setSaved(structuredClone(latest)); setParamsRevision(latest.revision); }}/>
@@ -143,7 +172,7 @@ function ParametersForm({ source, saved, revision, onSaved, onAdoptLatest }: { s
       </div>)}
       <div className="row-actions">
         <Button variant="ghost" disabled={save.isPending || Object.keys(overrides).length === 0} onClick={() => setOverrides({})}>{t('Clear overrides')}</Button>
-        {runtime.data && <span className="muted text-sm">{t(mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper')} · <Time value={runtime.data.observed_at}/></span>}
+        {runtime.data && <span className="muted text-sm">{t(mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper')} (<Time value={runtime.data.observed_at}/>)</span>}
       </div>
       <p className="muted text-sm">{t('Updated')} <Time value={saved.updated_at}/></p>
     </Panel>
@@ -155,7 +184,7 @@ function ParametersForm({ source, saved, revision, onSaved, onAdoptLatest }: { s
       {latest && <>
         <div className="comparison">
           <div><strong>{t('Your draft')}</strong><p>{t('Revision {rev}', { rev: revision })}</p><p>{t('{count} overrides set', { count: Object.keys(overrides).filter(key => overrides[key].trim()).length })}</p></div>
-          <div><strong>{t('Server version')}</strong><p>{t('Revision {rev}', { rev: latest.revision })} · {t(latest.is_enabled ? 'Enabled' : 'Disabled')}</p><p>{t('{count} overrides saved', { count: Object.keys(latest.runtime_overrides ?? {}).length })}</p></div>
+          <div><strong>{t('Server version')}</strong><p>{t('Revision {rev}', { rev: latest.revision })}, {t(latest.is_enabled ? 'Enabled' : 'Disabled')}</p><p>{t('{count} overrides saved', { count: Object.keys(latest.runtime_overrides ?? {}).length })}</p></div>
         </div>
         <Button onClick={() => { setBaseline(latest.runtime_overrides); onAdoptLatest(latest); save.reset(); setNotice(t('The latest revision has been loaded. Your form values are unchanged. Save to apply your draft.')); }}>{t('Keep draft and use latest revision')}</Button>
       </>}

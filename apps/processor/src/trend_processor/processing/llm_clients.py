@@ -1,22 +1,25 @@
 """Pluggable LLM adapters for split Decisions + Response/Writer calls (ADR-0039).
 
 Supports independent provider selection for:
-- Decisions API (`openai`, `gemini` via `gemini-decision-1`, `jev` via TypeSafe AI System One)
+- Decisions API (`openai`, `gemini` via `gemini-decision-1`, `jev` via TypeSafe AI System One, `openai_compat` for a
+  self-hosted chat server that returns logprobs)
 - Response/Writer API (`openai` Responses API, `openai_compat` Chat Completions for NVIDIA NIM,
   Gemini Flash OpenAI-compatible endpoint, Groq, OpenRouter, vLLM, etc.)
 
-All adapters expose the exact duck-typed surface expected by `topic_analysis`, `trend_analysis`,
-and `keyword_review`: `client.decisions.create(...)` and `client.responses.parse(...)`.
+All adapters expose the exact duck-typed surface expected by `cluster_judge`, `topic_writer`
+and `topic_review`: `client.decisions.create(...)` and `client.responses.parse(...)`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -25,13 +28,17 @@ from typing import Any
 from pydantic import BaseModel
 
 from trend_processor.config import LLMSettings
+from trend_processor.processing.llm_common import NO, YES
 
 logger = logging.getLogger(__name__)
 
 GEMINI_DECISIONS_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 JEV_DECISIONS_DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 
-_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+# 520-524 come from a proxy in front of the provider (Cloudflare) and pass like a 502.
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504, 520, 521, 522, 523, 524})
+# Some gateways refuse the default agent of urllib.
+_USER_AGENT = "llm-decisions-client/1.0"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
@@ -56,7 +63,7 @@ class TokenOutputDetails:
 
 @dataclass(frozen=True)
 class LLMUsage:
-    """Token usage container compatible with `topic_analysis.sum_usage`."""
+    """Token usage container compatible with `llm_common.sum_usage`."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -77,7 +84,7 @@ class DecisionAnswer:
     """Normalized answer for one Decisions question compatible with `judgement_from`.
 
     Attributes:
-        name: Question identifier (e.g. `coherence`, `scope`, `sentiment`).
+        name: Question identifier (e.g. `kind`, `sentiment`).
         type: `choice` when answered, `refusal` otherwise.
         choice: Winning choice value, or None when refused.
         confidence: Winning confidence/probability in `[0, 1]`, or None when refused.
@@ -162,7 +169,7 @@ def _parse_decision_answers(
 ) -> tuple[DecisionAnswer, ...]:
     """Normalize dict- or list-shaped provider decision answers into `DecisionAnswer` tuples.
 
-    Handles both Gemini Decisions (`{"coherence": {"value": ..., "probabilities": {...}}}`) and
+    Handles both Gemini Decisions (`{"one_story": {"value": ..., "probabilities": {...}}}`) and
     Jev / OpenAI-like (`[{"name": ..., "choice": ..., "probabilities": [...]}]`) shapes.
 
     Args:
@@ -429,8 +436,25 @@ class GeminiDecisionsClient(_RestDecisionsBase):
         )
 
 
+def _jev_questions(questions: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Convert questions for Jev, which answers a yes-or-no question (`noul`) with one probability."""
+
+    mapped = _questions_to_criteria_map(questions)
+    return {name: {"type": "noul", "instructions": question["instructions"]} if set(question["criteria"]) == {YES, NO} else question
+            for name, question in mapped.items()}
+
+
+def _jev_answers(raw_answers: Any) -> Any:
+    """Turn the single probability of every `noul` answer into the YES and NO choices the caller asked with."""
+
+    if not isinstance(raw_answers, Mapping):
+        return raw_answers
+    return {name: {"probabilities": {YES: answer["noul"], NO: 1 - answer["noul"]}}
+            if isinstance(answer, Mapping) and isinstance(answer.get("noul"), (int, float)) else answer for name, answer in raw_answers.items()}
+
+
 class JevDecisionsClient(_RestDecisionsBase):
-    """Decisions API adapter targeting TypeSafe AI Jev (`POST /v1/systemone`)."""
+    """Decisions API adapter targeting TypeSafe AI Jev (`POST /v1/systemone`), also through a gateway with the same body."""
 
     def __init__(
         self,
@@ -449,7 +473,7 @@ class JevDecisionsClient(_RestDecisionsBase):
         self._url = (base_url or JEV_DECISIONS_DEFAULT_BASE_URL).rstrip("/")
 
     def create(self, *, model: str, input: str, questions: Sequence[Mapping[str, Any]]) -> DecisionResponse:
-        """Evaluate choice questions with TypeSafe Jev System One endpoint.
+        """Evaluate choice and yes-or-no questions with TypeSafe Jev System One endpoint.
 
         Args:
             model: Jev model ID (e.g. `jev-latest`).
@@ -460,11 +484,11 @@ class JevDecisionsClient(_RestDecisionsBase):
             Normalized `DecisionResponse`.
         """
 
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}", "User-Agent": _USER_AGENT}
         payload = {
             "model": model,
             "state": input,
-            "questions": _questions_to_criteria_map(questions),
+            "questions": _jev_questions(questions),
         }
         data = self._post_json(self._url, headers, payload)
         expected = [str(q["name"]) for q in questions]
@@ -472,9 +496,76 @@ class JevDecisionsClient(_RestDecisionsBase):
         if raw_answers is None:
             raw_answers = data.get("results") or data.get("decisions")
         return DecisionResponse(
-            answers=_parse_decision_answers(raw_answers, expected),
+            answers=_parse_decision_answers(_jev_answers(raw_answers), expected),
             usage=_parse_rest_usage(data),
         )
+
+
+class LogprobDecisionsClient:
+    """Decisions adapter for OpenAI-compatible servers without that API, such as a self-hosted vLLM.
+
+    Every question becomes one chat request answered with a single letter; the probability of each choice is read from
+    the letter's logprob. The evidence comes first, so the questions about one text share the server's prefix cache.
+    """
+
+    # Below this share the model wanted to say something other than a letter, so its probabilities mean nothing.
+    MIN_LETTER_MASS = 0.5
+
+    def __init__(self, *, api_key: str, base_url: str, timeout_seconds: float = 120.0, max_retries: int = 4,
+                 sdk_client: Any | None = None) -> None:
+        """Wire the endpoint; tests inject `sdk_client`."""
+
+        if sdk_client is None:
+            if not api_key:
+                raise ValueError("LLM_DECISION_API_KEY is required when LLM_DECISION_PROVIDER=openai_compat")
+            from openai import OpenAI
+
+            sdk_client = OpenAI(api_key=api_key, base_url=base_url.rstrip("/"), timeout=timeout_seconds, max_retries=max_retries)
+        self._sdk = sdk_client
+
+    def create(self, *, model: str, input: str, questions: Sequence[Mapping[str, Any]]) -> DecisionResponse:
+        """Answer every question about one text.
+
+        Args:
+            model: Served model ID.
+            input: Evidence text.
+            questions: Internal question definitions.
+
+        Returns:
+            Answers with normalized probabilities; a question whose answer was not a letter is a refusal.
+        """
+
+        answers, input_tokens, cached_tokens, output_tokens = [], 0, 0, 0
+        for question in questions:
+            answer, usage = self._answer(model, input, question)
+            answers.append(answer)
+            input_tokens += usage.input_tokens
+            cached_tokens += usage.input_tokens_details.cached_tokens
+            output_tokens += usage.output_tokens
+        return DecisionResponse(tuple(answers), LLMUsage(input_tokens, output_tokens, TokenInputDetails(cached_tokens)))
+
+    def _answer(self, model: str, text: str, question: Mapping[str, Any]) -> tuple[DecisionAnswer, LLMUsage]:
+        """Ask one question and turn the letter probabilities into choice probabilities."""
+
+        choices = {chr(ord("A") + index): choice for index, choice in enumerate(question["choices"])}
+        options = "\n".join(f"{letter}. {choice['value']}: {choice['description']}" for letter, choice in choices.items())
+        completion = self._sdk.chat.completions.create(
+            model=model, temperature=0, max_tokens=1, logprobs=True, top_logprobs=20,
+            messages=[{"role": "user", "content": f"{text}\n\nQuestion: {question['instructions']}\n{options}\nAnswer with one letter only."}])
+        usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
+        mass = dict.fromkeys(choices, 0.0)
+        logprobs = completion.choices[0].logprobs if completion.choices else None
+        for entry in logprobs.content[0].top_logprobs if logprobs and logprobs.content else ():
+            letter = entry.token.strip()
+            if letter in mass:
+                mass[letter] += math.exp(entry.logprob)
+        total = sum(mass.values())
+        if total < self.MIN_LETTER_MASS:
+            logger.warning("decision answer is not a letter", extra={"question": question["name"], "letter_mass": round(total, 3)})
+            return DecisionAnswer(name=str(question["name"]), type="refusal"), usage
+        probabilities = tuple(ChoiceProbability(str(choices[letter]["value"]), value / total) for letter, value in mass.items())
+        best = max(probabilities, key=lambda entry: entry.probability)
+        return DecisionAnswer(str(question["name"]), "choice", best.value, best.probability, probabilities), usage
 
 
 def _strict_json_schema(model_cls: type[BaseModel]) -> dict[str, Any]:
@@ -600,7 +691,7 @@ class OpenAICompatResponsesClient:
             instructions: System instructions.
             input: User prompt containing evidence and scored Decisions verdicts.
             text_format: Pydantic model class to parse and validate.
-            reasoning: Ignored for generic Chat Completions providers.
+            reasoning: Only an effort of `none` is sent, to turn thinking off; other levels are not part of every provider.
             max_output_tokens: Mapped to `max_tokens`.
             store: Ignored for generic Chat Completions providers.
 
@@ -608,10 +699,11 @@ class OpenAICompatResponsesClient:
             Normalized `ParsedResponse` compatible with `_description`, `_briefing`, and `_reason`.
         """
 
-        _ = reasoning, store
+        _ = store
+        options = {"reasoning_effort": "none"} if (reasoning or {}).get("effort") == "none" else {}
         sdk = self._get_sdk()
         schema = _strict_json_schema(text_format)
-        completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens)
+        completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options)
         usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
         choices = getattr(completion, "choices", None) or []
         if not choices:
@@ -667,8 +759,12 @@ class OpenAICompatResponsesClient:
         schema_name: str,
         schema: dict[str, Any],
         max_tokens: int,
+        options: Mapping[str, Any],
     ) -> Any:
-        """Issue chat.completions.create using `json_schema` with automatic fallback to `json_object`."""
+        """Issue chat.completions.create using `json_schema` with automatic fallback to `json_object`.
+
+        `options` are extra request fields, sent only when the caller asked for them.
+        """
 
         if not self._use_json_object:
             try:
@@ -683,6 +779,7 @@ class OpenAICompatResponsesClient:
                         "json_schema": {"name": schema_name, "strict": True, "schema": schema},
                     },
                     max_tokens=max_tokens,
+                    **options,
                 )
             except Exception as exc:
                 status_code = getattr(exc, "status_code", None)
@@ -704,6 +801,7 @@ class OpenAICompatResponsesClient:
             ],
             response_format={"type": "json_object"},
             max_tokens=max_tokens,
+            **options,
         )
 
 
@@ -715,16 +813,29 @@ class SplitLLMClient:
     responses: Any
 
 
-def _resolve_decision_api_key(provider: str, env: Mapping[str, str]) -> str:
+def _is_sandbase(base_url: str | None) -> bool:
+    """Tell whether an endpoint belongs to the SandBase gateway, by its host name."""
+
+    host = urllib.parse.urlsplit(base_url or "").hostname or ""
+    return host == "sandbase.ai" or host.endswith(".sandbase.ai")
+
+
+def _resolve_decision_api_key(provider: str, base_url: str | None, env: Mapping[str, str]) -> str:
     """Resolve the Decisions API key from explicit override or provider-specific environment variable."""
 
     explicit = env.get("LLM_DECISION_API_KEY", "").strip()
     if explicit:
         return explicit
+    if _is_sandbase(base_url):
+        # Never fall back to another vendor's key: it would be sent to the gateway.
+        return env.get("SANDBASE_API_KEY", "").strip()
     if provider == "gemini":
         return env.get("GEMINI_API_KEY", "").strip()
     if provider == "jev":
         return env.get("TYPESAFE_API_KEY", "").strip()
+    if provider == "openai_compat":
+        # Never fall back to the OpenAI key: it would be sent to whatever server the base URL names.
+        return ""
     return env.get("OPENAI_API_KEY", "").strip()
 
 
@@ -734,6 +845,8 @@ def _resolve_response_api_key(provider: str, base_url: str | None, env: Mapping[
     explicit = env.get("LLM_RESPONSE_API_KEY", "").strip()
     if explicit:
         return explicit
+    if _is_sandbase(base_url):
+        return env.get("SANDBASE_API_KEY", "").strip()
     if provider == "openai_compat" and base_url:
         lower = base_url.lower()
         if "nvidia.com" in lower and env.get("NVIDIA_API_KEY", "").strip():
@@ -789,15 +902,22 @@ def build_llm_client(
         decisions_adapter: Any = _get_openai().decisions
     elif settings.decision_provider == "gemini":
         decisions_adapter = GeminiDecisionsClient(
-            api_key=_resolve_decision_api_key("gemini", source_env),
+            api_key=_resolve_decision_api_key("gemini", settings.decision_base_url, source_env),
             base_url=settings.decision_base_url,
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),
         )
     elif settings.decision_provider == "jev":
         decisions_adapter = JevDecisionsClient(
-            api_key=_resolve_decision_api_key("jev", source_env),
+            api_key=_resolve_decision_api_key("jev", settings.decision_base_url, source_env),
             base_url=settings.decision_base_url,
+            timeout_seconds=timeout,
+            max_retries=max(max_retries, 4),
+        )
+    elif settings.decision_provider == "openai_compat":
+        decisions_adapter = LogprobDecisionsClient(
+            api_key=_resolve_decision_api_key("openai_compat", settings.decision_base_url, source_env),
+            base_url=settings.decision_base_url or "",
             timeout_seconds=timeout,
             max_retries=max(max_retries, 4),
         )

@@ -16,7 +16,8 @@ Terms (plan v0.8 section 3.17):
                  delay is measured from the label's onset time in `expectations.json`. The main topic
                  is not used: a story can be opened on another topic than the one holding most of its
                  pairs over the whole series.
-    false positive  a stored trend with no tracked label.
+    false positive  a topic with at least one stored trend that has no tracked label. Topics are counted, not trends:
+                 since the pipeline overhaul a topic that heats up again opens a new trend, which used to be a wave.
 Pairs are pooled over every run of the series: a document present in several runs counts once per run,
 so long-lived stories weigh by how long the system had to cluster them.
 """
@@ -106,6 +107,30 @@ class StoredTrend:
     status: str | None = None
     wave: int | None = None
     ended_at: datetime | None = None
+
+
+def with_population(run: RunResult, reference: RunResult, mode: str) -> RunResult:
+    """Change the population a run is scored on, to compare series that select posts differently.
+
+    Args:
+        run: Run to score.
+        reference: Run of the other series at the same evaluation time.
+        mode: `union` also counts the posts only the reference selected, as unclustered; `intersect` scores the posts
+            both selected.
+
+    Returns:
+        The run with the new population.
+
+    Raises:
+        ValueError: The runs have different evaluation times, or the mode is unknown.
+    """
+
+    if run.evaluated_at != reference.evaluated_at:
+        raise ValueError(f"runs {run.run_id} and {reference.run_id} evaluate different times")
+    if mode not in ("union", "intersect"):
+        raise ValueError(f"unknown population mode {mode}")
+    present = run.present | reference.present if mode == "union" else run.present & reference.present
+    return RunResult(run.run_id, run.evaluated_at, present, {item: topic for item, topic in run.topic_of.items() if item in present})
 
 
 def parse_labels(rows: Sequence[Mapping]) -> dict[str, TrendLabel]:
@@ -456,13 +481,16 @@ def lifecycle_summary(profiles: Sequence[Mapping], label: str) -> dict:
         label: Trend label.
 
     Returns:
-        `trend_count`, `max_wave` (None if wave metadata was not stored), and `statuses`.
+        `trend_count` (topics with a trend on the label, so two of them are duplicates), `max_wave` (hot periods of one
+        topic, None without a trend), and `statuses`.
     """
 
     tracking = [profile for profile in profiles if profile["tracked_label"] == label]
-    waves = [profile["wave"] for profile in tracking if profile.get("wave") is not None]
+    periods = Counter(profile["topic_id"] for profile in tracking)
+    # Before the overhaul one trend counted its waves; since then every hot period of a topic is its own trend.
+    waves = [max(profile.get("wave") or 0, periods[profile["topic_id"]]) for profile in tracking]
     statuses = [profile["status"] for profile in tracking if profile.get("status") is not None]
-    return {"trend_count": len(tracking), "max_wave": max(waves) if waves else None, "statuses": statuses}
+    return {"trend_count": len(periods), "max_wave": max(waves) if waves else None, "statuses": statuses}
 
 
 def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], *,
@@ -609,7 +637,7 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
                          "extra_total": len(effective_extras),
                          "total_detected": len(micro_labeled_detected) + len(extra_detected),
                          "total_known": len(micro_labeled_names) + len(effective_extras)},
-        "false_positives": {"count": sum(profile["false_positive"] is True for profile in profiles) if measured else None,
+        "false_positives": {"count": len({profile["topic_id"] for profile in profiles if profile["false_positive"] is True}) if measured else None,
                             "extra_valid_events": extra_fp_excluded,
                             "unknown": sum(profile["false_positive"] is None for profile in profiles) if measured else None,
                             "trends": len(profiles) if measured else None},

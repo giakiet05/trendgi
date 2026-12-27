@@ -2,6 +2,7 @@
 
 import logging
 import random
+from dataclasses import replace
 from typing import Callable
 from urllib.parse import quote
 
@@ -34,10 +35,12 @@ from facebook_scraper.parser import (
     utc_now,
     video_page_story,
 )
+from facebook_scraper.refresh import RefreshPost
 from facebook_scraper.search import (
     Permalink,
     is_blocked,
     is_search_url,
+    normalize_permalink,
     permalinks_from_hrefs,
     search_url,
 )
@@ -101,6 +104,8 @@ class TimelineCapture:
         self.operation = operation
         self.bodies: list[str] = []
         self.responses = 0
+        self.lost = 0
+        self.pending = 0
 
     def observe(self, response: Response) -> None:
         """Keep the body of a successful timeline GraphQL response; ignore everything else.
@@ -114,11 +119,31 @@ class TimelineCapture:
         if self.operation not in name or response.status != 200:
             return
         self.responses += 1
+        self.pending += 1
         try:
-            self.bodies.append(response.body().decode("utf-8", "replace"))
+            # Reading yields to the collector, which may drain meanwhile and replace ``self.bodies``. The list
+            # must therefore be looked up only after the read, or the body lands in the drained list.
+            body = response.body().decode("utf-8", "replace")
+            self.bodies.append(body)
         except PlaywrightError:
             # A body evicted before it is read cannot be recovered; the next scroll refetches more.
-            return
+            self.lost += 1
+        finally:
+            self.pending -= 1
+
+    def settle(self, page: Page, budget: Deadline) -> list[object]:
+        """Wait briefly for bodies still downloading, then drain; sends no request.
+
+        @param page: Page that received the responses.
+        @param budget: Active deadline.
+        @returns: Decoded GraphQL objects.
+        """
+
+        for _ in range(SETTLE_CHECKS):
+            if not self.pending:
+                break
+            budget.wait(page, SETTLE_SECONDS)
+        return self.drain()
 
     def drain(self) -> list[object]:
         """Return and clear the decoded objects of the buffered bodies.
@@ -130,6 +155,9 @@ class TimelineCapture:
         return [item for body in bodies for item in parse_graphql_body(body)]
 
 
+# Longest wait for response bodies still downloading when the scroll stops: 20 checks of 0.1 s.
+SETTLE_CHECKS = 20
+SETTLE_SECONDS = 0.1
 # Consecutive posts older than the cutoff after which a Page or Group feed is past the window.
 OLD_POST_STREAK = 5
 
@@ -292,7 +320,7 @@ def collect_page(
 
             status = navigate(page, url, settings, budget, is_facebook_url)
             if status == 429:
-                raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_HTTP_429")
+                raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_THROTTLED")
             if status in {403, 404, 410}:
                 raise TargetUnavailableError("Facebook did not serve the Group" if group else "Facebook did not serve the Page",
                                              code=f"HTTP_{status}")
@@ -308,6 +336,11 @@ def collect_page(
             stop_reason = _scroll(page, settings, budget, sampler, capture, emit_stories,
                                   lambda: len(emitter.events) >= settings.seed_limit, on_batch,
                                   lambda: emitter.cutoff is not None and emitter.old_streak >= OLD_POST_STREAK)
+            # The last response often arrives together with the wall, after the loop's last drain.
+            emit_stories(capture.settle(page, budget))
+            if unread := capture.lost + capture.pending:
+                log_event(logger, logging.WARNING, "response_bodies_lost", source=Source.FACEBOOK, poll_id=poll_id, target_id=seed,
+                          item_count=unread)
             # error_code carries the stop reason; the shared formatter only emits allowlisted fields.
             logger.info("page_collection_stopped", extra={
                 "source": Source.FACEBOOK, "poll_id": poll_id, "target_id": seed, "item_count": len(emitter.events),
@@ -383,6 +416,62 @@ def select_story(stories: list[dict], permalink: Permalink) -> dict | None:
     return max(stories, key=lambda story: len(str(story)))
 
 
+def _open_permalink(page: Page, permalink: Permalink, settings: ScraperSettings, budget: Deadline, sampler: DelaySampler) -> dict:
+    """Open one permalink and return its post.
+
+    @param page: Runtime-owned page.
+    @param permalink: Post to open.
+    @param settings: Pacing and browser timeout.
+    @param budget: Active deadline.
+    @param sampler: Jitter source.
+    @returns: The post's Story node.
+    @raises RateLimitedError: When Facebook throttles this IP.
+    @raises TargetUnavailableError: When the post is not public, not served or not readable.
+    """
+
+    status = navigate(page, permalink.url, settings, budget, is_facebook_url)
+    if status == 429:
+        raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_THROTTLED")
+    if status is not None and status >= 400:
+        raise TargetUnavailableError("Facebook did not serve the permalink", code=f"HTTP_{status}")
+    _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
+    check_access(page, settings, budget=budget)
+    objects = extract_ssr_json(page.content())
+    # Watch pages carry the post in the video's creation_story, not as a top-level Story.
+    story = video_page_story(objects, permalink.key.removeprefix("video:")) if permalink.key.startswith("video:") else None
+    story = story or select_story(find_stories(objects), permalink)
+    if story is None:
+        raise TargetUnavailableError("Permalink page exposed no post data", code="POST_DATA_UNAVAILABLE")
+    return story
+
+
+def refresh_post(page: Page, post: RefreshPost, settings: ScraperSettings, *, poll_deadline: Deadline,
+                 sampler: DelaySampler = random_between) -> RawPostEvent:
+    """Open the permalink of a known seed post and observe its counters again.
+
+    @param page: Runtime-owned page.
+    @param post: Post chosen by the refresh ledger.
+    @param settings: Pacing, budgets and the author salt.
+    @param poll_deadline: Poll deadline; the earlier of it and the seed budget applies.
+    @param sampler: Jitter source (injectable for tests).
+    @returns: A new observation of the same post, attributed to its seed.
+    @raises BrowserError: As ``_open_permalink``; ``POST_MISMATCH`` when the page shows another post.
+    """
+
+    with failure_scope("facebook", "collection", target_id=post.seed, page=page, timeout_seconds=settings.seed_timeout_seconds):
+        budget = poll_deadline.target(settings.seed_timeout_seconds)
+        permalink = normalize_permalink(post.url)
+        if permalink is None:
+            raise TargetUnavailableError("Stored URL is not a post permalink", code="POST_MISMATCH")
+        story = _open_permalink(page, replace(permalink, post_id=permalink.post_id or post.external_id), settings, budget, sampler)
+        if story["post_id"] != post.external_id:
+            raise TargetUnavailableError("The permalink shows a different post", code="POST_MISMATCH")
+        event = story_event(story, utc_now(), 1, salt=settings.author_hash_salt, seed=post.seed, fallback_url=post.url,
+                            surface="permalink", public_author=not is_group(post.seed))
+        validate_raw_post(event)
+        return event
+
+
 def collect_keyword(
     page: Page, query: str, settings: ScraperSettings, *, poll_deadline: Deadline,
     sampler: DelaySampler = random_between, on_event: EventSink | None = None,
@@ -438,7 +527,7 @@ def collect_keyword(
                 url = f"https://www.facebook.com/search/posts/?q={quote(query)}"
                 status = navigate(page, url, settings, budget, is_facebook_url)
                 if status == 429:
-                    raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_HTTP_429")
+                    raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_THROTTLED")
                 if status is not None and status >= 400:
                     raise TargetUnavailableError("Facebook search was not served", code=f"SEARCH_HTTP_{status}")
                 _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
@@ -448,6 +537,7 @@ def collect_keyword(
                 emit_stories(capture.drain())
                 stop_reason = _scroll(page, settings, budget, sampler, capture, emit_stories,
                                       lambda: len(emitter.events) >= settings.keyword_limit, on_batch)
+                emit_stories(capture.settle(page, budget))
             finally:
                 page.remove_listener("response", capture.observe)
             logger.info("facebook_search_stopped", extra={
@@ -468,20 +558,11 @@ def collect_keyword(
             for rank, permalink in enumerate(permalinks, 1):
                 _jitter(page, budget, settings.permalink_delay_min_seconds, settings.permalink_delay_max_seconds, sampler)
                 try:
-                    status = navigate(page, permalink.url, settings, budget, is_facebook_url)
-                    if status == 429:
-                        raise RateLimitedError("Facebook rate limited this IP", code="FACEBOOK_HTTP_429")
-                    if status is not None and status >= 400:
-                        raise TargetUnavailableError("Facebook did not serve the permalink", code=f"HTTP_{status}")
-                    _jitter(page, budget, settings.initial_wait_min_seconds, settings.initial_wait_max_seconds, sampler)
-                    check_access(page, settings, budget=budget)
-                    objects = extract_ssr_json(page.content())
-                    # Watch pages carry the post in the video's creation_story, not as a top-level Story.
-                    story = video_page_story(objects, permalink.key.removeprefix("video:")) if permalink.key.startswith("video:") else None
-                    story = story or select_story(find_stories(objects), permalink)
-                    if story is None:
-                        raise TargetUnavailableError("Permalink page exposed no post data", code="POST_DATA_UNAVAILABLE")
+                    story = _open_permalink(page, permalink, settings, budget, sampler)
                 except TargetUnavailableError as error:
+                    if error.code == "PAGE_NOT_SERVED":
+                        # Possibly a block: open nothing more here and let the service check with another target.
+                        raise
                     failures += 1
                     log_event(logger, logging.WARNING, "permalink_failed", source=Source.FACEBOOK, poll_id=poll_id, target_id=target,
                               error_code=error.code)

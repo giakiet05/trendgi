@@ -52,7 +52,7 @@ describe('keyword expiry policy', () => {
     const base: Keyword = { id: 'k', source: 'tiktok', query: 'ecco', is_active: false, origin: { type: 'TOPIC', topic_id: 't' },
       created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' };
     expect(keywordLifecycleLines({ ...base, disabled_reason: 'EMPTY_CRAWLS', empty_crawls: 4, items_into_topic: 2 }))
-      .toEqual(['Stopped: recent crawls found nothing for its topic', '2 items into topic · 4 empty crawls in a row']);
+      .toEqual(['Stopped: recent crawls found nothing for its topic', '2 items into topic, 4 empty crawls in a row']);
     expect(keywordLifecycleLines({ ...base, is_active: true, flagged_reason: 'TTL' })).toEqual(['Flagged: time to live reached']);
     expect(keywordLifecycleLines({ ...base, is_active: true, origin: { type: 'USER', topic_id: null } })).toEqual([]);
   });
@@ -69,7 +69,7 @@ describe('LLM-assisted review', () => {
       target.review = { decision: 'APPROVE', score: 88, reason: 'Cụ thể và mới.', flags: { specific: true, novel: true, searchable: true, safe: true }, model: 'gpt-6-luna' };
     });
     render(<AppProviders><MemoryRouter initialEntries={['/admin/keyword-proposals']}><KeywordProposalsPage/></MemoryRouter></AppProviders>);
-    expect(await screen.findByText('LLM suggests approve · 88')).toBeVisible();
+    expect(await screen.findByText('LLM suggests approve (88)')).toBeVisible();
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent(last.query);
     expect(rows[0]).toHaveTextContent('Cụ thể và mới.');

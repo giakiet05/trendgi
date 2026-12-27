@@ -170,7 +170,7 @@ class DialogBrowserTests(unittest.TestCase):
         """Real HTTP 403 and 429 document responses remain explicit collection failures."""
 
         for status, error_type, code in ((403, TargetUnavailableError, "HTTP_403"),
-                                         (429, RateLimitedError, "FACEBOOK_HTTP_429")):
+                                         (429, RateLimitedError, "FACEBOOK_THROTTLED")):
             with self.subTest(status=status):
                 self.document_status = status
                 with self.assertRaises(error_type) as caught:

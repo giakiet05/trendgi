@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { AppProviders, queryClient } from './context';
 import { AppLayout } from './layout';
 import { MovedTo } from './moved';
-import { fetchAnalytics } from '../data/analytics-api';
+import { fetchInsights } from '../data/analytics-queries';
 import { sources } from '../data/contracts';
 import { setAnalyticsNamespace } from '../data/namespace';
 import { OffsetResetPanel } from '../features/pipeline/offset-reset';
@@ -47,7 +47,7 @@ describe('release version', () => {
     window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
     backend('production', 'v0.7.2');
     render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
-    expect((await screen.findAllByText('· server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
+    expect((await screen.findAllByText('server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
     window.__DASHBOARD_CONFIG__ = undefined;
   });
 
@@ -56,7 +56,7 @@ describe('release version', () => {
     backend('production', 'v0.8.0');
     render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
     const footer = screen.getAllByText('Version v0.8.0')[0].closest('.sidebar-footer');
-    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0 · server v0.8.0'));
+    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0, server v0.8.0'));
     expect(footer).not.toHaveClass('version-mismatch');
     window.__DASHBOARD_CONFIG__ = undefined;
   });
@@ -106,11 +106,11 @@ describe('moved admin routes', () => {
 });
 
 describe('analytics namespace', () => {
-  it('reads a series snapshot only when a namespace is given', async () => {
+  it('reads a series only when a namespace is given', async () => {
     const calls = backend('dev');
-    await fetchAnalytics(undefined, null);
-    await fetchAnalytics(undefined, 'nov week');
-    expect(calls.map(call => call.url)).toEqual(['/api/v1/admin/analytics/snapshot', '/api/v1/admin/analytics/snapshot?namespace=nov%20week']);
+    await fetchInsights(null);
+    await fetchInsights('nov week');
+    expect(calls.map(call => call.url)).toEqual(['/api/v1/admin/analytics/insights', '/api/v1/admin/analytics/insights?namespace=nov%20week']);
   });
 });
 

@@ -44,8 +44,12 @@ func NewMongoStore(database *mongo.Database) (*MongoStore, error) {
 	return &MongoStore{database: database}, nil
 }
 
-// closedTrendStatuses are trend statuses whose evidence no longer needs local images.
-var closedTrendStatuses = bson.A{"ENDED", "DISMISSED", "ARCHIVED"}
+// closedTrendStatuses are trend statuses whose topics no longer need local images.
+var closedTrendStatuses = bson.A{"ENDED", "DISMISSED"}
+
+// shownDocumentFields are the topic fields naming the posts its pages show.
+var shownDocumentFields = []string{"representative_document_ids", "sample_document_ids", "anchor_document_ids", "engagement.top_document_ids",
+	"analysis.selected_posts.document_id"}
 
 // MongoSize reads `$collStats` storage statistics of every collection, largest first.
 //
@@ -88,15 +92,25 @@ func (s *MongoStore) MongoSize(ctx context.Context) (backupwire.MongoSize, error
 	return total, nil
 }
 
-// ProtectedMediaKeys follows open trends (every namespace, to stay conservative) to their evidence
-// documents, then to every observation of the evidence items, and collects the stored image keys.
+// ProtectedMediaKeys follows open trends (every namespace, to stay conservative) to the documents their
+// topics show, then to every observation of the evidence items, and collects the stored image keys.
 //
 // Errors: query failures.
 func (s *MongoStore) ProtectedMediaKeys(ctx context.Context) (map[string]bool, error) {
-	var ids bson.A
-	if err := s.database.Collection("trends").Distinct(ctx, "evidence_document_ids",
-		bson.M{"status": bson.M{"$nin": closedTrendStatuses}}).Decode(&ids); err != nil {
-		return nil, fmt.Errorf("read evidence of open trends: %w", err)
+	var topics bson.A
+	if err := s.database.Collection("trends").Distinct(ctx, "topic_id",
+		bson.M{"status": bson.M{"$nin": closedTrendStatuses}}).Decode(&topics); err != nil {
+		return nil, fmt.Errorf("read topics of open trends: %w", err)
+	}
+	ids := bson.A{}
+	if len(topics) > 0 {
+		for _, field := range shownDocumentFields {
+			var documents bson.A
+			if err := s.database.Collection("topics").Distinct(ctx, field, bson.M{"_id": bson.M{"$in": topics}}).Decode(&documents); err != nil {
+				return nil, fmt.Errorf("read %s of open trends: %w", field, err)
+			}
+			ids = append(ids, documents...)
+		}
 	}
 	keys := map[string]bool{}
 	if len(ids) == 0 {

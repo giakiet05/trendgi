@@ -1,0 +1,995 @@
+[
+ {
+  "series": "v0924-prod",
+  "runs": 28,
+  "ranked_per_run": {
+   "min": 12,
+   "median": 30.5,
+   "max": 38
+  },
+  "metrics_read": {
+   "facebook": 0.8993,
+   "news": 0.0,
+   "threads": 0.7204,
+   "tiktok": 0.8255,
+   "youtube": 0.8784
+  },
+  "criterion_1": {
+   "rows": 1388,
+   "differing": 0
+  },
+  "criterion_2": {
+   "new": {
+    "cases": 700,
+    "by_shift": {
+     "0": 440,
+     "1": 147,
+     "2": 67,
+     "3": 18,
+     "4": 19,
+     "5": 7,
+     "7": 2
+    },
+    "over_limit": [
+     {
+      "run": 4,
+      "topic": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+      "name": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+      "posts": 55,
+      "scored_posts": 5,
+      "before": 9,
+      "after": 12
+     },
+     {
+      "run": 6,
+      "topic": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 25,
+      "scored_posts": 5,
+      "before": 16,
+      "after": 20
+     },
+     {
+      "run": 7,
+      "topic": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+      "name": "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+      "posts": 30,
+      "scored_posts": 18,
+      "before": 18,
+      "after": 22
+     },
+     {
+      "run": 7,
+      "topic": "da5d1a39-7039-5dc7-8d83-1a29007bc5bf",
+      "name": "Tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz",
+      "posts": 25,
+      "scored_posts": 5,
+      "before": 13,
+      "after": 20
+     },
+     {
+      "run": 8,
+      "topic": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+      "name": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+      "posts": 88,
+      "scored_posts": 20,
+      "before": 10,
+      "after": 13
+     },
+     {
+      "run": 8,
+      "topic": "81caba68-4e45-55e0-b514-6905114d5751",
+      "name": "Bà nội bị tố bạo hành cháu 3 tuổi ở Đồng Nai",
+      "posts": 52,
+      "scored_posts": 32,
+      "before": 9,
+      "after": 13
+     },
+     {
+      "run": 9,
+      "topic": "edab39b8-ed6e-5c1a-aad9-7cb36dade821",
+      "name": "Sơn Tùng M-TP ra mắt MV SUPERCAR",
+      "posts": 32,
+      "scored_posts": 24,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 10,
+      "topic": "91da64f7-a168-5bb1-9f08-1fa4cb1a6b4f",
+      "name": "Quán Nhà Haha phát sóng tập mới",
+      "posts": 31,
+      "scored_posts": 16,
+      "before": 14,
+      "after": 17
+     },
+     {
+      "run": 12,
+      "topic": "e5dad390-d4b9-5308-b41e-dcc6de5eede9",
+      "name": "Căng thẳng Iran - Mỹ tại eo biển Hormuz",
+      "posts": 27,
+      "scored_posts": 15,
+      "before": 11,
+      "after": 14
+     },
+     {
+      "run": 13,
+      "topic": "6219a52f-d72e-52ba-bd5b-b73f47eab0ad",
+      "name": "Đường dây livestream khiêu dâm trên MMLive bị triệt phá",
+      "posts": 16,
+      "scored_posts": 7,
+      "before": 18,
+      "after": 22
+     },
+     {
+      "run": 13,
+      "topic": "80574698-64cc-53c0-8424-e8aef248282d",
+      "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Nga",
+      "posts": 44,
+      "scored_posts": 5,
+      "before": 16,
+      "after": 9
+     },
+     {
+      "run": 13,
+      "topic": "f3e05446-5701-5f1e-af08-78ed89c7cdf7",
+      "name": "Không khí lạnh tăng cường ở miền Bắc",
+      "posts": 39,
+      "scored_posts": 19,
+      "before": 13,
+      "after": 17
+     },
+     {
+      "run": 14,
+      "topic": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+      "name": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+      "posts": 50,
+      "scored_posts": 8,
+      "before": 11,
+      "after": 14
+     },
+     {
+      "run": 14,
+      "topic": "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303",
+      "name": "FIFA U-17 World Cup 2026",
+      "posts": 33,
+      "scored_posts": 13,
+      "before": 22,
+      "after": 27
+     },
+     {
+      "run": 14,
+      "topic": "81caba68-4e45-55e0-b514-6905114d5751",
+      "name": "Bà nội bị tố bạo hành cháu 3 tuổi ở Đồng Nai",
+      "posts": 18,
+      "scored_posts": 8,
+      "before": 23,
+      "after": 27
+     },
+     {
+      "run": 14,
+      "topic": "8afb4a16-734b-5035-a42c-655b41564cc4",
+      "name": "Việt Nam và Hoa Kỳ hoàn tất đàm phán thương mại đối ứng",
+      "posts": 15,
+      "scored_posts": 8,
+      "before": 20,
+      "after": 24
+     },
+     {
+      "run": 14,
+      "topic": "91da64f7-a168-5bb1-9f08-1fa4cb1a6b4f",
+      "name": "Quán Nhà Haha phát sóng tập mới",
+      "posts": 37,
+      "scored_posts": 22,
+      "before": 21,
+      "after": 26
+     },
+     {
+      "run": 14,
+      "topic": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 21,
+      "scored_posts": 17,
+      "before": 19,
+      "after": 24
+     },
+     {
+      "run": 15,
+      "topic": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+      "name": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+      "posts": 52,
+      "scored_posts": 13,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 15,
+      "topic": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+      "name": "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+      "posts": 38,
+      "scored_posts": 16,
+      "before": 11,
+      "after": 16
+     },
+     {
+      "run": 15,
+      "topic": "5fe896b8-2c23-5214-9301-2e28caba0fbc",
+      "name": "Các vụ nổ khí gas gây thương vong ở TP.HCM và Hà Nội",
+      "posts": 24,
+      "scored_posts": 15,
+      "before": 21,
+      "after": 26
+     },
+     {
+      "run": 15,
+      "topic": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 6,
+      "scored_posts": 5,
+      "before": 27,
+      "after": 31
+     },
+     {
+      "run": 16,
+      "topic": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 7,
+      "scored_posts": 7,
+      "before": 26,
+      "after": 30
+     },
+     {
+      "run": 16,
+      "topic": "ff206544-ced8-598a-a4b2-2917afeba307",
+      "name": "Phở Thìn Lò Đúc bị tranh cãi giá",
+      "posts": 11,
+      "scored_posts": 5,
+      "before": 21,
+      "after": 25
+     },
+     {
+      "run": 17,
+      "topic": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 10,
+      "scored_posts": 5,
+      "before": 23,
+      "after": 28
+     },
+     {
+      "run": 17,
+      "topic": "cd284817-e500-5910-9dd5-c291941d7d4a",
+      "name": "Bóng chuyền tại Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+      "posts": 38,
+      "scored_posts": 20,
+      "before": 21,
+      "after": 24
+     },
+     {
+      "run": 19,
+      "topic": "46b83db9-46e1-5682-b09c-cc7aca5f5a76",
+      "name": "Fed họp lãi suất tháng 12",
+      "posts": 64,
+      "scored_posts": 5,
+      "before": 13,
+      "after": 9
+     },
+     {
+      "run": 19,
+      "topic": "b3837069-cf54-5fa6-813c-cdfa26d61024",
+      "name": "Hà Nội đào vỉa hè cuối năm",
+      "posts": 29,
+      "scored_posts": 5,
+      "before": 17,
+      "after": 14
+     },
+     {
+      "run": 19,
+      "topic": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+      "name": "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+      "posts": 89,
+      "scored_posts": 9,
+      "before": 6,
+      "after": 9
+     },
+     {
+      "run": 20,
+      "topic": "94d9aa65-6808-5fd8-a339-34034ac86182",
+      "name": "Người phụ nữ bị chấn thương khi chơi pickleball ở Hải Phòng",
+      "posts": 16,
+      "scored_posts": 14,
+      "before": 22,
+      "after": 25
+     },
+     {
+      "run": 20,
+      "topic": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+      "name": "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+      "posts": 89,
+      "scored_posts": 10,
+      "before": 6,
+      "after": 10
+     },
+     {
+      "run": 21,
+      "topic": "01ace280-538f-5d53-94a0-08349fa83a3f",
+      "name": "Shark Thủy hầu tòa",
+      "posts": 9,
+      "scored_posts": 7,
+      "before": 18,
+      "after": 22
+     },
+     {
+      "run": 21,
+      "topic": "cd284817-e500-5910-9dd5-c291941d7d4a",
+      "name": "Bóng chuyền tại Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+      "posts": 46,
+      "scored_posts": 27,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 22,
+      "topic": "fb3c4c3d-5e87-5519-a07c-4ec6a7cbac57",
+      "name": "Bữa ăn 16 người gần 4,8 triệu đồng tại Phan Thiết gây tranh cãi",
+      "posts": 11,
+      "scored_posts": 5,
+      "before": 17,
+      "after": 20
+     },
+     {
+      "run": 23,
+      "topic": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+      "name": "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+      "posts": 9,
+      "scored_posts": 5,
+      "before": 20,
+      "after": 23
+     },
+     {
+      "run": 23,
+      "topic": "80574698-64cc-53c0-8424-e8aef248282d",
+      "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Nga",
+      "posts": 17,
+      "scored_posts": 5,
+      "before": 23,
+      "after": 19
+     },
+     {
+      "run": 24,
+      "topic": "10711a93-388b-55a5-9699-a75483c2e8ab",
+      "name": "Traphaco bị phát hiện dùng phụ gia thực phẩm sản xuất thuốc",
+      "posts": 55,
+      "scored_posts": 6,
+      "before": 6,
+      "after": 10
+     },
+     {
+      "run": 24,
+      "topic": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+      "name": "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+      "posts": 61,
+      "scored_posts": 6,
+      "before": 10,
+      "after": 13
+     },
+     {
+      "run": 25,
+      "topic": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+      "name": "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+      "posts": 51,
+      "scored_posts": 5,
+      "before": 16,
+      "after": 12
+     },
+     {
+      "run": 26,
+      "topic": "cd284817-e500-5910-9dd5-c291941d7d4a",
+      "name": "Bóng chuyền tại Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+      "posts": 1,
+      "scored_posts": 1,
+      "before": 28,
+      "after": 31
+     },
+     {
+      "run": 27,
+      "topic": "01ace280-538f-5d53-94a0-08349fa83a3f",
+      "name": "Shark Thủy hầu tòa",
+      "posts": 19,
+      "scored_posts": 5,
+      "before": 20,
+      "after": 24
+     },
+     {
+      "run": 27,
+      "topic": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+      "name": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+      "posts": 35,
+      "scored_posts": 18,
+      "before": 17,
+      "after": 22
+     },
+     {
+      "run": 27,
+      "topic": "10711a93-388b-55a5-9699-a75483c2e8ab",
+      "name": "Traphaco bị phát hiện dùng phụ gia thực phẩm sản xuất thuốc",
+      "posts": 60,
+      "scored_posts": 21,
+      "before": 10,
+      "after": 13
+     },
+     {
+      "run": 27,
+      "topic": "26247b6a-3fd7-5846-9718-7f095cbc194e",
+      "name": "KOSMIK Live Concert 2026: HOMECOMING diễn ra tại Hà Nội",
+      "posts": 21,
+      "scored_posts": 12,
+      "before": 18,
+      "after": 22
+     },
+     {
+      "run": 28,
+      "topic": "70d2c381-8770-5052-b571-a738d432ecf6",
+      "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan",
+      "posts": 22,
+      "scored_posts": 20,
+      "before": 13,
+      "after": 17
+     },
+     {
+      "run": 28,
+      "topic": "ad2a491a-df17-53be-b8f7-1d05fad7d7d0",
+      "name": "Gadi Eisenkot tuyên bố lập chính phủ mới",
+      "posts": 36,
+      "scored_posts": 25,
+      "before": 14,
+      "after": 17
+     }
+    ]
+   },
+   "old": {
+    "cases": 700,
+    "by_shift": {
+     "0": 556,
+     "1": 120,
+     "2": 23,
+     "3": 1
+    },
+    "over_limit": [
+     {
+      "run": 6,
+      "topic": "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb",
+      "name": "Miền Bắc nắng nóng kỷ lục giữa tháng 12",
+      "posts": 101,
+      "scored_posts": 51,
+      "before": 4,
+      "after": 7
+     }
+    ]
+   }
+  },
+  "criterion_2_causes": {
+   "engagement_only": 28,
+   "counts_only": 9,
+   "exactly_five_scored_posts": 14,
+   "top_ten_cases": 280,
+   "top_ten": 8,
+   "old_top_ten_cases": 280,
+   "old_top_ten": 1
+  },
+  "criterion_3": {
+   "cases": 22,
+   "topics": 9,
+   "without_score": 16,
+   "mean_shift": -0.773,
+   "worst_shift": 2,
+   "dropped": [],
+   "mean_shift_from_old": -0.591
+  },
+  "moved_from_old": {
+   "mean": 2.13,
+   "max": 10
+  }
+ },
+ {
+  "series": "overhaul3-prod",
+  "runs": 28,
+  "ranked_per_run": {
+   "min": 11,
+   "median": 31.0,
+   "max": 34
+  },
+  "metrics_read": {
+   "facebook": 0.8993,
+   "news": 0.0,
+   "threads": 0.7204,
+   "tiktok": 0.8255,
+   "youtube": 0.8784
+  },
+  "criterion_1": {
+   "rows": 1438,
+   "differing": 0
+  },
+  "criterion_2": {
+   "new": {
+    "cases": 729,
+    "by_shift": {
+     "0": 481,
+     "1": 152,
+     "2": 53,
+     "3": 26,
+     "4": 9,
+     "5": 5,
+     "6": 3
+    },
+    "over_limit": [
+     {
+      "run": 3,
+      "topic": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 64,
+      "scored_posts": 44,
+      "before": 9,
+      "after": 12
+     },
+     {
+      "run": 6,
+      "topic": "50258c9c-4c43-50bd-b198-9c494203e05b",
+      "name": "Triệt phá đường dây livestream khiêu dâm trên MMLive",
+      "posts": 41,
+      "scored_posts": 20,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 6,
+      "topic": "7cf5b4b6-d965-5d21-8ecc-1a0d628a7365",
+      "name": "Quán Nhà Haha lên sóng",
+      "posts": 41,
+      "scored_posts": 29,
+      "before": 11,
+      "after": 16
+     },
+     {
+      "run": 6,
+      "topic": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 25,
+      "scored_posts": 5,
+      "before": 19,
+      "after": 22
+     },
+     {
+      "run": 6,
+      "topic": "de24522d-f6c1-5821-b8d3-290299c04fc3",
+      "name": "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh",
+      "posts": 11,
+      "scored_posts": 5,
+      "before": 17,
+      "after": 22
+     },
+     {
+      "run": 7,
+      "topic": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 32,
+      "scored_posts": 10,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 10,
+      "topic": "654eb3ab-518f-5713-8cc6-6723bb47756c",
+      "name": "Thành phố Hồ Chí Minh đón Giáng sinh",
+      "posts": 43,
+      "scored_posts": 11,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 11,
+      "topic": "de24522d-f6c1-5821-b8d3-290299c04fc3",
+      "name": "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh",
+      "posts": 26,
+      "scored_posts": 10,
+      "before": 18,
+      "after": 21
+     },
+     {
+      "run": 12,
+      "topic": "c2ee8b59-be60-5e37-8a80-5e1ccd855a02",
+      "name": "Gadi Eisenkot lập chính phủ mới",
+      "posts": 41,
+      "scored_posts": 13,
+      "before": 13,
+      "after": 17
+     },
+     {
+      "run": 13,
+      "topic": "4899833b-1357-51b1-bb76-59c5eeaf9326",
+      "name": "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+      "posts": 40,
+      "scored_posts": 5,
+      "before": 18,
+      "after": 13
+     },
+     {
+      "run": 13,
+      "topic": "654eb3ab-518f-5713-8cc6-6723bb47756c",
+      "name": "Thành phố Hồ Chí Minh đón Giáng sinh",
+      "posts": 39,
+      "scored_posts": 19,
+      "before": 17,
+      "after": 20
+     },
+     {
+      "run": 13,
+      "topic": "a53a540a-424a-56be-8c85-2a6a0beb2a97",
+      "name": "Việt Nam và Mỹ hoàn tất đàm phán thương mại",
+      "posts": 40,
+      "scored_posts": 10,
+      "before": 15,
+      "after": 20
+     },
+     {
+      "run": 13,
+      "topic": "c2ee8b59-be60-5e37-8a80-5e1ccd855a02",
+      "name": "Gadi Eisenkot lập chính phủ mới",
+      "posts": 107,
+      "scored_posts": 20,
+      "before": 3,
+      "after": 6
+     },
+     {
+      "run": 14,
+      "topic": "4899833b-1357-51b1-bb76-59c5eeaf9326",
+      "name": "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+      "posts": 59,
+      "scored_posts": 15,
+      "before": 7,
+      "after": 11
+     },
+     {
+      "run": 14,
+      "topic": "6bf58f64-163b-5c2e-ae45-11ec6d25af05",
+      "name": "Miss Grand International All Stars mùa 2",
+      "posts": 50,
+      "scored_posts": 8,
+      "before": 13,
+      "after": 17
+     },
+     {
+      "run": 14,
+      "topic": "e057daab-8145-5288-9e31-22ec2fd381d1",
+      "name": "3 nữ cán bộ xã Yên Khương xô xát tại công sở",
+      "posts": 39,
+      "scored_posts": 11,
+      "before": 20,
+      "after": 23
+     },
+     {
+      "run": 15,
+      "topic": "6bf58f64-163b-5c2e-ae45-11ec6d25af05",
+      "name": "Miss Grand International All Stars mùa 2",
+      "posts": 52,
+      "scored_posts": 13,
+      "before": 13,
+      "after": 16
+     },
+     {
+      "run": 15,
+      "topic": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 7,
+      "scored_posts": 6,
+      "before": 25,
+      "after": 28
+     },
+     {
+      "run": 16,
+      "topic": "a46d8395-7614-56f0-8e9b-92ceeaf8687b",
+      "name": "Sơn Tùng M-TP ra mắt MV Supercar",
+      "posts": 5,
+      "scored_posts": 5,
+      "before": 27,
+      "after": 31
+     },
+     {
+      "run": 16,
+      "topic": "f8ba6937-9a6b-539d-9ff7-1d5e432e2868",
+      "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+      "posts": 11,
+      "scored_posts": 5,
+      "before": 23,
+      "after": 28
+     },
+     {
+      "run": 17,
+      "topic": "427a1619-a460-5eaa-bec8-fd83248d77eb",
+      "name": "Thành phố Hồ Chí Minh đón Giáng sinh",
+      "posts": 31,
+      "scored_posts": 19,
+      "before": 18,
+      "after": 21
+     },
+     {
+      "run": 17,
+      "topic": "6bf58f64-163b-5c2e-ae45-11ec6d25af05",
+      "name": "Miss Grand International All Stars mùa 2",
+      "posts": 47,
+      "scored_posts": 14,
+      "before": 16,
+      "after": 22
+     },
+     {
+      "run": 17,
+      "topic": "f8ba6937-9a6b-539d-9ff7-1d5e432e2868",
+      "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+      "posts": 12,
+      "scored_posts": 6,
+      "before": 23,
+      "after": 27
+     },
+     {
+      "run": 17,
+      "topic": "f9873ecc-a25b-5d19-88ed-f73c47ea74f0",
+      "name": "Người phụ nữ gãy chân khi chơi pickleball",
+      "posts": 54,
+      "scored_posts": 42,
+      "before": 11,
+      "after": 14
+     },
+     {
+      "run": 18,
+      "topic": "c6f652a9-3abf-5732-b128-a35c95c512aa",
+      "name": "Giải Pickleball VTV Cup 2026",
+      "posts": 75,
+      "scored_posts": 29,
+      "before": 16,
+      "after": 19
+     },
+     {
+      "run": 18,
+      "topic": "de24522d-f6c1-5821-b8d3-290299c04fc3",
+      "name": "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh",
+      "posts": 6,
+      "scored_posts": 4,
+      "before": 27,
+      "after": 30
+     },
+     {
+      "run": 18,
+      "topic": "e281abce-d03a-5d59-8abe-f36cc7500014",
+      "name": "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+      "posts": 114,
+      "scored_posts": 14,
+      "before": 6,
+      "after": 9
+     },
+     {
+      "run": 19,
+      "topic": "9f61f175-e55b-5552-9587-d6cea7d94cde",
+      "name": "Ngày của Phở 2026",
+      "posts": 95,
+      "scored_posts": 39,
+      "before": 15,
+      "after": 18
+     },
+     {
+      "run": 19,
+      "topic": "f8ba6937-9a6b-539d-9ff7-1d5e432e2868",
+      "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+      "posts": 6,
+      "scored_posts": 2,
+      "before": 26,
+      "after": 29
+     },
+     {
+      "run": 20,
+      "topic": "e281abce-d03a-5d59-8abe-f36cc7500014",
+      "name": "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+      "posts": 89,
+      "scored_posts": 10,
+      "before": 7,
+      "after": 11
+     },
+     {
+      "run": 21,
+      "topic": "9f61f175-e55b-5552-9587-d6cea7d94cde",
+      "name": "Ngày của Phở 2026",
+      "posts": 114,
+      "scored_posts": 48,
+      "before": 8,
+      "after": 11
+     },
+     {
+      "run": 22,
+      "topic": "041b5672-60bd-5733-8d34-c85c099b48a0",
+      "name": "Bữa ăn 16 người giá 4,8 triệu đồng tại Phan Thiết",
+      "posts": 11,
+      "scored_posts": 5,
+      "before": 21,
+      "after": 25
+     },
+     {
+      "run": 22,
+      "topic": "9e530c72-8ca8-5862-a27e-ed03cc04d382",
+      "name": "Bi Max kết hôn",
+      "posts": 20,
+      "scored_posts": 11,
+      "before": 20,
+      "after": 23
+     },
+     {
+      "run": 23,
+      "topic": "4899833b-1357-51b1-bb76-59c5eeaf9326",
+      "name": "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+      "posts": 18,
+      "scored_posts": 5,
+      "before": 25,
+      "after": 22
+     },
+     {
+      "run": 23,
+      "topic": "640aaa57-7c1c-5fc5-be2e-0df38f88383c",
+      "name": "Nguyễn Ngọc Thủy bị xét xử",
+      "posts": 9,
+      "scored_posts": 5,
+      "before": 21,
+      "after": 27
+     },
+     {
+      "run": 23,
+      "topic": "e281abce-d03a-5d59-8abe-f36cc7500014",
+      "name": "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+      "posts": 71,
+      "scored_posts": 8,
+      "before": 9,
+      "after": 12
+     },
+     {
+      "run": 24,
+      "topic": "4899833b-1357-51b1-bb76-59c5eeaf9326",
+      "name": "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+      "posts": 19,
+      "scored_posts": 7,
+      "before": 21,
+      "after": 25
+     },
+     {
+      "run": 24,
+      "topic": "9f938145-0751-58f7-af5b-b69638459041",
+      "name": "Traphaco dùng phụ gia thực phẩm sản xuất thuốc",
+      "posts": 55,
+      "scored_posts": 6,
+      "before": 7,
+      "after": 11
+     },
+     {
+      "run": 24,
+      "topic": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+      "name": "TikToker Đan Thy qua đời",
+      "posts": 10,
+      "scored_posts": 10,
+      "before": 20,
+      "after": 23
+     },
+     {
+      "run": 25,
+      "topic": "e281abce-d03a-5d59-8abe-f36cc7500014",
+      "name": "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+      "posts": 51,
+      "scored_posts": 5,
+      "before": 20,
+      "after": 14
+     },
+     {
+      "run": 26,
+      "topic": "9f938145-0751-58f7-af5b-b69638459041",
+      "name": "Traphaco dùng phụ gia thực phẩm sản xuất thuốc",
+      "posts": 51,
+      "scored_posts": 3,
+      "before": 6,
+      "after": 9
+     },
+     {
+      "run": 27,
+      "topic": "e281abce-d03a-5d59-8abe-f36cc7500014",
+      "name": "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+      "posts": 43,
+      "scored_posts": 28,
+      "before": 17,
+      "after": 20
+     },
+     {
+      "run": 28,
+      "topic": "fa5b086c-89d7-59a1-8314-abfd2125928b",
+      "name": "Sơn Tùng M-TP diễn tại Tomorrowland Thailand",
+      "posts": 22,
+      "scored_posts": 20,
+      "before": 19,
+      "after": 22
+     }
+    ]
+   },
+   "old": {
+    "cases": 729,
+    "by_shift": {
+     "0": 597,
+     "1": 111,
+     "2": 16,
+     "3": 5
+    },
+    "over_limit": [
+     {
+      "run": 14,
+      "topic": "197303d1-c233-5a48-ac6f-951b07296118",
+      "name": "Hà Nội đào vỉa hè cuối năm",
+      "posts": 40,
+      "scored_posts": 8,
+      "before": 16,
+      "after": 19
+     },
+     {
+      "run": 15,
+      "topic": "e057daab-8145-5288-9e31-22ec2fd381d1",
+      "name": "3 nữ cán bộ xã Yên Khương xô xát tại công sở",
+      "posts": 8,
+      "scored_posts": 2,
+      "before": 26,
+      "after": 29
+     },
+     {
+      "run": 19,
+      "topic": "f8ba6937-9a6b-539d-9ff7-1d5e432e2868",
+      "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+      "posts": 6,
+      "scored_posts": 2,
+      "before": 26,
+      "after": 29
+     },
+     {
+      "run": 23,
+      "topic": "71a0408e-e7b1-5c8b-9d91-358b636b7bd3",
+      "name": "Hoa Kỳ và Iran đối đầu tại eo biển Hormuz",
+      "posts": 12,
+      "scored_posts": 6,
+      "before": 22,
+      "after": 25
+     },
+     {
+      "run": 28,
+      "topic": "a57c2a53-8550-5496-8381-6095d9c13ce5",
+      "name": "Donald Trump điều chỉnh chính sách với Ukraine",
+      "posts": 37,
+      "scored_posts": 26,
+      "before": 18,
+      "after": 21
+     }
+    ]
+   }
+  },
+  "criterion_2_causes": {
+   "engagement_only": 27,
+   "counts_only": 6,
+   "exactly_five_scored_posts": 9,
+   "top_ten_cases": 280,
+   "top_ten": 9,
+   "old_top_ten_cases": 280,
+   "old_top_ten": 0
+  },
+  "criterion_3": {
+   "cases": 31,
+   "topics": 12,
+   "without_score": 22,
+   "mean_shift": -0.387,
+   "worst_shift": 3,
+   "dropped": [],
+   "mean_shift_from_old": -0.258
+  },
+  "moved_from_old": {
+   "mean": 2.34,
+   "max": 11
+  }
+ }
+]

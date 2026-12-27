@@ -10,7 +10,7 @@ import {
   type NotificationSettings,
   type NotificationSettingsInput,
 } from '../../data/notify-api';
-import { Badge, Button, CheckField, ErrorBox, Field, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
+import { Badge, Button, CheckField, ErrorBox, Facts, Field, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
 import { ScheduleCard } from '../../components/schedule-card';
 import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -304,7 +304,7 @@ export function NotificationsPage() {
           onChange={value => change({ on_alerts: value })}
         />
         <CheckField
-          label="New RISING or STABLE trends — alert when a live trend enters RISING or reaches STABLE"
+          label="New trends — alert when a topic opens a trend"
           value={draft.on_new_trend}
           disabled={!isAdmin || save.isPending}
           onChange={value => change({ on_new_trend: value })}
@@ -365,9 +365,8 @@ export function NotificationsPage() {
               <div className="detail-pair" key={item.channel}>
                 <span>{item.channel === 'email' ? 'Email (SMTP)' : 'Telegram'}</span>
                 <span>
-                  <Badge value={resultBadgeValue(item.status)}>{t(item.status)}</Badge>
-                  {item.recipients > 0 && ` · ${t(item.recipients === 1 ? '{count} recipient' : '{count} recipients', { count: item.recipients })}`}
-                  {item.error && ` · ${item.error}`}
+                  <Facts items={[<Badge value={resultBadgeValue(item.status)}>{t(item.status)}</Badge>,
+                    item.recipients > 0 && t(item.recipients === 1 ? '{count} recipient' : '{count} recipients', { count: item.recipients }), item.error]}/>
                 </span>
               </div>
             ))}

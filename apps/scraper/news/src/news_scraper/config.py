@@ -38,6 +38,8 @@ class ScraperSettings:
     limit_per_feed: int
     # Items published earlier than this many hours before the poll are not published; 0 keeps every item.
     max_age_hours: int = 168
+    # JSON file remembering published articles across restarts; None remembers them only in this process.
+    ledger_path: Path | None = None
 
 
 def _positive_float(name: str, default: str) -> float:
@@ -72,6 +74,7 @@ def load_settings() -> ScraperSettings:
     bootstrap_servers = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092").strip()
     client_id = os.getenv("KAFKA_CLIENT_ID", "news-scraper").strip()
     seeds_path = Path(os.getenv("NEWS_SEEDS_PATH", "/app/config/seeds.json"))
+    ledger_path = os.getenv("NEWS_LEDGER_PATH", "/app/tmp/article-ledger.json").strip()
     if not bootstrap_servers or not client_id:
         raise ValueError("Kafka bootstrap servers and client ID must be nonempty")
     return ScraperSettings(
@@ -83,6 +86,7 @@ def load_settings() -> ScraperSettings:
         workers=_integer("NEWS_WORKERS", "8", 1),
         limit_per_feed=_integer("NEWS_LIMIT_PER_FEED", "0", 0),
         max_age_hours=_integer("NEWS_MAX_AGE_HOURS", "168", 0),
+        ledger_path=Path(ledger_path) if ledger_path else None,
     )
 
 

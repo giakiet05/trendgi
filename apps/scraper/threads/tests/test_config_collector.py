@@ -1,7 +1,9 @@
 """Validate environment budgets, per-target deduplication, and bounded collection."""
 
 import json
+import math
 import os
+import unicodedata
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -10,10 +12,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from test_parser import sample_card
 from threads_scraper.collector import (
+    CARD_POLL_SECONDS,
+    CARD_SETTLE_SECONDS,
+    CARD_STATE_JS,
     OLD_CARD_STREAK,
+    _is_vietnamese_text,
+    _wait_for_cards,
     collect_feed,
     collect_keyword,
     collect_profile,
@@ -81,7 +89,8 @@ class ConfigTests(unittest.TestCase):
             ("THREADS_SEED_LIMIT", "0"), ("THREADS_KEYWORD_LIMIT", "1.5"),
             ("THREADS_SEED_TIMEOUT_SECONDS", "0"), ("THREADS_KEYWORD_TIMEOUT_SECONDS", "inf"),
             ("THREADS_POLL_TIMEOUT_SECONDS", "nan"), ("THREADS_NO_PROGRESS_CHECKS", "0"),
-            ("THREADS_SCROLL_WAIT_SECONDS", "0"),
+            ("THREADS_SCROLL_WAIT_SECONDS", "0"), ("THREADS_TARGET_IDLE_SECONDS", "0"),
+            ("THREADS_FEED_INTERVAL_MINUTES", "-1"),
         ]:
             with self.subTest(name=name), patch.dict(os.environ, {name: value}, clear=True):
                 with self.assertRaises(ValueError):
@@ -106,12 +115,14 @@ class ConfigTests(unittest.TestCase):
             "THREADS_SEED_TIMEOUT_SECONDS": "12", "THREADS_KEYWORD_TIMEOUT_SECONDS": "45",
             "THREADS_POLL_TIMEOUT_SECONDS": "120", "THREADS_NO_PROGRESS_CHECKS": "3",
             "THREADS_SCROLL_WAIT_SECONDS": "0.25", "THREADS_MAX_AGE_HOURS": "0", "THREADS_RELEVANCE_WINDOW": "12",
+            "THREADS_TARGET_IDLE_SECONDS": "7.5", "THREADS_FEED_INTERVAL_MINUTES": "30",
         }
         with patch.dict(os.environ, values, clear=True):
             settings = load_settings()
         self.assertEqual((settings.seed_limit, settings.keyword_limit), (42, 250))
         self.assertEqual((settings.seed_timeout_seconds, settings.keyword_timeout_seconds, settings.poll_timeout_seconds), (12, 45, 120))
         self.assertEqual((settings.no_progress_checks, settings.scroll_wait_seconds), (3, 0.25))
+        self.assertEqual((settings.target_idle_seconds, settings.feed_interval_minutes), (7.5, 30))
         self.assertEqual((settings.max_age_hours, settings.relevance_window), (0, 12))
 
     def test_keyword_configuration_normalizes_and_validates_queries(self) -> None:
@@ -129,6 +140,18 @@ class ConfigTests(unittest.TestCase):
                     load_keywords(path)
         with self.assertRaises(ValueError):
             keyword_target("x" * 201)
+
+
+def scroll_count(page: MagicMock) -> int:
+    """Count scrolls only; card-state looks also go through `page.evaluate`."""
+
+    return sum("scrollTo" in call.args[0] for call in page.evaluate.call_args_list)
+
+
+def idle_scrolls(settings: ScraperSettings) -> int:
+    """Return how many full scroll waits a seed or keyword sits idle before it stops."""
+
+    return math.ceil(settings.target_idle_seconds / settings.scroll_wait_seconds)
 
 
 class CollectorTests(unittest.TestCase):
@@ -164,10 +187,10 @@ class CollectorTests(unittest.TestCase):
         """Keep scrolling through pauses observed during experiment collection."""
 
         first, second = sample_card(), sample_card("def")
-        self.links.evaluate_all.side_effect = chain([[first]] * self.settings.no_progress_checks, repeat([first, second]))
+        self.links.evaluate_all.side_effect = chain([[first]] * idle_scrolls(self.settings), repeat([first, second]))
         events = collect_profile(self.page, "example", self.settings)
         self.assertEqual([event["external_id"] for event in events], ["abc", "def"])
-        self.assertEqual(self.page.evaluate.call_count, self.settings.no_progress_checks * 2)
+        self.assertEqual(scroll_count(self.page), idle_scrolls(self.settings) * 2)
 
     def test_limits_can_be_raised_without_a_hardcoded_scroll_ceiling(self) -> None:
         """Honor explicitly raised limits beyond 1,000 posts and 200 scrolls."""
@@ -179,7 +202,7 @@ class CollectorTests(unittest.TestCase):
                 self.links.evaluate_all.side_effect = chain(batches, repeat(batches[-1]))
                 events = collector(self.page, "example", replace(self.settings, seed_limit=1100, keyword_limit=1100))
                 self.assertEqual(len(events), 1025)
-                self.assertEqual(self.page.evaluate.call_count, 204 + self.settings.no_progress_checks)
+                self.assertEqual(scroll_count(self.page), 204 + idle_scrolls(self.settings))
 
     def test_seed_and_keyword_limits_are_independent(self) -> None:
         """Stop at the correct item ceiling even when a DOM batch contains more cards."""
@@ -188,7 +211,7 @@ class CollectorTests(unittest.TestCase):
         settings = replace(self.settings, seed_limit=1, keyword_limit=3)
         self.assertEqual(len(collect_profile(self.page, "example", settings)), 1)
         self.assertEqual(len(collect_keyword(self.page, "sample", settings)), 3)
-        self.page.evaluate.assert_not_called()
+        self.assertEqual(scroll_count(self.page), 0)
 
     def test_stops_after_repeated_inactivity_and_logs_reason(self) -> None:
         """Terminate duplicate-only pages without claiming complete source coverage."""
@@ -197,7 +220,7 @@ class CollectorTests(unittest.TestCase):
         with self.assertLogs("scraper.threads", level="INFO") as logs:
             events = collect_profile(self.page, "example", self.settings)
         self.assertEqual(len(events), 2)
-        self.assertEqual(self.page.evaluate.call_count, self.settings.no_progress_checks)
+        self.assertEqual(scroll_count(self.page), idle_scrolls(self.settings))
         self.assertEqual(logs.records[-1].error_code, "NO_NEW_POSTS_OBSERVED")
 
     def test_stop_reason_log_carries_poll_id_for_both_collectors(self) -> None:
@@ -247,7 +270,8 @@ class CollectorTests(unittest.TestCase):
                         collector(self.page, "example", settings)
                 self.assertEqual(caught.exception.code, "TARGET_TIMEOUT")
                 self.assertEqual([event["external_id"] for event in caught.exception.events], ["abc"])
-                self.assertEqual(self.page.wait_for_timeout.call_args.args[0], 500)
+                self.assertEqual(sum(call.args[0] for call in self.page.wait_for_timeout.call_args_list), 3000)
+                self.page.wait_for_timeout.reset_mock()
 
     def test_poll_deadline_takes_precedence_over_target_deadline(self) -> None:
         """Honor the remaining global budget instead of resetting it for a new target."""
@@ -260,6 +284,7 @@ class CollectorTests(unittest.TestCase):
             now[0] += milliseconds / 1000
 
         self.page.wait_for_timeout.side_effect = advance
+        self.page.evaluate.return_value = ["", 0]
         with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
             with self.assertRaises(CrawlTimeoutError) as caught:
                 collect_keyword(self.page, "sample", self.settings, poll_deadline=Deadline.after(1))
@@ -327,7 +352,7 @@ class StopRuleTests(unittest.TestCase):
             events = collect_profile(self.page, "example", self.settings)
         self.assertEqual([event["external_id"] for event in events], ["new"])
         self.assertEqual(logs.records[-1].error_code, "OLDER_THAN_SINCE")
-        self.page.evaluate.assert_not_called()
+        self.assertEqual(scroll_count(self.page), 0)
 
     def test_seed_with_only_old_cards_is_not_a_failure(self) -> None:
         """Return no events instead of TARGET_UNAVAILABLE when every visible post is too old."""
@@ -363,3 +388,170 @@ class StopRuleTests(unittest.TestCase):
         self.assertEqual(events[0]["discovery"]["scope"], "expanded")
         self.assertEqual(events[0]["discovery"]["target"], "feed:for_you")
         self.assertEqual(events[0]["source_specific"]["threads"]["collection_method"], "threads_authenticated_feed_web")
+
+
+class CardWaitTests(unittest.TestCase):
+    """Check that waits follow the page instead of a fixed clock, without cutting slow pages short."""
+
+    def setUp(self) -> None:
+        """Provide a page whose card state follows a scripted sequence."""
+
+        self.page = MagicMock()
+        self.budget = Deadline.after(60)
+
+    def waited(self) -> float:
+        """Return the total browser wait in seconds."""
+
+        return sum(call.args[0] for call in self.page.wait_for_timeout.call_args_list) / 1000
+
+    def test_returns_once_new_cards_are_stable(self) -> None:
+        """Stop at the second equal look after the list changed."""
+
+        self.page.evaluate.side_effect = [["", 0], ["3|c", 90], ["3|c", 90]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
+        self.assertEqual(self.waited(), CARD_POLL_SECONDS * 3)
+
+    def test_keeps_waiting_while_the_list_is_still_growing(self) -> None:
+        """Do not read a list that changed between two looks."""
+
+        self.page.evaluate.side_effect = [["3|c", 90], ["5|e", 150], ["8|h", 240], ["8|h", 240]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 4)
+
+    def test_waits_for_counters_that_render_after_their_card(self) -> None:
+        """Do not read a card while its text is still changing, or a late reply counter becomes zero."""
+
+        self.page.evaluate.side_effect = [["3|c", 90], ["3|c", 96], ["3|c", 96]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
+
+    def test_unchanged_page_uses_the_whole_wait(self) -> None:
+        """Give a slow page the same time as the former fixed wait."""
+
+        self.page.evaluate.return_value = ["3|c", 90]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, ["3|c", 90]), 1.5)
+        self.assertEqual(self.waited(), 1.5)
+
+    def test_cards_at_the_end_of_the_wait_get_time_to_settle(self) -> None:
+        """Extend the wait briefly when cards turn up in the last look, but never without a bound."""
+
+        self.page.evaluate.side_effect = [["", 0], ["3|c", 90], ["3|c", 96], ["3|c", 96]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, CARD_POLL_SECONDS * 2), CARD_POLL_SECONDS * 4)
+        self.page.evaluate.side_effect = ([f"{index}|x", index] for index in range(100))
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1), 1 + CARD_SETTLE_SECONDS)
+
+    def test_recycled_nodes_with_the_same_count_are_a_change(self) -> None:
+        """Notice new posts when the feed replaces nodes and keeps the link count."""
+
+        self.page.evaluate.side_effect = [["9|z", 300], ["9|z", 300]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 1.5, ["9|a", 300]), CARD_POLL_SECONDS * 2)
+
+    def test_redirect_during_the_wait_is_not_a_failure(self) -> None:
+        """Keep waiting when a client-side redirect destroys the script context."""
+
+        self.page.evaluate.side_effect = [PlaywrightError("Execution context was destroyed"), ["3|c", 90], ["3|c", 90]]
+        self.assertEqual(_wait_for_cards(self.page, self.budget, 2.5), CARD_POLL_SECONDS * 3)
+
+    def test_feed_keeps_its_longer_idle_allowance(self) -> None:
+        """Seeds and keywords stop after the short idle limit; the feed still waits its full allowance."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [dated_card("one", 1, "Bài viết đang viral")]
+        collected = {}
+        for name, run in {
+            "seed": lambda: collect_profile(self.page, "example", self.settings),
+            "keyword": lambda: collect_keyword(self.page, "sample", self.settings),
+            "feed": lambda: collect_feed(self.page, self.settings),
+        }.items():
+            self.page.evaluate.reset_mock()
+            self.assertEqual(len(run()), 1)
+            collected[name] = scroll_count(self.page)
+        self.assertEqual(collected, {"seed": 8, "keyword": 8, "feed": self.settings.no_progress_checks})
+
+    def test_quick_scrolls_do_not_shorten_the_idle_time(self) -> None:
+        """Count idle time in seconds waited, so a page that changes without new posts is not dropped early."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [sample_card()]
+        looks = [0]
+
+        def evaluate(script: str) -> list | None:
+            """Return a list identity that changes every second look, so each wait ends early."""
+
+            if script != CARD_STATE_JS:
+                return None
+            looks[0] += 1
+            return [f"1|{looks[0] // 2}", 90]
+
+        self.page.evaluate.side_effect = evaluate
+        collect_profile(self.page, "example", self.settings)
+        self.assertGreater(scroll_count(self.page), idle_scrolls(self.settings))
+        self.assertGreaterEqual(self.waited(), self.settings.target_idle_seconds)
+
+
+class VietnameseFilterTests(unittest.TestCase):
+    """Check which feed posts count as Vietnamese and that the dropped ones are counted."""
+
+    def test_short_vietnamese_posts_pass(self) -> None:
+        """Accept posts whose only distinctive letter carries a grave or acute tone mark."""
+
+        for text in ("Bài viết mới", "Cùng thắc mắc :v", "Còn thiếu gì không ta?", "Mình cần mua", "Chung kết", "Thế à",
+                     "Cố lên", "Trời ơi", "SỨC KHỎE", "Từ từ", "ăn gì", "đi chơi", "NGỦ NGON"):
+            with self.subTest(text=text):
+                self.assertTrue(_is_vietnamese_text(text))
+
+    def test_every_vietnamese_tone_letter_is_covered(self) -> None:
+        """Accept each letter that only Vietnamese spelling produces, in both cases."""
+
+        letters = "ấầẩẫậắằẳẵặếềểễệốồổỗộớờởỡợứừửữựảạẻẽẹỉịỏọủụỳỷỹỵăâđơư"
+        for letter in letters + letters.upper():
+            with self.subTest(letter=letter):
+                self.assertTrue(_is_vietnamese_text(letter))
+
+    def test_decomposed_vietnamese_passes(self) -> None:
+        """Accept text whose marks arrive as separate code points."""
+
+        self.assertTrue(_is_vietnamese_text(unicodedata.normalize("NFD", "Bài viết mới")))
+
+    def test_french_spanish_and_plain_text_do_not_pass(self) -> None:
+        """Reject accents that Vietnamese shares with French and Spanish, composed or not."""
+
+        for text in ("Voilà, c'est très bien, ça a été une fête à l'hôtel où naît Noël",
+                     "¡Feliz Navidad! El niño comió piñata, qué emoción, así está aquí tú", "Merry Christmas everyone",
+                     "Chung ket", "", None):
+            with self.subTest(text=text):
+                self.assertFalse(_is_vietnamese_text(text))
+                self.assertFalse(_is_vietnamese_text(unicodedata.normalize("NFD", text) if text else text))
+
+    def test_feed_logs_how_many_posts_each_filter_dropped(self) -> None:
+        """Report both filters on a normal stop and on a timeout, and stay silent for other targets."""
+
+        CollectorTests.setUp(self)
+        self.links.evaluate_all.return_value = [
+            dated_card("en1", 1, "Merry Christmas"), dated_card("en2", 1, "Feliz Navidad"),
+            dated_card("old", 200, "Bài viết mới"), dated_card("new", 1, "Bài viết mới"),
+        ]
+        now = [0.0]
+
+        def advance(milliseconds: float) -> None:
+            """Advance the fake monotonic clock by the requested browser wait."""
+
+            now[0] += milliseconds / 1000
+
+        def skipped(records: list) -> dict[str, int]:
+            """Map each filter to the number of posts it reported."""
+
+            return {record.error_code: record.item_count for record in records if record.getMessage() == "posts_skipped"}
+
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            self.assertEqual([event["external_id"] for event in collect_feed(self.page, self.settings)], ["new"])
+        self.assertEqual(skipped(logs.records), {"NOT_VIETNAMESE": 2, "OLDER_THAN_SINCE": 1})
+
+        self.page.wait_for_timeout.side_effect = advance
+        with patch("threads_scraper.timeouts.time.monotonic", side_effect=lambda: now[0]):
+            with self.assertLogs("scraper.threads", level="INFO") as logs, self.assertRaises(CrawlTimeoutError):
+                collect_feed(self.page, replace(self.settings, feed_timeout_seconds=5))
+        self.assertEqual(skipped(logs.records), {"NOT_VIETNAMESE": 2, "OLDER_THAN_SINCE": 1})
+
+        self.page.wait_for_timeout.side_effect = None
+        with self.assertLogs("scraper.threads", level="INFO") as logs:
+            collect_profile(self.page, "example", self.settings)
+        self.assertEqual(skipped(logs.records), {})

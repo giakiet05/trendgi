@@ -6,6 +6,9 @@ import { useT } from '../../lib/i18n';
 /** Outcome of applying one action to several targets independently. */
 export interface BulkOutcome { done: number; failed: number; error?: unknown }
 
+/** Requests sent at once by a bulk action, so hundreds of targets do not flood the server. */
+const BULK_PARALLEL = 10;
+
 /**
  * Apply `action` to every item without stopping at the first failure, so one stale row does not block the rest.
  *
@@ -14,7 +17,8 @@ export interface BulkOutcome { done: number; failed: number; error?: unknown }
  * @returns How many succeeded and failed, with the first failure for display.
  */
 export async function applyToEach<T>(items: T[], action: (item: T) => Promise<unknown>): Promise<BulkOutcome> {
-  const results = await Promise.allSettled(items.map(action));
+  const results: PromiseSettledResult<unknown>[] = [];
+  for (let start = 0; start < items.length; start += BULK_PARALLEL) results.push(...await Promise.allSettled(items.slice(start, start + BULK_PARALLEL).map(action)));
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
   return { done: results.length - failures.length, failed: failures.length, error: failures[0]?.reason };
 }

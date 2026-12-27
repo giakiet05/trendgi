@@ -238,6 +238,20 @@ Lab replay 50 run của `bt-66k-v09-prompt-v7-v5` (mốc `sc-base`), không LLM,
 |---|---|---|---|
 | 05/12 | Solver `local` không chạy với rotate v2 từ 04/12: layout render 3.9-5.8 s, code cũ chỉ dò một lần (~1.5 s). Sửa: settle 10 s, tìm cả iframe, đo layout đã định vị, diagnostic DOM | 3 probe homeserver (profile prod, chờ tay = 0): 3/3 challenge tự giải, 11/11 target, 78 item; local 3/3 target. Unit 188/188 | [tiktok-captcha-settle](tiktok-captcha-settle/REPORT.md) |
 
+## Scraper News: chỉ gửi bài mới (26/12/2026)
+
+| Ngày | Thí nghiệm | Kết quả | Report |
+|---|---|---|---|
+| 26/12 | Nhớ bài đã gửi theo dấu vân tay tiêu đề và nội dung | Phát lại 32 lượt thật: 105.191 xuống 5.961 bài (bớt 94,3%). Chạy thật 10 báo: 3.295, rồi 8, rồi 5 bài | [news-send-new-only](news-send-new-only/REPORT.md) |
+
+## Hàng đợi cào: ngân sách YouTube và nhịp theo bài mới (plan v0.9.23 2.2)
+
+| Ngày | Thay đổi | Kết quả | Report |
+|---|---|---|---|
+| 26/12/2026 | Từ khóa nghỉ riêng khi bị 429, tối đa 90 lượt tìm YouTube/ngày, kênh im lặng 2–3 ngày/lần, rải hẹn sau lượt chạy tay | Mô phỏng 7 ngày trên bài thật: lượt cào kênh −12 đến −28%, giữ 100% bài kênh; YouTube 47 lượt tìm/ngày thay vì chạm trần 100, bài từ khóa 95,1% → 97,8%. Chưa chạy thật | [queue-budget](queue-budget/REPORT.md) |
+| 26/12/2026 | Facebook không đăng nhập: nhịp theo số bài nhìn thấy (2–48 giờ), tối đa 600 lượt/ngày | Mô phỏng 7 ngày, chung làn với Threads: bài sót 42,4% → 23,2%, lượt/ngày 430 → 541, Threads không đổi. Chưa chạy thật | [queue-budget mục 4](queue-budget/REPORT.md) |
+| 26/12/2026 | TikTok: tìm nguyên nhân captcha dày, thêm biến chỉnh lô, thời gian gom và quãng nghỉ ở server | Captcha theo đồng hồ: 0/1.148 mục bị hỏi trong 10 phút sau lần trước, 93/100 mục khi đã quá. Lô dưới 15 mục 18,7 captcha/100 mục, chạy một mạch 2,1. Kênh hỏng không còn làm cả lô nghỉ 5–10 phút. Chạy thật nghỉ 10 giây: không đạt, captcha/100 mục 6,9 xuống 5,2 nhưng 429 từ 3 lên 6 và mục/giờ 79 xuống 65. Scraper giữ bài khi gặp 429 cộng nghỉ 20 giây: đạt, mục/giờ 79 lên 135, captcha/100 mục 6,9 xuống 4,7 (170 mục). Khoảng tự chỉnh của server thu còn 20–30 giây | [tiktok-fewer-challenges](tiktok-fewer-challenges/REPORT.md) |
+
 ## Lab 3.15: Seed-only so với Full và giả lập TTL keyword (plan v0.9 3.15)
 
 Chi tiết và phân tích đầy đủ: [seed-vs-keyword/REPORT.md](seed-vs-keyword/REPORT.md), script: [seed-vs-keyword/run_lab.py](seed-vs-keyword/run_lab.py). Chạy offline read-only trên 59 cửa sổ của `bt-66k-v09-valley-carve` (`30.970` bài qua lọc: `19.332` seed + `11.638` chỉ từ keyword, 35 query), dùng đúng thuật toán mặc định v0.9 (`valley_carve` + `merge_repeated_story_fragments` + SmartMatch, seed 42), không gọi LLM (42 tiêu chí gom cụm trên 14 nhãn).
@@ -259,6 +273,118 @@ Kết luận: dữ liệu keyword giúp tăng mạnh chất lượng gom cụm v
 | 06/12/2026 | Câu hỏi `domain` trong Decisions `topic-analysis-v9` (8 nhãn, 4 quy tắc) so với nhãn tay gán mù | 141 topic EVENT/GENERAL của v7-v5 | accuracy **91,5%** (không giao thoa 97,9%, giao thoa 78,3%); confidence ≥ 0,8 đúng 104/105; lỗi chủ yếu ECONOMY↔NEWS ở chính sách | 353k input | [báo cáo](topic-domain/REPORT.md) |
 | 06/12/2026 | Backtest `bt-3d-v091-domain-sharecap-naming` (13 run, image `local-topic-domain-b8021ec`) để xem lĩnh vực, tên #165 và trần #164 trên dashboard | 3 ngày 01–04/11 | 111 topic, 13 trend; lĩnh vực đủ cho 105/105 topic không NOISE; 8/105 tên vi phạm quy tắc; trần 50% không cắt (news 42,8%) | 1,56M input | [báo cáo](topic-domain/REPORT.md#backtest-xem-trên-dashboard) |
 | 06/12/2026 | Backtest `bt-3d-v091-namelock-events` (13 run, image `local-story-events-f798067`): khóa tên topic khi mở trend và `new_events` có ngày (`trend-analysis-v8`, plan 3.18) | 3 ngày 01–04/11 | tên trend = tên topic **13/13** (trước 11/13); 13 lần khóa; 1–7 sự kiện mỗi trend, không thấy câu lặp | khoảng 135k input | [báo cáo](story-events/REPORT.md) |
+
+## Pipeline lấy topic làm trung tâm (24/12/2026)
+
+Chấm bằng `benchmark-66k-v2`. Chi tiết: [REPORT.md](pipeline-overhaul/REPORT.md).
+
+| Chuỗi | Run | LLM | Kỳ vọng đạt | Trend sai | ARI | Kết luận |
+|---|---:|---|---:|---:|---:|---|
+| `overhaul-b-nollm` | 59 | tắt | 47/71 | 49/84 | 0,649 | Không có LLM thì không loại được chủ đề thường trực |
+| `overhaul-c-qwen` | 59 | Qwen | 43/66 | 0/10 | 0,478 | Không đạt mục tiêu 75,4%; Qwen loại nhầm nhiều chuyện thật |
+| `overhaul-a-openai` | 8 | `gpt-6-luna` | 46/68 | 0/9 | 0,648 | Hơn Qwen trên cùng 8 run |
+| `overhaul-a2-qwen` | 8 | Qwen | 39/65 | 0/6 | 0,496 | Để so với A |
+| `overhaul-e-prod` | 10/28 | `gpt-6-luna` | – | – | – | Dữ liệu prod, đọc tay: 26 trend đều thật, 4 bản trùng |
+| **`overhaul2-c-gemma`** | 59 | Gemma 4 31B | **53/70** | 3/15 | **0,813** | Đạt mục tiêu; 11/12 sự kiện lớn, sót Halloween. Đổi cả model lẫn luật (`REVIEW_TOPICS`). [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md) |
+| **`overhaul2-d-occasion`** | 55/59 | Gemma 4 31B | 52/69 | 0/14 | 0,859 | Thêm luật "dịp có tên", giữ luật. Halloween 6/6; cùng 54 run thì chuỗi cũ 50/68. Dừng sớm vì chạm trần tiền. Binance bị gỡ và tạo lại 3 lần, Harry Kane lẫn tin bóng đá mở trend. [Kết quả](../docs/pipeline-overhaul-1/goal-2-report.md#bổ-sung-luật-dịp-có-tên) |
+| **`overhaul3-gemma`** | 59 | Gemma 4 31B | **55/70** | 2/13 | 0,849 | Soát mọi topic mỗi run, đạt mới mở trend, nhớ topic đã gỡ 7 ngày. 11/12 sự kiện lớn, một trend Binance, sót trốn trại A2. [Kết quả](../docs/pipeline-overhaul-1/goal-3-report.md) |
+| **`overhaul3-regroup`** | 59 | Gemma 4 31B | **57/70** | 2/15 | 0,864 | Như trên, bật gom lại phần bị bỏ. Thêm ECCO giải thể và rơi máy bay Florida, bốn trend mở sớm hơn, vẫn sót trốn trại A2. [Kết quả](../docs/pipeline-overhaul-1/goal-3-report.md#bật-gom-lại-phần-bị-bỏ) |
+
+**Gom lại phần bị bỏ** (25/12/2026): gom thêm một lần bài lẻ và cụm bị bỏ, cụm từ 40 bài. Ổn định 59/59 run; Gemma nhận 18/155 cụm nóng, thêm 12 chuyện thật ở 4 run data prod. Đã bật mặc định sau chuỗi `overhaul3-regroup`. [Báo cáo](pipeline-overhaul/REPORT-leftovers.md)
+
+**Chạy một lần trên data prod** (25/12/2026, `overhaul3-prod`, 28 run): 45 trend trong gần 7 ngày; đọc tay thấy 34 đúng một chuyện, 11 bị lẫn lúc đông nhất, chủ yếu bóng đá và chiến sự. Không sửa gì theo kết quả. [Báo cáo](pipeline-overhaul/REPORT-prod.md)
+
+**Thử prompt ngày 24/12** ([báo cáo](pipeline-overhaul/prompts/REPORT-goal-2.md)): câu "một chuyện" hiện tại nhận 0/6 cụm Halloween khi chưa có topic; thêm đáp án "có tên, có hạn, tuần thường không có" nhận 8/8, nhận nhầm 15/248 (mốc 12). Chưa đưa vào mã.
+
+## Qwen tự host thay gpt-6-luna cho benchmark (23/12/2026)
+
+`Qwen3.6-35B-A3B-FP8` trên một A100 80 GB, 58 cụm nhãn nháp: đúng loại cụm 48/48 (luna 47/48), cụm được giữ nhận đúng topic 11/11 (luna 11/11), nối nhầm 1/27 (luna 2/30), trùng câu trả lời 91,6%. Bật máy 351 giây, chấm 58 cụm mất 84 giây. **Dùng được cho benchmark**, prod vẫn OpenAI. Chi tiết: [REPORT](self-hosted-llm/REPORT.md).
+
+## So lại HDBSCAN và Valley Carve với cùng đặc trưng, cùng matcher (22/12/2026)
+
+Corpus `flat`, 59 run, 3 seed, không LLM. Chi tiết: [REPORT](hdbscan-fair-comparison/REPORT.md).
+
+Bổ sung 23/12/2026, giới hạn 35% mỗi nguồn trên HDBSCAN (`full`, 2 cửa sổ, 2 seed): khi báo chiếm 60%, bỏ giới hạn không làm mất cụm mạng xã hội (34 so với 36 cụm), sự kiện gom sạch 19 so với 16. Xem REPORT.
+
+Điều kiện nguồn khi mở trend (23/12/2026, `full`, 84 cụm nóng, 12 sự kiện lớn): 3 bài mạng xã hội mở 83 cụm; 2 nguồn, mỗi nguồn 5 bài mở 69 cụm, 11/12 sự kiện mở đúng lúc cũ, 1 sự kiện trễ 30 giờ; **chốt 3 nguồn có bài**: 83 cụm, 10/12 đúng lúc, 2 sự kiện trễ 12 và 24 giờ.
+
+Bước 7 `FILTER_OFF_QUERY` (23/12/2026, 13 run, ngưỡng 0,21): loại 2.865/14.320 bài bị xét; 81% là noise, 16% thuộc sự kiện. Loại 44% noise, mất 5,4% bài sự kiện.
+
+| Ngày | Cấu hình | % kỳ vọng đạt | ARI | Dương tính giả | Kết luận |
+|---|---|---:|---:|---:|---|
+| 22/12/2026 | HDBSCAN mcs 100, embedding trừ tâm (thô: 65,45%) so với Valley Carve ngưỡng 100 | 72,12 so với 69,09 | 0,785 so với 0,819 | 3,33 so với 2,00 | Ngang nhau ở cỡ cụm 100; chênh lệch cũ chủ yếu do đặc trưng |
+| 23/12/2026 | Như trên, corpus `full` | 67,88 so với 68,48 | 0,780 so với 0,834 | 15,33 so với 10,33 | Ngang tổng tiêu chí, HDBSCAN báo sai nhiều hơn; chốt HDBSCAN trừ tâm vì đơn giản |
+| 23/12/2026 | HDBSCAN trừ tâm + TF-IDF so với chỉ trừ tâm, `full` | 68,48 so với 67,88 | 0,888 so với 0,780 | 14,33 so với 15,33 | Nhóm lớn chỉ thêm 0,3/27 tiêu chí (`flat` 0,7), không đạt luật ≥ 2; không thêm TF-IDF |
+
+Đếm bài 24 giờ của cụm HDBSCAN trừ tâm mcs 100 (23/12/2026, seed 42, chưa lọc LLM): ngưỡng 40 bài giữ 51% cụm (`flat`) và 61% (`full`), đủ 12/12 sự kiện lớn; ngưỡng 60 giữ 28% và 40%, còn 10/12; ngưỡng 100 còn 5/12.
+
+Mức kết thúc trend (23/12/2026, 12 sự kiện lớn, mở ở 40 bài/24 giờ, chỉ dùng nhãn): dưới 20 bài ở 2 run liền cho 12 trend, không sự kiện nào bị cắt; dưới 30 bài cho 18 trend, 5 sự kiện bị cắt.
+
+Gắn bài lẻ vào topic đã biết (23/12/2026, bài mới 24 giờ, topic từ 7 ngày trước, giả sử không còn cụm): ngưỡng cosine 0,70 và hơn topic đứng nhì 0,05 tìm lại 67–68% bài, gắn sai 3,1% (`flat`) và 8,3% (`full`). Chưa thử qua chuỗi run.
+
+Một nguồn cào sập 72 giờ (23/12/2026, mô phỏng, 12 sự kiện lớn): không xử lý thì 47,2% trend kết thúc oan; đếm nguồn còn sống và chưa cho kết thúc thì còn 0,1%, nhãn sai 8%.
+
+Ngưỡng mở khi một nguồn mất 24 giờ (23/12/2026): giữ 40 bài còn mở được 72% sự kiện nóng, hạ xuống 35 là 79%, xuống 30 là 83% nhưng mở thêm 16–20% cụm chưa đủ nóng.
+
+## Nhận ra cụm cùng một chuyện (22/12/2026)
+
+3 run prod, chỉ đọc, không LLM. Chi tiết: [REPORT](topic-same-story-pairs/REPORT.md).
+
+| Ngày | Phép đo | Cặp cùng chuyện | Cặp khác chuyện cao nhất | Kết luận |
+|---|---|---:|---:|---|
+| 22/12/2026 | Cosine centroid trừ tâm | 0,84–0,85 | 0,91 | Không quyết định được cùng chuyện; chỉ dùng chọn ứng viên |
+
+## Topic ổn định giữa các run (22/12/2026)
+
+6 run prod liền nhau: bài có topic ở cả hai run giữ đúng topic 89,6–93,5%; 6% lượt topic lớn mất hơn nửa số bài trong một run. Xem [REPORT](topic-run-stability/REPORT.md).
+
+## Chọn model chấm trên Sandbase (26/12/2026)
+
+- [decision-models](decision-models/REPORT.md): 60 cụm có nhãn. Jev 1.16 sai 3/57 cụm ở câu "một chuyện", Gemini Decision 2 sai 8 và từ chối 3 cụm, Gemma cũ sai 4. Chọn Jev; DeepSeek V4.1 Flash viết 10/10 JSON hợp lệ.
+
+## Thử offline cho v0.9.24 (27/12/2026)
+
+Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup`, tiêu chí commit trước khi chạy.
+
+- [loose-posts](loose-posts/REPORT.md): bỏ hẳn bài lẻ. Mô phỏng bộ 66k 57 xuống 56 trên 70, ARI 0,864 xuống 0,833. Đã code.
+- [writer-prompt](writer-prompt/REPORT.md): prompt viết mới không đạt, giữ prompt cũ.
+- [topic-questions](topic-questions/REPORT.md): soát từng bài một đạt; gói so cặp nguyên gói không đạt vì gộp nhầm một cặp. Chỉ code phần soát từng bài và luật so cặp.
+- [topic-questions, câu nối topic](topic-questions/MATCH-QUESTION.md): câu mới cho Jev, chấm một lần trên nửa số chuyện để dành. Nối đúng ở prod 43 lên 53 trên 62, nối sai 8 xuống 6. Đạt, đã code.
+- [seed-variance](seed-variance/REPORT.md): 17 run, 10 seed, không LLM. Đổi seed thì 89,7% cụm có topic ở prod và 95,1% ở bộ 66k vẫn còn. 6 cụm dính: 4 do UMAP, 2 do vector gần nhau sẵn. Bỏ bài lẻ thêm khoảng 14 cụm mỗi run ở lần gom hai của prod.
+- [unsure-join](unsure-join/REPORT.md): dùng số bài chung khi Jev lưng chừng, không đạt, không code.
+- [v0924-backtest](v0924-backtest/REPORT.md): backtest cuối của v0.9.24, prod 28 run và 66k 59 run, Jev + DeepSeek. Trend lẫn prod 12 xuống 8 (đọc chặt là 9, mức cho phép 8), topic thừa 10 xuống 4–5, 66k 55/71 và 12/12 sự kiện lớn. Lỗi mới: 14 trend trùng ở prod, 7 ở 66k, đều tự gộp sau đó; đã sửa sau backtest, không chạy lại.
+
+## Xếp hạng trend có tính tương tác (27/12/2026)
+
+[trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. **Công thức thứ hai, đang dùng:** bài 24 giờ 50%, tương tác 25%, tổng bài 25%: 3/700 và 2/729 lượt đổi quá 2 hạng, đổi trọng số giữ khoảng 9/10 top 10; trúng topic nhiều bài của ngày sau 6,8 và 5,9/10, kém hơn chỉ dùng bài 24 giờ (7,2 và 6,7).
+
+## Prompt viết topic-writer-v4 (27/12/2026)
+
+[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn. Viết lại topic bị sót 10 lượt thì không lượt nào sót nữa.
+
+## Lọc diễn biến lặp và nhận định (27/12/2026)
+
+[event-filter](event-filter/REPORT.md): Jev 1.16 chấm từng diễn biến mới trước khi lưu, 83 lần gọi, phát lại các lần viết đã lưu. **Đạt** ở cả bộ viết câu hỏi và 8 topic chưa từng dùng: nhận định 3,1% và 1,1%, nhiều nhất 1 mục lặp mỗi topic, không mất việc nào. Nhãn do AI gán.
+
+## Nhận ra bài thiếu ý chính (27/12/2026)
+
+[missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58; các bài thiếu đều thuộc một topic. Đã đưa vào pipeline kèm viết lại tối đa 2 lần. Chạy thật 58 lần viết: đạt 6/7 tiêu chí, phải viết lại 3 lần, còn sót 1 việc lớn mà viết lại không cứu được.
+
+## Chọn bài viết tiêu biểu (27/12/2026)
+
+[representative-posts](representative-posts/REPORT.md): lời gọi riêng chọn mỗi nền tảng một bài trong 10 bài đầu bảng, DeepSeek V4.1 Flash. Lần 1 (5 bài, lời dặn chặt) không đạt vì bỏ trống sai 14% nền tảng. Lần 2 trên 12 topic khác **đạt**: không lặp nền tảng, 2/50 bài lệch chuyện, 1/59 nền tảng bỏ trống sai. Sau đó đổi thành tối đa 3 bài mỗi nền tảng (lần 3 và 4, topic mới): lần 4 không thấy bài lạc đề, nhưng 5,4% bài nhắc lại tin của bài cùng nền tảng, **hụt nhẹ** mức 5%.
+
+## LLM nhận ra cùng một chuyện (22/12/2026)
+
+26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).
+
+## Scraper Threads: thời gian mỗi mục (26/12/2026)
+
+- 26/12: 84% thời gian là bảng tin For You chạy sau mỗi lô, nhưng nó cho 89% số bài và mỗi lượt chỉ lặp khoảng 10%, nên giãn nhịp là mất bài. Chờ theo thẻ bài và dừng sớm khi hết bài: chạy thật 9 lô, cùng kênh và từ khóa nhanh hơn 38% (95%: 31–44%), chưa thấy mất bài hay số tương tác. Bảng tin không nhanh hơn, nên cả Threads chỉ bớt khoảng 7%. [threads-crawl-time/REPORT.md](threads-crawl-time/REPORT.md)
+
+## Facebook không đăng nhập (26/12/2026)
+
+100 mục chạy thật với bản cũ: 516/517 bài đủ thích, bình luận, chia sẻ, nhưng mất 9,3% số bài do lỗi đọc response. Đã sửa: 10 kênh từng bị mất bài đọc được 78 bài thay vì 57. Thêm bước mở lại tối đa 50 bài đang tăng nhanh mỗi 24 giờ; mô phỏng cho tương tác ghi được tăng từ 44% lên 68%. Chưa chạy 24 giờ: [facebook-logged-out](facebook-logged-out/REPORT.md).
 
 ## Thí nghiệm trước v0.8
 

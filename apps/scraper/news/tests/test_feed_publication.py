@@ -50,16 +50,16 @@ class FeedPublicationTests(unittest.TestCase):
         self.assertEqual((result.feeds_collected, result.item_occurrences, result.items_published), (2, 4, 2))
         self.assertEqual(progress, [{"items_published": 1}, {"items_published": 2}])
 
-    def test_dedup_spans_publishers_but_resets_for_new_run(self) -> None:
-        """A URL seen in another publisher is skipped only within the same run."""
+    def test_dedup_spans_publishers_and_later_runs(self) -> None:
+        """A URL seen in another publisher or an earlier run of the process is published once."""
         service = self.service()
         service._seeds["second"] = PublisherSeed(name="second", publisher_id="example.com", publisher_name="Second", feed_urls=self.seed.feed_urls)
         feed = FeedResult(self.seed.feed_urls[0], 1, [fixtures.raw_event()])
         with patch("news_scraper.service.discover_feed_urls", return_value=list(self.seed.feed_urls)), patch("news_scraper.collector.collect_feed", return_value=feed):
             first = service.run_poll(poll_id="first")
             second = service.run_poll(poll_id="second")
-        self.assertEqual((first.items_published, second.items_published), (1, 1))
-        self.assertEqual(len(self.publisher.batches), 2)
+        self.assertEqual((first.items_published, second.items_published), (1, 0))
+        self.assertEqual(len(self.publisher.batches), 1)
 
     def test_fast_feed_is_published_before_slow_feed_finishes(self) -> None:
         """Kafka sees a completed feed while another HTTP worker is still blocked."""

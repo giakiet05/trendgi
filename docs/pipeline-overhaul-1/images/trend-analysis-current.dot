@@ -1,0 +1,25 @@
+digraph G {
+  rankdir=TB; nodesep=0.5; ranksep=0.45;
+  graph [fontname="Noto Sans"];
+  node [fontname="Noto Sans", fontsize=13, shape=box, style="rounded,filled", margin="0.2,0.12", fillcolor="#bfdbfe", color="#2563eb"];
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"];
+  start [label="Trend đang mở, được cập nhật trong run này", fillcolor="#f1f5f9", color="#64748b"];
+  llm [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.05,0.05", label="1. Có bật LLM, và topic\nkhông bị người dùng ẩn?"];
+  skip [label="BỎ QUA\nTrend không có nội dung mới", fillcolor="#e2e8f0", color="#64748b"];
+  need [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.05,0.05", label="2. Cần viết lại?\nTrend mới, người dùng yêu cầu,\nđổi model hoặc prompt,\nhoặc bài chung dưới 70%"];
+  reuse [label="GIỮ NỘI DUNG CŨ", fillcolor="#bbf7d0", color="#16a34a"];
+  input [label="3. GOM ĐẦU VÀO\lTên và tóm tắt topic, số liệu trend, tối đa 10 bài,\ltối đa 30 bình luận, câu chuyện đã khóa,\lcác diễn biến đã ghi\l"];
+  dec [label="4. DECISIONS API: CHẤM\lCảm xúc, rủi ro, marketing có nên tham gia,\lquản lý dư luận có cần can thiệp.\lNếu đã khóa câu chuyện: bài còn đúng chuyện không?\l", fillcolor="#fed7aa", color="#ea580c"];
+  res [label="5. RESPONSES API: VIẾT\lCâu diễn biến mới nhất, tóm tắt, ý chính, diễn biến mới,\lnhân vật, lý do và hành động cho 2 nhóm người đọc,\ltiêu đề cho tối đa 5 bài tiêu biểu\l", fillcolor="#fed7aa", color="#ea580c"];
+  story [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.05,0.05", label="6. Bài đã lạc sang\nchuyện khác?\n(xác suất từ 70%)"];
+  save [label="7. LƯU NỘI DUNG VÀO TREND\nLần đầu: khóa câu chuyện của trend\nvà khóa tên topic", fillcolor="#bbf7d0", color="#16a34a"];
+  keep [label="8. GIỮ NỘI DUNG CŨ TRÊN TREND"];
+  sure [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.05,0.05", label="9. Lạc từ 85%,\nhoặc lạc 2 lần liền?"];
+  end [label="KẾT THÚC TREND\nMở khóa tên topic, yêu cầu phân tích lại topic", fillcolor="#e2e8f0", color="#64748b"];
+  open [label="TREND VẪN MỞ\nChờ run sau", fillcolor="#bbf7d0", color="#16a34a"];
+  start -> llm; llm -> skip [label="  Không"]; llm -> need [label="  Có"];
+  need -> reuse [label="  Không"]; need -> input [label="  Có"];
+  input -> dec -> res -> story;
+  story -> save [label="  Không"]; story -> keep [label="  Có"];
+  keep -> sure; sure -> end [label="  Có"]; sure -> open [label="  Không"];
+}

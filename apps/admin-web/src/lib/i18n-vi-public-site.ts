@@ -10,7 +10,6 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'Pending review': 'Chờ duyệt',
   'Hidden by admin': 'Admin đã ẩn',
   'In public archive': 'Trong lưu trữ công khai',
-  '{auto} auto · {approved} approved · {pinned} pinned': '{auto} tự động · {approved} đã duyệt · {pinned} đã ghim',
   'Oldest since': 'Lâu nhất từ',
   'Ranked at': 'Xếp hạng lúc',
   'Public site views': 'Các bảng của trang công khai',
@@ -30,8 +29,6 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'HIGH risk trend': 'Trend rủi ro CAO',
   'HIGH risk, hidden by rules': 'Rủi ro CAO, luật tự ẩn',
   'Topic hidden in Topics': 'Chủ đề đã bị ẩn ở trang Chủ đề',
-  'Absorbed into another topic': 'Đã gộp vào chủ đề khác',
-  'Noise topic': 'Chủ đề nhiễu',
   'Never became a trend': 'Chưa thành trend',
   'Trend ended': 'Trend đã kết thúc',
   'New': 'Mới',
@@ -56,14 +53,14 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'Last seen': 'Thấy lần cuối',
   'Preview': 'Xem trước',
   'HIGH-risk trends': 'Trend rủi ro CAO',
-  'Risk is never shown on the public site; it only decides whether a topic needs review.':
-    'Rủi ro không bao giờ hiện trên trang công khai; nó chỉ quyết định chủ đề có cần duyệt hay không.',
+  'The public site shows the risk level on the topic page only; it also decides whether a topic needs review.':
+    'Trang công khai chỉ hiện mức rủi ro trong trang chi tiết chủ đề; mức này cũng quyết định chủ đề có cần duyệt hay không.',
   'Publish automatically': 'Tự động hiển thị',
   'Queue for review': 'Đưa vào hàng chờ duyệt',
   'Hide automatically': 'Tự động ẩn',
   'Show channel names from': 'Hiện tên kênh từ',
-  'Social channels below this follower count read as a public account. Press outlets always show their site.':
-    'Kênh mạng xã hội dưới số người theo dõi này hiện là "tài khoản công khai". Báo chí luôn hiện tên trang.',
+  '0 shows every channel name. Above 0, channels with fewer or unknown followers read as a public account.':
+    'Để 0 thì hiện tên mọi kênh. Lớn hơn 0 thì kênh có ít người theo dõi hơn, hoặc không rõ số người theo dõi, hiện là "tài khoản công khai".',
   'Keep ended topics in the public archive': 'Giữ chủ đề đã kết thúc trong lưu trữ công khai',
   'Drama topics always wait for review, whatever their risk. This rule is fixed.': 'Chủ đề Drama luôn chờ duyệt, bất kể rủi ro. Luật này cố định.',
   'Save rules': 'Lưu luật',

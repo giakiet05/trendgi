@@ -9,24 +9,23 @@ The system clusters posts and opens trends on its own, but users can correct the
 
 | Action | Applies to | Effect |
 |---|---|---|
-| Hide topic (`hide`) | Topic | The topic opens no new trends; an open trend is dismissed. The console leaves the topic out of the default list |
+| Hide a topic (`hide`) | Topic | The topic opens no new trend; its open trend ends in the next run with the reason `TOPIC_HIDDEN`. The console leaves it out of the default list |
 | Unhide (`unhide`) | Topic | Reverses hiding |
-| Set kind (`set_category`) | Topic | Sets `EVENT`, `GENERAL` or `NOISE` instead of the LLM's label. `NOISE` works like hiding; `GENERAL` closes an open trend immediately, without waiting for a second LLM confirmation |
 | Set domain (`set_domain`) | Topic | Changes the displayed domain, for example to Drama |
 | Dismiss trend (`dismiss`) | Trend | The trend becomes `DISMISSED`; the topic is blocked from opening a new trend for 7 days |
 | Restore (`restore`) | Trend | The trend returns to its state before dismissal and the block is lifted |
 | Label (`label`) | Trend | Sets `CONFIRMED` (a real trend) or `FALSE_ALARM` |
 
-Users can also set their own topic name or trend title, or ask the LLM to reanalyse at the next run.
+Users can also give a topic their own name, or ask the LLM to rewrite it in the next run. A trend has no name of its own: renaming on a trend page renames its topic.
 
 **Reasons for hiding a topic:** `SPAM` (junk, ads), `DUPLICATE` (repeats another topic), `OUT_OF_SCOPE` (outside the tracked domains), `OTHER`.
 **Reasons for dismissing a trend:** `FALSE_ALARM` (does not reflect real attention), `NOT_AN_EVENT` (real attention but not worth tracking), `DUPLICATE`, `OTHER`.
 
 ## Which actions change behaviour, which only measure
 
-- **Change the system's behaviour:** hide, set kind, dismiss. At the next run, the processor reads these decisions and **the human decision always wins**: a hidden or `NOISE` topic opens no trend, and a trend a user dismissed is never overwritten by the system.
+- **Changes system behaviour:** hiding and dismissing. The next run reads these decisions and **a person's decision always wins**: a hidden topic opens no trend, and the system never overwrites a trend a person dismissed.
 - **Measure quality only:** labels. A label does not change the trend's state. It is the "answer key" used to compute the detector's false-alarm rate, and it can be exported as CSV.
-- **Change display only:** set domain, name, title.
+- **Only changes display:** domain and name.
 
 ## Action history
 

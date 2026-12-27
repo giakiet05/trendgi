@@ -56,6 +56,8 @@ const (
 	ErrorCodePipelineRunAlreadyActive ErrorCode = "PIPELINE_RUN_ALREADY_ACTIVE"
 	// ErrorCodePipelineControlConflict identifies a stale revision or an invalid run transition.
 	ErrorCodePipelineControlConflict ErrorCode = "PIPELINE_CONTROL_CONFLICT"
+	// ErrorCodePipelineRunDetailsExpired rejects pinning a run whose documents and clusters were already deleted.
+	ErrorCodePipelineRunDetailsExpired ErrorCode = "PIPELINE_RUN_DETAILS_EXPIRED"
 	// ErrorCodePipelineStepRetired rejects retrying a run stopped at a step removed from the pipeline definition.
 	ErrorCodePipelineStepRetired ErrorCode = "PIPELINE_STEP_RETIRED"
 	// ErrorCodePipelineProcessingNotConfigured rejects EVALUATE runs while Processing is disabled.
@@ -87,6 +89,8 @@ const (
 	ErrorCodeKeywordCapReached ErrorCode = "KEYWORD_CAP_REACHED"
 	// ErrorCodeTopicNotFound identifies a missing analytical topic.
 	ErrorCodeTopicNotFound ErrorCode = "TOPIC_NOT_FOUND"
+	// ErrorCodeTopicEventNotFound identifies a development its topic does not have (any more).
+	ErrorCodeTopicEventNotFound ErrorCode = "TOPIC_EVENT_NOT_FOUND"
 	// ErrorCodeTrendNotFound identifies a missing analytical trend.
 	ErrorCodeTrendNotFound ErrorCode = "TREND_NOT_FOUND"
 	// ErrorCodeAnalyticsActionConflict rejects a manual topic or trend action that does not apply to the current state.

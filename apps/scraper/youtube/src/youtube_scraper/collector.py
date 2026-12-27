@@ -64,7 +64,8 @@ def collect_keyword(
 ) -> list[RawPostEvent]:
     """Discover video IDs through search.list, then hydrate official metrics as for seeds.
 
-    The search is limited to videos published after the `max_age_hours` cutoff (`publishedAfter`).
+    The search is limited to videos published after the `max_age_hours` cutoff (`publishedAfter`) and to one
+    page of at most 50 results: the server counts one search.list call per keyword against the daily quota.
     """
 
     with failure_scope("youtube", "collection", target_id=f"keyword:{query}", timeout_seconds=settings.keyword_timeout_seconds):
@@ -94,6 +95,8 @@ def _collect_pages(
     cutoff: datetime | None = None,
 ) -> list[RawPostEvent]:
     """Paginate distinct IDs, hydrate batches up to 50, and retain data on later failure.
+
+    Keyword searches stop after their first page, because every further page costs a scarce search.list call.
 
     With a cutoff (seeds only), playlist items published earlier are skipped before hydration and
     paging stops after the page that contained them.
@@ -173,6 +176,9 @@ def _collect_pages(
             token = page.get("nextPageToken")
             if not token:
                 reason = "NO_NEXT_PAGE"
+                break
+            if query is not None:
+                reason = "SEARCH_PAGE_LIMIT"
                 break
             if not isinstance(token, str) or token in tokens:
                 raise TargetUnavailableError("YouTube pagination stopped making progress", code="PAGINATION_STALLED")

@@ -45,7 +45,7 @@ export function OffsetResetPanel({ disabled }: { disabled: boolean }) {
     action={<Button variant="secondary" disabled={disabled} title={disabled ? t('Wait for the active ingest run to finish') : undefined} onClick={() => setOpen(true)}><RotateCcw size={15}/>{t('Reset read point')}</Button>}>
     <QueryState query={history}>{history.data && (history.data.length ? <div className="table-wrap"><table><thead><tr><th><History size={14}/> {t('Reset')}</th><th>{t('Target')}</th><th>{t('Effect')}</th><th>{t('Reason')}</th></tr></thead><tbody>
       {history.data.map(reset => <tr key={reset.id}><td className="nowrap"><Time value={reset.requested_at}/></td><td>{t(targetLabel(reset))}</td>
-        <td className="muted">{reset.partitions.map(p => `${p.topic}/${p.partition}: ${deltaText(p.before, p.after)}`).join(' · ')}</td><td className="muted">{reset.reason || '—'}</td></tr>)}
+        <td className="muted">{reset.partitions.map(p => `${p.topic}/${p.partition}: ${deltaText(p.before, p.after)}`).join(', ')}</td><td className="muted">{reset.reason || '—'}</td></tr>)}
     </tbody></table></div> : <Empty title="No resets yet" description="Ingest continues from the end of the last completed ingest run."/>)}</QueryState>
     <Modal open={open} onOpenChange={value => { setOpen(value); if (!value) { preview.reset(); create.reset(); } }} title="Reset Kafka read point" description="The next ingest run starts from here. Old runs are not changed, and events read again are not stored twice.">
       <div className="form-stack">

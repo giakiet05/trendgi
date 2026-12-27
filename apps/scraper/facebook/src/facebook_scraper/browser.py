@@ -45,7 +45,9 @@ THROTTLE_MARKERS = ("trang này hiện không hiển thị", "this page isn't av
                     "this page isn't available at the moment")
 # A removed, private or mistyped target.
 UNAVAILABLE_MARKERS = ("bạn hiện không xem được nội dung này", "this content isn't available",
-                       "nội dung này hiện không khả dụng", "this page isn't available")
+                       "nội dung này hiện không khả dụng", "this page isn't available",
+                       # A Page Facebook withholds in this country at the authorities' request.
+                       "tài khoản không hiển thị tại")
 CLOSE_LABELS = ("Đóng", "Close")
 ACCOUNT_RESTRICTION_MARKERS = (
     "we've added restrictions to your account", "we have added restrictions to your account",
@@ -71,6 +73,10 @@ _STATE_SCRIPT = """() => {
     })),
   };
 }"""
+# Images, video, audio and fonts by file extension. Chrome drops matching requests itself, so unlike a
+# Playwright route no request waits for Python while a poll sleeps between targets.
+BLOCKED_MEDIA = tuple(f"*.{extension}*" for extension in (
+    "jpg", "jpeg", "png", "webp", "gif", "avif", "mp4", "webm", "m4a", "mp3", "woff", "ttf"))
 ResultT = TypeVar("ResultT")
 
 
@@ -206,6 +212,12 @@ def has_session(page: Page) -> bool:
 def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | None = None) -> PageState:
     """Classify the current page and stop on anything the configured auth mode cannot handle.
 
+    Logged out, a login redirect or an unavailable page concerns one target, so it fails that target with
+    ``LOGIN_REQUIRED`` or ``NOT_PUBLIC``. Facebook serves the same page for a Page that needs sign-in, a
+    removed one and a mistyped one, so ``NOT_PUBLIC`` covers all three. Facebook's throttle page also appears
+    for a single broken post, so it fails the target with ``PAGE_NOT_SERVED`` and the caller decides after the
+    next page. A checkpoint has no account to verify; it is reported as a block of this IP.
+
     Only recognized notification opt-ins may be closed within a collection deadline. Restrictions,
     verification requests and unknown dialogs remain actionable errors instead of generic login walls.
 
@@ -213,10 +225,10 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
     @param settings: Auth mode.
     @param budget: Active collection deadline; permits closing one recognized notification opt-in.
     @returns: The page state when collection may continue.
-    @raises AuthRequiredError: For checkpoints, login redirects, or a lost session in session mode.
+    @raises AuthRequiredError: In session mode for checkpoints, login redirects or a lost session.
     @raises AccountRestrictedError: When Facebook explicitly restricts the account.
-    @raises RateLimitedError: For Facebook's throttle page.
-    @raises TargetUnavailableError: For unavailable targets, unknown dialogs or session login gates.
+    @raises RateLimitedError: Logged out for a checkpoint, in session mode for Facebook's throttle page.
+    @raises TargetUnavailableError: For unavailable or unserved targets, unknown dialogs or session login gates.
     """
 
     with failure_scope("facebook", "auth", page=page):
@@ -243,8 +255,38 @@ def check_access(page: Page, settings: ScraperSettings, *, budget: Deadline | No
                 # Cookie c_user is still present; treat a per-target soft wall or login prompt as a
                 # target-level gate so one throttled search does not abort the poll as SESSION_EXPIRED.
                 raise TargetUnavailableError("Facebook gated this target despite an active session", code="TARGET_GATED")
+        if settings.auth_mode == "logged_out":
+            if state is PageState.AUTH_REQUIRED and urlsplit(observed.url).path.lower().startswith("/login"):
+                raise TargetUnavailableError("Facebook asks for sign-in to show this target", code="LOGIN_REQUIRED")
+            if state is PageState.UNAVAILABLE:
+                raise TargetUnavailableError("Facebook shows this target to no logged-out visitor", code="NOT_PUBLIC")
+            if state is PageState.THROTTLED:
+                raise TargetUnavailableError("Facebook did not serve this page now", code="PAGE_NOT_SERVED")
+            if state in {PageState.AUTH_REQUIRED, PageState.VERIFICATION_REQUIRED}:
+                raise RateLimitedError("Facebook asks this logged-out visitor for verification", code="FACEBOOK_THROTTLED")
         raise_for_state(state)
         return state
+
+
+def block_media(page: Page) -> bool:
+    """Stop the page from downloading images, video, audio and fonts until its browser closes.
+
+    Only polls call this: the operator login needs images for captchas and checkpoints, and runs in its
+    own browser launch.
+
+    @param page: Page of the persistent context.
+    @returns: True when blocking is active; False when Chrome refused, in which case the poll continues
+        with media enabled.
+    """
+
+    try:
+        session = page.context.new_cdp_session(page)
+        session.send("Network.enable")
+        session.send("Network.setBlockedURLs", {"urls": list(BLOCKED_MEDIA)})
+    except PlaywrightError as failure:
+        log_failure(failure, source="facebook", stage="launch", page=page, error_code="MEDIA_BLOCK_FAILED")
+        return False
+    return True
 
 
 def dismiss_login_prompt(page: Page, budget: Deadline) -> bool:

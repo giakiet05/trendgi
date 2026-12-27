@@ -360,6 +360,14 @@ present document without a topic assignment is unclustered), `unsure` documents 
   positives (stored trends that track no label), ARI/NMI on trend pairs.
 - `trend_scoring.compare(baseline, candidate)` applies the decision rule: + X points, no label that met
   all checks loses one, false positives up by at most Y (`x_points`, `y_false_positives`).
+- `sets/benchmark-66k-v2` holds the same posts with the reviewed labels used since v0.9.14; its reports are not
+  comparable with those of `trend-labels-20261127`.
+- Since the pipeline overhaul a topic that heats up again opens a new trend. Several trends of one topic that track
+  the same label count as one detection, and each trend that tracks nothing is one false positive.
+- `--kept-only` leaves out the posts FILTER_OFF_QUERY excluded. Without it they count as unclustered, which lowers
+  coverage.
+- Two series that select posts differently are scored on one population: `--dump-population pop.jsonl` on the first,
+  then `--population-file pop.jsonl --population-mode intersect` on the second.
 - Lab runs (`--runs-file`) have no stored trends unless `--trend-namespace` is given; detection checks
   then count as not measured and leave the denominator, so compare lab numbers with lab numbers only.
 

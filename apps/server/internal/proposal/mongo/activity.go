@@ -18,7 +18,7 @@ const (
 	pipelineRunsCollection = "pipeline_runs"
 	scraperRunsCollection  = "scraper_runs"
 	observationsCollection = "item_observations"
-	itemsCollection        = "content_items"
+	assignmentsCollection  = "topic_assignments"
 )
 
 // Activity reads topic, crawl and processing state for the keyword expiry sweep without writing anything.
@@ -137,12 +137,13 @@ func (a *Activity) TopicHits(ctx context.Context, source scrapermodel.Source, qu
 	if len(itemIDs) == 0 {
 		return 0, nil
 	}
-	count, err := a.database.Collection(itemsCollection).CountDocuments(ctx,
-		bson.M{"_id": bson.M{"$in": itemIDs}, "topic_membership.topic_id": topicID})
+	var members []string
+	err = a.database.Collection(assignmentsCollection).Distinct(ctx, "content_item_id",
+		bson.M{"topic_id": topicID, "namespace": nil, "content_item_id": bson.M{"$in": itemIDs}}).Decode(&members)
 	if err != nil {
 		return 0, classify(ctx, "count keyword topic hits", err)
 	}
-	return count, nil
+	return int64(len(members)), nil
 }
 
 // isoString formats a time the way the Processor stores `collected_at`, so string ranges compare correctly.

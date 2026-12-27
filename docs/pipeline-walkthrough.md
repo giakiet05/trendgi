@@ -1,17 +1,17 @@
 # From raw observations to topics and trends
 
-Reviewed against the v0.9.13 implementation on 2026-12-08. This guide replaces the v0.1/v0.2 walkthroughs. Its examples explain execution; they are not new measurements on a live database.
+Reviewed against the overhaul of 2026-12-24 (ADR-0056). This guide replaces the v0.1/v0.2 walkthroughs. Its examples explain execution; they are not new measurements on a live database.
 
 ## 1. The whole path
 
 ```text
 Scraper -> Kafka raw event -> accepted observation -> versioned document
         -> frozen selected population -> embeddings -> relevance filtering
-        -> run clusters -> stable topics -> topic analysis
-        -> trend detection/lifecycle -> trend analysis -> publication API
+        -> run clusters -> topics -> topic text and labels
+        -> open trends -> follow and end trends -> publication API
 ```
 
-A **content item** is one post/video/article. An **observation** is one crawl of it. A **document** is its versioned analysis text. A **cluster** is a run-local grouping. A **topic** continues related discussion across runs. A **trend** is an attention episode with its own story and lifecycle. They are not interchangeable identifiers.
+A **content item** is one post/video/article. An **observation** is one crawl of it. A **document** is its versioned analysis text. A **cluster** is a run-local grouping. A **topic** is one story, with an identity written once. A **trend** is one hot period of a topic: numbers and a status, no text of its own. They are not interchangeable identifiers.
 
 The Go Backend owns `pipeline_runs`, parameter snapshots and step attempts. The Python worker accepts a private job for one attempt of one step. The worker's HTTP acknowledgment is not a durable declaration that the pipeline has completed.
 
@@ -51,40 +51,33 @@ Composition recipes can select different stored parts later. A rule change requi
 
 ## 4. Processing
 
-| Step | Current behavior | Main output |
+| Step | Behavior | Main output |
 | --- | --- | --- |
-| SELECT_DOCUMENTS | Select current-version documents in the publication window; apply source/discovery filters, composition and optional deterministic source cap | `run_documents`, optional `composed_texts` |
-| EMBED_DOCUMENTS | Reuse matching text/encoder vectors or call the configured local/Modal embedding provider | `document_embeddings`, query embeddings where needed |
-| FILTER_OFF_QUERY | Evaluate configured keyword-query relevance after embedding; keep explicit excluded reasons | Run-document relevance and exclusion fields |
-| CLUSTER_DOCUMENTS | Execute the configured strategy, describe clusters, record validity and optional map data | `run_clusters`, labels, optional `run_cluster_maps` |
-| MATCH_TOPICS | Continue topic identity using the configured matcher and guards; track splits/joins and lineage | `topics`, `topic_assignments`, item membership |
-| ANALYZE_TOPICS | When enabled, judge coherence/scope/domain and produce grounded names/summaries | `topic_analyses`, current topic analysis |
-| EVALUATE_TRENDS | Count temporal evidence, detect attention and advance episode lifecycle | `topic_observations`, `trends`, `trend_observations` |
-| ANALYZE_TRENDS | When enabled, analyze the episode story and supporting evidence | `trend_analyses`, trend analysis |
+| SELECT_DOCUMENTS | Posts of the 7-day window, current preprocessing version, without junk flags; source and discovery filters. No per-source cap | `run_documents`, optional `composed_texts` |
+| EMBED_DOCUMENTS | Reuse stored vectors; send the rest to Modal in 4 parallel calls | `document_embeddings`, `query_embeddings` |
+| FILTER_OFF_QUERY | Drop keyword-search posts whose centred cosine to the query is under 0.21 | `run_documents.excluded_reason` |
+| CLUSTER_DOCUMENTS | HDBSCAN on centred vectors after UMAP; at least 100 posts per cluster; optional map | `run_clusters`, `run_cluster_maps` |
+| MATCH_TOPICS | Drop clusters that are foreign, not one story, or advertising; join the rest to an existing topic or create one; attach loose posts | `topics`, `topic_assignments`, `run_clusters.decision` |
+| REVIEW_TOPICS | Ask whether a topic still holds its founding story and whether two topics are one; take down or merge | `topic_checks`, `topics.removed` |
+| ANALYZE_TOPICS | Write the identity of a confirmed topic once, keep its text current, label sentiment and risk, score keywords | `topics.analysis`, `topic_analyses`, `keyword_proposals` |
+| DETECT_TRENDS | Store the 24-hour numbers of every topic and open a trend on the hot ones | `topic_observations`, `trends` |
+| UPDATE_TRENDS | Move the trends that were already open: rising, falling, ended | `trends`, `topic_observations` |
 
-### Clustering is configurable
+Every threshold is on the processing configuration page and is copied into the run. Design and reasons: [ADR-0056](adr/0056-topic-centred-pipeline.md) and [the overhaul notes](pipeline-overhaul-1/README.md).
 
-The checked-in Compose default is `valley_carve`: hybrid semantic/lexical graph features, macro grouping, density-valley refinement and story-fragment consolidation. HDBSCAN remains an alternative with its own reduction and cluster-selection settings. Both share cluster descriptions and downstream interfaces.
+### LLM on and off
 
-Distributed Spark graph clustering is implemented. Worker engine settings (`auto`, `spark`, `local`), Spark master and workload determine dispatch. Default local Spark execution does not prove multi-host execution. See [ADR-0042](adr/0042-two-scale-density-valley-graph-clustering.md), [ADR-0048](adr/0048-clustering-strategy-and-method-scoped-config.md) and [ADR-0050](adr/0050-spark-distributed-valley-carve-clustering.md).
+`analysis_mode: full` asks the model once per cluster in MATCH_TOPICS, once per topic or pair with a reason in REVIEW_TOPICS, and at most twice per topic in ANALYZE_TOPICS. `none` makes no LLM call: a cluster continues a topic only by shared posts, topics have no written text, and a trend also needs growth to open. The public site shows only topics with text. Exact prompts: [llm-calls.md](pipeline-overhaul-1/llm-calls.md).
 
-### Matching is not just naming
+When a call fails, the cluster joins a topic by the shared-post rules or is skipped until the next run; it never becomes a new topic.
 
-The Compose default uses shared content-item evidence and continuation guards; centroid mode is also supported. Split clusters can retain lineage to a topic, absorbed topics are recorded, and unrelated discussion must not silently inherit an old story. Changing a generated title does not prove that the same event continued.
+## 5. Trends
 
-### Analysis modes
-
-`none` skips topic/trend LLM analysis and ignores stored LLM judgments for detection; `topics_only` keeps topic analysis without trend briefings; `full` runs both. Embedding calls may still occur when analysis is disabled. Missing vectors are not synthesized by a documentation example or a cached-only assumption.
-
-## 5. Detection and lifecycle
-
-Detection compares the topic's current post activity with seasonal baseline slots and checks volume, independent channels, coverage and configured LLM scope/coherence gates. A sustained-event gate can also qualify an LLM-confirmed event with sufficient 24-hour evidence. The stored decision, gates and reason codes explain the result.
-
-Lifecycle is separate. The Compose default v2 follows 24-hour attention share, records waves and uses confirmation/hysteresis before ending an episode. Story drift and explicit user decisions can also affect it. The [trend model](trend.md) explains the current states and limits.
+A trend opens on 40 posts, 10 channels and 3 platforms in 24 hours. It ends after 8 consecutive runs under 20 posts, or when an operator hides the topic. If the topic heats up later, a new trend opens. The [trend model](trend.md) has the full rules, including what happens when a platform stops being crawled.
 
 ## 6. History, visualization and publication
 
-The admin web reads stored results, run attempts and logs from the Backend. The optional cluster map is a sampled display projection, not the space that decides topic/trend identity. [Cluster map behavior](run-cluster-map-validation.md) covers lineage, historical metadata and sampling limits.
+The admin web reads stored results, run attempts and logs from the Backend. The optional cluster map is a sampled display projection, not the space that decides topic/trend identity. [Cluster map behavior](run-cluster-map-validation.md) covers historical metadata and sampling limits. Documents, clusters and map of a live run are deleted 7 days after it finished, unless the run is pinned.
 
 Backtests have namespaces and frozen Processing parameters. They use the retained corpus and retrospective publication timestamps, not a causal replay of what was known at T. Source filters and seed-only selection do not change that limitation.
 
@@ -92,6 +85,6 @@ The Astro public site retrieves published content from `/api/public/v1`; the pub
 
 ## 7. How to verify a run
 
-Inspect the final Backend run state, each step's attempts/counters and the corresponding stored outputs. For ingestion, reconcile accepted/rejected event counts and retained Kafka ranges. For Processing, inspect selected documents, clusters, matching lineage and trend observations. A `200` health response or accepted job is insufficient evidence.
+Inspect the final Backend run state, each step's attempts/counters and the corresponding stored outputs. For ingestion, reconcile accepted/rejected event counts and retained Kafka ranges. For Processing, inspect selected documents, the decision on each cluster and the topic observations. A `200` health response or accepted job is insufficient evidence.
 
 Use the [Processor Docker test commands](../apps/processor/README.md#tests) for executable checks, [experiments](../experiments/ground-truth/README.md) for quality evaluation, and [deployment](../deploy/README.md) for startup. This documentation update starts no services and does not rerun quality benchmarks.

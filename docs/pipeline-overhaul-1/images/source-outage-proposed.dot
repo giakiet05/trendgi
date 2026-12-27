@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Bắt đầu run", fillcolor="#f1f5f9", color="#64748b"]
+  list [label="1. LẬP DANH SÁCH NGUỒN ĐANG SẬP, GHI VÀO RUN\lNguồn sập khi có MỘT trong hai dấu hiệu:\l- Hơn 12 giờ không có lượt cào thành công (theo giờ ghi ở bước 1)\l- Số bài 24 giờ qua dưới 30% mức trung bình 6 ngày trước\lQuá 7 ngày thì coi như nguồn đã ngừng, tính như bình thường\l"]
+  normal [label="CHẠY NHƯ BÌNH THƯỜNG", fillcolor="#bbf7d0", color="#16a34a"]
+  label2 [label="3. GẮN NHÃN TĂNG / GIẢM\lChỉ đếm bài của các nguồn còn sống,\lở cả hai khoảng 24 giờ đem so\l"]
+  end [label="4. CHƯA CHO TREND KẾT THÚC\lĐợi nguồn sống lại rồi mới xét\l"]
+  open [label="5. HẠ NGƯỠNG MỞ TREND\lMỗi nguồn sập giảm 5 bài, thấp nhất còn 30.\lSập 1 nguồn: cần 35 bài thật\l"]
+  ui [label="Biểu đồ đánh dấu khoảng thiếu dữ liệu", fillcolor="#bbf7d0", color="#16a34a"]
+  any [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="2. Có nguồn nào\nđang sập?"]
+  start -> list -> any
+  any -> normal [label="  Không"]
+  any -> label2 [label="  Có"]
+  label2 -> end -> open -> ui
+}

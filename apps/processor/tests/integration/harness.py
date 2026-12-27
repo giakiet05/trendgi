@@ -39,6 +39,12 @@ def http(base: str, method: str, path: str, body: dict | None = None) -> tuple[i
         return error.code, json.loads(error.read())
 
 
+def ingest_input(step: str, offsets: list[dict]) -> dict:
+    """Return the INGEST input of a step that reads sealed offsets; only STORE_OBSERVATIONS needs the run parameters."""
+
+    return {"kind": "INGEST", "offsets": offsets, **({"parameters": {}} if step == "STORE_OBSERVATIONS" else {})}
+
+
 class WorkerHarness:
     """In-process uvicorn worker bound to its own MongoDB database."""
 
@@ -95,7 +101,7 @@ class WorkerHarness:
         return self.wait(snapshot["job_id"])
 
     def ingest_pipeline(self, previous_offsets: list[dict]) -> tuple[str, list[dict], dict[str, dict]]:
-        """Run SEAL_INPUT → STORE_OBSERVATIONS → BUILD_DOCUMENTS like the Backend orchestrator.
+        """Run SEAL_INPUT to BUILD_DOCUMENTS like the Backend orchestrator.
 
         Returns:
             Run ID, sealed offsets and counts per step.
@@ -106,8 +112,8 @@ class WorkerHarness:
         assert seal["state"] == "COMPLETED", seal
         offsets = seal["result"]["output"]["offsets"]
         counts = {"SEAL_INPUT": seal["result"]["counts"]}
-        for step in ("STORE_OBSERVATIONS", "BUILD_DOCUMENTS"):
-            snapshot = self.run(run_id, step, {"kind": "INGEST", "offsets": offsets})
+        for step in ("STORE_OBSERVATIONS", "EXTRACT_OCR", "BUILD_DOCUMENTS"):
+            snapshot = self.run(run_id, step, ingest_input(step, offsets))
             assert snapshot["state"] == "COMPLETED", snapshot
             counts[step] = snapshot["result"]["counts"]
         return run_id, offsets, counts

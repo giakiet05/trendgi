@@ -8,9 +8,28 @@ CLI publisher seeds are data in `seeds.json`; the API receives complete publishe
 
 Each completed feed is published immediately on the collection owner thread, even while other feed requests in the current bounded worker wave are still running. A run-local canonical URL set deduplicates articles across feeds and publishers. The first completed discovery wins; later feeds do not amend the already published event's metadata. Each new run starts with a fresh set. Raw event schemas are unchanged.
 
-Normal API execution retains the current worker wave's content and the run's URL set, rather than all article payloads. Confirmed counts advance after every feed batch. A Kafka failure stops the run with `PUBLISH_FAILED`, retains prior and partial delivery acknowledgments, and never retries an ambiguous batch. Source health is published only at normal completion.
+### Published-article ledger
 
-Pause/cancel stops scheduling new waves, drains current feed requests and publishes their completed results before acknowledging the stop. Resume preserves deduplication and counters. A cancelled run does not republish delivered feeds or invent a `DOWN` health event. Process crashes may still lose unacknowledged work; no restart recovery or durable local queue is provided.
+Feeds list the same articles for days, so a run publishes an article only when it is new or its title or text changed. `src/news_scraper/ledger.py` keeps one fingerprint of title and text per `external_id` in `NEWS_LEDGER_PATH` (default `/app/tmp/article-ledger.json`, on the `news-tmp` volume).
+
+- An article is recorded only after Kafka confirms its whole feed batch. A failed or partly confirmed batch stays unrecorded, and the next run publishes all of it again.
+- Changes of feed, tags, image or publication time alone do not republish. Tags depend on which feed finishes first, so they change between runs without an edit.
+- The file is saved at the end of every run, also after a failure or cancellation. A process killed mid-run republishes what that run had sent.
+- Entries are dropped once the article is older than `NEWS_MAX_AGE_HOURS`. Undated articles, and every article when the window is 0, count from the last run that saw them (168 hours when the window is 0).
+- A missing, corrupt or unwritable file never stops a run. It is logged (`article_ledger_missing`, `article_ledger_unreadable`, `article_ledger_entries_dropped`, `article_ledger_not_saved`), and the cost is republishing the window once. While the file cannot be written, the process still remembers until it restarts.
+- A quiet run publishes 0 articles and stays `HEALTHY`: health depends on feeds, not on article counts. `unchanged_items_skipped` logs how many were skipped.
+
+The ledger does not know when Kafka or MongoDB is wiped. After a reset, delete the file and restart the container so the current window is published again:
+
+```bash
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml exec news-scraper rm /app/tmp/article-ledger.json
+```
+
+`/app/tmp` must be writable by UID 1000. The image prepares that for the named volume; the bind mount of `compose.dev.yaml` needs `apps/scraper/news/tmp` to exist and belong to your user before the first start, otherwise Docker creates it as root.
+
+Normal API execution retains the current worker wave's content and the run's URL set, rather than all article payloads. Confirmed counts advance after every feed batch. A Kafka failure stops the run with `PUBLISH_FAILED`, retains prior and partial delivery acknowledgments, and never retries an ambiguous batch within that run. Source health is published only at normal completion.
+
+Pause/cancel stops scheduling new waves, drains current feed requests and publishes their completed results before acknowledging the stop. Resume preserves deduplication and counters. A cancelled run does not republish delivered feeds or invent a `DOWN` health event. A process crash loses no article that its feed still lists: the next run publishes whatever the ledger does not hold. There is no durable local queue.
 
 ## Private control API
 
@@ -81,6 +100,8 @@ Each poll creates:
 tmp/<poll_id>/raw-news.jsonl
 tmp/<poll_id>/source-health.jsonl
 ```
+
+The ledger applies here too: a repeated poll mirrors and publishes only new or edited articles. Pass `-e NEWS_LEDGER_PATH=` to publish everything without reading or changing the ledger.
 
 The raw mirror appends after each fully acknowledged feed batch; a failed partial batch is not mirrored. The `tmp/` tree is diagnostic evidence only and is ignored by Git and Docker builds. Kafka remains the production output.
 

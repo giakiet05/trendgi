@@ -26,6 +26,7 @@ type Service interface {
 	Recluster(context.Context, string, *time.Time) (model.PipelineRun, bool, error)
 	ListResets(context.Context) ([]model.AnalyticsReset, error)
 	GetRun(context.Context, string) (model.PipelineRun, error)
+	PinRun(context.Context, string, bool) (model.PipelineRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.Page[model.PipelineRun], error)
 	Control(context.Context, string, string, int64) (model.PipelineRun, error)
 	Summary(context.Context) (model.RunSummary, error)
@@ -86,6 +87,8 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	for _, action := range []string{model.ActionPause, model.ActionResume, model.ActionCancel, model.ActionRetry} {
 		group.POST("/runs/:run_id/"+action, func(c *gin.Context) { h.control(c, action) })
 	}
+	group.POST("/runs/:run_id/pin", func(c *gin.Context) { h.pin(c, true) })
+	group.POST("/runs/:run_id/unpin", func(c *gin.Context) { h.pin(c, false) })
 	group.GET("/config", h.GetConfig)
 	group.PUT("/config", h.UpdateConfig)
 	group.GET("/config/history", h.ConfigHistory)
@@ -251,6 +254,16 @@ func (h *Handler) control(c *gin.Context, action string) {
 		return
 	}
 	httpserver.WriteSuccess(c, http.StatusAccepted, NewRunResponse(run))
+}
+
+// pin keeps the documents, clusters and map of a run past the retention period, or releases them.
+func (h *Handler) pin(c *gin.Context, pinned bool) {
+	run, err := h.service.PinRun(c.Request.Context(), c.Param("run_id"), pinned)
+	if err != nil {
+		h.writeError(c, "pin pipeline run failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, NewRunResponse(run))
 }
 
 // GetRun returns one run, refreshed from the worker while active.
@@ -444,6 +457,8 @@ func (h *Handler) writeError(c *gin.Context, operation string, err error) {
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineRunAlreadyActive, "Another pipeline run is still active.", nil)
 	case errors.Is(err, model.ErrControlConflict):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineControlConflict, "The run state or control revision has changed.", nil)
+	case errors.Is(err, model.ErrRunDetailsExpired):
+		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineRunDetailsExpired, "The documents and clusters of this run were already deleted.", nil)
 	case errors.Is(err, model.ErrStepRetired):
 		httpserver.WriteError(c, http.StatusConflict, httpserver.ErrorCodePipelineStepRetired, "The run stopped at a step that is no longer part of the pipeline and cannot be retried.", nil)
 	case errors.Is(err, model.ErrScheduleRevisionConflict):

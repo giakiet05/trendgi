@@ -13,6 +13,7 @@ func RegisterRunRoutes(scrapers *gin.RouterGroup, h *handler.RunHandler) error {
 		return errors.New("scraper route group and run handler are required")
 	}
 	scrapers.GET("/runs", h.List)
+	scrapers.GET("/runs/daily", h.ListDays)
 	scrapers.GET("/runs/:run_id", h.Get)
 	for _, action := range []string{"pause", "resume", "cancel"} {
 		scrapers.POST("/runs/:run_id/"+action, func(c *gin.Context) {

@@ -17,7 +17,7 @@ const href = (number: number) => {
     <div class="grid">{page.entries.map(topic => <TopicCard topic={topic} showRank={false}/>)}</div>
     {page.pages > 1 && <nav class="pager" aria-label="Phân trang">
       {page.page > 1 ? <a class="button" href={href(page.page - 1)} rel="prev">Trang trước</a> : <span></span>}
-      <span class="muted">Trang {page.page}/{page.pages} · {page.total} chủ đề</span>
+      <span class="pager-info"><strong>Trang {page.page}/{page.pages}</strong><span>{page.total} chủ đề</span></span>
       {page.page < page.pages ? <a class="button" href={href(page.page + 1)} rel="next">Trang sau</a> : <span></span>}
     </nav>}
   </>}

@@ -7,7 +7,7 @@ import { useActiveNamespace } from '../../data/analytics-api';
 import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, publicationExportUrl, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
   usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
-import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
 import { number } from '../../lib/format';
 import { domainLabel } from '../analytics/domains';
 import { useT } from '../../lib/i18n';
@@ -38,7 +38,7 @@ const tabHints: Record<Tab, string> = {
 export const reasonNames: Record<string, string> = {
   rules: 'Publishing rules', approved: 'Approved by admin', drama_review: 'Drama topic', high_risk_review: 'HIGH risk trend',
   high_risk_auto_hidden: 'HIGH risk, hidden by rules', hidden_by_admin: 'Hidden by admin', hidden_in_admin: 'Topic hidden in Topics',
-  absorbed: 'Absorbed into another topic', noise: 'Noise topic', unanalyzed: 'Not analyzed yet', no_trend: 'Never became a trend', trend_ended: 'Trend ended',
+  unanalyzed: 'Not analyzed yet', risk_unknown: 'Risk not graded yet', no_trend: 'Never became a trend', trend_ended: 'Trend ended',
 };
 
 /** Public URL of a topic page. */
@@ -140,7 +140,7 @@ function TopicTable({ view }: { view: PublicationView }) {
   return <QueryState query={query}>
     {rows.length === 0 ? <Empty title="Nothing here" description={tabHints[view]}/> : <div className="publication-layout">
       <div className="table-wrap publication-table"><table><thead><tr>
-        <th>{t('Topic')}</th><th>{t('Trend')}</th><th>{t(third[view])}</th>{view === 'live' && <th>{t('Rank')}</th>}<th className="numeric">{t('Posts')}</th><th>{t('Sources')}</th><th>{t('Last seen')}</th><th aria-label={t('Actions')}/>
+        <th>{t('Topic')}</th><th>{t('Trend')}</th><th>{t(third[view])}</th>{view === 'live' && <th>{t('Rank')}</th>}<th className="numeric">{t('Posts (24h)')}</th><th>{t('Sources')}</th><th>{t('Last seen')}</th><th aria-label={t('Actions')}/>
       </tr></thead><tbody>
         {rows.map(row => <tr key={row.id} className={row.id === current?.id ? 'selected' : undefined}>
           <td className="topic-cell"><button type="button" className="record-title link-button" onClick={() => setSelected(row.id)}>{row.name}</button>
@@ -168,12 +168,12 @@ function RulesForm() {
   const rules = draft ?? query.data;
   const change = (patch: Partial<PublicationRules>) => { if (rules) setDraft({ ...rules, ...patch }); };
   return <QueryState query={query}>{rules && <div className="form-grid publication-rules">
-    <Field label="HIGH-risk trends" hint="Risk is never shown on the public site; it only decides whether a topic needs review.">
+    <Field label="HIGH-risk trends" hint="The public site shows the risk level on the topic page only; it also decides whether a topic needs review.">
       <select disabled={!isAdmin} value={rules.high_risk} onChange={event => change({ high_risk: event.target.value as PublicationRules['high_risk'] })}>
         <option value="PUBLISH">{t('Publish automatically')}</option><option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
       </select>
     </Field>
-    <Field label="Show channel names from" hint="Social channels below this follower count read as a public account. Press outlets always show their site.">
+    <Field label="Show channel names from" hint="0 shows every channel name. Above 0, channels with fewer or unknown followers read as a public account.">
       <input type="number" min={0} disabled={!isAdmin} value={rules.channel_name_min_followers} onChange={event => change({ channel_name_min_followers: Number(event.target.value) })}/>
     </Field>
     <CheckField label="Keep ended topics in the public archive" value={rules.archive_enabled} disabled={!isAdmin} onChange={value => change({ archive_enabled: value })}/>
@@ -205,7 +205,7 @@ function FeedbackTab() {
     OTHER: 'Other',
   };
   const statusBadge: Record<FeedbackStatus, string> = {
-    NEW: 'CANDIDATE',
+    NEW: 'PENDING',
     RESOLVED: 'APPROVED',
     ARCHIVED: 'HIDDEN',
   };
@@ -383,7 +383,7 @@ export function PublicSitePage() {
     {heading}
     {namespace && <Notice>{t('Dev mode: managing public site preview for data source "{ns}".', { ns: namespace })}</Notice>}
     <div className="stats-grid">
-      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto · {approved} approved · {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
+      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? <Facts items={[t('{count} auto', { count: counts.auto }), t('{count} approved', { count: counts.approved }), t('{count} pinned', { count: counts.pinned })]}/> : undefined}/>
       <Stat label="Pending review" value={counts ? number(counts.pending) : null} note={counts?.oldest_pending_since ? <>{t('Oldest since')} <Time value={counts.oldest_pending_since}/></> : undefined}/>
       <Stat label="Hidden by admin" value={counts ? number(counts.hidden_by_admin) : null}/>
       <Stat label="In public archive" value={counts ? number(counts.archive) : null} note={counts?.evaluated_at ? <>{t('Ranked at')} <Time value={counts.evaluated_at}/></> : undefined}/>
@@ -401,17 +401,21 @@ export function PublicSitePage() {
   </>;
 }
 
-/** Panel on the admin topic page: the topic's public placement and its actions. */
-export function TopicPublicationPanel({ topicId }: { topicId: string }) {
+/**
+ * Panel on the admin topic page: the topic's public placement and its actions.
+ * @param topicId Topic ID.
+ * @param candidate False when the topic never had a trend: the public site only lists topics that did, so the server has no row to read.
+ */
+export function TopicPublicationPanel({ topicId, candidate = true }: { topicId: string; candidate?: boolean }) {
   const t = useT(), live = usePublicationLive(), namespace = useActiveNamespace();
-  const query = useQuery({ queryKey: ['publication', 'topic', topicId, namespace], queryFn: ({ signal }) => fetchPublicationTopic(topicId, namespace, signal), enabled: live, retry: false });
+  const query = useQuery({ queryKey: ['publication', 'topic', topicId, namespace], queryFn: ({ signal }) => fetchPublicationTopic(topicId, namespace, signal), enabled: live && candidate, retry: false });
   if (!live) return null;
   const row = query.data;
   const view: PublicationView = row?.publication?.mode === 'HIDDEN' ? 'hidden' : row?.decision.placement === 'PENDING' ? 'pending' : 'live';
   return <Panel title="Public site" description="Whether visitors of the public site see this topic.">
-    {query.isPending ? <p className="muted">{t('Loading data…')}</p> : !row ? <p className="muted">{t('This topic is not a candidate for the public site.')}</p> : <>
+    {candidate && query.isPending ? <p className="muted">{t('Loading data…')}</p> : !row ? <p className="muted">{t('This topic is not a candidate for the public site.')}</p> : <>
       <div className="badge-row">
-        <Badge value={row.decision.placement === 'RANKED' || row.decision.placement === 'ARCHIVE_ONLY' ? 'APPROVED' : row.decision.placement === 'PENDING' ? 'CANDIDATE' : 'HIDDEN'}>
+        <Badge value={row.decision.placement === 'RANKED' || row.decision.placement === 'ARCHIVE_ONLY' ? 'APPROVED' : row.decision.placement === 'PENDING' ? 'PENDING' : 'HIDDEN'}>
           {t({ RANKED: 'Ranked', ARCHIVE_ONLY: 'Archive only', PENDING: 'Pending review', HIDDEN: 'Not public' }[row.decision.placement])}
         </Badge>
         <span className="muted">{t(reasonNames[row.decision.reason] ?? row.decision.reason)}</span>

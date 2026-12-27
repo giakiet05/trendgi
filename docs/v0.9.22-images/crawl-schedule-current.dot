@@ -1,0 +1,27 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  start [label="TỚI GIỜ CÀO CỦA MỘT NGUỒN\nMỗi nguồn có giờ cố định, 6 giờ một lần", fillcolor="#f1f5f9", color="#64748b"]
+  all [label="2. SERVER: GOM TOÀN BỘ SEED VÀ TỪ KHÓA\l- Khoảng 150-230 target trong một run\l- Seed đăng nhiều hay ít đều như nhau\l"]
+  crawl [label="3. SCRAPER: CÀO LẦN LƯỢT TỪNG TARGET\nGửi bài vào Kafka"]
+  wait [label="CHỜ RUN CŨ XONG\nRồi mới chạy lượt này", fillcolor="#e2e8f0", color="#64748b"]
+  lost [label="MẤT PHẦN CÒN LẠI\nTarget chưa tới phải chờ\nlượt sau, 6 giờ một lần", fillcolor="#fecaca", color="#dc2626"]
+  done [label="XONG LƯỢT\nMáy rảnh tới giờ cào sau", fillcolor="#bbf7d0", color="#16a34a"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  busy [label="1. Run trước của\nnguồn này còn chạy?"]
+  stop [label="4. Scraper chết hoặc\nbị chặn giữa chừng?"]
+  more [label="5. Còn target\nchưa cào?"]
+
+  start -> busy
+  busy -> wait [label="  Có"]
+  wait -> busy [constraint=false]
+  busy -> all [label="  Không"]
+  all -> crawl -> stop
+  stop -> lost [label="  Có"]
+  stop -> more [label="  Không"]
+  more -> crawl [label="  Còn", constraint=false]
+  more -> done [label="  Hết"]
+}

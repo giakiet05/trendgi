@@ -11,24 +11,7 @@ import (
 // Filter vocabularies of the read endpoints.
 var (
 	Sources = []string{"threads", "tiktok", "youtube", "news", "facebook"}
-	// DocumentFlags are the boolean flags a document list can filter on.
-	DocumentFlags = []string{"empty_text", "short_text"}
 )
-
-// TextPart records which observation contributed one part of the analysis text.
-type TextPart struct {
-	Part          string `bson:"part"`
-	ObservationID string `bson:"observation_id"`
-	// Chars and Truncated exist from document v3 on; older documents decode them as 0 and false.
-	Chars     int64 `bson:"chars"`
-	Truncated bool  `bson:"truncated"`
-}
-
-// DocumentFlagValues marks documents that need attention without excluding them.
-type DocumentFlagValues struct {
-	EmptyText bool `bson:"empty_text"`
-	ShortText bool `bson:"short_text"`
-}
 
 // ItemDocument is the preprocessed analysis text of one item for one version.
 type ItemDocument struct {
@@ -40,13 +23,11 @@ type ItemDocument struct {
 	PublishedAt          *time.Time `bson:"published_at"`
 	CollectedAt          time.Time  `bson:"collected_at"`
 	AnalysisText         string     `bson:"analysis_text"`
-	TextParts            []TextPart `bson:"text_parts"`
 	// Parts are the cleaned content parts processing composes with a recipe (ADR-0035); nil before they existed.
-	Parts        *DocumentParts     `bson:"parts"`
-	CharLength   int64              `bson:"char_length"`
-	Flags        DocumentFlagValues `bson:"flags"`
-	BuiltByRunID string             `bson:"built_by_run_id"`
-	BuiltAt      time.Time          `bson:"built_at"`
+	Parts        *DocumentParts `bson:"parts"`
+	CharLength   int64          `bson:"char_length"`
+	BuiltByRunID string         `bson:"built_by_run_id"`
+	BuiltAt      time.Time      `bson:"built_at"`
 }
 
 // ContentItem is the stable identity and current state of one source item.
@@ -141,8 +122,6 @@ type DocumentDetail struct {
 type VersionCount struct {
 	Version   string `bson:"_id"`
 	Documents int64  `bson:"documents"`
-	EmptyText int64  `bson:"empty_text"`
-	ShortText int64  `bson:"short_text"`
 }
 
 // Summary aggregates sizes of the Processor-written collections.
@@ -156,7 +135,6 @@ type Summary struct {
 type DocumentListOptions struct {
 	Source     string
 	Version    string
-	Flag       string
 	Search     string
 	RunID      string
 	PageNumber int64
@@ -178,9 +156,6 @@ const (
 func ValidateDocumentListOptions(o DocumentListOptions) error {
 	if o.Source != "" && !slices.Contains(Sources, o.Source) {
 		return NewValidationError("filter[source]", "must be threads, tiktok, youtube or news")
-	}
-	if o.Flag != "" && !slices.Contains(DocumentFlags, o.Flag) {
-		return NewValidationError("filter[flag]", "must be empty_text or short_text")
 	}
 	if len([]rune(o.Search)) > maxSearchRunes {
 		return NewValidationError("filter[q]", fmt.Sprintf("must be at most %d characters", maxSearchRunes))
@@ -206,4 +181,6 @@ type DocumentParts struct {
 	Transcript *string  `bson:"transcript"`
 	OCR        *string  `bson:"ocr"`
 	Hashtags   []string `bson:"hashtags"`
+	// Sources names the observation each part was taken from.
+	Sources map[string]string `bson:"sources"`
 }

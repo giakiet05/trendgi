@@ -252,3 +252,46 @@ func mongoSeedFixture(index int, source model.Source, name string) model.SeedCha
 		CreatedAt: created, UpdatedAt: created,
 	}
 }
+
+// TestSeedRepositoryCrawls joins crawl states to the listed seeds and filters by them.
+func TestSeedRepositoryCrawls(t *testing.T) {
+	repository := newSeedIntegrationRepository(t)
+	ctx, now := context.Background(), time.Now().UTC().Truncate(time.Millisecond)
+	for index := 1; index <= 5; index++ {
+		if _, err := repository.Create(ctx, mongoSeedFixture(index, model.SourceThreads, fmt.Sprintf("seed %d", index))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(key string, change func(*model.CrawlState)) model.CrawlState {
+		item := model.CrawlState{ID: model.CrawlStateID(model.SourceThreads, model.TargetKindSeed, key), Source: model.SourceThreads, Kind: model.TargetKindSeed, Key: key, NextDueAt: now, UpdatedAt: now}
+		change(&item)
+		return item
+	}
+	queue, err := NewQueueRepository(repository.collection.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.SaveStates(ctx, []model.CrawlState{
+		state("target_1", func(s *model.CrawlState) { s.ConsecutiveFailures, s.LastError = 2, "CONTENT_UNAVAILABLE" }),
+		state("target_2", func(s *model.CrawlState) { s.LastSuccessAt = &now }),
+		state("target_3", func(s *model.CrawlState) { s.LastSuccessAt, s.LatestPublishedAt, s.Dormant = &now, &now, true }),
+		state("target_4", func(s *model.CrawlState) {}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	query := model.SeedChannelListOptions{PageNumber: 1, PageSize: 10, Sort: model.SeedChannelSortDisplayName}
+	page, err := repository.List(ctx, model.SourceThreads, query)
+	if err != nil || len(page.Items) != 5 || page.Items[0].Crawl == nil || page.Items[0].Crawl.LastError != "CONTENT_UNAVAILABLE" || page.Items[4].Crawl != nil {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+	for filter, want := range map[model.SeedCrawlFilter]string{model.SeedCrawlFailing: "target_1", model.SeedCrawlSilent: "target_2", model.SeedCrawlDormant: "target_3"} {
+		query.Crawl = filter
+		page, err := repository.List(ctx, model.SourceThreads, query)
+		if err != nil || page.TotalItems != 1 || page.Items[0].TargetKey != want {
+			t.Fatalf("%s: page = %+v, %v", filter, page, err)
+		}
+		if page, err := repository.List(ctx, model.SourceTikTok, query); err != nil || page.TotalItems != 0 {
+			t.Fatalf("%s of another source: %+v, %v", filter, page, err)
+		}
+	}
+}

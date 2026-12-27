@@ -94,6 +94,7 @@ type scraperRow struct {
 	ID          string     `bson:"_id"`
 	Source      string     `bson:"source"`
 	Trigger     string     `bson:"trigger"`
+	Queued      bool       `bson:"queued"`
 	Status      string     `bson:"status"`
 	Health      *string    `bson:"health_status"`
 	RequestedAt time.Time  `bson:"requested_at"`
@@ -145,6 +146,9 @@ func (r *Repository) Load(ctx context.Context, now time.Time) (Overview, error) 
 		}
 		seen[row.ID] = true
 		posts := row.Counts.ItemsPublished
+		if row.Queued {
+			row.Trigger = "QUEUE" // Crawl queue batches are stored as SCHEDULED (ADR-0057).
+		}
 		result.Runs = append(result.Runs, Run{Type: "scraper", ID: row.ID, Source: row.Source, Trigger: row.Trigger, Status: row.Status, Health: row.Health,
 			RequestedAt: row.RequestedAt.UTC(), StartedAt: utc(row.StartedAt), FinishedAt: utc(row.FinishedAt), Posts: &posts, Error: row.Error})
 	}

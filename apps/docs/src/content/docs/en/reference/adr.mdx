@@ -39,39 +39,40 @@ ADRs keep their original IDs and dates. An ADR may be outdated or replaced: wher
 |---|---|---|
 | [0003](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0003-visobert-and-hdbscan-for-topic-clustering.md) | ViSoBERT, UMAP and HDBSCAN for Vietnamese topic clustering | Superseded by ADR-0012 |
 | [0011](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0011-backend-orchestrated-pipeline.md) | Server orchestrates the pipeline, processor runs each step | Accepted |
-| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic with e5 on Modal, without the BERTrend library | Accepted |
-| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Processing steps split at result checkpoints | Accepted, amended by ADR-0039 |
+| [0012](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0012-processing-bertopic-without-bertrend.md) | BERTopic with e5 on Modal, without the BERTrend library | Accepted, amended by ADR-0056 |
+| [0013](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0013-processing-steps-by-checkpoint.md) | Processing steps split at result checkpoints | Accepted, amended by ADR-0039, amended by ADR-0056 |
 | [0020](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0020-system-mode-and-namespaced-backtests.md) | System mode and namespaced backtests | Accepted |
 | [0029](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0029-embedding-profiles-per-run.md) | Per-run encoder choice via embedding profiles | Accepted |
 | [0035](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0035-content-parts-and-compose-recipes.md) | Content parts in documents, compose recipes | Accepted |
-| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Burst pass and dimension reduction options (experimental) | Accepted |
-| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API judges, Responses API only writes | Accepted |
-| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Source share cap when selecting documents | Accepted |
-| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Clustering strategy and method-scoped configuration | Accepted |
-| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Spark-distributed valley_carve clustering | Accepted |
+| [0036](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0036-burst-pass-and-dimension-reduction-options.md) | Burst pass and dimension reduction options (experimental) | Accepted, amended by ADR-0056 |
+| [0039](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0039-decisions-judge-responses-write.md) | Decisions API judges, Responses API only writes | Accepted, amended by ADR-0056 |
+| [0045](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0045-source-share-cap-in-select-documents.md) | Source share cap when selecting documents | Superseded by ADR-0056 |
+| [0048](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0048-clustering-strategy-and-method-scoped-config.md) | Clustering strategy and method-scoped configuration | Superseded by ADR-0056 |
+| [0050](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0050-spark-distributed-valley-carve-clustering.md) | Spark-distributed valley_carve clustering | Superseded by ADR-0056 |
+| [0056](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0056-topic-centred-pipeline.md) | Topic-centred pipeline: mean-centred HDBSCAN, LLM cluster filter, trends as numbers only | Accepted |
 
 ## Topics and clustering
 
 | ID | Decision | Status |
 |---|---|---|
-| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Topic matching across runs by shared posts | Accepted |
-| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Split joins, topic lifecycle and GENERAL trend hysteresis | Accepted |
-| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Merge guard: hand posts back to their old topics | Proposed |
-| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | The topic as the central object | Accepted |
-| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Two-scale density-valley graph clustering (valley_carve) | Accepted |
-| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Tiered topic / trend naming and the on_story threshold | Accepted |
-| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Split anchors, absorbed topics and same-run drift end | Accepted |
-| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Topic domain classification | Accepted |
+| [0018](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0018-topic-matching-by-shared-items.md) | Topic matching across runs by shared posts | Superseded by ADR-0056 |
+| [0024](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0024-topic-split-join-lifecycle-general-hysteresis.md) | Split joins, topic lifecycle and GENERAL trend hysteresis | Superseded by ADR-0056 |
+| [0026](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0026-topic-merge-guard.md) | Merge guard: hand posts back to their old topics | Superseded by ADR-0056 |
+| [0037](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0037-topic-as-central-object.md) | The topic as the central object | Accepted, amended by ADR-0056 |
+| [0042](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0042-two-scale-density-valley-graph-clustering.md) | Two-scale density-valley graph clustering (valley_carve) | Superseded by ADR-0056 |
+| [0043](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0043-tiered-topic-trend-naming-and-on-story-lifecycle.md) | Tiered topic / trend naming and the on_story threshold | Superseded by ADR-0056 |
+| [0044](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md) | Split anchors, absorbed topics and same-run drift end | Superseded by ADR-0056 |
+| [0047](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0047-topic-domain-classification.md) | Topic domain classification | Accepted, amended by ADR-0056 |
 
 ## Trends
 
 | ID | Decision | Status |
 |---|---|---|
-| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Trend detection by hour-of-day baseline and Poisson z-score | Accepted |
-| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Trend lifecycle by 24-hour share, one trend across waves | Accepted |
-| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | A trend keeps its opening story, the topic may drift | Accepted |
-| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Anti-greedy trend lifecycle and cross-platform gate | Accepted |
-| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Remove TrendScore, transparent tiered ranking | Accepted |
+| [0016](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0016-seasonal-z-score-trend-detection.md) | Trend detection by hour-of-day baseline and Poisson z-score | Superseded by ADR-0056 |
+| [0019](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0019-trend-lifecycle-v2.md) | Trend lifecycle by 24-hour share, one trend across waves | Superseded by ADR-0056 |
+| [0027](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0027-trend-identity.md) | A trend keeps its opening story, the topic may drift | Superseded by ADR-0056 |
+| [0052](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | Anti-greedy trend lifecycle and cross-platform gate | Superseded by ADR-0056 |
+| [0053](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0053-remove-trendscore-and-tiered-ranking.md) | Remove TrendScore, transparent tiered ranking | Accepted, amended by ADR-0056 |
 
 ## Keywords
 
@@ -79,7 +80,7 @@ ADRs keep their original IDs and dates. An ADR may be outdated or replaced: wher
 |---|---|---|
 | [0014](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0014-keyword-proposals-from-topics.md) | Keyword proposals from topics, approved before crawling | Accepted |
 | [0033](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0033-keyword-and-proposal-expiry.md) | Expiry of proposals and keywords | Accepted |
-| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM-assisted keyword review, humans decide | Accepted, amended by ADR-0038 |
+| [0034](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0034-llm-assisted-keyword-review.md) | LLM-assisted keyword review, humans decide | Accepted, amended by ADR-0038, amended by ADR-0056 |
 | [0038](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0038-proposals-belong-to-live-data.md) | Keyword proposals belong to live data only | Accepted |
 | [0041](https://github.com/giakiet05/trendgi/blob/dev/docs/adr/0041-llm-auto-approve-keywords.md) | LLM auto-approval of keyword proposals in batches | Accepted |
 

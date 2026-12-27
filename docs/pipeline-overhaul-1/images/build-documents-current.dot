@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài vừa được cào ở run này", fillcolor="#f1f5f9", color="#64748b"]
+  sig [label="1. TÌM HASHTAG QUEN TAY CỦA TỪNG KÊNH\lHashtag có trong ít nhất 50% số bài của kênh,\lkênh phải có từ 5 bài\l"]
+  pick [label="2. CHỌN NỘI DUNG CỦA BÀI (SPARK, CHIA NHIỀU LUỒNG)\lTiêu đề, nội dung, hashtag: lấy ở lần cào mới nhất.\lLời thoại: lần mới nhất bị lỗi thì mượn lần cũ\l"]
+  clean [label="3. LÀM SẠCH\l- Bỏ hashtag chung (#fyp, #xuhuong) và hashtag quen tay\l- YouTube: bỏ dòng link, liên hệ, kêu gọi đăng ký\l- Lời thoại: bỏ [âm nhạc], dòng lặp\l"]
+  join [label="4. GHÉP THÀNH MỘT VĂN BẢN, TỐI ĐA 1.450 KÝ TỰ\lTiêu đề (300), nội dung (1.000), lời thoại (600),\lchữ trong ảnh (400), hashtag (200)\l"]
+  junk [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="5. Dính một trong các lỗi?\nRỗng, dưới 24 ký tự, dưới 6 từ,\ntài khoản bot, bài trả lời Threads"]
+  flag [label="ĐÁNH DẤU BỊ LOẠI\nVẫn lưu, nhưng bước 5 sẽ không chọn", fillcolor="#e2e8f0", color="#64748b"]
+  seg [label="6. TÁCH TỪ TIẾNG VIỆT, LƯU SẴN\lĐể các bước sau tính từ khóa\l"]
+  save [label="7. LƯU, GHI ĐÈ BẢN CŨ CỦA BÀI\lKể cả khi nội dung không đổi\l"]
+  done [label="XONG\nMỗi bài một văn bản sẵn sàng để phân tích", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> sig -> pick -> clean -> join -> junk
+  junk -> flag [label="  Có"]; junk -> seg [label="  Không"]
+  seg -> save -> done
+  flag -> save
+}

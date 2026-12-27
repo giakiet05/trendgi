@@ -1,0 +1,10 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Mọi văn bản đã lưu", fillcolor="#f1f5f9", color="#64748b"]
+  win [label="1. LẤY BÀI ĐĂNG TRONG 7 NGÀY\lTính lùi từ mốc thời gian của run.\lMọi nguồn như nhau, không cắt bớt nguồn nào\l"]
+  save [label="2. CHỐT DANH SÁCH BÀI CỦA RUN\lMọi bước sau và mọi lần chạy lại\lđều dùng đúng danh sách này\l"]
+  done [label="XONG\nDanh sách bài để gom cụm và để đếm", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> win -> save -> done
+}

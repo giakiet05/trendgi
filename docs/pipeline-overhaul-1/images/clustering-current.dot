@@ -1,0 +1,24 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài còn lại sau bước lọc\n(cửa sổ 7 ngày)", fillcolor="#f1f5f9", color="#64748b"]
+  few [label="1. Có ít nhất 100 bài?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  stop [label="BỎ QUA\nQuá ít bài để gom", fillcolor="#e2e8f0", color="#64748b"]
+  feat [label="2. TẠO HAI LOẠI ĐẶC TRƯNG\l- Nghĩa: vector đã trừ tâm cửa sổ\l- Từ ngữ: TF-IDF\l"]
+  graph_ [label="3. NỐI MỖI BÀI VỚI 20 BÀI GIỐNG NHẤT\lĐiểm giống = 65% nghĩa + 35% từ ngữ.\lHai bài có nhiều láng giềng chung thì nối mạnh hơn\l"]
+  coarse [label="4. CHIA THÀNH NHÓM LỚN (Louvain)\lNhập các nhóm lớn rất giống nhau\l"]
+  carve [label="5. TÁCH CHUYỆN NHỎ TRONG TỪNG NHÓM LỚN\lChia nhỏ (CPM), nhập mảnh giống nhau,\ltách phần nối yếu với phần còn lại,\lbỏ nhóm quá rời rạc\l"]
+  frag [label="6. NHẬP MẢNH CHỨA BÀI SAO CHÉP\lHai cụm giống nhau và trùng nguyên văn nhiều bài\l"]
+  size [label="7. Cụm có ít nhất 100 bài?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  out [label="BÀI KHÔNG THUỘC CỤM NÀO", fillcolor="#e2e8f0", color="#64748b"]
+  desc [label="8. MÔ TẢ CỤM\lTừ khóa, tâm cụm, bài đại diện, bài ngẫu nhiên\l"]
+  done [label="XONG\nSang bước MATCH_TOPICS", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> few
+  few -> stop [label="  Không"]
+  few -> feat [label="  Có"]
+  feat -> graph_ -> coarse -> carve -> frag -> size
+  size -> out [label="  Không"]
+  size -> desc [label="  Có"]
+  desc -> done
+}

@@ -424,3 +424,17 @@ func TestReplaceScheduleRejectsStaleAndInvalid(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateScheduleChoicesMode accepts both modes, but never the queue for News.
+func TestValidateScheduleChoicesMode(t *testing.T) {
+	for _, mode := range []model.ScheduleMode{"", model.ScheduleModeQueue, model.ScheduleModeSlots} {
+		if err := validateScheduleChoices(model.SourceTikTok, model.Schedule{Mode: mode}); err != nil {
+			t.Fatalf("tiktok %q: %v", mode, err)
+		}
+	}
+	for source, mode := range map[model.Source]model.ScheduleMode{model.SourceNews: model.ScheduleModeQueue, model.SourceTikTok: "queue"} {
+		if err := validateScheduleChoices(source, model.Schedule{Mode: mode}); err == nil {
+			t.Fatalf("%s accepted %q", source, mode)
+		}
+	}
+}

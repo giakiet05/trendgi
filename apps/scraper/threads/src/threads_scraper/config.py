@@ -31,12 +31,14 @@ class ScraperSettings:
     feed_limit: int = 300
     feed_max_age_hours: int = 48
     feed_timeout_seconds: float = 600
+    feed_interval_minutes: float = 0
     relevance_window: int = 30
     download_images: bool = False
     seed_timeout_seconds: float = 180
     keyword_timeout_seconds: float = 300
     poll_timeout_seconds: float = 3600
     no_progress_checks: int = 20
+    target_idle_seconds: float = 12
     scroll_wait_seconds: float = 1.5
     delay_seconds: float = 1
     browser_timeout_seconds: float = 30
@@ -124,11 +126,13 @@ def load_settings() -> ScraperSettings:
         feed_limit=int(_number("THREADS_FEED_LIMIT", "300", 1, integer=True)),
         feed_max_age_hours=int(_number("THREADS_FEED_MAX_AGE_HOURS", "48", 0, integer=True)),
         feed_timeout_seconds=float(_number("THREADS_FEED_TIMEOUT_SECONDS", "600", 0.1)),
+        feed_interval_minutes=float(_number("THREADS_FEED_INTERVAL_MINUTES", "0", 0)),
         relevance_window=int(_number("THREADS_RELEVANCE_WINDOW", "30", 0, integer=True)),
         seed_timeout_seconds=float(_number("THREADS_SEED_TIMEOUT_SECONDS", "180", 0.1)),
         keyword_timeout_seconds=float(_number("THREADS_KEYWORD_TIMEOUT_SECONDS", "300", 0.1)),
         poll_timeout_seconds=float(_number("THREADS_POLL_TIMEOUT_SECONDS", "3600", 0.1)),
         no_progress_checks=int(_number("THREADS_NO_PROGRESS_CHECKS", "20", 1, integer=True)),
+        target_idle_seconds=float(_number("THREADS_TARGET_IDLE_SECONDS", "12", 0.1)),
         scroll_wait_seconds=float(_number("THREADS_SCROLL_WAIT_SECONDS", "1.5", 0.01)),
         delay_seconds=float(_number("THREADS_DELAY_SECONDS", "1", 0)),
         browser_timeout_seconds=float(_number("THREADS_BROWSER_TIMEOUT_SECONDS", "30", 0.1)),

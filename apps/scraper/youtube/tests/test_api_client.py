@@ -132,7 +132,16 @@ class ApiClientTests(unittest.TestCase):
         )
         rate_limited = HTTPError("https://example.invalid/", 429, "Too Many Requests", {"Retry-After": "3"}, BytesIO(b"{}"))
         self.opener.open.side_effect = [rate_limited, BytesIO(b'{"items": [{"id": "ok"}]}')]
-        result = client.get("search", {"q": "test"}, Deadline.after(30))
+        result = client.get("videos", {"id": "ok"}, Deadline.after(30))
         self.assertEqual(result, {"items": [{"id": "ok"}]})
         self.assertEqual(sleeps, [3.0])
         self.assertEqual(self.opener.open.call_count, 2)
+
+    def test_search_429_is_not_retried(self) -> None:
+        """Spend one search.list call per keyword even when the quota is exhausted."""
+
+        self.opener.open.side_effect = HTTPError("https://example.invalid/", 429, "Too Many Requests", {"Retry-After": "1"}, BytesIO(b"{}"))
+        with self.assertRaises(YouTubeError) as caught:
+            self.client.get("search", {"q": "test"}, Deadline.after(30))
+        self.assertEqual(caught.exception.code, "RATE_LIMITED")
+        self.assertEqual(self.opener.open.call_count, 1)

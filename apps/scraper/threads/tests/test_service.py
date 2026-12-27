@@ -442,3 +442,25 @@ class ServiceTests(unittest.TestCase):
             self.service.run_poll(command=command)
         self.assertEqual(caught.exception.outcome.status, HealthStatus.DEGRADED)
         self.assertEqual((caught.exception.outcome.targets_requested, caught.exception.outcome.targets_failed), (1, 0))
+
+    @patch("threads_scraper.service.time.monotonic")
+    @patch("threads_scraper.service.collect_feed", return_value=[])
+    @patch("threads_scraper.service.collect_profile")
+    def test_feed_interval_skips_the_feed_until_it_is_due(self, profile, feed, monotonic) -> None:
+        """Read the feed again only once the interval since its last start has passed; 0 reads it every poll."""
+
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        for interval, expected in ((30, [1, 1, 2]), (0, [1, 2, 3])):
+            with self.subTest(interval=interval):
+                feed.reset_mock()
+                self.service._feed_started_at = None
+                self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True, feed_interval_minutes=interval)
+                runs = []
+                for minute in (0, 29, 30):
+                    monotonic.return_value = 1000.0 + minute * 60
+                    result = self.service.run_poll(command=PollCommand(command_id=str(uuid7()), targets=[
+                        {"kind": "SEED", "target_key": "example", "display_name": "Example"},
+                    ]))
+                    self.assertEqual((result.targets_requested, result.targets_failed), (1, 0))
+                    runs.append(feed.call_count)
+                self.assertEqual(runs, expected)

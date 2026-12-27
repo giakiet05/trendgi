@@ -198,3 +198,70 @@ func TestRunIndexesPreserveDirtyData(t *testing.T) {
 		t.Fatalf("bootstrap removed records %d %v", count, err)
 	}
 }
+
+// TestRunRepositoryDays sums runs by local day and source and lists the runs behind one sum.
+func TestRunRepositoryDays(t *testing.T) {
+	repo := newRunIntegrationRepository(t)
+	ctx := context.Background()
+	// 17:00 UTC is midnight in Vietnam, so the first two runs belong to different local days.
+	midnight := time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	// The runs of the second local day are, in order: manual, schedule slot, queue batch.
+	origins := map[int]model.RunTrigger{3: model.TriggerScheduled, 4: model.TriggerQueue}
+	add := func(index int, source model.Source, at time.Time, status model.RunStatus, minutes int, paused int64) {
+		run := runFixture(index)
+		run.Source, run.RequestedAt, run.Status, run.PausedDurationMs = source, at, status, paused
+		switch origins[index] {
+		case model.TriggerQueue:
+			run.Trigger, run.Queued = model.TriggerScheduled, true
+		case model.TriggerScheduled:
+			run.Trigger = model.TriggerScheduled
+		}
+		run.Counts = model.RunCounts{TargetsRequested: 25, TargetsFailed: 1, TargetsNotAttempted: 2, ItemsPublished: 100}
+		if minutes > 0 {
+			end := at.Add(time.Duration(minutes) * time.Minute)
+			run.StartedAt, run.FinishedAt = &at, &end
+		}
+		if _, _, err := repo.Create(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(1, model.SourceThreads, midnight.Add(-time.Minute), model.RunCompleted, 5, 0)
+	add(2, model.SourceThreads, midnight, model.RunCompleted, 10, 60_000)
+	add(3, model.SourceThreads, midnight.Add(time.Hour), model.RunFailed, 20, 0)
+	add(4, model.SourceThreads, midnight.Add(2*time.Hour), model.RunRunning, 0, 0)
+	add(5, model.SourceFacebook, midnight.Add(time.Hour), model.RunCompleted, 1, 0)
+
+	query := model.RunListOptions{PageNumber: 1, PageSize: 2, Sort: "requested_at", Descending: true}
+	page, err := repo.ListDays(ctx, query)
+	if err != nil || page.TotalItems != 3 || len(page.Items) != 2 || page.Items[0].Source != model.SourceFacebook {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+	got := page.Items[1]
+	got.LastRequestedAt = got.LastRequestedAt.UTC()
+	want := model.RunDay{Day: "2026-12-25", Source: model.SourceThreads, Runs: 3, Active: 1, Completed: 1, Failed: 1, Manual: 1, Scheduled: 1, Queued: 1, TargetsRequested: 75, TargetsFailed: 3,
+		TargetsNotAttempted: 6, ItemsPublished: 300, LastRequestedAt: midnight.Add(2 * time.Hour), DurationMs: (29 * time.Minute).Milliseconds()}
+	if got != want {
+		t.Fatalf("day = %+v, want %+v", got, want)
+	}
+	query.PageNumber = 2
+	if page, err := repo.ListDays(ctx, query); err != nil || len(page.Items) != 1 || page.Items[0].Day != "2026-12-24" {
+		t.Fatalf("second page = %+v, %v", page, err)
+	}
+	source := model.SourceThreads
+	query = model.RunListOptions{PageNumber: 1, PageSize: 10, Sort: "requested_at", Source: &source, Day: "2026-12-25"}
+	if page, err := repo.List(ctx, query); err != nil || page.TotalItems != 3 {
+		t.Fatalf("runs of the day = %+v, %v", page, err)
+	}
+	for trigger, want := range map[model.RunTrigger]int{model.TriggerManual: 2, model.TriggerScheduled: 3, model.TriggerQueue: 4} {
+		query.Trigger = &trigger
+		page, err := repo.List(ctx, query)
+		if err != nil || page.TotalItems != 1 || page.Items[0].ID != runFixture(want).ID || page.Items[0].Origin() != trigger {
+			t.Fatalf("%s runs = %+v, %v", trigger, page, err)
+		}
+	}
+	query.Trigger = nil
+	query.Day = "2026-12-20"
+	if page, err := repo.ListDays(ctx, query); err != nil || page.TotalItems != 0 || page.Items == nil {
+		t.Fatalf("empty day = %+v, %v", page, err)
+	}
+}

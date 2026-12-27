@@ -1,6 +1,6 @@
 # Data processing and retention rules
 
-Reviewed against the v0.9.13 implementation on 2026-12-08. These rules describe current data boundaries. They replace provisional streaming and retention proposals in the earlier notes.
+Reviewed against the overhaul of 2026-12-24 (ADR-0056). These rules describe current data boundaries. They replace provisional streaming and retention proposals in the earlier notes.
 
 ## 1. Raw storage and analytical eligibility
 
@@ -29,8 +29,8 @@ MongoDB retention and backups are independent. Every accepted event is persisted
 | Document | `(content_item_id, preprocessing_version)` |
 | Embedding | Document/text identity plus selected encoder profile |
 | Run document / cluster / assignment | Frozen analytical input and results belonging to a run |
-| Topic | Identity continued across runs by the configured matcher |
-| Trend | Event episode followed separately from its topic container |
+| Topic | One story, with an identity written once |
+| Trend | One hot period of a topic |
 
 Ingestion enforces unique Kafka coordinates and item identity. Retrying sealed input reuses deterministic identities instead of inventing a new item for each replay. This is application idempotency, not an atomic transaction spanning Kafka, every MongoDB write and the whole pipeline.
 
@@ -58,13 +58,13 @@ The default and alternative composition recipes are versioned in [the recipe cat
 
 `SELECT_DOCUMENTS` freezes `run_documents` for the current preprocessing version and publication window ending at T. Configured source filters, seed-only discovery, junk exclusions and composition recipes affect this population. Keyword-query relevance is evaluated separately after embedding.
 
-The checked-in Compose starting values are a 30-day `max_item_age`, a 7-day cluster window and a 6-hour trend window. The actual authority is the run's parameter snapshot, which may come from persisted configuration and overrides. Do not apply those values as raw-event admission rules or database deletion rules.
+The window is 7 days of publish time. The authority is the parameter snapshot of the run. STORE_OBSERVATIONS already leaves out posts without a publish time, older than the window at crawl time, from bots, or that are replies.
 
-`source_max_share` can cap a dominant platform during selection. The implementation uses deterministic item hashing so repeated windows do not randomly replace their sample. It preserves raw records and records per-source excluded counts. With too few sources, an infeasible cap is relaxed by the implementation rather than emptying the corpus. The checked-in Compose value is `0.5`; a run can explicitly disable it.
+No platform is capped. A trend needs three platforms instead.
 
-## 7. Baseline observability and backtests
+## 7. Backtests
 
-A topic being large is not enough to call it a trend. Detection compares activity with the same daily slots in prior days and checks publication-volume coverage of those slots. Thin or missing baseline history is unavailable evidence; other definitively failed gates can still reject a candidate. The result and gate reasons must be inspected together.
+Trends open on 24-hour counts, see the [trend model](trend.md). Only a topic the language model has not confirmed as one story is compared with its earlier days.
 
 A backtest freezes its Processing parameters and uses its namespace, but does not clone the corpus or the worker's software environment. Existing retrospective evaluation uses stored `published_at` content, including posts collected after T. It is not a causal simulation of what the system knew at T. Compare algorithms against the same corpus and code revision, and identify provider/cache effects separately.
 
@@ -74,11 +74,11 @@ REPROCESS rebuilds derived documents from accepted observations for a selected l
 
 An identical resend retains the same attempt/job identity. An explicit retry creates a new attempt over sealed input. Idempotent output writes and existing snapshot guards protect replay; do not infer successful completion from a timeout or launch a replacement execution blindly.
 
-MongoDB/media deletion is an explicit operational decision. Age limits used by analytics do not authorize deleting evidence. Backup cleanup applies separate remote-copy and open-trend protection rules; restore requires explicit confirmation.
+Documents, clusters and map of a live run are deleted 7 days after it finished, unless the run is pinned. Any other MongoDB/media deletion is an explicit operational decision. Age limits used by analytics do not authorize deleting evidence. Backup cleanup applies separate remote-copy and open-trend protection rules; restore requires explicit confirmation.
 
 ## Implementation references
 
 - [Index and collection definitions](../apps/processor/src/trend_processor/storage/mongo.py).
-- [Document selection](../apps/processor/src/trend_processor/steps/select_documents.py), [source-share cap](../apps/processor/src/trend_processor/processing/source_balance.py).
-- [Detection](../apps/processor/src/trend_processor/processing/detection.py), [parameter schemas](../apps/processor/src/trend_processor/worker/schemas.py).
+- [Document selection](../apps/processor/src/trend_processor/steps/select_documents.py).
+- [Trend rules](../apps/processor/src/trend_processor/processing/trend_rules.py), [parameter schemas](../apps/processor/src/trend_processor/worker/schemas.py).
 - [Backend pipeline model](../apps/server/internal/pipeline/model/run.go), [local Kafka initialization](../deploy/compose.dev.yaml).

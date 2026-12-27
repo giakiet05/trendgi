@@ -1,6 +1,6 @@
 ---
 title: "Đánh giá chất lượng"
-description: "Làm sao biết hệ thống gom nhóm và phát hiện trend đúng: bộ dữ liệu có nhãn, các chỉ số, và kết quả so sánh cách gom nhóm cũ với mới."
+description: "Làm sao biết hệ thống gom nhóm và phát hiện trend đúng: bộ dữ liệu có nhãn, các chỉ số, và kết quả của pipeline hiện tại so với bản trước."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -14,7 +14,7 @@ Muốn biết máy gom đúng hay sai thì phải có đáp án. TrendGi có hai
 | Bộ | Quy mô | Dùng để |
 |---|---|---|
 | `topic-labels-20261105` | 525 bài, lấy mẫu phân tầng từ một cửa sổ 7 ngày | Đo chất lượng chủ đề ở giai đoạn đầu (v0.2) |
-| `trend-labels-20261127` | Toàn bộ 68.028 bài (bộ document v3), cửa sổ kiểm thử 13/10 – 04/11 | Đo gom nhóm **và** phát hiện trend; dùng từ v0.8 |
+| `benchmark-66k-v2` | Toàn bộ 68.028 bài (bộ document v3), cửa sổ kiểm thử 13/10 – 04/11 | Đo gom nhóm **và** phát hiện trend. Dùng lại nhãn của `trend-labels-20261127`, thêm kỳ vọng về vòng đời và đối chứng âm |
 
 Bộ thứ hai gắn mỗi bài một trong **14 nhãn sự kiện** (ví dụ `ecco`, `olympia`, `binance_hack`, `organ_donation`…) hoặc `noise` (không thuộc sự kiện nào; khoảng 54 nghìn bài). Nhãn do LLM gắn theo một bản hướng dẫn cố định, sau đó được kiểm tra:
 
@@ -27,23 +27,23 @@ Bộ dữ liệu 66 nghìn bài này là **đáp án để đo thuật toán**, 
 
 ## Kỳ vọng cho từng sự kiện
 
-Mỗi sự kiện có một bộ **kỳ vọng** viết sẵn (`expectations.json`), ví dụ với ECCO:
+Mỗi sự kiện có một bộ **kỳ vọng** viết sẵn (`benchmark.json`), ví dụ với vụ Binance bị tấn công:
 
 | Kỳ vọng | Ngưỡng |
 |---|---|
-| Độ phủ: bao nhiêu phần trăm bài ECCO nằm trong chủ đề chính của nó | ≥ 60% |
-| Độ thuần: chủ đề chính có bao nhiêu phần trăm là bài ECCO | ≥ 60% |
-| Số mảnh: số chủ đề giữ ≥ 10% bài ECCO | ≤ 1 |
-| Phát hiện: có trend mở cho ECCO | Trong 12 giờ kể từ lúc sự kiện bắt đầu |
+| Độ phủ: bao nhiêu phần trăm bài của sự kiện nằm trong chủ đề chính của nó | ≥ 60% |
+| Độ thuần: chủ đề chính có bao nhiêu phần trăm là bài của sự kiện | ≥ 60% |
+| Số mảnh: số chủ đề giữ ≥ 10% bài của sự kiện | ≤ 1 |
+| Phát hiện: có trend mở cho sự kiện | Trong 12 giờ kể từ lúc sự kiện bắt đầu |
 
-Sự kiện lớn như hiến tạng được nới hơn (cho phép 2 mảnh, chậm 24 giờ). Tổng cộng có **55 kỳ vọng** trên 14 sự kiện.
+Sự kiện lớn như hiến tạng được nới hơn (cho phép 2 mảnh, chậm 24 giờ). Ngoài ra mỗi sự kiện chỉ được có một trend mở cùng lúc, và số lần nóng lại phải nằm trong khoảng cho trước. Mỗi sự kiện có 5–6 mục; 12 sự kiện lớn được tính điểm, 2 sự kiện dưới 100 bài chỉ để tham khảo vì cụm nhỏ nhất là 100 bài.
 
 ## Các chỉ số
 
 | Chỉ số | Ý nghĩa | Tốt khi |
 |---|---|---|
-| Kỳ vọng đạt | Phần trăm trong 55 kỳ vọng được đáp ứng | Cao |
-| Sự kiện đạt đủ | Số sự kiện (trên 14) đạt mọi kỳ vọng của nó | Cao |
+| Kỳ vọng đạt | Phần trăm kỳ vọng được đáp ứng, trên các mục đo được | Cao |
+| Sự kiện đạt đủ | Số sự kiện lớn (trên 12) đạt mọi kỳ vọng của nó | Cao |
 | ARI | Mức khớp giữa cách máy chia bài và cách nhãn chia bài, từ 0 (ngẫu nhiên) tới 1 (khớp hoàn toàn) | Cao |
 | Trend báo nhầm | Số trend mở mà không theo dõi sự kiện có nhãn nào | Thấp |
 
@@ -59,20 +59,23 @@ Một thay đổi được chấp nhận khi so với bản đang chạy:
 - Không sự kiện nào đang đạt đủ bị rớt, và
 - Trend báo nhầm tăng không quá **2**.
 
-## Kết quả: cách gom nhóm cũ và mới
+## Kết quả: bản trước và pipeline hiện tại
 
-Benchmark 59 lượt, 3 seed, trên bộ đã làm phẳng lưu lượng:
+Benchmark 59 lượt, cách nhau 6 giờ, chấm bằng cùng một bộ chấm:
 
-| Chỉ số | UMAP + HDBSCAN (cũ, ngưỡng 100) | valley_carve (mới) |
-|---|---|---|
-| Kỳ vọng đạt (55) | 70,91% | **84,24%** |
-| Sự kiện đạt đủ (/14) | 3,67 | **7,33** |
-| ARI | 0,786 | **0,867** |
-| Trend báo nhầm | 3,67 | **2,67** |
-| Vụ nhỏ/vừa tách sạch | 0/7 | **6/7** |
-| Chủ đề lớn liền một khối | 5/7 | **7/7** |
+| Chỉ số | v0.9.14 (Valley Carve, có LLM) | v0.9.14 (HDBSCAN, tắt LLM) | Pipeline hiện tại (LLM tự host) |
+|---|---|---|---|
+| Kỳ vọng đạt | **82,6%** | 75,4% | 65,2% |
+| Sự kiện lớn có trend (/12) | **10** | **10** | 7 |
+| ARI | **0,844** | 0,652 | 0,478 |
+| Trend báo nhầm | 3 / 16 | 11 / 27 | **0 / 10** |
+| Vi phạm đối chứng âm | **0** | 1 | **0** |
 
-Cách mới thắng ở mọi chỉ số, nên từ v0.9 nó là mặc định ([ADR-0042](/vi/reference/adr/)). Hình tương tác và ca ECCO nằm ở trang [Gom nhóm](/vi/concepts/clustering/).
+Pipeline hiện tại không mở trend sai nào nhưng bỏ sót nhiều sự kiện hơn. Phần lớn do LLM dùng để đo loại quá nhiều cụm ở câu hỏi "một chuyện".
+
+<Aside type="caution">
+Cột cuối đo bằng model tự host Qwen3.6-35B, **không phải** model prod dùng (`gpt-6-luna`). Trên cùng 8 lượt cuối, `gpt-6-luna` mở 9 trend, Qwen mở 6. Chưa có kết quả đủ 59 lượt với `gpt-6-luna`.
+</Aside>
 
 ## Tự chạy đánh giá
 
@@ -80,7 +83,7 @@ Cách mới thắng ở mọi chỉ số, nên từ v0.9 nó là mặc định (
 2. Chấm cả chuỗi bằng script trong `experiments/ground-truth`:
 
 ```bash
-gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/trend-labels-20261127 --series <tên-chuỗi>'
+gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/benchmark-66k-v2 --series <tên-chuỗi>'
 ```
 
 `gtdb` là hàm shell chạy script trong image processor với biến môi trường của bản triển khai; định nghĩa của nó và các lệnh khác nằm trong `experiments/ground-truth/README.md`. Kết quả là bảng các chỉ số ở trên, kèm từng kỳ vọng đạt hay trượt.

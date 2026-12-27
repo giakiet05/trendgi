@@ -1,21 +1,10 @@
-"""Unit tests for `item_comments` storage and trend prompt comment rendering (plan v0.9.8 3.4, 3.9)."""
+"""Unit tests for `item_comments` storage."""
 
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
 
-from trend_processor.processing.trend_analysis import (
-    COMMENT_CHARS,
-    MAX_PROMPT_COMMENTS,
-    TrendComment,
-    TrendEvidencePost,
-    TrendInput,
-    render_trend_evidence,
-)
 from trend_processor.storage.comments import comments_for_items, upsert_comments
-
-T = datetime(2026, 12, 6, 10, tzinfo=timezone.utc)
 
 
 class _MemoryCommentsCollection:
@@ -82,32 +71,6 @@ class ItemCommentsStorageTests(unittest.TestCase):
         loaded = comments_for_items(col, ["item-1"])
         self.assertEqual([c["external_id"] for c in loaded["item-1"]], ["c2", "c1"])
         self.assertEqual(loaded["item-1"][0]["source"], "youtube")
-
-
-class PromptCommentsTests(unittest.TestCase):
-    """Verify trend analysis prompt includes top comments bounded to 30 items and 200 chars each."""
-
-    def test_renders_bounded_public_reactions_section(self) -> None:
-        """At most 30 comments appear, each clipped to 200 characters, and section is omitted when empty."""
-
-        long_text = "x" * 350
-        comments = [TrendComment(source="youtube", text=f"c{i} {long_text}", likes=100 - i) for i in range(40)]
-        trend = TrendInput(
-            trend_id="t1", topic_name="Topic", topic_summary=None, topic_scope="EVENT", keywords=[],
-            status="RISING", created_at=T, detection=None, sources={"youtube": 5},
-            posts=[TrendEvidencePost(T, "youtube", "Main video")],
-            comments=comments,
-        )
-        rendered = render_trend_evidence(trend)
-        self.assertIn("Public reactions (top comments):", rendered)
-        self.assertIn(f"[C{MAX_PROMPT_COMMENTS}]", rendered)
-        self.assertNotIn(f"[C{MAX_PROMPT_COMMENTS + 1}]", rendered)
-        comment_lines = [line for line in rendered.splitlines() if line.startswith("[C")]
-        self.assertEqual(len(comment_lines), MAX_PROMPT_COMMENTS)
-        # Each rendered comment text is clipped to COMMENT_CHARS (200 chars).
-        for line in comment_lines:
-            body = line.split(") ", 1)[1]
-            self.assertLessEqual(len(body), COMMENT_CHARS)
 
 
 if __name__ == "__main__":

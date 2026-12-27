@@ -1,0 +1,1849 @@
+{
+ "tallies": {
+  "unseen, draw 1, old": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 3,
+   "subject_wrong": 0,
+   "matter_wrong": 0,
+   "subject_extra": 1,
+   "one_step": 2,
+   "broad": 0,
+   "matter_one_step": 2
+  },
+  "unseen, draw 1, new": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 3,
+   "subject_wrong": 0,
+   "matter_wrong": 2,
+   "subject_extra": 1,
+   "one_step": 2,
+   "broad": 0,
+   "matter_one_step": 2
+  },
+  "unseen, draw 2, old": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 4,
+   "subject_wrong": 0,
+   "matter_wrong": 1,
+   "subject_extra": 0,
+   "one_step": 3,
+   "broad": 0,
+   "matter_one_step": 1
+  },
+  "unseen, draw 2, new": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 1,
+   "subject_wrong": 0,
+   "matter_wrong": 0,
+   "subject_extra": 1,
+   "one_step": 1,
+   "broad": 1,
+   "matter_one_step": 2
+  },
+  "seen, draw 1, old": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 0,
+   "subject_wrong": 1,
+   "matter_wrong": 0,
+   "subject_extra": 3,
+   "one_step": 0,
+   "broad": 0,
+   "matter_one_step": 0
+  },
+  "seen, draw 1, new": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 0,
+   "subject_wrong": 1,
+   "matter_wrong": 0,
+   "subject_extra": 2,
+   "one_step": 0,
+   "broad": 1,
+   "matter_one_step": 0
+  },
+  "seen, draw 2, old": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 1,
+   "subject_wrong": 0,
+   "matter_wrong": 0,
+   "subject_extra": 5,
+   "one_step": 1,
+   "broad": 1,
+   "matter_one_step": 1
+  },
+  "seen, draw 2, new": {
+   "answers": 10,
+   "unreadable": 0,
+   "narrow": 0,
+   "subject_wrong": 0,
+   "matter_wrong": 0,
+   "subject_extra": 0,
+   "one_step": 0,
+   "broad": 0,
+   "matter_one_step": 0
+  }
+ },
+ "verdict": {
+  "subjects": "pass",
+  "names": "fail",
+  "too_broad": false
+ },
+ "topics": [
+  {
+   "id": "041b5672-60bd-5733-8d34-c85c099b48a0",
+   "group": "seen",
+   "gemma": {
+    "subject": "UBND phường Mũi Né",
+    "matter": "Xác minh phản ánh về chất lượng bữa ăn của đoàn du khách tại một villa ở Phan Thiết",
+    "name": "Bữa ăn 16 người giá 4,8 triệu đồng tại Phan Thiết",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Bữa ăn của 16 người tại một villa ở Phan Thiết",
+     "matter": "Tranh chấp và phản ánh của thực khách về bữa ăn tại một villa ở Phan Thiết bị cơ quan chức năng xác minh.",
+     "name": "Tranh chấp bữa ăn ở villa Phan Thiết",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "UBND phường Mũi Né, Lâm Đồng",
+     "matter": "Tranh cãi về bữa ăn của đoàn 16 khách tại villa ở Phan Thiết và việc chính quyền xác minh phản ánh dịch vụ ăn uống.",
+     "name": "Bữa ăn gần 4,8 triệu đồng tại Phan Thiết gây tranh cãi",
+     "domain": "LIFESTYLE",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "subject is an authority that handles the story, not its main object"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Bữa ăn 16 người tại Phan Thiết",
+     "matter": "Tranh cãi về chất lượng bữa ăn gần 4,8 triệu đồng cho 16 người tại Phan Thiết và việc chính quyền vào cuộc xác minh.",
+     "name": "Bữa ăn 16 người 4,8 triệu đồng tại Phan Thiết gây tranh cãi",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Bữa ăn 16 người tại villa ở Phan Thiết",
+     "matter": "Phản ánh về bữa ăn 16 người trị giá gần 4,8 triệu đồng tại một villa ở Phan Thiết bị cho là không tương xứng và đang được chính quyền địa phương xác minh.",
+     "name": "Bữa ăn 16 người ở Phan Thiết gây tranh cãi",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "301a7728-4701-51a0-96a4-8d707248df28",
+   "group": "seen",
+   "gemma": {
+    "subject": "Nghệ sĩ Ưu tú Vũ Linh",
+    "matter": "Tranh chấp di sản thừa kế giữa con gái Võ Thị Hồng Loan và em gái Võ Thị Hồng Nhung",
+    "name": "Tranh chấp di sản cố nghệ sĩ Vũ Linh",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Vũ Linh",
+     "matter": "Tranh chấp thừa kế di sản của cố nghệ sĩ Vũ Linh giữa con gái Võ Thị Hồng Loan và em gái Võ Thị Hồng Nhung được xét xử phúc thẩm tại Thành phố Hồ Chí Minh.",
+     "name": "Tranh chấp thừa kế di sản của Vũ Linh",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Vũ Linh",
+     "matter": "Vụ tranh chấp di sản của cố nghệ sĩ Vũ Linh giữa con gái Võ Thị Hồng Loan và em gái Võ Thị Hồng Nhung đang được xét xử phúc thẩm tại TP.HCM.",
+     "name": "Tranh chấp di sản của Vũ Linh",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Vũ Linh",
+     "matter": "Tranh chấp di sản thừa kế của cố nghệ sĩ giữa em gái và con gái được đưa ra xét xử phúc thẩm.",
+     "name": "Vũ Linh tranh chấp di sản thừa kế",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Vũ Linh",
+     "matter": "Vụ tranh chấp di sản của cố nghệ sĩ Vũ Linh giữa con gái nuôi Võ Thị Hồng Loan và em gái Võ Thị Hồng Nhung được đưa ra xét xử phúc thẩm.",
+     "name": "Vũ Linh bị tranh chấp di sản",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "4899833b-1357-51b1-bb76-59c5eeaf9326",
+   "group": "seen",
+   "gemma": {
+    "subject": "Trần Thanh Mẫn",
+    "matter": "Chuyến thăm chính thức Cộng hòa Kazakhstan và Liên bang Nga của Chủ tịch Quốc hội Trần Thanh Mẫn",
+    "name": "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Chủ tịch Quốc hội Trần Thanh Mẫn",
+     "matter": "Chuyến thăm chính thức Cộng hòa Kazakhstan và Liên bang Nga của Chủ tịch Quốc hội Trần Thanh Mẫn cùng Phu nhân và đoàn đại biểu cấp cao.",
+     "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Liên bang Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Chủ tịch Quốc hội Trần Thanh Mẫn",
+     "matter": "Chuyến thăm chính thức Cộng hòa Kazakhstan và Liên bang Nga của Chủ tịch Quốc hội Trần Thanh Mẫn.",
+     "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm Kazakhstan và Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Chủ tịch Quốc hội Trần Thanh Mẫn",
+     "matter": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Cộng hòa Kazakhstan và Liên bang Nga.",
+     "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Liên bang Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Trần Thanh Mẫn",
+     "matter": "Chuyến thăm chính thức Cộng hòa Kazakhstan và Liên bang Nga của Chủ tịch Quốc hội Trần Thanh Mẫn cùng Phu nhân",
+     "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "6e0dd9b1-26db-507f-8d4d-8b31774531fb",
+   "group": "seen",
+   "gemma": {
+    "subject": "Trung tâm Anh ngữ AMES",
+    "matter": "Thông tin về việc đóng cửa hàng loạt cơ sở và nợ lương giáo viên",
+    "name": "Anh ngữ AMES đóng cửa hàng loạt",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Trung tâm Anh ngữ AMES",
+     "matter": "Việc nhiều cơ sở Trung tâm Anh ngữ AMES dừng hoạt động và cơ quan chức năng yêu cầu làm rõ quyền lợi học viên.",
+     "name": "Trung tâm Anh ngữ AMES dừng hoạt động",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Trung tâm Anh ngữ AMES",
+     "matter": "Việc nhiều cơ sở Trung tâm Anh ngữ AMES đột ngột đóng cửa và các cơ quan chức năng vào cuộc kiểm tra, làm rõ quyền lợi học viên, phụ huynh",
+     "name": "Trung tâm Anh ngữ AMES đóng cửa",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Trung tâm Anh ngữ AMES",
+     "matter": "Nhiều cơ sở Trung tâm Anh ngữ AMES đóng cửa, phụ huynh yêu cầu hoàn học phí và cơ quan chức năng yêu cầu làm rõ",
+     "name": "Trung tâm Anh ngữ AMES đóng cửa hàng loạt",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Trung tâm Anh ngữ AMES",
+     "matter": "Nhiều cơ sở Trung tâm Anh ngữ AMES đóng cửa khiến học viên và phụ huynh bị ảnh hưởng học tập, học phí, cơ quan chức năng địa phương vào cuộc kiểm tra.",
+     "name": "Trung tâm Anh ngữ AMES đóng cửa",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "7cf5b4b6-d965-5d21-8ecc-1a0d628a7365",
+   "group": "seen",
+   "gemma": {
+    "subject": "Quán Nhà Haha",
+    "matter": "Việc phát sóng và quảng bá chương trình thực tế Quán Nhà Haha",
+    "name": "Quán Nhà Haha lên sóng",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Quán Nhà Haha",
+     "matter": "Chương trình thực tế Quán Nhà Haha phát sóng các tập mới tại Cao Bằng và Hoài Khao, thu hút thảo luận từ khán giả.",
+     "name": "Quán Nhà Haha lên sóng",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Quán Nhà Haha",
+     "matter": "Chương trình thực tế Quán Nhà Haha đang được phát sóng và thu hút nhiều nội dung bàn tán trên mạng xã hội.",
+     "name": "Quán Nhà Haha phát sóng",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Quán Nhà Haha",
+     "matter": "Chương trình thực tế Quán Nhà Haha phát sóng các tập mới ghi hình tại Cao Bằng và nhận được sự chú ý trên mạng xã hội.",
+     "name": "Quán Nhà Haha lên sóng",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Quán Nhà Haha",
+     "matter": "Chương trình truyền hình thực tế Quán Nhà Haha phát sóng các tập mới và gây chú ý với khán giả.",
+     "name": "Quán Nhà Haha lên sóng",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "946839a6-c0d0-55e0-b884-5ee956f23121",
+   "group": "seen",
+   "gemma": {
+    "subject": "Tô Lâm",
+    "matter": "Thông tin về việc Tổng Bí thư, Chủ tịch nước Tô Lâm dẫn đầu đoàn Việt Nam tham dự Hội nghị Thượng đỉnh G20 tại Mỹ",
+    "name": "Tô Lâm dự Hội nghị thượng đỉnh G20",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Tổng Bí thư, Chủ tịch nước Tô Lâm",
+     "matter": "Tổng Bí thư, Chủ tịch nước Tô Lâm dẫn đoàn Việt Nam dự Hội nghị thượng đỉnh G20 và làm việc song phương tại Mỹ.",
+     "name": "Tổng Bí thư, Chủ tịch nước Tô Lâm dự Hội nghị thượng đỉnh G20",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Tổng Bí thư, Chủ tịch nước Tô Lâm",
+     "matter": "Chuyến công tác dự Hội nghị Thượng đỉnh G20 tại Mỹ của Tổng Bí thư, Chủ tịch nước Tô Lâm.",
+     "name": "Tô Lâm dự Hội nghị Thượng đỉnh G20 tại Mỹ",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Tô Lâm",
+     "matter": "Chuyến công tác dự Hội nghị thượng đỉnh G20 và làm việc song phương tại Mỹ của Tổng Bí thư, Chủ tịch nước Tô Lâm theo lời mời của Tổng thống Donald Trump.",
+     "name": "Tô Lâm dự Hội nghị thượng đỉnh G20 tại Mỹ",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Tô Lâm",
+     "matter": "Tô Lâm dẫn đầu đoàn đại biểu Việt Nam tham dự Hội nghị thượng đỉnh G20 và làm việc song phương tại Hoa Kỳ.",
+     "name": "Tô Lâm dự Hội nghị thượng đỉnh G20 tại Hoa Kỳ",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a05dc63a-083a-5f18-98bd-d166a2a75ab1",
+   "group": "seen",
+   "gemma": {
+    "subject": "Đan Thy",
+    "matter": "Thông tin về việc qua đời của TikToker Đan Thy",
+    "name": "TikToker Đan Thy qua đời",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Đan Thy",
+     "matter": "Thông tin về việc TikToker Đan Thy qua đời sau thời gian điều trị ung thư máu",
+     "name": "TikToker Đan Thy qua đời",
+     "domain": "LIFESTYLE",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "TikToker Đan Thy",
+     "matter": "Thông tin về việc TikToker Đan Thy qua đời sau thời gian điều trị bệnh ung thư máu.",
+     "name": "TikToker Đan Thy qua đời",
+     "domain": "LIFESTYLE",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Đan Thy",
+     "matter": "Thông tin về việc TikToker Đan Thy qua đời sau thời gian điều trị ung thư máu.",
+     "name": "Đan Thy qua đời",
+     "domain": "LIFESTYLE",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Đan Thy",
+     "matter": "Thông tin về việc TikToker Đan Thy qua đời sau thời gian chống chọi bệnh ung thư máu.",
+     "name": "TikToker Đan Thy qua đời",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "b6df4135-4671-59ea-bfba-a6ccec3115e5",
+   "group": "seen",
+   "gemma": {
+    "subject": "Cục Dự trữ Liên bang Mỹ",
+    "matter": "Thông tin về cuộc họp quyết định lãi suất tháng 12/2026 của Fed và tác động đến thị trường tài chính",
+    "name": "Fed họp quyết định lãi suất tháng 12/2026",
+    "domain": "ECONOMY"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Cục Dự trữ Liên bang Mỹ (Fed)",
+     "matter": "Thị trường chờ đợi và phản ứng trước cuộc họp chính sách của Cục Dự trữ Liên bang Mỹ về lãi suất.",
+     "name": "Fed họp lãi suất tháng 12",
+     "domain": "ECONOMY",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Cục Dự trữ Liên bang Mỹ (Fed)",
+     "matter": "Thông tin thị trường kỳ vọng Fed tăng lãi suất tại cuộc họp tháng 12 và các tác động đến tỷ giá, chứng khoán, vàng và tiền số.",
+     "name": "Fed tăng lãi suất tháng 12",
+     "domain": "ECONOMY",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true,
+      "note": "states the expected decision, not the meeting"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Cục Dự trữ Liên bang Mỹ (Fed)",
+     "matter": "Diễn biến và tác động từ cuộc họp lãi suất của Fed được thị trường và nhà đầu tư Việt Nam theo dõi.",
+     "name": "Fed họp quyết định lãi suất tháng 12",
+     "domain": "ECONOMY",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Cục Dự trữ Liên bang Mỹ",
+     "matter": "Kỳ vọng và tác động của cuộc họp lãi suất tháng 12 của Cục Dự trữ Liên bang Mỹ đối với thị trường tài chính trong nước",
+     "name": "Cục Dự trữ Liên bang Mỹ họp lãi suất tháng 12",
+     "domain": "ECONOMY",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "cd48a2ff-dd77-554b-8edc-1a2571ea6eca",
+   "group": "seen",
+   "gemma": {
+    "subject": "Chính phủ Việt Nam",
+    "matter": "Phương án tinh giản biên chế và hoàn thiện vị trí việc làm giai đoạn 2027-2031",
+    "name": "Chính phủ tinh giản biên chế",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Chính phủ Việt Nam",
+     "matter": "Chính phủ và các địa phương triển khai kế hoạch tinh giản biên chế và hoàn thiện vị trí việc làm giai đoạn 2027-2031.",
+     "name": "Tinh giản biên chế giai đoạn 2027-2031",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Chính phủ Việt Nam",
+     "matter": "Chính sách tinh giản biên chế và phương án biên chế giai đoạn tới đang được các cơ quan chức năng hoàn thiện và triển khai.",
+     "name": "Tinh giản biên chế",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": true,
+      "matter_one_step": false,
+      "note": "no period, any staff cut fits"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Công cuộc tinh giản biên chế và sắp xếp tổ chức bộ máy nhà nước giai đoạn 2027-2031",
+     "matter": "Quá trình tinh giản biên chế, hoàn thiện vị trí việc làm và sắp xếp tổ chức bộ máy theo chỉ đạo của Bộ Chính trị và Chính phủ cho giai đoạn 2027-2031.",
+     "name": "Tinh giản biên chế và hoàn thiện vị trí việc làm",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": true,
+      "matter_one_step": false,
+      "note": "no period, any staff cut fits"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Chính phủ Việt Nam",
+     "matter": "Chính phủ triển khai kế hoạch tinh giản biên chế và hoàn thiện vị trí việc làm giai đoạn 2027-2031.",
+     "name": "Chính phủ tinh giản biên chế giai đoạn 2027-2031",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "e057daab-8145-5288-9e31-22ec2fd381d1",
+   "group": "seen",
+   "gemma": {
+    "subject": "UBND xã Yên Khương",
+    "matter": "Thông tin về việc 3 nữ cán bộ xã xô xát tại công sở sau khi uống rượu trưa",
+    "name": "3 nữ cán bộ xã Yên Khương xô xát tại công sở",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "UBND xã Yên Khương, huyện Lang Chánh, tỉnh Thanh Hóa",
+     "matter": "Vụ việc ba nữ cán bộ xã uống rượu vào buổi trưa rồi xô xát tại trụ sở UBND xã đang bị cơ quan chức năng xác minh và xem xét kỷ luật.",
+     "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": true,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "Lang Chánh district is not in the posts; subject is an authority that handles the story, not its main object"
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Ba nữ cán bộ xã Yên Khương, Thanh Hóa",
+     "matter": "Ba nữ cán bộ xã Yên Khương bị xác minh sau khi uống rượu trưa và xô xát tại trụ sở Ủy ban nhân dân xã.",
+     "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở sau khi uống rượu",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Ba nữ cán bộ xã Yên Khương, huyện Lang Chánh, tỉnh Thanh Hóa",
+     "matter": "Ba nữ cán bộ xã Yên Khương, Thanh Hóa bị phản ánh uống rượu buổi trưa rồi xô xát tại công sở, đang bị xác minh và xem xét kỷ luật.",
+     "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": true,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "Lang Chánh district is not in the posts"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Ủy ban nhân dân xã Yên Khương",
+     "matter": "Ba nữ cán bộ xã Yên Khương bị phản ánh uống rượu trưa rồi xô xát tại trụ sở, địa phương và công an đang xác minh, đề xuất kỷ luật.",
+     "name": "Ba nữ cán bộ xã Yên Khương xô xát tại trụ sở sau khi uống rượu",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "subject is an authority that handles the story, not its main object"
+     }
+    }
+   ]
+  },
+  {
+   "id": "071e6c70-476e-5a0b-a81c-3d8a7716659d",
+   "group": "unseen",
+   "gemma": {
+    "subject": "JBL",
+    "matter": "Tổ chức sự kiện âm nhạc JBL Fest 2026",
+    "name": "JBL Fest 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "JBL Fest 2026",
+     "matter": "Lễ hội âm nhạc JBL Fest 2026 và các hoạt động phát vé, thảo luận của người hâm mộ xung quanh sự kiện.",
+     "name": "JBL Fest 2026",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "JBL Fest 2026",
+     "matter": "Sự kiện âm thanh JBL Fest 2026 thu hút sự quan tâm của khán giả và cộng đồng mạng.",
+     "name": "JBL Fest 2026 diễn ra",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "JBL Fest 2026",
+     "matter": "Sự kiện âm nhạc JBL Fest 2026 thu hút khán giả và tạo nhiều nội dung bàn luận trên mạng xã hội.",
+     "name": "JBL Fest 2026",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "JBL Fest 2026",
+     "matter": "Sự kiện âm nhạc JBL Fest 2026 được tổ chức và thu hút lượng lớn người quan tâm, săn vé và chia sẻ trải nghiệm.",
+     "name": "JBL Fest 2026",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "640aaa57-7c1c-5fc5-be2e-0df38f88383c",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Nguyễn Ngọc Thủy",
+    "matter": "Phiên tòa xét xử hành vi lừa đảo chiếm đoạt tài sản và đưa hối lộ tại Công ty Egroup",
+    "name": "Nguyễn Ngọc Thủy bị xét xử",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Nguyễn Ngọc Thủy (Shark Thủy), Công ty Egroup",
+     "matter": "Xét xử Chủ tịch Công ty Egroup Nguyễn Ngọc Thủy cùng các đồng phạm về tội lừa đảo chiếm đoạt tài sản và đưa hối lộ tại Tòa án Nhân dân thành phố Hà Nội.",
+     "name": "Shark Thủy bị xét xử",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Nguyễn Ngọc Thủy (Shark Thủy)",
+     "matter": "Phiên tòa xét xử Nguyễn Ngọc Thủy (Shark Thủy) cùng các đồng phạm trong vụ án lừa đảo chiếm đoạt tài sản và đưa hối lộ tại Công ty Egroup.",
+     "name": "Shark Thủy hầu tòa vụ lừa đảo Egroup",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Nguyễn Ngọc Thủy",
+     "matter": "Phiên tòa xét xử Nguyễn Ngọc Thủy cùng các đồng phạm trong vụ án lừa đảo chiếm đoạt tài sản và đưa hối lộ ở Egroup.",
+     "name": "Nguyễn Ngọc Thủy hầu tòa vụ lừa đảo tại Egroup",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Nguyễn Ngọc Thủy",
+     "matter": "Bị xét xử về các tội lừa đảo chiếm đoạt tài sản và đưa hối lộ trong vụ án tại Egroup.",
+     "name": "Shark Thủy hầu tòa vụ án Egroup",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "507b5305-853a-5227-8fe8-46e1e58c371f",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Trương Ngọc Ánh",
+    "matter": "Thông tin về việc diễn viên Trương Ngọc Ánh bị truy tố về tội lạm dụng tín nhiệm chiếm đoạt tài sản",
+    "name": "Trương Ngọc Ánh bị truy tố",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Trương Ngọc Ánh",
+     "matter": "Diễn viên Trương Ngọc Ánh bị Viện Kiểm sát nhân dân TP.HCM truy tố về hành vi liên quan đến dự án bất động sản.",
+     "name": "Trương Ngọc Ánh bị truy tố",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       6,
+       7,
+       13,
+       14
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Trương Ngọc Ánh",
+     "matter": "Điều tra, truy tố diễn viên Trương Ngọc Ánh về cáo buộc chiếm đoạt tài sản trong giao dịch bất động sản tại Thành phố Hồ Chí Minh.",
+     "name": "Trương Ngọc Ánh bị truy tố",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       6,
+       7,
+       13,
+       14
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Trương Ngọc Ánh",
+     "matter": "Trương Ngọc Ánh bị viện kiểm sát truy tố về tội lạm dụng tín nhiệm chiếm đoạt tài sản liên quan dự án bất động sản tại Thành phố Hồ Chí Minh.",
+     "name": "Trương Ngọc Ánh bị truy tố",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       6,
+       7,
+       13,
+       14
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Trương Ngọc Ánh",
+     "matter": "Viện kiểm sát TP.HCM truy tố diễn viên Trương Ngọc Ánh về tội lạm dụng tín nhiệm chiếm đoạt tài sản liên quan dự án bất động sản Indochine.",
+     "name": "Viện Kiểm sát nhân dân TP.HCM truy tố Trương Ngọc Ánh",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       6,
+       7,
+       13,
+       14
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "9e530c72-8ca8-5862-a27e-ed03cc04d382",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Bi Max",
+    "matter": "Lễ cưới của diễn viên Bi Max và cô dâu Windy Baby",
+    "name": "Bi Max kết hôn",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Bi Max và Windy Baby",
+     "matter": "Đám cưới của diễn viên Bi Max và Windy Baby được tổ chức tại Việt Nam.",
+     "name": "Bi Max và Windy Baby tổ chức đám cưới",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Bi Max",
+     "matter": "Đám cưới của diễn viên Bi Max tổ chức tại TP.HCM, có sự tham gia của NSƯT Hoài Linh và nhiều nghệ sĩ.",
+     "name": "Đám cưới Bi Max và Windy Baby",
+     "domain": "DRAMA",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": true,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "Ho Chi Minh City is not in the posts"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Bi Max",
+     "matter": "Đám cưới của diễn viên Bi Max và Windy Baby được tổ chức với nhiều nghệ sĩ tham dự.",
+     "name": "Đám cưới Bi Max và Windy Baby",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Bi Max",
+     "matter": "Diễn viên Bi Max tổ chức đám cưới với Windy Baby.",
+     "name": "Bi Max tổ chức đám cưới",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "ef714cf9-29be-513a-baaf-ebed7b12847c",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Phạm Hùng Cường",
+    "matter": "Thông tin về việc nổ súng gây thương vong cho 3 phụ nữ tại Hải Phòng",
+    "name": "Phạm Hùng Cường nổ súng tại Hải Phòng",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Phạm Hùng Cường",
+     "matter": "Vụ nổ súng làm một phụ nữ tử vong và hai người bị thương; nghi phạm đã bị khởi tố, bắt tạm giam.",
+     "name": "Phạm Hùng Cường nổ súng ở Hải Phòng",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Phạm Hùng Cường",
+     "matter": "Vụ nổ súng giữa khu dân cư khiến một phụ nữ tử vong và hai người bị thương, nghi phạm bị khởi tố, bắt tạm giam.",
+     "name": "Người đàn ông nổ súng ở Hải Phòng bị khởi tố",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       1,
+       2,
+       9,
+       10,
+       11,
+       13,
+       14,
+       15,
+       16
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Phạm Hùng Cường",
+     "matter": "Vụ chủ nhà nổ súng vào ba phụ nữ tại khu dân cư phường Lê Chân, Hải Phòng",
+     "name": "Nổ súng tại phường Lê Chân, Hải Phòng",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": true,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "'landlord' is not in the posts"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Phạm Hùng Cường",
+     "matter": "Vụ nổ súng tại phường Lê Chân, Hải Phòng khiến một phụ nữ tử vong và hai người bị thương, nghi phạm Phạm Hùng Cường bị bắt giữ và khởi tố.",
+     "name": "Nổ súng tại Hải Phòng",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": true,
+      "matter_one_step": false,
+      "note": "any shooting in Hai Phong fits"
+     }
+    }
+   ]
+  },
+  {
+   "id": "f8ba6937-9a6b-539d-9ff7-1d5e432e2868",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Phở Thìn Lò Đúc",
+    "matter": "Tranh cãi về giá bán sản phẩm và mâu thuẫn nội bộ trong quản lý thương hiệu",
+    "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+    "domain": "LIFESTYLE"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Phở Thìn Lò Đúc",
+     "matter": "Tranh cãi về giá bát phở tại Phở Thìn Lò Đúc và mâu thuẫn quanh người sáng lập thương hiệu",
+     "name": "Phở Thìn Lò Đúc gây tranh cãi chuyện giá phở",
+     "domain": "LIFESTYLE",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       4,
+       5,
+       11
+      ],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "price only, leaves out the brand dispute"
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Phở Thìn Lò Đúc",
+     "matter": "Tranh luận về mức giá phở tại Phở Thìn Lò Đúc và xung quanh việc ông Nguyễn Trọng Thìn nhận chức Phó Giám đốc cùng vấn đề nhãn hiệu.",
+     "name": "Phở Thìn Lò Đúc gây tranh luận về giá",
+     "domain": "NEWS",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       4,
+       5,
+       11
+      ],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "price only, leaves out the brand dispute"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Phở Thìn Lò Đúc",
+     "matter": "Tranh luận về giá và nhãn hiệu của quán Phở Thìn tại phố Lò Đúc, Hà Nội.",
+     "name": "Phở Thìn Lò Đúc gây tranh cãi về giá",
+     "domain": "ECONOMY",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       4,
+       5,
+       11
+      ],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "price only, leaves out the brand dispute"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Phở Thìn Lò Đúc",
+     "matter": "Tranh cãi về giá bán và quyền sử dụng thương hiệu Phở Thìn Lò Đúc giữa người sáng lập Nguyễn Trọng Thìn và người liên quan tên Đoàn Hải Trung.",
+     "name": "Phở Thìn Lò Đúc gây tranh cãi về giá và thương hiệu",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "d7bd87d4-8cb1-5203-a518-0290e4de0db7",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Cục Điều tra Liên bang Mỹ (FBI)",
+    "matter": "Thông tin về chuyến thăm Nga của Giám đốc FBI",
+    "name": "Giám đốc FBI thăm Nga",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Giám đốc FBI Kash Patel",
+     "matter": "Mỹ xác nhận chuyến thăm Nga của Giám đốc FBI Kash Patel cùng các chuyến bay đặc biệt của Washington tới Moskva.",
+     "name": "Giám đốc FBI Kash Patel thăm Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Cục Điều tra Liên bang Mỹ (FBI)",
+     "matter": "Thông tin về chuyến thăm không báo trước của Giám đốc FBI Kash Patel tới Nga.",
+     "name": "Giám đốc FBI Kash Patel thăm Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Giám đốc FBI Kash Patel",
+     "matter": "Giám đốc FBI Kash Patel và các quan chức, chuyến bay đặc biệt của Mỹ bí mật đến Nga, được giới truyền thông Nga và Mỹ xác nhận trong bối cảnh thảo luận hòa bình Ukraine.",
+     "name": "Giám đốc FBI Kash Patel bí mật thăm Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": true,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false,
+      "note": "other officials are not in the posts"
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Giám đốc FBI Kash Patel",
+     "matter": "Giám đốc FBI Kash Patel có chuyến thăm không được công bố trước tới Mátxcơva, gây nhiều đồn đoán về nội dung trao đổi giữa Mỹ và Nga.",
+     "name": "Giám đốc FBI Kash Patel thăm Nga",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": true,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "4af61c61-b83c-5f8e-9a34-b04fee48d3f2",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Kim Jong Un",
+    "matter": "Chuyến thăm cấp nhà nước tới Trung Quốc",
+    "name": "Kim Jong Un thăm Trung Quốc",
+    "domain": "NEWS"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Kim Jong-un",
+     "matter": "Chuyến thăm cấp nhà nước của nhà lãnh đạo Triều Tiên Kim Jong-un tới Trung Quốc và hội đàm với Chủ tịch Tập Cận Bình.",
+     "name": "Kim Jong-un thăm cấp nhà nước Trung Quốc",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Kim Jong-un",
+     "matter": "Chuyến thăm cấp nhà nước của nhà lãnh đạo Triều Tiên tới Trung Quốc và cuộc hội đàm với Chủ tịch Trung Quốc.",
+     "name": "Kim Jong-un thăm Trung Quốc",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Kim Jong-un",
+     "matter": "Chuyến thăm cấp nhà nước của nhà lãnh đạo Triều Tiên tới Trung Quốc theo lời mời của Chủ tịch Tập Cận Bình và cuộc hội đàm song phương.",
+     "name": "Kim Jong-un thăm cấp nhà nước Trung Quốc",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Kim Jong-un",
+     "matter": "Nhà lãnh đạo Triều Tiên Kim Jong-un thăm cấp nhà nước Trung Quốc, hội đàm với Chủ tịch Tập Cận Bình tại Bắc Kinh.",
+     "name": "Kim Jong-un thăm cấp nhà nước Trung Quốc",
+     "domain": "NEWS",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "fa5b086c-89d7-59a1-8314-abfd2125928b",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Sơn Tùng M-TP",
+    "matter": "Thông tin về việc biểu diễn tại lễ hội âm nhạc Tomorrowland Thailand 2026",
+    "name": "Sơn Tùng M-TP diễn tại Tomorrowland Thailand",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Sơn Tùng M-TP",
+     "matter": "Sự xuất hiện bất ngờ của Sơn Tùng M-TP trên sân khấu Tomorrowland Thailand 2026 cùng Lost Frequencies.",
+     "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Sơn Tùng M-TP",
+     "matter": "Sơn Tùng M-TP bất ngờ xuất hiện và biểu diễn tại lễ hội âm nhạc điện tử Tomorrowland Thailand 2026.",
+     "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thailand",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Sơn Tùng M-TP",
+     "matter": "Sơn Tùng M-TP bất ngờ biểu diễn ca khúc Come My Way cùng DJ Lost Frequencies tại lễ hội Tomorrowland Thailand 2026.",
+     "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thailand",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Sơn Tùng M-TP",
+     "matter": "Sơn Tùng M-TP bất ngờ xuất hiện biểu diễn Come My Way cùng Lost Frequencies tại Tomorrowland Thailand 2026.",
+     "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thailand 2026",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "d85b025b-2f4d-5f73-b1ad-f6558214156f",
+   "group": "unseen",
+   "gemma": {
+    "subject": "Cuộc thi Tiếng hát Hà Nội 2026",
+    "matter": "Thông tin về vòng bán kết và cổng bình chọn thí sinh vào chung kết",
+    "name": "Tiếng hát Hà Nội 2026 diễn ra",
+    "domain": "ENTERTAINMENT"
+   },
+   "answers": [
+    {
+     "prompt": "old",
+     "draw": 1,
+     "subject": "Tiếng hát Hà Nội 2026",
+     "matter": "Cổng bình chọn thí sinh vào vòng chung kết cuộc thi Tiếng hát Hà Nội 2026.",
+     "name": "Tiếng hát Hà Nội 2026 bình chọn vào chung kết",
+     "domain": "ENTERTAINMENT",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    },
+    {
+     "prompt": "old",
+     "draw": 2,
+     "subject": "Tiếng hát Hà Nội 2026",
+     "matter": "Cuộc thi âm nhạc Tiếng hát Hà Nội 2026 bước vào vòng bán kết với cổng bình chọn khán giả cho 39 thí sinh đi tiếp vào chung kết.",
+     "name": "Tiếng hát Hà Nội 2026 bước vào bán kết",
+     "domain": "ENTERTAINMENT",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       4
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 1,
+     "subject": "Tiếng hát Hà Nội 2026",
+     "matter": "Vòng bán kết cuộc thi Tiếng hát Hà Nội 2026 chọn 39 thí sinh vào chung kết và mở bình chọn khán giả",
+     "name": "Tiếng hát Hà Nội 2026 bước vào vòng chung kết",
+     "domain": "ENTERTAINMENT",
+     "narrow": true,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [
+       1,
+       2,
+       3,
+       9,
+       10,
+       11,
+       12,
+       13,
+       15,
+       16,
+       17
+      ],
+      "one_step": true,
+      "broad": false,
+      "matter_one_step": true
+     }
+    },
+    {
+     "prompt": "new",
+     "draw": 2,
+     "subject": "Tiếng hát Hà Nội 2026",
+     "matter": "Vòng bán kết Tiếng hát Hà Nội 2026 diễn ra và khán giả bình chọn thí sinh vào chung kết qua ứng dụng HanoiOn.",
+     "name": "Tiếng hát Hà Nội 2026",
+     "domain": "ENTERTAINMENT",
+     "narrow": false,
+     "grade": {
+      "subject_wrong": false,
+      "matter_wrong": false,
+      "subject_extra": false,
+      "missed": [],
+      "one_step": false,
+      "broad": false,
+      "matter_one_step": true
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,22 +1,34 @@
 ---
 title: "Trend detection"
-description: "When a topic becomes a trend: comparison with the same hours 3 days earlier, the anomaly score z, the gates and an interactive calculator."
+description: "When a topic becomes a trend: enough posts, channels and sources in 24 hours, and what happens when a source stops."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+A topic is a story. A **trend** is the time that story is hot. After each run the system counts every topic's posts in the **last 24 hours** and checks three conditions.
 
-The system counts a topic's posts over the **last 6 hours**, then compares them with **the same hours 3 days earlier**. Comparing the same hours keeps the daily rhythm (few posts in the morning, many at night) from being mistaken for heating up.
+## Three conditions to open a trend
 
-In other words, the system does not ask "does this topic have many posts" but **"how many more than usual"**. A topic that always has many posts (football, gold prices) is not a trend. A topic that is usually quiet and suddenly gets dozens of posts is.
+| In the last 24 hours | Minimum |
+|---|---|
+| Posts | **40** |
+| Different channels | **10** |
+| Different sources (news, TikTok, YouTube, Threads, Facebook) | **3** |
 
-## Four conditions to open a trend
+When all three hold, and in the latest [check](/en/system/topics/) **more than half of the posts** were about the topic's own story, the trend opens at once. The 3-source condition keeps out stories only repeated by newspapers or pushed on a single platform.
 
-<Figure name="opening-checks" />
+## Why not compare with a normal level?
 
-<Figure name="opening-callout" />
+The system used to compare with ordinary days to keep out evergreen subjects such as football or gold prices. The LLM now drops those in [topic matching](/en/concepts/topic-matching/) because they are not **one story**, so it is enough to ask whether the story is big.
 
-## Try it: change the numbers on the left, see the result on the right
+A topic the LLM has **not confirmed** (made while the LLM was off) must still grow: today's posts must be at least **1.5 times** the mean of the 3 days before.
 
-<Figure name="opening-calc" />
+## When a source stops
 
-After it opens, the trend is followed across many runs. See [Trend lifecycle](/en/concepts/lifecycle/).
+If Facebook breaks for a day, every story has fewer posts and many trends could not open. A source counts as **down** after 12 hours without a successful crawl, or when its 24-hour volume falls below 30% of the usual. Each source that is down **lowers the opening threshold by 5 posts**, never below 30.
+
+A source silent for more than 7 days is treated as retired and no longer lowers anything.
+
+## Why is a topic not a trend yet?
+
+The run detail page counts the topics stopped by each condition: few posts, few channels, few sources, check not passed, not growing, or blocked by a person. Every threshold can be changed in the [processing configuration](/en/reference/processing-config/).
+
+Once open, a trend is followed over many runs. See [Trend lifecycle](/en/concepts/lifecycle/).

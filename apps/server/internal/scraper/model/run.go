@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"math"
 	"time"
 )
@@ -37,6 +38,8 @@ type RunTrigger string
 const (
 	TriggerManual    RunTrigger = "MANUAL"
 	TriggerScheduled RunTrigger = "SCHEDULED"
+	// TriggerQueue names crawl queue batches to readers. They are stored as SCHEDULED with Queued set.
+	TriggerQueue RunTrigger = "QUEUE"
 )
 
 // RunTargetScope selects the active target groups frozen into a command.
@@ -81,11 +84,18 @@ type MediaCounts struct {
 }
 
 // RunCounts exposes aggregate counters without retaining scraped content.
+//
+// TargetsFailed counts targets that were tried; TargetsNotAttempted counts the rest of a stopped poll.
+// Runs stored before v0.9.22 kept both in TargetsFailed.
 type RunCounts struct {
 	TargetsRequested int64 `bson:"targets_requested" json:"targets_requested"`
 	TargetsFailed    int64 `bson:"targets_failed" json:"targets_failed"`
 	ItemsPublished   int64 `bson:"items_published" json:"items_published"`
-	MediaCounts      `bson:",inline"`
+	// TargetsNotAttempted counts targets the poll stopped before reaching.
+	TargetsNotAttempted int64 `bson:"targets_not_attempted" json:"targets_not_attempted"`
+	// RateLimitPauses counts how often the scraper waited out a platform rate limit.
+	RateLimitPauses int64 `bson:"rate_limit_pauses" json:"rate_limit_pauses"`
+	MediaCounts     `bson:",inline"`
 }
 
 // RunError is a bounded safe summary for a terminal run.
@@ -107,28 +117,44 @@ type ScraperRun struct {
 	Source                      Source     `bson:"source"`
 	Trigger                     RunTrigger `bson:"trigger"`
 	// ScheduledFor is the schedule slot a SCHEDULED run serves; nil for manual runs.
-	ScheduledFor   *time.Time     `bson:"scheduled_for,omitempty"`
-	TargetScope    RunTargetScope `bson:"target_scope"`
-	Status         RunStatus      `bson:"status"`
-	HealthStatus   *string        `bson:"health_status"`
-	ConfigRevision int64          `bson:"config_revision"`
+	ScheduledFor     *time.Time     `bson:"scheduled_for,omitempty"`
+	TargetScope      RunTargetScope `bson:"target_scope"`
+	Status           RunStatus      `bson:"status"`
+	HealthStatus     *string        `bson:"health_status"`
+	ConfigRevision   int64          `bson:"config_revision"`
 	RequestedAt      time.Time      `bson:"requested_at"`
 	StartedAt        *time.Time     `bson:"started_at"`
 	FinishedAt       *time.Time     `bson:"finished_at"`
 	PausedAt         *time.Time     `bson:"paused_at,omitempty"`
 	PausedDurationMs int64          `bson:"paused_duration_ms,omitempty"`
 	Counts           RunCounts      `bson:"counts"`
-	Error          *RunError      `bson:"error"`
-	Input          PollInput      `bson:"input"`
-	Revision       int64          `bson:"revision"`
-	UpdatedAt      time.Time      `bson:"updated_at"`
+	Error            *RunError      `bson:"error"`
+	Input            PollInput      `bson:"input"`
+	Revision         int64          `bson:"revision"`
+	UpdatedAt        time.Time      `bson:"updated_at"`
+	// Queued marks a batch created by the crawl queue instead of a schedule slot or a person.
+	Queued bool `bson:"queued,omitempty"`
+	// TargetResults holds the per-target outcomes of a terminal run; empty when the scraper sent none.
+	TargetResults []TargetResult `bson:"target_results,omitempty"`
+	// QueueSettledAt is when the crawl queue rescheduled this run's targets.
+	QueueSettledAt *time.Time `bson:"queue_settled_at,omitempty"`
+}
+
+// Origin returns what started the run, telling crawl queue batches apart from schedule slots.
+func (r ScraperRun) Origin() RunTrigger {
+	if r.Queued {
+		return TriggerQueue
+	}
+	return r.Trigger
 }
 
 // RunListOptions defines the closed filter, sort, and pagination contract.
 type RunListOptions struct {
-	Source     *Source
-	Statuses   []RunStatus
-	Trigger    *RunTrigger
+	Source   *Source
+	Statuses []RunStatus
+	Trigger  *RunTrigger
+	// Day keeps runs requested on one local calendar day (YYYY-MM-DD, RunDayTimezone); empty means all.
+	Day        string
 	PageNumber int64
 	PageSize   int64
 	Sort       string
@@ -141,6 +167,54 @@ type RunPage struct {
 	TotalItems int64
 }
 
+// RunDayTimezone is the timezone whose calendar days group the run history.
+const RunDayTimezone = "Asia/Ho_Chi_Minh"
+
+// RunDay sums the runs of one source requested on one local calendar day.
+type RunDay struct {
+	Day    string `bson:"day"`
+	Source Source `bson:"source"`
+	Runs   int64  `bson:"runs"`
+	// Active, Completed, Failed, Cancelled and Unknown split Runs by status.
+	Active    int64 `bson:"active"`
+	Completed int64 `bson:"completed"`
+	Failed    int64 `bson:"failed"`
+	Cancelled int64 `bson:"cancelled"`
+	Unknown   int64 `bson:"unknown"`
+	// Manual, Scheduled and Queued split Runs by what started them.
+	Manual              int64     `bson:"manual"`
+	Scheduled           int64     `bson:"scheduled"`
+	Queued              int64     `bson:"queued"`
+	TargetsRequested    int64     `bson:"targets_requested"`
+	TargetsFailed       int64     `bson:"targets_failed"`
+	TargetsNotAttempted int64     `bson:"targets_not_attempted"`
+	ItemsPublished      int64     `bson:"items_published"`
+	LastRequestedAt     time.Time `bson:"last_requested_at"`
+	// DurationMs adds up the finished runs without their paused time.
+	DurationMs int64 `bson:"duration_ms"`
+}
+
+// RunDayPage holds a page of day sums and the number of matching sums.
+type RunDayPage struct {
+	Items      []RunDay
+	TotalItems int64
+}
+
+// RunDayBounds returns the start of a local calendar day and of the next one.
+//
+// Returns a validation error unless day is a real date written as YYYY-MM-DD.
+func RunDayBounds(day string) (time.Time, time.Time, error) {
+	location, err := time.LoadLocation(RunDayTimezone)
+	if err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("load run day timezone: %w", err)
+	}
+	start, err := time.ParseInLocation(time.DateOnly, day, location)
+	if err != nil {
+		return time.Time{}, time.Time{}, NewValidationError("filter[day]", "must be a date like 2026-12-25")
+	}
+	return start, start.AddDate(0, 0, 1), nil
+}
+
 // ValidateRunListOptions rejects unsupported filters and unsafe pagination offsets.
 func ValidateRunListOptions(o RunListOptions) error {
 	if o.Source != nil && !o.Source.IsValid() {
@@ -151,8 +225,13 @@ func ValidateRunListOptions(o RunListOptions) error {
 			return NewValidationError("filter[status]", "contains an unsupported status")
 		}
 	}
-	if o.Trigger != nil && *o.Trigger != TriggerManual && *o.Trigger != TriggerScheduled {
-		return NewValidationError("filter[trigger]", "must be MANUAL or SCHEDULED")
+	if o.Trigger != nil && *o.Trigger != TriggerManual && *o.Trigger != TriggerScheduled && *o.Trigger != TriggerQueue {
+		return NewValidationError("filter[trigger]", "must be MANUAL, SCHEDULED, or QUEUE")
+	}
+	if o.Day != "" {
+		if _, _, err := RunDayBounds(o.Day); err != nil {
+			return err
+		}
 	}
 	if o.PageNumber < 1 {
 		return NewValidationError("page[number]", "must be greater than zero")
@@ -173,7 +252,8 @@ func ValidateRunListOptions(o RunListOptions) error {
 
 // PollResult contains the terminal counters reported by a private scraper.
 type PollResult struct {
-	HealthStatus string `json:"health_status"`
+	HealthStatus string         `json:"health_status"`
+	Targets      []TargetResult `json:"targets"`
 	RunCounts
 }
 

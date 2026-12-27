@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -66,10 +66,8 @@ func (f *fakeExportStore) List(_ context.Context, collection string, q ListQuery
 func TestExportListStreamsFilteredTrendsAndTopics(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	domain := "NEWS"
-	quality := "COHERENT"
-	onStory := "ON_STORY"
-	score := 78.4
-	size1, size2, items24h := int64(120), int64(45), int64(38)
+	neutral, confirmed, reason := "NEUTRAL", true, "COOLED_DOWN"
+	size, posts, peak := int64(120), int64(38), int64(61)
 	views, inter := int64(50000), int64(1200)
 	updated := time.Date(2026, 12, 15, 5, 0, 0, 0, time.UTC)
 
@@ -78,27 +76,26 @@ func TestExportListStreamsFilteredTrendsAndTopics(t *testing.T) {
 			"trends": {
 				{{
 					ID: "tr-1", TopicID: "tp-1", Name: "Hội nghị G20 2026", Domain: &domain,
-					Status: "RISING", Wave: 2, OnStory: &onStory, Score: &score,
-					Label: &ListLabel{Value: "CONFIRMED", Note: "Verified"},
-					Items24h: &items24h, Size: &size1,
+					Status: "RISING", Sentiment: &neutral, StartedAt: &updated,
+					Label:    &ListLabel{Value: "CONFIRMED", Note: "Verified"},
+					Posts24h: &posts, PeakPosts: &peak, Size: &size,
 					Engagement: &ListEngagement{Interactions: &inter, Views: &views},
 					Sources:    map[string]int64{"news": 40, "facebook": 80},
 					Updated:    updated,
 				}},
 				{{
 					ID: "tr-2", TopicID: "tp-2", Name: "Phở Thìn", Domain: &domain,
-					Status: "STABLE", Wave: 1, Size: &size2,
+					Status: "ENDED", EndReason: &reason, EndedAt: &updated,
 					Sources: map[string]int64{"tiktok": 45},
 					Updated: updated,
 				}},
 			},
 			"topics": {
 				{{
-					ID: "tp-1", Name: "Hội nghị G20 2026", Category: "EVENT", Domain: &domain,
-					Quality: &quality, Reviewed: true, OpenTrendID: "tr-1", Status: "RISING",
-					Size: &size1, Sources: map[string]int64{"news": 40, "youtube": 10},
-					Keywords: []Keyword{{Term: "G20", Weight: 0.9}, {Term: "Miami", Weight: 0.7}},
-					Updated:  updated,
+					ID: "tp-1", Name: "Hội nghị G20 2026", Domain: &domain,
+					Confirmed: &confirmed, OpenTrendID: "tr-1", Status: "RISING", Sentiment: &neutral,
+					Size: &size, Sources: map[string]int64{"news": 40, "youtube": 10},
+					Updated: updated,
 				}},
 			},
 		},
@@ -137,12 +134,22 @@ func TestExportListStreamsFilteredTrendsAndTopics(t *testing.T) {
 	if rows[1][0] != "tr-1" || rows[2][0] != "tr-2" {
 		t.Fatalf("unexpected trend rows: %+v", rows)
 	}
+	column := func(rows [][]string, row int, name string) string { return rows[row][slices.Index(rows[0], name)] }
+	for name, want := range map[string]string{"posts_24h": "38", "peak_posts": "61", "sentiment": "NEUTRAL", "label": "CONFIRMED", "facebook": "80", "news": "40",
+		"interactions": "1200", "started_at": formatExportTime(updated), "ended_at": "", "updated_at": formatExportTime(updated)} {
+		if got := column(rows, 1, name); got != want {
+			t.Fatalf("trend %s = %q, want %q", name, got, want)
+		}
+	}
+	if column(rows, 2, "end_reason") != "COOLED_DOWN" || column(rows, 2, "posts_24h") != "" {
+		t.Fatalf("ended trend row = %+v", rows[2])
+	}
 	if store.lastQuery.Domain != "NEWS" || store.lastQuery.Namespace != "bt-v0918" || !store.lastQuery.NoSparkline {
 		t.Fatalf("query filters not forwarded: %+v", store.lastQuery)
 	}
 
-	// Topics CSV includes keywords and quality.
-	wt := doReq("/api/v1/admin/analytics/topics/export?tab=EVENT&format=csv")
+	// Topics CSV carries the confirmed state and the labels.
+	wt := doReq("/api/v1/admin/analytics/topics/export?tab=CONFIRMED&format=csv")
 	if wt.Code != http.StatusOK {
 		t.Fatalf("topics csv status = %d body = %s", wt.Code, wt.Body.String())
 	}
@@ -150,8 +157,8 @@ func TestExportListStreamsFilteredTrendsAndTopics(t *testing.T) {
 	if err != nil || len(tRows) != 2 {
 		t.Fatalf("expected header + 1 topic row, got err=%v rows=%d", err, len(tRows))
 	}
-	if !strings.Contains(strings.Join(tRows[1], ","), "G20; Miami") {
-		t.Fatalf("keywords missing in topics csv: %+v", tRows[1])
+	if column(tRows, 1, "confirmed") != "true" || column(tRows, 1, "youtube") != "10" || column(tRows, 1, "open_trend_id") != "tr-1" {
+		t.Fatalf("topic row = %+v", tRows[1])
 	}
 
 	// Trends JSON export.

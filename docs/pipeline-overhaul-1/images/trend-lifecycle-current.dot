@@ -1,0 +1,27 @@
+digraph {
+  graph [rankdir=TB, nodesep=1.1, ranksep=0.95, fontname="Noto Sans", bgcolor="white", pad=0.3, labelloc=t, fontsize=13,
+    label="Mỗi run tính tỉ trọng 24 giờ của topic trên tổng số bài, làm mượt, rồi xét chuyển trạng thái.\nKhông điều kiện nào đúng thì giữ nguyên trạng thái.\n "]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.25,0.14", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Vừa mở trend", fillcolor="#f1f5f9", color="#64748b"]
+  cand [label="ĐANG THEO DÕI\n(CANDIDATE)"]
+  rise [label="ĐANG TĂNG\n(RISING)"]
+  stable [label="ỔN ĐỊNH\n(STABLE)"]
+  fall [label="ĐANG GIẢM\n(FALLING)"]
+  dis [label="BỊ LOẠI\n(DISMISSED)", fillcolor="#e2e8f0", color="#64748b"]
+  end [label="KẾT THÚC\n(ENDED)", fillcolor="#e2e8f0", color="#64748b"]
+  any [label="BẤT KỲ TRẠNG THÁI NÀO ĐANG MỞ", fillcolor="#f1f5f9", color="#64748b"]
+  start -> cand
+  cand -> rise [label="  Tỉ trọng tăng"]
+  cand -> stable [label="  Không tăng nhưng giữ được mức,\l  và được phát hiện lại hoặc đủ 24 giờ\l"]
+  cand -> dis [label="  Đủ 24 giờ mà\l  không giữ được mức\l"]
+  rise -> stable [label="  Không lập\l  đỉnh mới\l"]
+  stable -> rise [label="  Lập đỉnh mới"]
+  rise -> fall [label="  Còn dưới 67% đỉnh,\l  và đã đủ 12 giờ\l"]
+  stable -> fall [label="  Còn dưới 67% đỉnh,\l  và đã đủ 12 giờ\l"]
+  fall -> rise [label="  Nổi lại: tăng 1,5 lần so với đáy,\l  đạt 35% đỉnh cũ, cách đỉnh 24 giờ\l"]
+  fall -> end [label="  Dưới mức kết thúc 4 run liền,\l  và đã giảm ít nhất 24 giờ\l"]
+  any -> dis [label="  Người dùng ẩn topic"]
+  any -> end [label="  Topic thành chủ đề chung,\l  trend lạc chuyện,\l  hoặc topic đã lưu trữ\l"]
+  {rank=same; any; start}
+}

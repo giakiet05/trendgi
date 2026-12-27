@@ -1,0 +1,25 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Bắt đầu một run", fillcolor="#f1f5f9", color="#64748b"]
+  kind [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="1. Loại run?"]
+  rep [label="CHẠY LẠI BÀI ĐÃ LƯU\lChốt nguồn và khoảng thời gian được chọn.\lMốc thời gian = bây giờ\l"]
+  ev [label="CHẠY TẠI MỘT MỐC QUÁ KHỨ\lChốt mốc thời gian được chọn.\lDùng để thử nghiệm\l"]
+  ing [label="2. LẤY MỐC THỜI GIAN\lMốc thời gian = bây giờ\l"]
+  marks [label="3. HỎI KAFKA\lMỗi phân vùng đang giữ từ bản ghi số mấy\ltới số mấy?\l"]
+  prev [label="4. LẤY ĐIỂM ĐỌC TIẾP\lChỗ dừng của run thu thập hoàn tất gần nhất,\lhoặc điểm người dùng đặt lại sau đó\l"]
+  ok [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="5. Điểm đọc tiếp còn\nnằm trong Kafka?"]
+  cont [label="Đọc từ điểm đó"]
+  low [label="Đọc từ bản ghi cũ nhất còn giữ,\nghi cảnh báo.\n(Lần đầu chạy cũng đọc từ đây,\nkhông cảnh báo)"]
+  seal [label="6. CHỐT VÀO RUN\nKhoảng bản ghi của từng phân vùng + mốc thời gian.\nBài tới sau để dành cho run kế tiếp.\nChạy lại từ bước lỗi vẫn dùng đúng số này", fillcolor="#bbf7d0", color="#16a34a"]
+  seal2 [label="CHỐT VÀO RUN\nKhông đọc Kafka", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> kind
+  kind -> ing [label="  Thu thập (thường ngày)"]
+  kind -> rep [label="  Xử lý lại"]
+  kind -> ev [label="  Đánh giá"]
+  ing -> marks -> prev -> ok
+  ok -> cont [label="  Còn"]; ok -> low [label="  Không"]
+  cont -> seal; low -> seal
+  rep -> seal2; ev -> seal2
+}

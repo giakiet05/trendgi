@@ -70,7 +70,7 @@ class CommandTests(unittest.TestCase):
         for options in (
             {"download_images": "false"}, {"fetch_transcript": 1},
             {"seed_item_limit": True}, {"worker_count": 1.5}, {"seed_item_limit": "10"},
-            {"seed_item_limit": 0}, {"item_limit_per_feed": 0}, {"poll_timeout_seconds": 0},
+            {"seed_item_limit": 0}, {"item_limit_per_feed": -1}, {"poll_timeout_seconds": 0},
             {"request_timeout_seconds": float("inf")}, {"seed_timeout_seconds": float("nan")},
             {"target_delay_seconds": -1}, {"headless": False}, {"api_key": "rejected"},
             {"session_dir": "/tmp"}, {"kafka_bootstrap_servers": "other"},

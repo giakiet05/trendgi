@@ -5,14 +5,14 @@ import { useT } from '../../lib/i18n';
 export const PRIVACY_UPDATED = '2026-11-30';
 
 /**
- * Public privacy policy of the Socitrend deployment, linked from the Google OAuth consent screen
+ * Public privacy policy of the TrendGi deployment, linked from the Google OAuth consent screen
  * (ADR-0032 needs the app in production, and Google asks for a policy link before publishing).
  * It must stay reachable without signing in, see `pageAccess`.
  */
 export function PrivacyPage() {
   const t = useT();
   return <>
-    <PageHeading title="Privacy policy" description={t('Trend Gì Admin · last updated {date}', { date: PRIVACY_UPDATED })}/>
+    <PageHeading title="Privacy policy" description={t('Trend Gì Admin, last updated {date}', { date: PRIVACY_UPDATED })}/>
     <Panel title="What Trend Gì Admin is">
       <p className="body-copy">{t('Trend Gì Admin is the operations dashboard that detects trends in public social media posts and lets operators run the system.')}</p>
     </Panel>

@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createPublicApi, PublicApiError, type TopicPage } from '../src/lib/api.ts';
-import { seriesShape, sourceShares } from '../src/lib/chart.ts';
+import { sourceShares } from '../src/lib/chart.ts';
 import { dayPath, parseDaySegment, parseMonth, parsePage, parseTopicSegment, topicPath } from '../src/lib/routes.ts';
 import { canonicalUrl, homeJsonLd, pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
-import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
+import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
 
 /** A topic page as the API returns it. */
 function topic(overrides: Partial<TopicPage> = {}): TopicPage {
   return {
     short_id: 'bbbb2222', slug: 'mua-lon-gay-ngap-tp-hcm', name: 'Mưa lớn gây ngập TP.HCM', domain: 'NEWS', rank: 1, previous_rank: 3, pinned: false,
-    items: 300, sources: { news: 3, tiktok: 5 }, trend: { status: 'RISING', wave: 2 }, development: 'Đợt 2: mưa trở lại giờ tan tầm',
-    summary: 'Mưa trái mùa gây ngập.', last_seen_at: '2026-12-05T07:00:00Z', created_at: '2026-12-03T10:00:00Z', key_events: [], entities: [],
-    sentiment: 'NEGATIVE', waves: [], volume: [], evidence: [], related: [], redirect_to: null, ...overrides,
+    items: 300, sources: { news: 3, tiktok: 5 }, trend: { status: 'RISING', number: 2, started_at: '2026-12-04T07:00:00Z' }, development: 'Đợt 2: mưa trở lại giờ tan tầm',
+    summary: 'Mưa trái mùa gây ngập.', last_seen_at: '2026-12-05T07:00:00Z', created_at: '2026-12-03T10:00:00Z', entities: [],
+    sentiment: 'NEGATIVE', trends: [], evidence: [], related: [], redirect_to: null, ...overrides,
   };
 }
 
@@ -50,6 +50,9 @@ describe('text', () => {
     assert.equal(formatCompact(1_200_000), '1,2 triệu');
     assert.equal(formatCompact(2_000_000), '2 triệu');
     assert.equal(formatCompact(4300), '4.300');
+    assert.deepEqual(formatDuration('2026-12-12T05:00:00Z', '2026-12-13T23:00:00Z'), { value: '42', unit: 'giờ' });
+    assert.deepEqual(formatDuration('2026-12-08T11:00:00Z', '2026-12-14T23:00:00Z'), { value: '6,5', unit: 'ngày' });
+    assert.deepEqual(formatDuration('2026-12-08T11:00:00Z', '2026-12-18T11:00:00Z'), { value: '10', unit: 'ngày' });
   });
 
   it('describes rank movement', () => {
@@ -72,15 +75,6 @@ describe('text', () => {
 });
 
 describe('chart', () => {
-  it('maps a series into the box', () => {
-    const shape = seriesShape([0, 50, 100], 200, 100, 0);
-    assert.equal(shape.line, '0.0,100.0 100.0,50.0 200.0,0.0');
-    assert.equal(shape.area, `0.0,100 ${shape.line} 200.0,100`);
-    assert.deepEqual(shape.last, { x: 200, y: 0 });
-    assert.deepEqual(seriesShape([], 10, 10), { line: '', area: '', last: null });
-    assert.equal(seriesShape([5], 100, 50, 0).line, '50.0,0.0');
-  });
-
   it('splits source shares to exactly 100 percent', () => {
     const shares = sourceShares({ tiktok: 1, news: 1, facebook: 1, youtube: 0 });
     assert.equal(shares.reduce((sum, share) => sum + share.percent, 0), 100);

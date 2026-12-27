@@ -1,0 +1,46 @@
+old: polls 116, targets 888, matched/in window (27618, 27618), seed and keyword share of time 17%
+new: polls 9, targets 87, matched/in window (2406, 2406), seed and keyword share of time 12%
+
+same targets, first visit of each poll left out
+seed          targets  13, visits 18 -> 13, s 16.2 -> 8.6, saving 0.47 (95% 0.41..0.52), faster on 13, posts 7.46 -> 1.69
+keyword       targets  40, visits 205 -> 40, s 8.8 -> 5.9, saving 0.33 (95% 0.22..0.42), faster on 34, posts 2.81 -> 2.62
+seed+keyword  targets  53, visits 223 -> 53, s 10.6 -> 6.5, saving 0.38 (95% 0.31..0.44), faster on 47, posts 3.95 -> 2.40
+
+same ending, first visit of each poll left out
+seed     OLDER_THAN_SINCE       visits 306 -> 22, s 8.3 -> 5.2, saving 0.37 (95% 0.28..0.44), posts 5.01 -> 3.86
+seed     NO_NEW_POSTS_OBSERVED  visits 48 -> 7, s 33.8 -> 17.5, saving 0.48 (95% 0.47..0.49), posts 0.00 -> 0.00
+keyword  OLDER_THAN_SINCE       visits 265 -> 37, s 6.9 -> 5.0, saving 0.28 (95% 0.17..0.38), posts 1.69 -> 1.03
+keyword  NO_NEW_POSTS_OBSERVED  visits 18 -> 2, s 35.9 -> 18.7, saving 0.48 (95% 0.43..0.53), posts 5.39 -> 8.50
+keyword  ITEM_LIMIT_REACHED     visits 16 -> 1, s 16.1 -> 12.6, saving 0.22 (95% 0.17..0.27), posts 50.00 -> 50.00
+
+old: failed 65 of 772 seed and keyword visits
+new: failed 10 of 78 seed and keyword visits
+  chacakinhky: failed 1 of 1 old visits
+  dgtrrofficial: failed 2 of 2 old visits
+  edenia.nomad: failed 3 of 3 old visits
+  keyword:án chung thân công ty nhật nam: failed 5 of 5 old visits
+  miduofficial: failed 2 of 2 old visits
+  nuuk_vn: failed 0 of 0 old visits
+  teelab.vn: failed 2 of 2 old visits
+  thi999x: failed 3 of 3 old visits
+  vsgocshowbiz: failed 4 of 4 old visits
+
+feed
+old, earlier  stalled 0 of 63
+old, earlier  running 63 of 63: s/run 488, posts/run 271, posts/min 33.3 (95% 30.41..36.47), 0-4 posts 0, likes/comments/reposts 70%/87%/41%
+old, earlier  longest streak without a stall: 63
+old, later    stalled 38 of 53: s/run 138, posts/run 75, posts/min 32.4 (95% 29.14..35.53), 0-4 posts 13, likes/comments/reposts 68%/87%/40%
+old, later    running 15 of 53: s/run 546, posts/run 262, posts/min 28.8 (95% 24.86..33.32), 0-4 posts 0, likes/comments/reposts 76%/89%/49%
+old, later    longest streak without a stall: 9
+new           stalled 1 of 9: s/run 155, posts/run 81, posts/min 31.3 (95% 31.28..31.28), 0-4 posts 0, likes/comments/reposts 62%/91%/31%
+new           running 8 of 9: s/run 504, posts/run 266, posts/min 31.6 (95% 24.88..42.07), 0-4 posts 0, likes/comments/reposts 64%/89%/37%
+new           longest streak without a stall: 4
+
+posts read by both versions
+seed        8 posts: likes lost 0 gained 2, comments lost 0 gained 0, reposts lost 0 gained 0
+keyword    91 posts: likes lost 0 gained 0, comments lost 0 gained 0, reposts lost 0 gained 0
+feed      152 posts: likes lost 0 gained 10, comments lost 0 gained 0, reposts lost 0 gained 40
+
+known seed posts inside the span a visit read
+old: visits 256, known 2189, missed 101 (4.6%)
+new: visits 16, known 97, missed 2 (2.1%)

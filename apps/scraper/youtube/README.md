@@ -40,7 +40,7 @@ Configure the ignored local `.env` as documented by `.env.example`. Compose inje
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `YOUTUBE_SEED_LIMIT` | `100` | Maximum distinct candidate video IDs per channel |
-| `YOUTUBE_KEYWORD_LIMIT` | `100` | Maximum distinct candidate video IDs per query |
+| `YOUTUBE_KEYWORD_LIMIT` | `100` | Maximum distinct candidate video IDs per query; a search reads one page, so values above 50 act as 50 |
 | `YOUTUBE_MAX_AGE_HOURS` | `168` | Seeds skip older uploads and stop paging (`OLDER_THAN_SINCE`); keyword search sends `publishedAfter`. `0` disables |
 | `YOUTUBE_SEED_TIMEOUT_SECONDS` | `180` | Per-channel collection budget |
 | `YOUTUBE_KEYWORD_TIMEOUT_SECONDS` | `300` | Per-query collection budget |
@@ -57,9 +57,9 @@ Monotonic budgets are checked across pages, videos, and response chunks. `TARGET
 
 ## Collection and ownership
 
-Seeds use `channels.list → playlistItems.list → videos.list`, as in the experiment. Keyword collection uses `search.list` with `type=video`, then the same detail mapper; search snippets are not treated as metric snapshots. Pagination follows the response cursor even after an empty search page, and rejects repeated cursors instead of looping. See the official [search reference](https://developers.google.com/youtube/data/reference/rest/v3/search/list) and [uploads reference](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list).
+Seeds use `channels.list → playlistItems.list → videos.list`, as in the experiment. Keyword collection uses `search.list` with `type=video`, then the same detail mapper; search snippets are not treated as metric snapshots. Playlist pagination follows the response cursor even after an empty page, and rejects repeated cursors instead of looping. See the official [search reference](https://developers.google.com/youtube/data/reference/rest/v3/search/list) and [uploads reference](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list).
 
-Search has its own quota budget; each additional search page uses another request. Check the effective project limits in Google Cloud. The scraper does not rotate keys, change collection methods silently, or retry quota failures indefinitely. Language is a relevance hint, not a Vietnamese-only guarantee or evidence of a trend.
+Search has its own quota budget (100 `search.list` calls a day by default), so each keyword reads one page and a `429` is not retried. The server counts one call per keyword and stops at 90 a day ([ADR-0057](../../../docs/adr/0057-per-target-crawl-queue.md)). Check the effective project limits in Google Cloud. The scraper does not rotate keys, change collection methods silently, or retry quota failures indefinitely. Language is a relevance hint, not a Vietnamese-only guarantee or evidence of a trend.
 
 `seeds.json` contains ten channels: the five experiment channels plus these creators. Channel IDs and accessible uploads were checked through the official YouTube Data API on 2026-10-25; each added channel had an upload within the preceding week. Groups are editable curation labels, not ownership identities or evidence of independent publishers.
 

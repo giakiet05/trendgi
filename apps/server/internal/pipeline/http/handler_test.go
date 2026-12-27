@@ -82,7 +82,7 @@ func (f *fakeService) ListResets(context.Context) ([]model.AnalyticsReset, error
 }
 func (f *fakeService) ReclusterPreview(_ context.Context, at *time.Time) (model.ReclusterPreview, error) {
 	f.reclusterAt = at
-	return model.ReclusterPreview{WindowHours: 2160, Documents: 66000, MissingVectors: 12}, f.err
+	return model.ReclusterPreview{WindowHours: 336, Documents: 66000, MissingVectors: 12}, f.err
 }
 func (f *fakeService) Recluster(_ context.Context, key string, at *time.Time) (model.PipelineRun, bool, error) {
 	f.commandID, f.reclusterAt = key, at
@@ -93,6 +93,11 @@ func (f *fakeService) ConfigHistory(context.Context) ([]model.ConfigRevision, er
 }
 func (f *fakeService) GetRun(context.Context, string) (model.PipelineRun, error) {
 	return sampleRun(), f.err
+}
+func (f *fakeService) PinRun(_ context.Context, _ string, pinned bool) (model.PipelineRun, error) {
+	run := sampleRun()
+	run.Pinned = pinned
+	return run, f.err
 }
 func (f *fakeService) ListRuns(_ context.Context, q model.RunListOptions) (model.Page[model.PipelineRun], error) {
 	f.runQuery = q
@@ -109,7 +114,7 @@ func (f *fakeService) Summary(context.Context) (model.RunSummary, error) {
 }
 func (f *fakeService) ListDocuments(_ context.Context, q model.DocumentListOptions) (model.Page[model.ItemDocument], error) {
 	f.documentQuery = q
-	return model.Page[model.ItemDocument]{Items: []model.ItemDocument{{ID: documentID, Source: "news", AnalysisText: "Bão", Flags: model.DocumentFlagValues{ShortText: true}}}, TotalItems: 1}, f.err
+	return model.Page[model.ItemDocument]{Items: []model.ItemDocument{{ID: documentID, Source: "news", AnalysisText: "Bão"}}, TotalItems: 1}, f.err
 }
 func (f *fakeService) GetDocument(context.Context, string) (model.DocumentDetail, error) {
 	return model.DocumentDetail{Document: model.ItemDocument{ID: documentID}}, f.err
@@ -264,7 +269,7 @@ func TestReadEndpoints(t *testing.T) {
 		t.Fatalf("summary: %d %v", code, body)
 	}
 	code, body = serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/documents?filter[q]=b%C3%A3o&filter[source]=news", "", nil)
-	if code != 200 || service.documentQuery.Search != "bão" || body["data"].([]any)[0].(map[string]any)["flags"].(map[string]any)["short_text"] != true {
+	if code != 200 || service.documentQuery.Search != "bão" || body["data"].([]any)[0].(map[string]any)["id"] != documentID {
 		t.Fatalf("documents: %d %v", code, body)
 	}
 	if code, _ := serve(t, service, http.MethodGet, "/api/v1/admin/pipeline/documents/"+documentID, "", nil); code != 200 {
@@ -416,15 +421,15 @@ func TestConfigRoutes(t *testing.T) {
 	if code != http.StatusOK || data["revision"] != 3.0 || len(data["fields"].([]any)) != len(model.ConfigFields) || data["values"].(map[string]any)["min_cluster_size"] != 100.0 {
 		t.Fatalf("get config: %d %v", code, body)
 	}
-	visible := map[string]any{}
+	visible := map[string]map[string]any{}
 	for _, raw := range data["fields"].([]any) {
 		f := raw.(map[string]any)
 		if when, ok := f["visible_when"].(map[string]any); ok {
-			visible[f["key"].(string)] = when["clustering_method"]
+			visible[f["key"].(string)] = when
 		}
 	}
-	if visible["min_cluster_size"] != "hdbscan" || visible["valley_carve.min_topic_size"] != "valley_carve" || visible["seed"] != nil {
-		t.Fatalf("visible_when must scope method fields only: %v", visible)
+	if len(visible) != 4 || visible["matching.regroup_min_cluster_size"]["matching.regroup_leftovers"] != "on" || visible["umap_neighbors"]["reduction"] != "umap" || visible["burst_alpha"]["burst_mode"] != "on" || visible["burst_window_hours"]["burst_mode"] != "on" {
+		t.Fatalf("visible_when must scope only the UMAP, burst and regroup fields: %v", visible)
 	}
 	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
 	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {
@@ -523,18 +528,34 @@ func (f *fakeService) GetClusterMap(context.Context, string) (model.ClusterMap, 
 
 // TestClusterMapEndpoint verifies the public success and legacy-empty error envelopes.
 func TestClusterMapEndpoint(t *testing.T) {
-	fixture := model.ClusterMap{RunID: runID, Clusters: []model.MapCluster{{Label: 0, TopicID: "topic", TopicName: "ECCO"}}}
+	topicID := "topic"
+	fixture := model.ClusterMap{RunID: runID, Clusters: []model.MapCluster{{Label: 0, TopicName: "ECCO", Decision: &model.ClusterDecision{Action: "JOINED", TopicID: &topicID}}}}
 	status, body := serve(t, &fakeService{clusterMap: fixture}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
 	if status != 200 || body["success"] != true {
 		t.Fatalf("success: %d %+v", status, body)
 	}
 	data := body["data"].(map[string]any)
 	cluster := data["clusters"].([]any)[0].(map[string]any)
-	if cluster["topic_id"] != "topic" || cluster["topic_name"] != "ECCO" {
+	if cluster["decision"].(map[string]any)["topic_id"] != "topic" || cluster["topic_name"] != "ECCO" {
 		t.Fatalf("missing enrichment: %+v", cluster)
 	}
 	status, body = serve(t, &fakeService{}, "GET", "/api/v1/admin/pipeline/runs/"+runID+"/cluster-map", "", nil)
 	if status != 404 || body["error"].(map[string]any)["code"] != "CLUSTER_MAP_NOT_FOUND" {
 		t.Fatalf("empty: %d %+v", status, body)
+	}
+}
+
+// TestPinRoutes keeps and releases the detail of a run and maps an expired run to a conflict.
+func TestPinRoutes(t *testing.T) {
+	t.Parallel()
+	for action, want := range map[string]bool{"pin": true, "unpin": false} {
+		code, body := serve(t, &fakeService{}, http.MethodPost, "/api/v1/admin/pipeline/runs/"+runID+"/"+action, "", nil)
+		if code != http.StatusOK || body["data"].(map[string]any)["pinned"] != want {
+			t.Fatalf("%s: %d %v", action, code, body)
+		}
+	}
+	code, body := serve(t, &fakeService{err: model.ErrRunDetailsExpired}, http.MethodPost, "/api/v1/admin/pipeline/runs/"+runID+"/pin", "", nil)
+	if code != http.StatusConflict || body["error"].(map[string]any)["code"] != "PIPELINE_RUN_DETAILS_EXPIRED" {
+		t.Fatalf("expired: %d %v", code, body)
 	}
 }

@@ -11,7 +11,7 @@ export const tagline = 'Trend Việt Nam hôm nay có gì hot? Cập nhật liê
 
 /** "<page> - Trend Gì?", or the brand with Vietnam trend search keywords for the home page. */
 export function pageTitle(title?: string): string {
-  return title ? `${title} - ${siteName}` : `${siteName} · Trend Việt Nam & Xu hướng mạng xã hội hôm nay`;
+  return title ? `${title} - ${siteName}` : `${siteName} - Trend Việt Nam & Xu hướng mạng xã hội hôm nay`;
 }
 
 /**

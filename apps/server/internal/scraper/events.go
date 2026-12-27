@@ -8,6 +8,7 @@ import (
 	"github.com/giakiet05/thesis/apps/server/internal/runlogs"
 	"github.com/giakiet05/thesis/apps/server/internal/scraper/model"
 	scrapermongo "github.com/giakiet05/thesis/apps/server/internal/scraper/mongo"
+	"github.com/giakiet05/thesis/apps/server/internal/scraper/service"
 )
 
 // publishingRuns announces every stored change of a scraper run (v0.6 round 2, SSE).
@@ -76,4 +77,28 @@ func (r publishingConfigs) Replace(ctx context.Context, source model.Source, exp
 		r.events.Publish(events.Event{Type: events.TypeScraperConfig, Source: string(source)})
 	}
 	return stored, err
+}
+
+// publishingQueue announces sources an admin resumed, so open pages reload their status.
+type publishingQueue struct {
+	*service.QueueService
+	events events.Publisher
+}
+
+// Resume resumes a source and announces it as a configuration change.
+func (q publishingQueue) Resume(ctx context.Context, source model.Source) error {
+	err := q.QueueService.Resume(ctx, source)
+	if err == nil {
+		q.events.Publish(events.Event{Type: events.TypeScraperConfig, Source: string(source)})
+	}
+	return err
+}
+
+// SaveSettings stores queue settings and announces them as a configuration change.
+func (q publishingQueue) SaveSettings(ctx context.Context, source model.Source, expectedRevision int64, values map[string]float64) (model.QueueSettingsView, error) {
+	view, err := q.QueueService.SaveSettings(ctx, source, expectedRevision, values)
+	if err == nil {
+		q.events.Publish(events.Event{Type: events.TypeScraperConfig, Source: string(source)})
+	}
+	return view, err
 }

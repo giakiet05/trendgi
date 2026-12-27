@@ -1,0 +1,12 @@
+---
+/** Four figures in a two-by-two grid split by thin rules: a label over a number. */
+interface Figure { label: string; value: string; unit?: string; title?: string }
+interface Props { figures: Figure[] }
+const { figures } = Astro.props;
+---
+<dl class="figure-grid">
+  {figures.map(figure => <div title={figure.title}>
+    <dt>{figure.label}</dt>
+    <dd>{figure.value}{figure.unit && <span> {figure.unit}</span>}</dd>
+  </div>)}
+</dl>

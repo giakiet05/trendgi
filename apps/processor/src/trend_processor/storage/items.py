@@ -12,7 +12,7 @@ from trend_processor.preprocessing.selection import ItemSummary
 
 
 def write_summaries(collection: Collection, summaries: Sequence[ItemSummary]) -> int:
-    """Upsert recomputed item fields; `topic_membership` is only initialized on insert.
+    """Upsert recomputed item fields.
 
     Args:
         collection: `content_items`.
@@ -29,7 +29,7 @@ def write_summaries(collection: Collection, summaries: Sequence[ItemSummary]) ->
         fields = {key: value for key, value in summary.fields.items() if key != "_id"}
         operations.append(UpdateOne(
             {"_id": summary.fields["_id"]},
-            {"$set": fields, "$setOnInsert": {"topic_membership": None}},
+            {"$set": fields},
             upsert=True,
         ))
     result = collection.bulk_write(operations, ordered=False)

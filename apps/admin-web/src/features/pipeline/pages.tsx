@@ -1,14 +1,14 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
-import { ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Pin, PinOff, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
-import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
+import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
 import { kindIcons, stepIcons } from './icons';
 import { backlogSummary } from './kafka';
-import { overrideValues, RunOverrides } from './config';
+import { configGroups, overrideValues, RunOverrides } from './config';
 import { IngestScheduleCard } from './schedule';
 import { configApi } from '../../data/config-api';
 import { pipelineApi } from '../../data/pipeline-api';
@@ -26,20 +26,23 @@ import { useFilters } from '../../lib/hooks';
 
 export const stepNames: Record<PipelineStepName, string> = { SEAL_INPUT: 'Seal input', STORE_OBSERVATIONS: 'Store observations', EXTRACT_OCR: 'Read text in images', BUILD_DOCUMENTS: 'Build documents',
   SELECT_DOCUMENTS: 'Select documents', EMBED_DOCUMENTS: 'Embed documents', FILTER_OFF_QUERY: 'Filter off-query posts', CLUSTER_DOCUMENTS: 'Cluster documents',
-  MATCH_TOPICS: 'Match topics', ANALYZE_TOPICS: 'Analyze topics', EVALUATE_TRENDS: 'Evaluate trends', ANALYZE_TRENDS: 'Analyze trends', DISCOVER_TOPICS: 'Discover topics (retired)' };
+  MATCH_TOPICS: 'Match topics', REVIEW_TOPICS: 'Review topics', ANALYZE_TOPICS: 'Analyze topics', DETECT_TRENDS: 'Detect trends', UPDATE_TRENDS: 'Update trends', EVALUATE_TRENDS: 'Evaluate trends (retired)', ANALYZE_TRENDS: 'Analyze trends (retired)', DISCOVER_TOPICS: 'Discover topics (retired)' };
 const stepDescriptions: Record<PipelineStepName, string> = {
-  SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, and the evaluation time T',
+  SEAL_INPUT: 'Freeze Kafka offsets or the reprocess window, the evaluation time T and when each source was last crawled',
   STORE_OBSERVATIONS: 'Validate raw events, store observations and items',
   EXTRACT_OCR: 'OCR archived images (Modal GPU) that have no cached result; skipped while OCR is off',
-  BUILD_DOCUMENTS: 'Clean and compose analysis text',
-  SELECT_DOCUMENTS: 'Freeze documents of the cluster window without junk flags',
+  BUILD_DOCUMENTS: 'Clean and compose analysis text; empty, very short and bot posts are left out',
+  SELECT_DOCUMENTS: 'Freeze the documents of the analysis window',
   EMBED_DOCUMENTS: 'Encode selected documents and search queries that have no vector yet',
   FILTER_OFF_QUERY: 'Drop keyword-search posts far from their query',
-  CLUSTER_DOCUMENTS: 'UMAP, HDBSCAN and c-TF-IDF keywords on stored vectors',
-  MATCH_TOPICS: 'Match clusters to existing topics so topic IDs stay stable',
-  ANALYZE_TOPICS: 'LLM scores coherence and scope, and names and summarizes topics',
-  EVALUATE_TRENDS: 'Observe topics at T, detect unusual attention and advance trend lifecycles',
-  ANALYZE_TRENDS: 'LLM writes Vietnamese briefings, key events, entities, sentiment, risk and actions for open trends',
+  CLUSTER_DOCUMENTS: 'Subtract the mean vector, reduce with UMAP and group with HDBSCAN',
+  MATCH_TOPICS: 'Drop foreign, advertising and mixed clusters; join the others to a known topic or start a new one',
+  REVIEW_TOPICS: 'Take down topics whose posts are no longer about their story and merge topics that tell the same story',
+  ANALYZE_TOPICS: 'LLM names a confirmed topic once, then keeps its summary, developments, sentiment and risk up to date',
+  DETECT_TRENDS: 'Count the last 24 hours of every topic and open a trend where it is hot enough',
+  UPDATE_TRENDS: 'Move open trends up or down and end those that cooled down',
+  EVALUATE_TRENDS: 'Former trend step, split into detect and update',
+  ANALYZE_TRENDS: 'Former trend analysis; the topic now holds all text',
   DISCOVER_TOPICS: 'Former single topic step, split into select, filter, cluster and match',
 };
 
@@ -52,19 +55,23 @@ const counterNames: Record<string, string> = {
   items_selected: 'Items selected', documents_written: 'Documents written', empty_text: 'Empty text', short_text: 'Short text', transcript_borrowed: 'Transcript from older observation',
   images_cached: 'Images already read', images_read: 'Images read', images_with_text: 'Images with text', images_without_text: 'Images without text',
   images_failed: 'Images that failed', ocr_included: 'Documents with image text',
+  documents_unchanged: 'Documents unchanged', documents_skipped: 'Junk posts left out', documents_deleted: 'Documents removed', bot_author: 'Bot authors', hashtags_removed: 'Hashtags removed', ocr_lines_removed: 'Image text lines removed',
   documents_selected: 'Documents selected', documents_missing_parts: 'Documents without parts (need a reprocess)', composed_texts_written: 'Composed texts stored',
   gate_checked_transcript: 'Transcripts checked by the gate', gate_dropped_transcript: 'Transcripts left out by the gate', gate_checked_ocr: 'Image texts checked by the gate', gate_dropped_ocr: 'Image texts left out by the gate',
-  keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', keyword_reviews_failed: 'Keyword reviews refused or incomplete', trends_ended_topic_archived: 'Trends ended because their topic was archived',
-  documents_eligible: 'Documents to embed', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created',
-  queries: 'Search queries', query_embeddings_created: 'Query vectors created',
+  documents_eligible: 'Documents to embed', embeddings_reused: 'Vectors reused', embeddings_created: 'Vectors created', queries: 'Search queries', query_embeddings_created: 'Query vectors created',
   documents_scored: 'Posts scored against their query', documents_off_query: 'Off-query posts excluded', documents_kept: 'Documents kept',
-  topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_flagged: 'Topics flagged incoherent', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens',
-  llm_cache_hits: 'LLM answers from cache',
-  documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', topics_created: 'New topics', topics_matched: 'Matched topics', candidate_topics: 'Candidate topics',
-  keyword_tokens_segmented: 'Documents segmented for keywords', clusters_guarded: 'Merged clusters split back', topics_kept_by_guard: 'Topics kept by the merge guard',
-  validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
-  topics_evaluated: 'Topics evaluated', trends_created: 'Trends created', trends_archived: 'Trends archived',
-  trends_analyzed: 'Trends analyzed', trends_reused: 'Trend analyses reused',
+  documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
+  candidate_topics: 'Known topics compared', clusters_joined: 'Clusters joined to a topic', clusters_dropped: 'Clusters dropped', clusters_skipped: 'Clusters skipped (LLM failed)', clusters_not_vietnamese: 'Dropped: not Vietnamese',
+  clusters_advertising: 'Dropped: advertising', clusters_not_one_story: 'Dropped: not one story', clusters_two_stories: 'Clusters holding two known topics', clusters_judge_failed: 'Clusters the LLM could not judge',
+  topics_created: 'New topics', topics_matched: 'Matched topics', topics_returned: 'Topics restored', regroup_clusters: 'Leftover clusters found', regroup_asked: 'Leftover clusters judged', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
+  topics_checked: 'Topics checked', topics_kept: 'Topics kept', topics_removed: 'Topics taken down', topics_watch: 'Topics to check again next run', topics_check_failed: 'Topic checks the LLM failed on',
+  pairs_compared: 'Topic pairs compared', pairs_merged: 'Topics merged', pairs_different: 'Pairs that are different stories', pairs_unsure: 'Pairs left undecided', pairs_failed: 'Pairs the LLM failed on',
+  topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_reviewed: 'Topics graded', topics_created_identity: 'Topics named', topics_unconfirmed: 'New topics not written yet', topics_failed: 'Topics the LLM failed on',
+  topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed', events_dropped: 'Developments dropped: repeated or only opinion', event_checks_failed: 'Development checks that failed', post_picks_failed: 'Picks of representative posts that failed', topics_rewritten: 'Topics written again: incomplete', topics_still_flawed: 'Topics still incomplete after rewriting',
+  keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
+  topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened: too few posts', topics_few_channels: 'Not opened: too few channels', topics_few_sources: 'Not opened: too few sources',
+  topics_not_growing: 'Not opened: not growing', topics_not_passed: 'Not opened: did not pass its check', topics_not_compared: 'Not opened: waiting to be compared', topics_blocked: 'Not opened: dismissed by a user', sources_down: 'Sources down', trends_opened: 'Trends opened',
+  trends_updated: 'Trends updated', trends_emerging: 'Trends emerging', trends_rising: 'Trends rising', trends_falling: 'Trends falling', trends_ended: 'Trends ended', trends_ended_cooled_down: 'Ended: cooled down', trends_ended_topic_hidden: 'Ended: topic hidden', trends_ended_topic_removed: 'Ended: topic taken down',
 };
 /** Display a counter; `*_milli` counters are scores sent as integers times 1000. */
 function counterValue(key: string, value: number): string {
@@ -75,29 +82,27 @@ function counterValue(key: string, value: number): string {
 function counterName(key: string): string {
   if (counterNames[key]) return counterNames[key];
   for (const [prefix, label] of [['rejected_', 'Rejected'], ['documents_excluded_', 'Excluded'], ['topics_', 'Topics'], ['trends_', 'Trends']] as const) {
-    if (key.startsWith(prefix)) return `${label} · ${key.slice(prefix.length).replaceAll('_', ' ').toLowerCase()}`;
+    if (key.startsWith(prefix)) return `${label}: ${key.slice(prefix.length).replaceAll('_', ' ').toLowerCase()}`;
   }
   return key;
 }
 
-/** What a run produced, in one short phrase for the run table. */
-function runOutput(run: PipelineRun): string {
+/** What a run produced, as short facts for the run table. */
+function runOutput(run: PipelineRun): ReactNode {
   if (run.kind === 'EVALUATE') return `T = ${date(run.sealed?.evaluated_at ?? run.evaluated_at)}`;
   const documents = stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written;
   const accepted = run.kind === 'INGEST' ? stepCounts(run, 'STORE_OBSERVATIONS')?.accepted : undefined;
   const parts = [accepted != null ? `${number(accepted)} events` : null, documents != null ? `${number(documents)} documents` : null].filter(Boolean);
-  return parts.length ? parts.join(' · ') : '—';
+  return parts.length ? <Facts items={parts}/> : '—';
 }
 
 /** Short, stable label for a run in tables and headings. */
-export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${pipelineKindNames[run.kind]} · ${run.id.slice(-8)}`; }
+export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${pipelineKindNames[run.kind]} #${run.id.slice(-8)}`; }
 
 /** Counters of the latest completed attempt of a step. */
 function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, number> | null {
   return runSteps(run).find(step => step.name === name)?.attempts.filter(a => a.status === 'COMPLETED').at(-1)?.counts ?? null;
 }
-
-/** Elapsed time of an attempt, or of the whole step history. */
 
 /** Run list with start actions; runs are created and controlled through the Backend. */
 export function PipelinePage() {
@@ -115,7 +120,7 @@ export function PipelinePage() {
     <IngestScheduleCard/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>{t('Run')} <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> {t('is')} {t(active.status.toLowerCase().replaceAll('_', ' '))}. {t('Only one pipeline runs at a time.')}</Notice>}
-      <p className="backlog-line muted"><Database size={15}/>{backlogSummary(data.backlog)} · <Link className="text-link" to="/admin/processing/kafka">{t('Kafka input')} <ArrowRight size={13}/></Link></p>
+      <p className="backlog-line muted"><Database size={15}/><Facts items={[backlogSummary(data.backlog), <Link className="text-link" to="/admin/processing/kafka">{t('Kafka input')} <ArrowRight size={13}/></Link>]}/></p>
     </>}</QueryState>
     <Panel title="Run history" action={<Link className="button secondary" to="/admin/processing/documents"><FileText size={15}/>{t('Browse documents')}</Link>}>
       <div className="filters">
@@ -125,10 +130,10 @@ export function PipelinePage() {
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>{t('Kind')}</th><th>{t('Run')}</th><th>{t('Status')}</th><th>{t('Steps')}</th><th>{t('Output')}</th><th>{t('Duration')}</th><th>{t('Requested')}</th></tr></thead><tbody>
           {withResets(runs.data.items, resets.data ?? [], runs.data.page.number === 1).map(row => { if ('reset' in row) return <tr key={`reset-${row.reset.id}`} className="reset-row">
-            <td colSpan={7}><RotateCcw size={14}/>{t('Analytics reset')} <Time value={row.reset.at}/> · {t(row.reset.include_backtests ? 'live data and every backtest series' : 'live data')} · {t('earlier evaluations no longer bound the evaluation time')}</td>
+            <td colSpan={7}><RotateCcw size={14}/><Facts items={[<><strong>{t('Analytics reset')}</strong> <Time value={row.reset.at}/></>, t(row.reset.include_backtests ? 'live data and every backtest series' : 'live data'), t('earlier evaluations no longer bound the evaluation time')]}/></td>
           </tr>; const run = row.run; const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{t(pipelineKindNames[run.kind])}</strong><small>{t(run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual')}{typeof run.parameters?.topic_namespace === 'string' && <> · <span className="dev-tag">{run.parameters.topic_namespace}</span></>}{run.overrides?.length ? <> · <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{t(run.overrides.length > 1 ? '{count} overrides' : '{count} override', { count: run.overrides.length })}</span></> : null}</small></div></div></td>
-            <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link><small>{run.preprocessing_version ? `${t('Preprocessing')} ${run.preprocessing_version}` : t('Version pending')}</small></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{t(pipelineKindNames[run.kind])}</strong><small><Facts items={[t(run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'), typeof run.parameters?.topic_namespace === 'string' && <span className="dev-tag">{run.parameters.topic_namespace}</span>, run.overrides?.length && <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{t(run.overrides.length > 1 ? '{count} overrides' : '{count} override', { count: run.overrides.length })}</span>]}/></small></div></div></td>
+            <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link>{run.pinned && <Pin size={12} aria-label={t('Pinned')}/>}<small>{run.preprocessing_version ? `${t('Preprocessing')} ${run.preprocessing_version}` : t('Version pending')}</small></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
             <td className="muted">{runOutput(run)}</td>
@@ -171,7 +176,7 @@ export function withResets(runs: PipelineRun[], resets: AnalyticsReset[], firstP
 
 /** Compact per-step status markers for tables. */
 function StepDots({ steps }: { steps: PipelineStep[] }) {
-  return <span className="step-dots" aria-label={steps.map(s => `${stepLabel(s.name)}: ${s.status}`).join(', ')}>{steps.map(step => <span key={step.name} className={`step-dot ${step.status.toLowerCase()}`} title={`${stepLabel(step.name)} · ${step.status}`}/>)}</span>;
+  return <span className="step-dots" aria-label={steps.map(s => `${stepLabel(s.name)}: ${s.status}`).join(', ')}>{steps.map(step => <span key={step.name} className={`step-dot ${step.status.toLowerCase()}`} title={`${stepLabel(step.name)}: ${step.status}`}/>)}</span>;
 }
 
 /** Start buttons: ingest directly, reprocess through a window form. */
@@ -186,7 +191,7 @@ function StartActions({ disabled }: { disabled: boolean }) {
       pipelineApi(mode).create(kind, criteria, uuid(), evaluatedAt, parameters),
     onSuccess: run => { setOpen(false); setEvaluateOpen(false); void client.invalidateQueries({ queryKey: ['pipeline', mode] }); navigate(`/admin/processing/runs/${run.id}`); },
   });
-  /** Evaluate trends at a past time T (backtest); T must not be earlier than the last completed evaluation. */
+  /** Evaluate stored documents at a past time T; T must not be earlier than the last completed evaluation. */
   function evaluate() {
     if (!at || Date.parse(at) > Date.now()) { create.reset(); setFormError(t('Choose an evaluation time that is not in the future.')); return; }
     const { parameters, invalid } = overrideValues(overrides, config.data?.fields ?? []);
@@ -237,8 +242,21 @@ export function PipelineRunPage() {
   const run = query.data;
   return <>
     <BackLink to="/admin/processing">Processing runs</BackLink>
-    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `${t('Requested')} ${date(run.requested_at)}${run.preprocessing_version ? ` · ${t('preprocessing')} ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? ` · ${t('evaluated at')} ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
+    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? <Facts items={[<>{t('Requested')} <strong>{date(run.requested_at)}</strong></>, run.sealed?.evaluated_at && <>{t('Evaluated at')} <strong>{date(run.sealed.evaluated_at)}</strong></>, run.preprocessing_version && <>{t('Preprocessing')} <strong>{run.preprocessing_version}</strong></>]}/> : 'Loading run details.'} action={<div className="row-actions">{run && <PinButton run={run}/>}<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button></div>}/>
+    {run?.details_expired_at && <Notice>{t('The documents, clusters and map of this run were removed on {time}: details are kept for seven days unless the run is pinned. Its counters, topics and trends stay.', { time: date(run.details_expired_at) })}</Notice>}
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
+  </>;
+}
+
+/** Pin a run to keep its documents, clusters and map past seven days; backtest runs always keep them. */
+function PinButton({ run }: { run: PipelineRun }) {
+  const t = useT(), { mode } = usePreferences(), client = useQueryClient();
+  const pin = useMutation({ mutationFn: () => pipelineApi(mode).pin(run.id, !run.pinned),
+    onSuccess: saved => { client.setQueryData(['pipeline', mode, 'run', run.id], saved); void client.invalidateQueries({ queryKey: ['pipeline', mode, 'runs'] }); } });
+  if (run.trigger === 'BACKTEST' || run.details_expired_at) return null;
+  return <>
+    <Button variant="secondary" busy={pin.isPending} aria-pressed={Boolean(run.pinned)} title={t('Details of a run are removed after seven days unless it is pinned.')} onClick={() => pin.mutate()}>{run.pinned ? <PinOff size={15}/> : <Pin size={15}/>}{t(run.pinned ? 'Unpin run' : 'Pin run')}</Button>
+    <ErrorBox error={pin.error}/>
   </>;
 }
 
@@ -346,7 +364,7 @@ export function RunView({ run }: { run: PipelineRun }) {
     </div>
     </section>
     <section role="tabpanel" aria-label={t('Visualization')} hidden={!visualization}>
-      {visualization && (steps.some(step => step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED') ? <ClusterMapPanel key={run.id} runId={run.id} run={run}/> : <Panel title="Visualization"><p>{t('The map becomes available after clustering completes.')}</p></Panel>)}
+      {visualization && (run.details_expired_at ? <Panel title="Visualization"><p>{t('The map was removed with the run details after seven days.')}</p></Panel> : steps.some(step => step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED') ? <ClusterMapPanel key={run.id} runId={run.id} run={run}/> : <Panel title="Visualization"><p>{t('The map becomes available after clustering completes.')}</p></Panel>)}
     </section>
   </>;
 }
@@ -356,7 +374,7 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
   const t = useT(), steps = runSteps(run);
   const stopped = steps.find(step => ['FAILED', 'UNKNOWN', 'CANCELLED', 'RUNNING', 'QUEUED', 'CANCEL_REQUESTED'].includes(step.status));
   const highlights = ([['SEAL_INPUT', 'records_sealed', 'Kafka records sealed'], ['STORE_OBSERVATIONS', 'accepted', 'Events accepted'], ['BUILD_DOCUMENTS', 'documents_written', 'Documents built'],
-    ['CLUSTER_DOCUMENTS', 'documents_clustered', 'Documents clustered'], ['CLUSTER_DOCUMENTS', 'clusters', 'Clusters'], ['EVALUATE_TRENDS', 'trends_created', 'Trends created']] as const)
+    ['CLUSTER_DOCUMENTS', 'documents_clustered', 'Documents clustered'], ['CLUSTER_DOCUMENTS', 'clusters', 'Clusters'], ['MATCH_TOPICS', 'topics_created', 'New topics'], ['REVIEW_TOPICS', 'topics_removed', 'Topics taken down'], ['REVIEW_TOPICS', 'pairs_merged', 'Topics merged'], ['DETECT_TRENDS', 'trends_opened', 'Trends opened']] as const)
     .map(([step, key, label]) => ({ label, value: stepCounts(run, step)?.[key] })).filter(item => item.value != null);
   // Cards of zeros say nothing a reader needs; the counters stay on each step.
   const showHighlights = highlights.some(item => item.value! > 0);
@@ -381,15 +399,15 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
   </>;
 }
 
-/** Read a dotted key (`detection.z_threshold`) from the nested parameter snapshot. */
+/** Read a dotted key (`trend.open_min_posts`) from the nested parameter snapshot. */
 export function parameterValue(parameters: Record<string, unknown>, key: string): unknown {
   return key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), parameters);
 }
 
-/** Display a parameter value; a missing value is the code default. */
+/** Display a parameter value exactly (0.21 must not read 0.2); a missing value is the code default. */
 function showValue(value: unknown): string {
   if (value === null || value === undefined) return 'default';
-  return typeof value === 'number' ? number(value) : String(value);
+  return String(value);
 }
 
 /**
@@ -397,18 +415,18 @@ function showValue(value: unknown): string {
  * this run only are highlighted with the configuration value they replaced.
  */
 export function RunParameters({ run }: { run: PipelineRun }) {
-  const { mode } = usePreferences();
+  const t = useT(), { mode } = usePreferences();
   const config = useQuery({ queryKey: ['pipeline', mode, 'config'], queryFn: ({ signal }) => configApi(mode).get(signal), enabled: mode !== 'demo' });
   const parameters = run.parameters ?? {}, overrides = new Map((run.overrides ?? []).map(change => [change.key, change]));
   const fields = config.data?.fields ?? [];
   const groups = [...new Set(fields.map(field => field.group))];
   const source = run.config_revision ? `Snapshot of configuration revision ${run.config_revision}` : 'Snapshot of the environment values (no stored revision)';
-  return <Panel title="Parameters" description={`${source}${overrides.size ? ` · ${overrides.size} overridden for this run` : ''}. Retries reuse exactly these values.`}>
+  return <Panel title="Parameters" description={`${source}${overrides.size ? ` (${overrides.size} overridden for this run)` : ''}. Retries reuse exactly these values.`}>
     {fields.length ? <div className="parameter-groups">{groups.map(group => <section key={group}>
-      <h3>{group}</h3>
+      <h3>{t(configGroups.find(entry => entry.id === group)?.title ?? group)}</h3>
       <dl>{fields.filter(field => field.group === group).map(field => { const change = overrides.get(field.key); return <div key={field.key} className={change ? 'overridden' : ''}>
-        <dt title={field.description}>{field.label}</dt>
-        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>override · config {showValue(change.before)}</small>}</dd>
+        <dt title={t(field.description)}>{t(field.label)}</dt>
+        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>{t('config: {value}', { value: showValue(change.before) })}</small>}</dd>
       </div>; })}</dl>
     </section>)}</div> : <pre className="parameter-json">{JSON.stringify(parameters, null, 2)}</pre>}
   </Panel>;
@@ -425,7 +443,7 @@ function RunGraph({ run, onOpen }: { run: PipelineRun; onOpen: (step: string) =>
         {i > 0 && <GraphArrow done={steps[i - 1].status === 'COMPLETED'}/>}
         <button type="button" title={t(stepDescriptions[step.name])} className={`ci-step ${toneOf(step.status)}`} onClick={() => onOpen(step.name)}>
           <StepStatusIcon status={step.status}/><span className="ci-step-title">{t(stepLabel(step.name))}</span>
-          <small>{step.attempts.length > 1 ? `${t('Attempt')} ${step.attempts.length} · ` : ''}{stepDuration(step) || t(statusLabel(step.status))}</small>
+          <small><Facts items={[step.attempts.length > 1 && `${t('Attempt')} ${step.attempts.length}`, stepDuration(step) || t(statusLabel(step.status))]}/></small>
         </button>
       </Fragment>)}</div> : <p className="muted">{t('Not configured on the server (PROCESSING_ENABLED is false when this run was created).')}</p>}
     </div>)}
@@ -500,7 +518,7 @@ function FullRunLog({ run }: { run: PipelineRun }) {
     <header className="step-view-head"><span className="step-view-icon"><ScrollText size={16}/></span>
       <div className="step-view-title"><h2>{t('Full run log')}</h2><p>{t('Every step in order; select a step header to collapse it.')}</p></div></header>
     <LogViewer {...log} active={active} fileName={run.id}
-      groupOf={line => line.step ? { key: `${line.step}#${line.attempt ?? 1}`, title: `${t(stepLabel(line.step))}${line.attempt && line.attempt > 1 ? ` · ${t('attempt')} ${line.attempt}` : ''}` } : null}/>
+      groupOf={line => line.step ? { key: `${line.step}#${line.attempt ?? 1}`, title: `${t(stepLabel(line.step))}${line.attempt && line.attempt > 1 ? ` (${t('attempt')} ${line.attempt})` : ''}` } : null}/>
   </section>;
 }
 

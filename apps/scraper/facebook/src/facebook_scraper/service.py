@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Any, Callable, Iterable, Protocol
 from uuid import uuid7
 
 from patchright.sync_api import Page
@@ -24,6 +25,7 @@ from scraper_shared.diagnostics import failure_scope, log_failure
 from scraper_shared.ledger import TargetLedger
 from scraper_shared.logging import log_event
 from scraper_shared.media import MediaArchiver
+from scraper_shared.targets import TargetOutcomes
 from scraper_shared.validation import validate_source_health
 from trend_contracts import (
     SOURCE_HEALTH_SCHEMA_VERSION,
@@ -36,6 +38,7 @@ from trend_contracts import (
 from facebook_scraper.browser import (
     BrowserRuntime,
     PersistentBrowserRuntime,
+    block_media,
     has_session,
     wait_for_session,
 )
@@ -44,16 +47,26 @@ from facebook_scraper.collector import (
     collect_keyword,
     collect_page,
     random_between,
+    refresh_post,
 )
 from facebook_scraper.config import ScraperSettings
 from facebook_scraper.errors import (
     AuthRequiredError,
     BrowserError,
     CrawlTimeoutError,
+    RateLimitedError,
     TargetUnavailableError,
 )
+from facebook_scraper.pacing import Pace, SearchBreaker
 from facebook_scraper.parser import utc_now
+from facebook_scraper.refresh import RefreshLedger
 from facebook_scraper.timeouts import Deadline
+
+# This many refusals of one kind in a row mean Facebook gates the IP, not that each of those targets is private
+# or broken.
+REFUSAL_LIMITS = {"LOGIN_REQUIRED": 3, "PAGE_NOT_SERVED": 2}
+# Seconds to wait after an unserved page before the next target shows whether the IP is blocked.
+UNSERVED_PAUSE_SECONDS = (45.0, 75.0)
 
 
 class EventPublisher(Protocol):
@@ -77,6 +90,7 @@ class PollResult:
     items_published: int
     output_dir: Path | None
     media_counts: dict[str, int] | None = None
+    targets: list[dict[str, Any]] | None = None
 
 
 def _write_jsonl(path: Path, records: Iterable[dict]) -> None:
@@ -119,6 +133,7 @@ class FacebookScraperService:
         keywords: dict[str, str] | None = None,
         archiver: MediaArchiver | None = None,
         ledger: TargetLedger | None = None,
+        refresh: RefreshLedger | None = None,
     ) -> None:
         """Bind runtime dependencies; the browser lives for the whole service.
 
@@ -132,6 +147,7 @@ class FacebookScraperService:
         @param archiver: Optional image archiver (Facebook events carry no media yet).
         @param ledger: Last completed poll per Page or Group; known ones only re-read recent posts. None
             reads the full ``max_age_hours`` window every time.
+        @param refresh: Recent posts to open once more for their counters (logged out only). None never does.
         """
 
         self._settings = settings
@@ -143,6 +159,9 @@ class FacebookScraperService:
         self._sampler = sampler
         self._archiver = archiver
         self._ledger = ledger or TargetLedger(None)
+        self._refresh = refresh or RefreshLedger(None, 0, 0)
+        self._pace = Pace()
+        self._searches = SearchBreaker()
 
     @property
     def target_names(self) -> set[str]:
@@ -192,12 +211,18 @@ class FacebookScraperService:
     def _page_settings(self, settings: ScraperSettings, name: str, poll_id: str) -> ScraperSettings:
         """Return the settings of one Page or Group with the age window its ledger entry allows.
 
+        The shorter window saves scrolling through posts already published. Logged out the wall ends every
+        visit after a few posts anyway, so all of them are kept: they cost nothing, they update counters, and
+        a post older than a day shows that the visit saw the whole last day (``posts_per_day``).
+
         @param settings: Poll settings.
         @param name: Seed target.
         @param poll_id: Poll identity for the log line.
         @returns: Settings whose ``max_age_hours`` is the ledger window.
         """
 
+        if settings.auth_mode == "logged_out":
+            return settings
         window = self._ledger.max_age_hours(name, settings.max_age_hours)
         if window == settings.max_age_hours:
             return settings
@@ -224,8 +249,10 @@ class FacebookScraperService:
     ) -> PollResult:
         """Collect the selected targets, publish events and health, and return counters.
 
-        Seeds run before keywords. A target that is unavailable or times out fails alone; throttling,
-        a login redirect or a browser failure stops the poll and is re-raised after health is published.
+        Seeds run before keywords. A target that is unavailable or times out fails alone, and a refused
+        search fails only the keywords. Throttling, a checkpoint, repeated login redirects or a browser
+        failure stops the poll and is re-raised after health is published. Logged out, a poll that got
+        through its targets ends by opening a few fast-growing posts again (``RefreshLedger``).
 
         @param selected_targets: Target IDs (Page names or ``keyword:<query>``); None selects all.
         @param output_root: Optional directory for diagnostic JSONL mirrors.
@@ -256,10 +283,13 @@ class FacebookScraperService:
         events: dict[str, RawPostEvent | None] = {}
         failed = 0
         completed = 0
+        outcomes = TargetOutcomes(names, keywords, settings.seed_limit, always_cut=settings.auth_mode == "logged_out")
         fatal: BrowserError | None = None
         archiver = self._archiver if command is None or settings.download_images else None
+        refreshing = self._refresh.enabled and settings.auth_mode == "logged_out"
+        observed: list[RawPostEvent] = []
         batches = PollBatches(self._publisher, archiver, deadline.expires_at, progress=progress,
-                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), len(names) - completed, count, None, batches.counts.snapshot()))
+                              make_outcome=lambda count: PollResult(poll_id, HealthStatus.DEGRADED, len(names), outcomes.failed, count, None, batches.counts.snapshot()))
 
         def remember(event: RawPostEvent, target_deadline: float | None = None) -> None:
             """Deduplicate across targets, stream bounded batches and keep optional diagnostics."""
@@ -269,17 +299,79 @@ class FacebookScraperService:
             if target_deadline is not None:
                 batches.target_deadline = target_deadline
             events[event["external_id"]] = event if output_root is not None else None
+            if refreshing:
+                observed.append(event)
             batches.add(event)
+
+        def fail_target(name: str, code: str, found: Iterable[RawPostEvent] = ()) -> None:
+            """Record and log one target that failed alone, with its partial events."""
+
+            nonlocal failed
+            found = list(found)
+            outcomes.fail(name, code, found)
+            failed += 1
+            log_event(self._logger, logging.WARNING, "target_failed", source=Source.FACEBOOK, poll_id=poll_id,
+                      target_id=name, error_code=code, item_count=len(found))
+
+        def pause_between(page: Page, minimum: float, maximum: float) -> None:
+            """Wait a sampled delay, longer while the pace recovers from a throttle."""
+
+            seconds = self._sampler(minimum, maximum) * self._pace.factor
+            if seconds > 0:
+                controlled_sleep(deadline.timeout(seconds), lambda duration: page.wait_for_timeout(duration * 1000))
+
+        refusals: Counter[str] = Counter()
+
+        def blocked_by(code: str) -> bool:
+            """Count refusals in a row; tell whether this one shows that Facebook blocks the IP."""
+
+            if code not in REFUSAL_LIMITS:
+                refusals.clear()
+                return False
+            refusals[code] += 1
+            return refusals[code] >= REFUSAL_LIMITS[code]
+
+        def pause_before_page(page: Page, minimum: float, maximum: float) -> None:
+            """Wait the usual delay, or longer when the page before was not served."""
+
+            pause_between(page, *(UNSERVED_PAUSE_SECONDS if refusals["PAGE_NOT_SERVED"] else (minimum, maximum)))
+
+        def reopen(page: Page) -> None:
+            """Observe the counters of the ledger's due posts again; an unreadable post is skipped."""
+
+            now = datetime.now(timezone.utc)
+            for post in self._refresh.due(now, exclude=events):
+                try:
+                    pause_before_page(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
+                    self._refresh.opened(post, now)
+                    remember(refresh_post(page, post, settings, poll_deadline=deadline, sampler=self._sampler), deadline.expires_at)
+                except CrawlTimeoutError as error:
+                    log_event(self._logger, logging.WARNING, "refresh_stopped", source=Source.FACEBOOK, poll_id=poll_id, error_code=error.code)
+                    return
+                except (TargetUnavailableError, ValueError) as error:
+                    log_event(self._logger, logging.WARNING, "refresh_failed", source=Source.FACEBOOK, poll_id=poll_id,
+                              target_id=post.seed, error_code=getattr(error, "code", "INVALID_POST_DATA"))
+                    if blocked_by(getattr(error, "code", "INVALID_POST_DATA")):
+                        raise RateLimitedError("Facebook refuses every page", code="FACEBOOK_THROTTLED") from error
+                else:
+                    refusals.clear()
+                    log_event(self._logger, logging.INFO, "refresh_completed", source=Source.FACEBOOK, poll_id=poll_id, target_id=post.seed, item_count=1)
 
         def collect(page: Page) -> None:
             """Collect every selected target on the runtime-owned page."""
 
-            nonlocal failed, completed
+            nonlocal completed
             if settings.auth_mode == "session" and not has_session(page):
                 # Session mode never falls back to logged-out collection and never signs in again by itself.
                 raise AuthRequiredError("The Facebook profile holds no signed-in session; run --login", code="SESSION_MISSING")
+            if settings.block_media and archiver is None:
+                # Decoded images dominate Chrome's memory and nothing reads them when archiving is off.
+                block_media(page)
             for index, name in enumerate(names):
                 deadline.remaining()
+                if name in keywords and self._searches.is_open:
+                    fail_target(name, "SEARCH_BLOCKED")
+                    continue
                 if index:
                     if settings.batch_cooldown_every > 0 and index % settings.batch_cooldown_every == 0:
                         pause = self._sampler(settings.batch_cooldown_min_seconds, settings.batch_cooldown_max_seconds)
@@ -287,13 +379,9 @@ class FacebookScraperService:
                             log_event(self._logger, logging.INFO, "batch_cooldown", source=Source.FACEBOOK, poll_id=poll_id)
                             controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
                     elif name in keywords or names[index - 1] in keywords:
-                        pause = self._sampler(settings.keyword_delay_min_seconds, settings.keyword_delay_max_seconds)
-                        if pause > 0:
-                            controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                        pause_before_page(page, settings.keyword_delay_min_seconds, settings.keyword_delay_max_seconds)
                     else:
-                        pause = self._sampler(settings.target_delay_min_seconds, settings.target_delay_max_seconds)
-                        if pause > 0:
-                            controlled_sleep(deadline.timeout(pause), lambda seconds: page.wait_for_timeout(seconds * 1000))
+                        pause_before_page(page, settings.target_delay_min_seconds, settings.target_delay_max_seconds)
                     deadline.remaining()
                 try:
                     with failure_scope("facebook", "collection", poll_id=poll_id, target_id=name):
@@ -305,20 +393,36 @@ class FacebookScraperService:
                 except (TargetUnavailableError, CrawlTimeoutError) as error:
                     for event in error.events:
                         remember(event)
+                    if blocked_by(error.code):
+                        outcomes.fail(name, "FACEBOOK_THROTTLED", error.events)
+                        raise RateLimitedError("Facebook refuses every target", code="FACEBOOK_THROTTLED") from error
                     if error.code == "POLL_TIMEOUT":
+                        outcomes.fail(name, error.code, error.events)
                         raise
-                    failed += 1
-                    log_event(self._logger, logging.WARNING, "target_failed", source=Source.FACEBOOK, poll_id=poll_id,
-                              target_id=name, error_code=error.code, item_count=len(error.events))
+                    fail_target(name, error.code, error.events)
                     continue
                 except BrowserError as error:
                     for event in error.events:
                         remember(event)
-                    raise
+                    if error.code != "SEARCH_BLOCKED":
+                        outcomes.fail(name, error.code, error.events)
+                        raise
+                    # DuckDuckGo's refusal says nothing about Facebook: seeds go on, searches pause.
+                    self._searches.blocked()
+                    fail_target(name, error.code, error.events)
+                    continue
+                if found or name not in keywords:
+                    # A search without results opened no Facebook page, so it proves nothing.
+                    refusals.clear()
+                if name in keywords:
+                    self._searches.succeeded()
                 completed += 1
                 completed_names.append(name)
+                outcomes.complete(name, found)
                 log_event(self._logger, logging.INFO, "target_completed", source=Source.FACEBOOK, poll_id=poll_id,
                           target_id=name, item_count=len(found))
+            if refreshing:
+                reopen(page)
 
         try:
             with failure_scope("facebook", "collection", poll_id=poll_id):
@@ -329,9 +433,13 @@ class FacebookScraperService:
         except BrowserError as error:
             log_failure(error, source="facebook", stage="collection", poll_id=poll_id)
             fatal = error
-            failed = len(names) - completed
+            failed = outcomes.failed
             log_event(self._logger, logging.ERROR, "poll_stopped", source=Source.FACEBOOK, poll_id=poll_id, error_code=error.code)
 
+        if isinstance(fatal, RateLimitedError):
+            self._pace.throttled()
+        elif fatal is None:
+            self._pace.clean()
         batches.flush()
         health_status = HealthStatus.DOWN if completed == 0 and not events else (
             HealthStatus.DEGRADED if failed or fatal is not None or media_failed(batches) else HealthStatus.HEALTHY)
@@ -345,9 +453,11 @@ class FacebookScraperService:
         if output_dir is not None:
             _write_jsonl(output_dir / "raw-facebook.jsonl", [event for event in events.values() if event is not None])
             _write_jsonl(output_dir / "source-health.jsonl", [health])
-        result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot()))
+        result = batches.finish(health, lambda count: PollResult(poll_id, health_status, len(names), failed, count, output_dir, batches.counts.snapshot(), outcomes.snapshot()))
         # Recorded only after delivery: a Page whose posts failed to publish keeps its full window.
         self._ledger.record([name for name in completed_names if name not in keywords], started_at)
+        if refreshing:
+            self._refresh.record(observed, datetime.now(timezone.utc))
         log_event(self._logger, logging.INFO if health_status is HealthStatus.HEALTHY else logging.WARNING,
                   "poll_completed", source=Source.FACEBOOK, poll_id=poll_id, item_count=result.items_published,
                   error_code=fatal.code if fatal else None)

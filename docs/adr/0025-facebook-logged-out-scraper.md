@@ -38,3 +38,14 @@ Chọn **A**:
 - Parser phụ thuộc cấu trúc nội bộ (`Story`, `comet_sections`, tên query GraphQL). Facebook đổi là gãy, nên test dùng fixture thật đã ẩn danh để phát hiện sớm.
 - Processor đọc thêm topic `raw-facebook` theo mặc định. Topic phải tồn tại trên Kafka trước khi deploy bản có Facebook, nếu không bước SEAL_INPUT sẽ báo topic unavailable.
 - Chưa có số liệu chạy liên tục nhiều giờ (soak). Cần đo trước khi coi là ổn định trên homeserver.
+
+## Bổ sung 26/12/2026
+
+Quay lại không đăng nhập sau khi tài khoản cào bị đòi quay video khuôn mặt. Số đo: [facebook-logged-out](../../experiments/facebook-logged-out/REPORT.md).
+
+- **Sửa điểm 1:** khi không đăng nhập, một kênh bị chuyển tới trang login chỉ làm hỏng kênh đó (`LOGIN_REQUIRED`). Ba kênh liền nhau mới coi là IP bị chặn và dừng poll. Checkpoint vẫn dừng ngay.
+- **Sửa điểm 4:** DuckDuckGo từ chối thì chỉ nghỉ phần từ khóa, Page và Group vẫn chạy. Facebook báo quá tải hoặc 429 vẫn dừng poll, và các lượt sau chậm lại.
+- **Một trang "hiện không hiển thị" chưa phải là bị chặn.** Trang đó cũng có thể do một bài lỗi, nên chỉ làm hỏng target đó (`PAGE_NOT_SERVED`), nghỉ khoảng một phút rồi thử target kế. Hai trang liền nhau mới dừng poll. Checkpoint khi không đăng nhập tính là IP bị chặn, vì không có tài khoản nào để xác minh.
+- **Mã `NOT_PUBLIC`** cho nội dung khách không xem được. Facebook trả cùng một trang cho Page cần đăng nhập và Page không tồn tại, nên scraper không phân biệt được.
+- **Mở lại link bài đang tăng nhanh** để cập nhật tương tác, tối đa 50 bài mỗi 24 giờ. Không làm với reel và video.
+- **Giữ mọi bài nhìn thấy** trong `FACEBOOK_MAX_AGE_HOURS`, không cắt theo lần cào trước như khi đăng nhập.

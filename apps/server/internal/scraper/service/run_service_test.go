@@ -69,6 +69,9 @@ func (r *memoryRunRepository) ListActive(context.Context) ([]model.ScraperRun, e
 }
 
 // List returns the fixture as a one-element history page.
+func (r *memoryRunRepository) ListDays(context.Context, model.RunListOptions) (model.RunDayPage, error) {
+	return model.RunDayPage{}, nil
+}
 func (r *memoryRunRepository) List(context.Context, model.RunListOptions) (model.RunPage, error) {
 	return model.RunPage{Items: []model.ScraperRun{r.run}, TotalItems: 1}, r.err
 }

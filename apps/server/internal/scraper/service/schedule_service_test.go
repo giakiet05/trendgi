@@ -15,7 +15,13 @@ type scheduleConfigs struct{ items []model.ScraperConfig }
 // FindAll returns the fixture configurations.
 func (c scheduleConfigs) FindAll(context.Context) ([]model.ScraperConfig, error) { return c.items, nil }
 
-type scheduleRuns struct{ runs map[string]model.ScraperRun }
+type scheduleRuns struct {
+	runs   map[string]model.ScraperRun
+	active []model.ScraperRun
+}
+
+// ListActive returns the runs in progress.
+func (r *scheduleRuns) ListActive(context.Context) ([]model.ScraperRun, error) { return r.active, nil }
 
 // FindScheduled looks up a run by source and slot.
 func (r *scheduleRuns) FindScheduled(_ context.Context, source model.Source, slot time.Time) (model.ScraperRun, error) {

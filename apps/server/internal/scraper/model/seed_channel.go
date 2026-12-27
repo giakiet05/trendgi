@@ -16,6 +16,8 @@ type SeedChannel struct {
 	ChannelConfig *SeedChannelConfig `bson:"channel_config"`
 	CreatedAt     time.Time          `bson:"created_at"`
 	UpdatedAt     time.Time          `bson:"updated_at"`
+	// Crawl is joined from the crawl queue on reads; nil for News and for seeds the queue has not seen.
+	Crawl *CrawlState `bson:"-"`
 }
 
 // SeedChannelConfig holds the source-specific YouTube or News settings.
@@ -50,9 +52,22 @@ const (
 	SeedChannelSortUpdatedAt SeedChannelSort = "updated_at"
 )
 
+// SeedCrawlFilter selects seeds by what their crawls returned.
+type SeedCrawlFilter string
+
+const (
+	// SeedCrawlFailing selects seeds whose latest crawl failed.
+	SeedCrawlFailing SeedCrawlFilter = "FAILING"
+	// SeedCrawlSilent selects seeds that were crawled successfully but never showed a post.
+	SeedCrawlSilent SeedCrawlFilter = "SILENT"
+	// SeedCrawlDormant selects seeds without a post for two weeks.
+	SeedCrawlDormant SeedCrawlFilter = "DORMANT"
+)
+
 // SeedChannelListOptions contains validated pagination, sorting, and filtering.
 type SeedChannelListOptions struct {
 	IsActive   *bool
+	Crawl      SeedCrawlFilter
 	PageNumber int64
 	PageSize   int64
 	Sort       SeedChannelSort
@@ -75,6 +90,11 @@ func ValidateSeedChannelListOptions(options SeedChannelListOptions) error {
 	}
 	if options.PageNumber-1 > math.MaxInt64/options.PageSize {
 		return NewValidationError("page[number]", "is too large")
+	}
+	switch options.Crawl {
+	case "", SeedCrawlFailing, SeedCrawlSilent, SeedCrawlDormant:
+	default:
+		return NewValidationError("filter[crawl]", "must be FAILING, SILENT, or DORMANT")
 	}
 	switch options.Sort {
 	case SeedChannelSortDisplayName, SeedChannelSortCreatedAt, SeedChannelSortUpdatedAt:

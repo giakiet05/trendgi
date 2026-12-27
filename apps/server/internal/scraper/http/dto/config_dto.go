@@ -50,6 +50,8 @@ type schedulePayload struct {
 	IntervalMinutes *int    `json:"interval_minutes"`
 	// TargetScope is optional: omitted or null means ALL.
 	TargetScope *string `json:"target_scope"`
+	// Mode is optional: omitted or null means the server default for the source.
+	Mode *string `json:"mode"`
 }
 
 // runtimeOverridesPayload represents the shared request and response JSON shape.
@@ -91,6 +93,8 @@ type scheduleResponse struct {
 	IntervalMinutes int    `json:"interval_minutes"`
 	// TargetScope is the effective scope; configs saved before it existed report ALL.
 	TargetScope model.RunTargetScope `json:"target_scope"`
+	// Mode is null until an admin chose one; the server default then applies.
+	Mode *model.ScheduleMode `json:"mode"`
 }
 
 // DecodeReplacement validates required transport fields and builds service input.
@@ -155,12 +159,17 @@ func (p schedulePayload) toModel() (model.Schedule, error) {
 	if p.TargetScope != nil {
 		scope = model.RunTargetScope(*p.TargetScope)
 	}
+	var mode model.ScheduleMode
+	if p.Mode != nil {
+		mode = model.ScheduleMode(*p.Mode)
+	}
 	return model.Schedule{
 		IsEnabled:       *p.IsEnabled,
 		Timezone:        *p.Timezone,
 		AnchorTime:      *p.AnchorTime,
 		IntervalMinutes: *p.IntervalMinutes,
 		TargetScope:     scope,
+		Mode:            mode,
 	}, nil
 }
 
@@ -204,6 +213,10 @@ func (p runtimeOverridesPayload) toModel() *model.RuntimeOverrides {
 
 // NewConfigResponse converts a domain config to its public representation.
 func NewConfigResponse(config model.ScraperConfig) ConfigResponse {
+	var mode *model.ScheduleMode
+	if config.Schedule.Mode != "" {
+		mode = &config.Schedule.Mode
+	}
 	return ConfigResponse{
 		Source:    config.Source,
 		IsEnabled: config.IsEnabled,
@@ -213,6 +226,7 @@ func NewConfigResponse(config model.ScraperConfig) ConfigResponse {
 			AnchorTime:      config.Schedule.AnchorTime,
 			IntervalMinutes: config.Schedule.IntervalMinutes,
 			TargetScope:     config.Schedule.TargetScope.Effective(),
+			Mode:            mode,
 		},
 		RuntimeOverrides: newRuntimeOverridesPayload(config.RuntimeOverrides),
 		Revision:         config.Revision,

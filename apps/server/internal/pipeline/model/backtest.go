@@ -57,10 +57,13 @@ type BacktestSeries struct {
 	// ConfigRevision and Overrides record the live configuration revision and the differences applied once to it.
 	ConfigRevision int64          `bson:"config_revision,omitempty" json:"config_revision"`
 	Overrides      []ConfigChange `bson:"overrides,omitempty" json:"overrides"`
-	CreatedAt      time.Time      `bson:"created_at" json:"created_at"`
-	UpdatedAt      time.Time      `bson:"updated_at" json:"updated_at"`
-	FinishedAt     *time.Time     `bson:"finished_at" json:"finished_at"`
-	Revision       int64          `bson:"revision" json:"-"`
+	// Models are the language models of the worker when the series was created; nil when it runs without the LLM.
+	// The series pauses rather than continue with another model, so all its runs stay comparable.
+	Models     *LanguageModels `bson:"models,omitempty" json:"models"`
+	CreatedAt  time.Time       `bson:"created_at" json:"created_at"`
+	UpdatedAt  time.Time       `bson:"updated_at" json:"updated_at"`
+	FinishedAt *time.Time      `bson:"finished_at" json:"finished_at"`
+	Revision   int64           `bson:"revision" json:"-"`
 }
 
 // Total returns how many evaluation times the series has.

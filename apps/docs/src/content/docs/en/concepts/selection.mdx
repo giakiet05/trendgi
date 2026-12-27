@@ -1,18 +1,18 @@
 ---
-title: "Selection and source cap"
-description: "Which posts go into clustering: the 7-day window, the per-source share cap, vectors and the off-topic filter."
+title: "Selection"
+description: "Which posts reach clustering: the 7-day window, embeddings and the off-query filter."
 ---
 
 import Figure from '../../../../components/Figure.astro';
 
-Before clustering, the system fixes one list of posts for the whole run. Four tasks, in order:
+Before clustering, the system fixes one list of posts for the whole run. Three jobs, in order:
 
 <Figure name="selection-checks" />
 
-Tasks 3 and 4 are explained on the [Embeddings and off-topic filter](/en/concepts/embedding/) page.
+Jobs 2 and 3 are explained in [Embeddings and off-query filter](/en/concepts/embedding/).
 
-## The per-source cap: try the slider
+## Why sources are no longer capped
 
-<Figure name="source-cap" />
+Each source used to be limited to a share of the posts, and the excess was dropped at random. That threw away real posts of the very stories that were hot, so it was removed. To keep news outlets from making trends on their own, a trend now needs the topic to appear on **at least 3 sources** ([Trend detection](/en/concepts/detection/)).
 
 <Figure name="selection-tech" />

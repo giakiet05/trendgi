@@ -86,7 +86,7 @@ func (r *RunRepository) SaveProgress(ctx context.Context, run model.ScraperRun) 
 		"$set": bson.M{"scraper_poll_id": run.ScraperPollID, "status": run.Status, "health_status": run.HealthStatus,
 			"snapshot_revision": run.SnapshotRevision, "acknowledged_control_revision": run.AcknowledgedControlRevision,
 			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "paused_at": run.PausedAt, "paused_duration_ms": run.PausedDurationMs,
-			"counts": run.Counts, "error": run.Error, "updated_at": run.UpdatedAt},
+			"counts": run.Counts, "error": run.Error, "target_results": run.TargetResults, "updated_at": run.UpdatedAt},
 		"$inc": bson.M{"revision": 1},
 	}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&updated)
 	if errors.Is(err, mongo.ErrNoDocuments) {
@@ -108,15 +108,9 @@ func (r *RunRepository) List(ctx context.Context, query model.RunListOptions) (m
 	if err := model.ValidateRunListOptions(query); err != nil {
 		return model.RunPage{}, err
 	}
-	filter := bson.M{}
-	if query.Source != nil {
-		filter["source"] = *query.Source
-	}
-	if len(query.Statuses) > 0 {
-		filter["status"] = bson.M{"$in": query.Statuses}
-	}
-	if query.Trigger != nil {
-		filter["trigger"] = *query.Trigger
+	filter, err := runFilter(query)
+	if err != nil {
+		return model.RunPage{}, err
 	}
 	total, err := r.collection.CountDocuments(ctx, filter)
 	if err != nil {
@@ -128,6 +122,92 @@ func (r *RunRepository) List(ctx context.Context, query model.RunListOptions) (m
 	}
 	items, err := r.read(ctx, filter, options.Find().SetSort(bson.D{{Key: query.Sort, Value: direction}, {Key: "_id", Value: 1}}).SetSkip((query.PageNumber-1)*query.PageSize).SetLimit(query.PageSize))
 	return model.RunPage{Items: items, TotalItems: total}, err
+}
+
+// runFilter builds the MongoDB filter shared by the run list and the day sums.
+func runFilter(query model.RunListOptions) (bson.M, error) {
+	filter := bson.M{}
+	if query.Source != nil {
+		filter["source"] = *query.Source
+	}
+	if len(query.Statuses) > 0 {
+		filter["status"] = bson.M{"$in": query.Statuses}
+	}
+	if query.Trigger != nil {
+		switch *query.Trigger {
+		case model.TriggerQueue:
+			filter["queued"] = true
+		case model.TriggerScheduled:
+			filter["trigger"], filter["queued"] = model.TriggerScheduled, bson.M{"$ne": true}
+		default:
+			filter["trigger"] = *query.Trigger
+		}
+	}
+	if query.Day != "" {
+		start, end, err := model.RunDayBounds(query.Day)
+		if err != nil {
+			return nil, err
+		}
+		filter["requested_at"] = bson.M{"$gte": start, "$lt": end}
+	}
+	return filter, nil
+}
+
+// ListDays sums matching runs by local calendar day and source, newest day first; the sort option is ignored.
+func (r *RunRepository) ListDays(ctx context.Context, query model.RunListOptions) (model.RunDayPage, error) {
+	if err := model.ValidateRunListOptions(query); err != nil {
+		return model.RunDayPage{}, err
+	}
+	filter, err := runFilter(query)
+	if err != nil {
+		return model.RunDayPage{}, err
+	}
+	countStatus := func(statuses ...model.RunStatus) bson.M {
+		return bson.M{"$sum": bson.M{"$cond": bson.A{bson.M{"$in": bson.A{"$status", statuses}}, 1, 0}}}
+	}
+	queued := bson.M{"$eq": bson.A{"$queued", true}}
+	countIf := func(condition bson.M) bson.M {
+		return bson.M{"$sum": bson.M{"$cond": bson.A{condition, 1, 0}}}
+	}
+	duration := bson.M{"$max": bson.A{0, bson.M{"$subtract": bson.A{
+		bson.M{"$subtract": bson.A{"$finished_at", "$started_at"}}, bson.M{"$ifNull": bson.A{"$paused_duration_ms", 0}}}}}}
+	finished := bson.M{"$and": bson.A{bson.M{"$eq": bson.A{bson.M{"$type": "$started_at"}, "date"}}, bson.M{"$eq": bson.A{bson.M{"$type": "$finished_at"}, "date"}}}}
+	cursor, err := r.collection.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: filter}},
+		{{Key: "$group", Value: bson.M{
+			"_id":  bson.M{"day": bson.M{"$dateToString": bson.M{"date": "$requested_at", "format": "%Y-%m-%d", "timezone": model.RunDayTimezone}}, "source": "$source"},
+			"runs": bson.M{"$sum": 1}, "active": countStatus(model.ActiveRunStatuses()...), "completed": countStatus(model.RunCompleted),
+			"failed": countStatus(model.RunFailed), "cancelled": countStatus(model.RunCancelled), "unknown": countStatus(model.RunUnknown),
+			"manual": countIf(bson.M{"$eq": bson.A{"$trigger", model.TriggerManual}}), "queued": countIf(queued),
+			"scheduled":         countIf(bson.M{"$and": bson.A{bson.M{"$eq": bson.A{"$trigger", model.TriggerScheduled}}, bson.M{"$not": bson.A{queued}}}}),
+			"targets_requested": bson.M{"$sum": "$counts.targets_requested"}, "targets_failed": bson.M{"$sum": "$counts.targets_failed"},
+			"targets_not_attempted": bson.M{"$sum": "$counts.targets_not_attempted"}, "items_published": bson.M{"$sum": "$counts.items_published"},
+			"last_requested_at": bson.M{"$max": "$requested_at"}, "duration_ms": bson.M{"$sum": bson.M{"$cond": bson.A{finished, duration, 0}}},
+		}}},
+		{{Key: "$set", Value: bson.M{"day": "$_id.day", "source": "$_id.source"}}},
+		{{Key: "$sort", Value: bson.D{{Key: "day", Value: -1}, {Key: "source", Value: 1}}}},
+		{{Key: "$facet", Value: bson.M{
+			"items": bson.A{bson.M{"$skip": (query.PageNumber - 1) * query.PageSize}, bson.M{"$limit": query.PageSize}},
+			"total": bson.A{bson.M{"$count": "count"}},
+		}}},
+	})
+	if err != nil {
+		return model.RunDayPage{}, classifyMongoError(ctx, "sum scraper runs by day", err)
+	}
+	var facets []struct {
+		Items []model.RunDay `bson:"items"`
+		Total []struct {
+			Count int64 `bson:"count"`
+		} `bson:"total"`
+	}
+	if err := cursor.All(ctx, &facets); err != nil {
+		return model.RunDayPage{}, classifyMongoError(ctx, "decode scraper run days", err)
+	}
+	page := model.RunDayPage{Items: []model.RunDay{}}
+	if len(facets) == 1 && len(facets[0].Total) == 1 {
+		page.Items, page.TotalItems = facets[0].Items, facets[0].Total[0].Count
+	}
+	return page, nil
 }
 
 // read decodes a bounded query and lets cursor.All close the cursor on all paths.

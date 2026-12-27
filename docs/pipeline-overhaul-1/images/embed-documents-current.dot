@@ -1,0 +1,20 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Danh sách bài của run", fillcolor="#f1f5f9", color="#64748b"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  have [label="1. Đã có vector của đúng\nvăn bản và đúng model này?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  reuse [label="DÙNG LẠI\nKhông gọi model", fillcolor="#e2e8f0", color="#64748b"]
+  enc [label="2. ĐỔI VĂN BẢN THÀNH VECTOR (GPU TRÊN MODAL)\lModel e5-large, mỗi lượt 1.024 bài, một GPU.\lKhông phải LLM\l"]
+  save [label="3. LƯU SAU MỖI LƯỢT GỌI\lLỗi giữa chừng thì chạy lại chỉ làm phần còn thiếu\l"]
+  done [label="XONG\nMỗi bài một vector 1.024 số.\nHai bài gần nghĩa thì hai vector gần nhau", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> have
+  have -> reuse [label="  Có"]; have -> enc [label="  Chưa"]
+  more [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="4. Còn bài\nchưa có vector?"]
+  enc -> save -> more
+  more -> enc [label="  Còn: lưu xong mới gọi lượt kế\n  (không song song)", color="#dc2626", fontcolor="#dc2626"]
+  more -> done [label="  Hết"]
+  reuse -> done
+}

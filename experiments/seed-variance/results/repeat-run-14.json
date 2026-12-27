@@ -1,0 +1,23 @@
+{
+ "run": 14,
+ "seed": 42,
+ "stored_cluster_size": 499,
+ "cluster_seeds_repeats_same_as_stored": [
+  true,
+  true
+ ],
+ "trace_repeats": [
+  {
+   "cluster_size": 501,
+   "same_as_stored": false
+  },
+  {
+   "cluster_size": 499,
+   "same_as_stored": true
+  },
+  {
+   "cluster_size": 501,
+   "same_as_stored": false
+  }
+ ]
+}

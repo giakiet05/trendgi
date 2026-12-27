@@ -1,6 +1,6 @@
 # ADR-0045: Trần tỷ lệ nguồn ở SELECT_DOCUMENTS
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-12-05<br>
 > Liên quan: [báo cáo lab](../../experiments/source-share-cap/REPORT.md)
 

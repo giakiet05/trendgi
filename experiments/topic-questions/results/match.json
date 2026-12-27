@@ -1,0 +1,279 @@
+{
+ "B": {
+  "unanswered": 0,
+  "births": 19,
+  "counts": {
+   "wrong joins": [
+    8,
+    6
+   ],
+   "one-story mistakes": [
+    25,
+    25
+   ],
+   "right clusters overhaul3-prod": [
+    62,
+    62
+   ],
+   "right joins overhaul3-prod": [
+    43,
+    53
+   ],
+   "story: Đại hội Thể thao toàn quốc 2026": [
+    2,
+    2
+   ],
+   "story: JBL Fest 2026": [
+    2,
+    2
+   ],
+   "story: Nhân viên gác chắn cứu người trước mũi tàu": [
+    1,
+    5
+   ],
+   "story: Fed họp quyết định lãi suất tháng 12/2026": [
+    3,
+    4
+   ],
+   "story: Công an huyện Trà Ôn bị truy tố vụ nữ sinh tử vong": [
+    2,
+    2
+   ],
+   "story: Nhà máy Prva Iskra Baric bị nổ": [
+    0,
+    1
+   ],
+   "story: UEFA Champions League diễn ra sôi động": [
+    1,
+    1
+   ],
+   "story: Sân vận động VinFast Trống Đồng thi công": [
+    0,
+    1
+   ],
+   "story: Bi Max kết hôn": [
+    1,
+    2
+   ],
+   "story: Ông Thân Nhơn cứu người trước mũi tàu hỏa": [
+    3,
+    3
+   ],
+   "story: Cục Thuế hỗ trợ gỡ tạm hoãn xuất cảnh": [
+    2,
+    2
+   ],
+   "story: Tô Lâm dự Hội nghị thượng đỉnh G20": [
+    2,
+    2
+   ],
+   "story: U.17 World Cup 2026": [
+    1,
+    2
+   ],
+   "story: Traphaco dùng phụ gia thực phẩm sản xuất thuốc": [
+    1,
+    1
+   ],
+   "story: Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga": [
+    2,
+    2
+   ],
+   "story: Vietnam iContent 2026 diễn ra": [
+    1,
+    1
+   ],
+   "story: Meta bị lỗi diện rộng": [
+    1,
+    1
+   ],
+   "story: Hoa Kỳ và Iran đối đầu tại eo biển Hormuz": [
+    4,
+    4
+   ],
+   "story: Festival OCOP Việt Nam 2026 diễn ra": [
+    1,
+    1
+   ],
+   "story: Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz": [
+    3,
+    3
+   ],
+   "story: Kim Jong Un thăm Trung Quốc": [
+    1,
+    1
+   ],
+   "story: Việt Nam và Mỹ hoàn tất đàm phán thương mại": [
+    3,
+    3
+   ],
+   "story: Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra": [
+    1,
+    1
+   ],
+   "story: Pickleball tại Đại hội Thể thao toàn quốc 2026": [
+    1,
+    1
+   ],
+   "story: Lời thề non sông diễn ra": [
+    1,
+    1
+   ],
+   "story: HLV Kim Sang Sik gia hạn hợp đồng với VFF": [
+    2,
+    2
+   ],
+   "story: VinFuture 2026 trao giải": [
+    0,
+    1
+   ],
+   "story: Tiếng hát Hà Nội 2026 diễn ra": [
+    0,
+    0
+   ],
+   "story: Phim Xóm Nhỏ phát sóng": [
+    1,
+    1
+   ],
+   "right clusters overhaul3-regroup": [
+    153,
+    153
+   ],
+   "right joins overhaul3-regroup": [
+    148,
+    147
+   ],
+   "story: Pháp xảy ra bạo loạn": [
+    56,
+    56
+   ],
+   "story: Apple ra mắt iPhone Duo": [
+    48,
+    47
+   ],
+   "story: Halloween 2026 tại Việt Nam": [
+    34,
+    34
+   ],
+   "story: Binance bị hack": [
+    5,
+    5
+   ],
+   "story: Bầu cử giữa kỳ Mỹ": [
+    5,
+    5
+   ],
+   "births joined to another story": [
+    0,
+    0
+   ],
+   "births joined to the same story": [
+    1,
+    3
+   ]
+  },
+  "flips": {
+   "one_story": 4,
+   "advertising": 0,
+   "cases": 284
+  },
+  "tokens": [
+   1181482,
+   1167049
+  ],
+  "lists": {
+   "wrong old": [
+    "overhaul3-regroup:46:17: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:48:17: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:49:16: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:50:21: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:51:18: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:52:21: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:53:19: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:55:17: Binance bị hack -> Binance bị hack"
+   ],
+   "wrong new": [
+    "overhaul3-regroup:49:16: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:50:21: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:51:18: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:52:21: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:53:19: Binance bị hack -> Binance bị hack",
+    "overhaul3-regroup:55:17: Binance bị hack -> Binance bị hack"
+   ]
+  },
+  "criteria": {
+   "1_wins_back_a_third": [
+    10,
+    19,
+    true
+   ],
+   "2_at_most_one_more_wrong_join": [
+    [
+     8,
+     6
+    ],
+    true
+   ],
+   "3_no_new_topic_swallowed": [
+    [],
+    true
+   ],
+   "4_other_questions_not_worse": [
+    [
+     25,
+     25
+    ],
+    {
+     "one_story": 4,
+     "advertising": 0,
+     "cases": 284
+    },
+    true
+   ],
+   "5_tokens_at_most_30_percent_more": [
+    0.9878,
+    true
+   ]
+  }
+ },
+ "aside": {
+  "unanswered": 0,
+  "births": 0,
+  "counts": {
+   "wrong joins": [
+    0,
+    0
+   ],
+   "one-story mistakes": [
+    6,
+    6
+   ],
+   "right clusters overhaul3-regroup": [
+    65,
+    65
+   ],
+   "right joins overhaul3-regroup": [
+    11,
+    57
+   ],
+   "story: Cục Trẻ em lấy ý kiến hiến tạng": [
+    8,
+    52
+   ],
+   "story: Mr Pips lừa đảo": [
+    3,
+    5
+   ]
+  },
+  "flips": {
+   "one_story": 2,
+   "advertising": 0,
+   "cases": 68
+  },
+  "tokens": [
+   302819,
+   299351
+  ],
+  "lists": {}
+ }
+}

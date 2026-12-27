@@ -1,0 +1,16 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.45, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Mọi văn bản đã lưu", fillcolor="#f1f5f9", color="#64748b"]
+  win [label="1. LẤY BÀI ĐĂNG TRONG 7 NGÀY\lTính lùi từ mốc thời gian của run,\lbỏ bài đã bị đánh dấu loại\l"]
+  cap [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="2. Có nguồn nào chiếm\nquá 35% tổng số bài?"]
+  cut [label="3. CẮT BỚT BÀI CỦA NGUỒN ĐÓ\lCòn đúng 35%. Chọn bài giữ lại theo mã băm\lcủa bài, nên không đổi ngẫu nhiên mỗi run\l"]
+  lost [label="BÀI BỊ CẮT\nKhông được gom cụm,\nkhông được đếm vào topic và trend", fillcolor="#e2e8f0", color="#64748b"]
+  save [label="4. CHỐT DANH SÁCH BÀI CỦA RUN\lMọi bước sau và mọi lần chạy lại\lđều dùng đúng danh sách này\l"]
+  done [label="XONG\nDanh sách bài để gom cụm", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> win -> cap
+  cap -> cut [label="  Có"]; cap -> save [label="  Không"]
+  cut -> lost [label="  Phần dư"]; cut -> save [label="  Phần giữ"]
+  save -> done
+}

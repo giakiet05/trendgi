@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, Flame, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, Sprout, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { cloneElement, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { cloneElement, Fragment, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from '../data/client';
 import { sourceNames, type PageMeta, type Source } from '../data/contracts';
@@ -9,21 +9,32 @@ import { ago, date, number } from '../lib/format';
 import { usePreferences } from '../app/context';
 import { useT } from '../lib/i18n';
 
-export const statusNames: Record<string, string> = { CONFIRMED: 'Confirmed', FALSE_ALARM: 'False alarm', HIDDEN: 'Hidden', RISING: 'Rising', PEAKED: 'Stable', PRE_TREND: 'Pre-trend', FALLING: 'Falling', CANDIDATE: 'Candidate', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', INSUFFICIENT_DATA: 'Insufficient data', LOW_POTENTIAL: 'Low potential', STABLE_TOPIC: 'Stable', POTENTIAL_TOPIC: 'Potential topic', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', COHERENT: 'Coherent', MIXED: 'Mixed', INCOHERENT: 'Incoherent', ON_STORY: 'On story', DRIFTED: 'Drifted', ABSORBED: 'Absorbed', RIDE: 'Should ride', CAUTIOUS: 'Cautious', AVOID: 'Avoid', MONITOR: 'Monitor', WATCH: 'Watch closely', INTERVENE: 'Intervene', EVENT: 'Event', GENERAL: 'General', COMMERCIAL: 'Commercial', CHITCHAT: 'Chit-chat', NOISE: 'Noise', TRUE: 'Sufficient data', FALSE: 'Insufficient', INCREASING: 'Rising', STABLE: 'Stable', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired', SUCCEEDED: 'Succeeded', SKIPPED: 'Skipped', ACTIVE: 'Active' };
+export const statusNames: Record<string, string> = { POSITIVE: 'Positive', NEUTRAL: 'Neutral', NEGATIVE: 'Negative', CREATED: 'New topic', JOINED: 'Joined a topic', DROPPED: 'Dropped', CONFIRMED: 'Confirmed', FALSE_ALARM: 'False alarm', HIDDEN: 'Hidden', EMERGING: 'Emerging', RISING: 'Rising', KEPT: 'Kept', REMOVED: 'Taken down', MERGED: 'Merged', DIFFERENT: 'Different stories', UNSURE: 'Not sure', FALLING: 'Falling', ENDED: 'Ended', DISMISSED: 'Dismissed', ARCHIVED: 'Archived', PAUSE_REQUESTED: 'Pausing', PAUSED: 'Paused', RESUME_REQUESTED: 'Resuming', CANCEL_REQUESTED: 'Cancelling', CANCELLED: 'Cancelled', QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed', UNKNOWN: 'Unknown', HEALTHY: 'Healthy', DEGRADED: 'Degraded', DOWN: 'Down', READY: 'Ready', NOT_READY: 'Not ready', UNREACHABLE: 'Unreachable', LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', RIDE: 'Should ride', CAUTIOUS: 'Cautious', AVOID: 'Avoid', MONITOR: 'Monitor', WATCH: 'Watch closely', INTERVENE: 'Intervene', USER: 'User', TOPIC: 'Topic', PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired', SUCCEEDED: 'Succeeded', SKIPPED: 'Skipped', ACTIVE: 'Active' };
 
-const errorMessages:Record<string,string>={BACKUP_UNAVAILABLE:'The backup worker or Google Drive did not answer. Check the backup worker container and its rclone configuration.',BACKUP_RUN_ACTIVE:'Another backup or restore run is active. Wait for it to finish or cancel it.',SCRAPER_CONTROL_CONFLICT:'The run state or control revision changed. Review its refreshed status before trying again.',DATABASE_UNAVAILABLE:'MongoDB is unavailable. Try again when the backend is ready.',BACKEND_UNAVAILABLE:'Could not reach the backend through the dashboard proxy.',SCRAPER_UNAVAILABLE:'The scraper has not confirmed this command. Check the same command again to avoid duplicate runs.',SCRAPER_DISABLED:'This scraper is disabled. Enable its configuration before running it.',SCRAPER_RUN_ALREADY_ACTIVE:'This source already has a queued or active run.',NO_ACTIVE_TARGETS:'There are no active seeds or keywords to collect.',DUPLICATE_SEED_CHANNEL:'This seed already exists for the source. Edit or enable the existing record.',DUPLICATE_KEYWORD:'This keyword already exists after normalization.',CONFIG_REVISION_CONFLICT:'The server configuration changed. Your draft is preserved for comparison.',SCRAPER_RUN_NOT_FOUND:'This run was not found in the selected data source.',SCRAPER_NOT_FOUND:'This source is unconfigured or does not exist.',VALIDATION_FAILED:'Check the values in this form.',SOURCE_CAPABILITY_UNSUPPORTED:'This source does not support this operation.',IDEMPOTENCY_KEY_REUSED:'This key has already been used for a different command.',KEYWORD_PROPOSAL_CONFLICT:'This proposal was already decided or changed. The list has been refreshed.',KEYWORD_PROPOSAL_NOT_FOUND:'This proposal no longer exists.',KEYWORD_CAP_REACHED:'The limit of active topic keywords is reached. Disable a keyword or raise the limit in the expiry policy.',TOPIC_NOT_FOUND:'This topic no longer exists in the database.'};
+const errorMessages:Record<string,string>={BACKUP_UNAVAILABLE:'The backup worker or Google Drive did not answer. Check the backup worker container and its rclone configuration.',BACKUP_RUN_ACTIVE:'Another backup or restore run is active. Wait for it to finish or cancel it.',SCRAPER_CONTROL_CONFLICT:'The run state or control revision changed. Review its refreshed status before trying again.',DATABASE_UNAVAILABLE:'MongoDB is unavailable. Try again when the backend is ready.',BACKEND_UNAVAILABLE:'Could not reach the backend through the dashboard proxy.',SCRAPER_UNAVAILABLE:'The scraper has not confirmed this command. Check the same command again to avoid duplicate runs.',SCRAPER_DISABLED:'This scraper is disabled. Enable its configuration before running it.',SCRAPER_RUN_ALREADY_ACTIVE:'This source already has a queued or active run.',NO_ACTIVE_TARGETS:'There are no active seeds or keywords to collect.',DUPLICATE_SEED_CHANNEL:'This seed already exists for the source. Edit or enable the existing record.',DUPLICATE_KEYWORD:'This keyword already exists after normalization.',CONFIG_REVISION_CONFLICT:'The server configuration changed. Your draft is preserved for comparison.',SCRAPER_RUN_NOT_FOUND:'This run was not found in the selected data source.',SCRAPER_NOT_FOUND:'This source is unconfigured or does not exist.',VALIDATION_FAILED:'Check the values in this form.',SOURCE_CAPABILITY_UNSUPPORTED:'This source does not support this operation.',IDEMPOTENCY_KEY_REUSED:'This key has already been used for a different command.',KEYWORD_PROPOSAL_CONFLICT:'This proposal was already decided or changed. The list has been refreshed.',KEYWORD_PROPOSAL_NOT_FOUND:'This proposal no longer exists.',KEYWORD_CAP_REACHED:'The limit of active topic keywords is reached. Disable a keyword or raise the limit in the expiry policy.',TOPIC_EVENT_NOT_FOUND:'The topic no longer has this development. Reload the page to see the current ones.',TOPIC_NOT_FOUND:'This topic no longer exists in the database.'};
 
-export type Tone = 'green' | 'amber' | 'orange' | 'red' | 'blue' | 'neutral';
+export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'neutral';
 
 /** Color family of a status value; unknown values stay neutral. */
 export function toneOf(value: string | null | undefined): Tone {
   const v = value || '';
-  if (['RUNNING', 'RESUME_REQUESTED', 'EVENT'].includes(v)) return 'blue';
-  if (['STABLE', 'PEAKED'].includes(v)) return 'orange';
-  if (['RISING', 'POTENTIAL_TOPIC', 'COMPLETED', 'HEALTHY', 'READY', 'LOW', 'TRUE', 'INCREASING', 'COHERENT', 'ON_STORY', 'RIDE', 'MONITOR', 'APPROVED', 'CONFIRMED', 'SUCCEEDED', 'ACTIVE'].includes(v)) return 'green';
-  if (['FAILED', 'DOWN', 'HIGH', 'UNREACHABLE', 'INCOHERENT', 'AVOID', 'INTERVENE', 'REJECTED', 'NOISE', 'FALSE_ALARM'].includes(v)) return 'red';
-  if (['CANDIDATE', 'QUEUED', 'DEGRADED', 'MEDIUM', 'NOT_READY', 'PAUSE_REQUESTED', 'PAUSED', 'CANCEL_REQUESTED', 'MIXED', 'DRIFTED', 'ABSORBED', 'CAUTIOUS', 'WATCH'].includes(v)) return 'amber';
+  if (['RUNNING', 'RESUME_REQUESTED', 'CREATED', 'EMERGING', 'MERGED'].includes(v)) return 'blue';
+  if (['RISING', 'COMPLETED', 'HEALTHY', 'READY', 'LOW', 'POSITIVE', 'JOINED', 'RIDE', 'MONITOR', 'APPROVED', 'CONFIRMED', 'SUCCEEDED', 'ACTIVE', 'KEPT'].includes(v)) return 'green';
+  if (['FAILED', 'DOWN', 'HIGH', 'NEGATIVE', 'UNREACHABLE', 'AVOID', 'INTERVENE', 'REJECTED', 'DROPPED', 'FALSE_ALARM', 'REMOVED'].includes(v)) return 'red';
+  if (['FALLING', 'PENDING', 'QUEUED', 'DEGRADED', 'MEDIUM', 'NOT_READY', 'PAUSE_REQUESTED', 'PAUSED', 'CANCEL_REQUESTED', 'CAUTIOUS', 'WATCH'].includes(v)) return 'amber';
   return 'neutral';
+}
+
+/**
+ * Zigzag arrow of a rising or falling trend. Steeper than Lucide's trending arrows, which look like a flat line at
+ * badge size; same shape as the public site.
+ *
+ * @param up true for rising, false for falling.
+ */
+function ZigzagArrow({ up = false }: { up?: boolean }) {
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={up ? 'M15 4h7v7' : 'M15 20h7v-7'}/><path d={up ? 'M22 4l-8 11-5-5-7 10' : 'M22 20l-8-11-5 5L2 4'}/>
+  </svg>;
 }
 
 /** Icon of a status: specific ones for movement and run control, otherwise one per tone. */
@@ -31,10 +42,10 @@ function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
   const specific: Record<string, ReactNode> = {
     RUNNING: <LoaderCircle size={12} className="spin"/>, RESUME_REQUESTED: <LoaderCircle size={12} className="spin"/>, QUEUED: <Clock size={12}/>,
     PAUSED: <PauseCircle size={12}/>, PAUSE_REQUESTED: <PauseCircle size={12}/>, CANCELLED: <Ban size={12}/>, CANCEL_REQUESTED: <Ban size={12}/>,
-    RISING: <TrendingUp size={12}/>, STABLE: <Flame size={12}/>, PEAKED: <Flame size={12}/>, INCREASING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
+    EMERGING: <Sprout size={12}/>, RISING: <ZigzagArrow up/>, FALLING: <ZigzagArrow/>, UNKNOWN: <CircleHelp size={12}/>,
   };
   if (value && specific[value]) return specific[value];
-  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, orange: <Flame size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: <span className="badge-dot"/> }[tone];
+  return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: null }[tone];
 }
 
 /** Render a status as icon plus label, so color is never the only carrier; unknown strings are preserved. */
@@ -43,12 +54,21 @@ export function Badge({ value, children }: { value?: string | null; children?: R
   return <span className={`badge ${tone}`}>{statusIcon(value, tone)}{children || (value ? t(statusNames[value] || value) : t('Not available'))}</span>;
 }
 
-/** Relative time ("2 h ago") with the absolute UTC+7 timestamp on hover and for assistive technology. */
+/** Render a sentiment or risk level as plain coloured words; badges are kept for states that change. @param value Level code, or null for a dash. */
+export function LevelText({ value }: { value: string | null | undefined }) {
+  const t = useT();
+  return value ? <span className={`level-text ${toneOf(value)}`}>{t(statusNames[value] || value)}</span> : <span className="muted">—</span>;
+}
+
+/** Relative time ("2 h ago", or "in 5 min" for a future instant) with the absolute UTC+7 timestamp on hover and for assistive technology. */
 export function Time({ value, empty = '—' }: { value: string | null | undefined; empty?: string }) {
   const t = useT();
   if (!value || Number.isNaN(Date.parse(value))) return <span className="muted">{t(empty)}</span>;
-  const rel = ago(value);
-  const localized = rel === 'just now' ? t('just now')
+  const rel = ago(value), minutesAhead = Math.round((Date.parse(value) - Date.now()) / 60_000);
+  const localized = minutesAhead >= 1440 ? date(value)
+    : minutesAhead >= 60 ? t('in {n} h', { n: Math.floor(minutesAhead / 60) })
+    : minutesAhead >= 1 ? t('in {n} min', { n: minutesAhead })
+    : rel === 'just now' ? t('just now')
     : rel.endsWith(' min ago') ? t('{n} min ago', { n: rel.replace(' min ago', '') })
     : rel.endsWith(' h ago') ? t('{n} h ago', { n: rel.replace(' h ago', '') })
     : / days? ago$/.test(rel) ? t('{n} days ago', { n: rel.replace(/ days? ago$/, '') })
@@ -108,16 +128,26 @@ export function Empty({ title = 'Not available', description = 'Try changing the
   return <div className="empty"><Database size={28}/><h3>{t(title)}</h3><p>{t(description)}</p>{action}</div>;
 }
 
+/**
+ * Lay short facts side by side, told apart by space and weight instead of punctuation; put the figure that matters in <strong>.
+ * @param items Facts in reading order. Empty ones are left out, and so is a bare 0, so `count && text` is safe.
+ */
+export function Facts({ items }: { items: ReactNode[] }) {
+  const shown = items.filter(Boolean);
+  // The space keeps the facts apart for screen readers and when copied; the layout ignores it.
+  return <span className="facts">{shown.map((item, index) => <Fragment key={index}>{index > 0 && ' '}<span>{item}</span></Fragment>)}</span>;
+}
+
 /** Frame section content with a concise heading and optional action. */
-export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   const t = useT();
-  return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{t(title)}</h2>{description && <p>{t(description)}</p>}</div>{action}</div>}{children}</section>;
+  return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{t(title)}</h2>{description && <p>{typeof description === 'string' ? t(description) : description}</p>}</div>{action}</div>}{children}</section>;
 }
 
 /** Render a page heading; live data is the normal case, so only synthetic demo data is flagged. */
-export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+export function PageHeading({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
   const { mode } = usePreferences(), t = useT();
-  return <div className="page-heading"><div><div className="heading-line"><h1>{t(title)}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{t(description)}</p></div><div className="page-actions">{action}</div></div>;
+  return <div className="page-heading"><div><div className="heading-line"><h1>{t(title)}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{typeof description === 'string' ? t(description) : description}</p></div><div className="page-actions">{action}</div></div>;
 }
 
 /**
@@ -140,7 +170,7 @@ export function Stat({ label, value, detail, note, change, icon }: { label: stri
 /** Paginate against the reported total, including an empty out-of-range page. */
 export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) {
   const t = useT();
-  return <div className="pagination"><span>{t('{count} records · Page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
+  return <div className="pagination"><Facts items={[<strong>{t('Page {page}/{total}', { page: page.number, total: Math.max(1, page.total_pages) })}</strong>, t('{count} records', { count: number(page.total_items) })]}/><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
 }
 
 /** Rows per page of the client-side analytical lists. */

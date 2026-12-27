@@ -17,6 +17,7 @@ type RunService interface {
 	CreateManual(context.Context, model.Source, string, model.RunTargetScope) (model.ScraperRun, bool, error)
 	GetRun(context.Context, string) (model.ScraperRun, error)
 	ListRuns(context.Context, model.RunListOptions) (model.RunPage, error)
+	ListRunDays(context.Context, model.RunListOptions) (model.RunDayPage, error)
 }
 
 // RunHandler serves manual dispatch, detail, and filtered run-history endpoints.
@@ -112,6 +113,29 @@ func (h *RunHandler) List(c *gin.Context) {
 	if page.TotalItems%query.PageSize != 0 {
 		pages++
 	}
+	httpserver.WritePage(c, http.StatusOK, items, httpserver.PageMeta{Number: query.PageNumber, Size: query.PageSize, TotalItems: page.TotalItems, TotalPages: pages})
+}
+
+// ListDays returns the run history summed by local calendar day and source, with the filters of List.
+func (h *RunHandler) ListDays(c *gin.Context) {
+	if !emptyRunBody(c) {
+		return
+	}
+	query, err := dto.ParseRunQuery(c.Request.URL.RawQuery)
+	if err != nil {
+		writeScraperQueryError(c, err)
+		return
+	}
+	page, err := h.service.ListRunDays(c.Request.Context(), query)
+	if err != nil {
+		writeScraperError(c, h.logger, "list run days failed", "", err)
+		return
+	}
+	items := make([]dto.RunDayResponse, 0, len(page.Items))
+	for _, day := range page.Items {
+		items = append(items, dto.NewRunDayResponse(day))
+	}
+	pages := (page.TotalItems + query.PageSize - 1) / query.PageSize
 	httpserver.WritePage(c, http.StatusOK, items, httpserver.PageMeta{Number: query.PageNumber, Size: query.PageSize, TotalItems: page.TotalItems, TotalPages: pages})
 }
 

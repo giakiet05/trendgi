@@ -1,6 +1,6 @@
 # ADR-0048: Strategy cho thuật toán clustering và config theo thuật toán
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-12-06<br>
 > Liên quan: [ADR-0042](0042-two-scale-density-valley-graph-clustering.md) (valley_carve), [ADR-0036](0036-burst-pass-and-dimension-reduction-options.md) (burst pass), plan v0.9.7 (local reference: `docs/plans/v0.9.7-plan.md`)
 

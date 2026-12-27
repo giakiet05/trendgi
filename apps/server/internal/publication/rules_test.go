@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 func ptr[T any](value T) *T { return &value }
@@ -17,7 +19,7 @@ func TestVisible(t *testing.T) {
 	hideRules.HighRisk = HighRiskHide
 	noArchive := rules
 	noArchive.ArchiveEnabled = false
-	base := Facts{Category: "EVENT", Mode: ModeAuto, HasOpenTrend: true, HadTrend: true}
+	base := Facts{Written: true, Rated: true, Mode: ModeAuto, HasOpenTrend: true, HadTrend: true}
 	with := func(change func(*Facts)) Facts { facts := base; change(&facts); return facts }
 	cases := []struct {
 		name   string
@@ -27,13 +29,15 @@ func TestVisible(t *testing.T) {
 		reason string
 	}{
 		{"open trend is ranked", base, rules, PlacementRanked, "rules"},
-		{"general topic with an open trend ranks too", with(func(f *Facts) { f.Category = "GENERAL" }), rules, PlacementRanked, "rules"},
 		{"topic that never trended is hidden", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false }), rules, PlacementHidden, "no_trend"},
 		{"approval does not publish a topic that never trended", with(func(f *Facts) { f.HasOpenTrend = false; f.HadTrend = false; f.Mode = ModeApproved }), rules, PlacementHidden, "no_trend"},
 		{"ended trend goes to the archive", with(func(f *Facts) { f.HasOpenTrend = false }), rules, PlacementArchiveOnly, "trend_ended"},
 		{"ended trend without archive", with(func(f *Facts) { f.HasOpenTrend = false }), noArchive, PlacementHidden, "trend_ended"},
-		{"noise never shows", with(func(f *Facts) { f.Category = "NOISE"; f.Mode = ModeApproved }), rules, PlacementHidden, "noise"},
-		{"unanalyzed never shows", with(func(f *Facts) { f.Category = "UNANALYZED" }), rules, PlacementHidden, "unanalyzed"},
+		{"unwritten topic waits while hot", with(func(f *Facts) { f.Written, f.Rated = false, false }), rules, PlacementPending, "unanalyzed"},
+		{"unrated topic waits while hot", with(func(f *Facts) { f.Rated = false }), rules, PlacementPending, "risk_unknown"},
+		{"approval publishes an unwritten topic", with(func(f *Facts) { f.Written, f.Rated, f.Mode = false, false, ModeApproved }), rules, PlacementRanked, "approved"},
+		{"unwritten topic never reaches the archive", with(func(f *Facts) { f.Written, f.Rated, f.HasOpenTrend = false, false, false }), rules, PlacementHidden, "unanalyzed"},
+		{"approved topic stays in the archive", with(func(f *Facts) { f.Written, f.Rated, f.HasOpenTrend, f.Mode = false, false, false, ModeApproved }), rules, PlacementArchiveOnly, "trend_ended"},
 		{"hidden in admin wins over approval", with(func(f *Facts) { f.Hidden = true; f.Mode = ModeApproved }), rules, PlacementHidden, "hidden_in_admin"},
 		{"absorbed topic is hidden", with(func(f *Facts) { f.Absorbed = true }), rules, PlacementHidden, "absorbed"},
 		{"admin hide", with(func(f *Facts) { f.Mode = ModeHidden }), rules, PlacementHidden, "hidden_by_admin"},
@@ -59,7 +63,15 @@ func TestVisible(t *testing.T) {
 }
 
 func TestRankHot(t *testing.T) {
-	entries := RankHot(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}, map[string]int64{"a": 40, "b": 20, "e": 1})
+	posts := func(counts map[string]int64) map[string]ranking.Activity {
+		activities := map[string]ranking.Activity{}
+		for id, count := range counts {
+			activities[id] = ranking.Activity{Recent: count, Posts: count}
+		}
+		return activities
+	}
+	all := func(string) bool { return true }
+	entries := RankHot(posts(map[string]int64{"a": 10, "b": 30, "c": 10, "d": 0, "e": 5}), posts(map[string]int64{"a": 40, "b": 20, "d": 0, "e": 1}), all)
 	ids := []string{}
 	for _, e := range entries {
 		ids = append(ids, e.TopicID)
@@ -67,20 +79,40 @@ func TestRankHot(t *testing.T) {
 	if !slices.Equal(ids, []string{"b", "a", "c", "e", "d"}) {
 		t.Fatalf("order = %v, want b a c e d (ties by id, a trend with zero items last)", ids)
 	}
-	if entries[0].Rank != 1 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
+	if entries[0].Rank != 1 || entries[0].Score != 100 || entries[0].PreviousRank == nil || *entries[0].PreviousRank != 2 {
 		t.Fatalf("b = %+v, want rank 1 from 2", entries[0])
 	}
 	if entries[1].PreviousRank == nil || *entries[1].PreviousRank != 1 {
 		t.Fatalf("a previous rank = %v, want 1", entries[1].PreviousRank)
 	}
-	if entries[2].PreviousRank != nil {
-		t.Fatalf("c is new, previous rank = %v", *entries[2].PreviousRank)
+	if entries[2].PreviousRank != nil || entries[4].PreviousRank != nil {
+		t.Fatalf("c is new and d had no posts, previous ranks = %v %v", entries[2].PreviousRank, entries[4].PreviousRank)
 	}
-	if got := RankHot(map[string]int64{"x": 2}, nil); len(got) != 1 || got[0].PreviousRank != nil {
+	if got := RankHot(posts(map[string]int64{"x": 2}), nil, all); len(got) != 1 || got[0].PreviousRank != nil {
 		t.Fatalf("single evaluation = %+v", got)
 	}
-	if got := RankHot(map[string]int64{}, nil); len(got) != 0 {
+	if got := RankHot(nil, nil, all); len(got) != 0 {
 		t.Fatalf("empty = %+v", got)
+	}
+}
+
+func TestRankHotReadsAllThreeParts(t *testing.T) {
+	big, small := int64(1_200_000), int64(400)
+	entries := RankHot(map[string]ranking.Activity{
+		"fresh": {Recent: 80, Posts: 85, Interactions: &small},
+		"large": {Recent: 70, Posts: 900, Interactions: &big},
+	}, nil, func(string) bool { return true })
+	if entries[0].TopicID != "large" || entries[0].Score <= entries[1].Score {
+		t.Fatalf("entries = %+v, want the larger story first although it has fewer posts today", entries)
+	}
+}
+
+func TestRankHotMeasuresAgainstUnlistedTrends(t *testing.T) {
+	topics := map[string]ranking.Activity{"waiting": {Recent: 500, Posts: 900}, "shown": {Recent: 50, Posts: 90}}
+	entries := RankHot(topics, topics, func(id string) bool { return id != "waiting" })
+	want := ranking.Score(topics["shown"], ranking.PeaksOf(topics))
+	if len(entries) != 1 || entries[0].Rank != 1 || *entries[0].PreviousRank != 1 || entries[0].Score != want || want >= 100 {
+		t.Fatalf("entries = %+v, want only the listed trend, first, with score %v", entries, want)
 	}
 }
 
@@ -120,6 +152,9 @@ func TestPublicChannel(t *testing.T) {
 		if got := PublicChannel("facebook", "https://facebook.com/x", ptr("Nguyễn Văn A"), followers, minFollowers); got != "tài khoản công khai" {
 			t.Errorf("small or unknown account = %q", got)
 		}
+		if got := PublicChannel("facebook", "https://facebook.com/x", ptr("Nguyễn Văn A"), followers, DefaultRules().ChannelNameMinFollowers); got != "Nguyễn Văn A" {
+			t.Errorf("default rules = %q, want the channel's name", got)
+		}
 	}
 }
 
@@ -147,21 +182,17 @@ func TestRulesValidate(t *testing.T) {
 	}
 }
 
-func TestTopicRecordCategoryAndName(t *testing.T) {
-	topic := TopicRecord{Name: "vàng, giá"}
-	if topic.Category() != "UNANALYZED" || topic.DisplayName() != "vàng, giá" {
-		t.Fatalf("unanalyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+func TestTopicRecordName(t *testing.T) {
+	topic := TopicRecord{Name: "Giá vàng tăng"}
+	if topic.DisplayName() != "Giá vàng tăng" || topic.Written() {
+		t.Fatalf("topic = %q written %t", topic.DisplayName(), topic.Written())
 	}
-	topic.Scope, topic.AnalysisName = ptr("EVENT"), ptr("Giá vàng tăng")
-	if topic.Category() != "EVENT" || topic.DisplayName() != "Giá vàng tăng" {
-		t.Fatalf("analyzed topic = %s / %s", topic.Category(), topic.DisplayName())
+	topic.NameOverride, topic.Summary = ptr(" "), ptr(" ")
+	if topic.DisplayName() != "Giá vàng tăng" || topic.Written() {
+		t.Fatalf("blank override = %q written %t", topic.DisplayName(), topic.Written())
 	}
-	topic.NameOverride, topic.CategoryOverride = ptr("Giá vàng nhẫn lập đỉnh"), ptr("GENERAL")
-	if topic.Category() != "GENERAL" || topic.DisplayName() != "Giá vàng nhẫn lập đỉnh" {
-		t.Fatalf("overridden topic = %s / %s", topic.Category(), topic.DisplayName())
-	}
-	topic.CategoryOverride, topic.Scope = nil, ptr("COMMERCIAL")
-	if topic.Category() != "NOISE" {
-		t.Fatalf("commercial scope = %s", topic.Category())
+	topic.NameOverride, topic.Summary = ptr("Giá vàng nhẫn lập đỉnh"), ptr("Tóm tắt")
+	if topic.DisplayName() != "Giá vàng nhẫn lập đỉnh" || !topic.Written() {
+		t.Fatalf("overridden topic = %q written %t", topic.DisplayName(), topic.Written())
 	}
 }

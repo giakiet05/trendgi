@@ -21,11 +21,17 @@ type ReadinessClient interface {
 	Readiness(context.Context, model.Source) (model.ServiceStatus, error)
 }
 
+// QueueStatusReader describes a source in the crawl queue; nil means the source runs on its schedule.
+type QueueStatusReader interface {
+	Status(context.Context, model.ScraperConfig) (*model.QueueStatus, error)
+}
+
 // SummaryService assembles current configuration, readiness, and last-run metadata.
 type SummaryService struct {
 	configs RunConfigRepository
 	runs    SummaryRunRepository
 	client  ReadinessClient
+	queue   QueueStatusReader
 	logger  *slog.Logger
 }
 
@@ -35,6 +41,12 @@ func NewSummaryService(configs RunConfigRepository, runs SummaryRunRepository, c
 		return nil, errors.New("summary dependencies are required")
 	}
 	return &SummaryService{configs: configs, runs: runs, client: client, logger: logger}, nil
+}
+
+// WithQueue adds the crawl queue's status to queued sources and returns the service.
+func (s *SummaryService) WithQueue(queue QueueStatusReader) *SummaryService {
+	s.queue = queue
+	return s
 }
 
 // List returns one stable entry per source; private failures degrade one entry,
@@ -51,6 +63,15 @@ func (s *SummaryService) List(ctx context.Context) ([]model.ScraperSummary, erro
 			if err == nil {
 				item.Config = &cfg
 				item.NextRunAt = nextScheduledRun(cfg, time.Now())
+				if s.queue != nil {
+					if item.Queue, err = s.queue.Status(ctx, cfg); err != nil {
+						errorsBySource[index] = err
+						return
+					}
+					if item.Queue != nil {
+						item.NextRunAt = item.Queue.NextBatchAt
+					}
+				}
 			} else if !errors.Is(err, model.ErrScraperNotFound) {
 				errorsBySource[index] = err
 				return

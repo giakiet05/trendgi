@@ -363,7 +363,8 @@ class ServiceTests(unittest.TestCase):
         result = self.service.run_poll([CHANNEL, "keyword:first", "keyword:second"])
         self.assertEqual(result.status, HealthStatus.DEGRADED)
         self.assertEqual(result.items_published, 1)
-        self.assertEqual(result.targets_failed, 2)
+        self.assertEqual(result.targets_failed, 1)
+        self.assertEqual([row["state"] for row in result.targets].count("NOT_ATTEMPTED"), 1)
         search.assert_called_once()
 
     @patch("youtube_scraper.service.collect_keyword")
