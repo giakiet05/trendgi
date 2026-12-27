@@ -59,6 +59,20 @@ class TopicsAndTrendsTests(unittest.TestCase):
         # Posts of dropped clusters belong to no topic.
         self.assertEqual(self.db["topic_assignments"].count_documents({}), 75)
 
+    def test_engagement_ignores_reads_after_the_evaluation_time(self) -> None:
+        """A run replayed later shows the interactions known at its own time, and later reads move no trend."""
+
+        world = self.world
+        world.posts("vang", 45)
+        reads = list(self.db["item_observations"].find())
+        self.db["item_observations"].insert_many([
+            {**row, "_id": f"{row['_id']}-later", "collected_at": (T + RUN).isoformat().replace("+00:00", "Z"), "metrics": {"likes": 9000, "views": 9000}}
+            for row in reads])
+        world.run()
+        topic = world.topic("vang")
+        self.assertEqual((topic["engagement"]["interactions_total"], topic["engagement"]["views_total"]), (sum(range(45)), 4500))
+        self.assertEqual([(trend["status"], trend["posts_24h"]) for trend in world.trends(topic["_id"])], [("EMERGING", 45)])
+
     def test_identity_is_written_once(self) -> None:
         """A growing topic gets new content and new events, but keeps its name, matter and anchors."""
 

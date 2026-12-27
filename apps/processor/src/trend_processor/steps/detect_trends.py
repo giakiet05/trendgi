@@ -185,7 +185,7 @@ class DetectTrendsStep:
         """Store engagement and spread numbers on the topics of this run, for display only."""
 
         items = sorted({row["content_item_id"] for own in rows.values() for row in own})
-        metrics, channels = latest_metrics(db[OBSERVATIONS], items), item_channels(db, items)
+        metrics, channels = latest_metrics(db[OBSERVATIONS], items, evaluated_at), item_channels(db, items)
         operations = []
         for topic_id, own in rows.items():
             members = []

@@ -23,6 +23,7 @@
   - [x] `DETECT_TRENDS`: mở trend ([chi tiết](detect-trends.md))
   - [x] `UPDATE_TRENDS`: theo dõi và kết thúc trend ([chi tiết](update-trends.md))
   - [x] Nguồn cào bị sập: không để trend giảm hoặc kết thúc oan ([chi tiết](update-trends.md#khi-nguồn-cào-bị-sập))
+- [x] 11b. Xếp hạng trend có tính tương tác: đã thử, **không đạt**, giữ cách xếp theo số bài 24 giờ ([chi tiết](trend-ranking.md))
 - [x] 12. `ANALYZE_TRENDS`: **bỏ**, nội dung chuyển về bước 10 ([chi tiết](topic-analysis.md#phần-nhận-từ-bước-12))
 
 ## Kiến trúc hệ thống

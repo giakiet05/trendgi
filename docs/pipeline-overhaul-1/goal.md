@@ -15,7 +15,7 @@ Kiệt đã duyệt ngày 23/12/2026:
 1. Topic và trend cũ chuyển sang lưu trữ, chỉ để xem. Hệ thống mới tạo topic lại từ đầu.
 2. Cụm chứa hai chuyện lớn: bỏ cả cụm khi LLM bật, và đếm số lần gặp.
 3. Topic tạo lúc tắt LLM: khi bật lại phải qua bộ lọc của bước 9 rồi mới khóa tên và danh tính.
-4. Bỏ điểm trend, xếp hạng theo số bài trong 24 giờ.
+4. Bỏ điểm trend, xếp hạng theo số bài trong 24 giờ. *(27/12/2026: đã thử thêm tương tác và độ phủ theo [trend-ranking.md](trend-ranking.md), không đạt, giữ nguyên quyết định này.)*
 5. LLM là đường chạy chính. Đường tắt LLM vẫn phải chạy hết pipeline.
 6. OpenAI tối đa **1 USD**. Modal tối đa **15 USD** cho cả goal.
 7. Prod vẫn dùng OpenAI. LLM tự host trên Modal chỉ dùng cho lab, test, benchmark.
