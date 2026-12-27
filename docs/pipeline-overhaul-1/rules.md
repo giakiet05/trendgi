@@ -79,7 +79,7 @@ Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
 | Danh tính gốc, tên, lĩnh vực | Viết một lần, khóa cứng. Chỉ người dùng đổi được tên và lĩnh vực |
 | Tên | Viết như người ta kể: "Binance bị hack" |
 | Tóm tắt | 3 câu, khoảng 70 từ |
-| Diễn biến | Chỉ nối thêm, không sửa cái đã ghi |
+| Diễn biến | Chỉ nối thêm, tối đa 5 mục mỗi ngày; ngày đã đủ thì bước ngoặt mới thay mục phụ cũ nhất |
 | Khi nào viết lại | Bài chung với lần viết trước dưới 70%, hoặc có người yêu cầu, hoặc đổi model |
 
 ## 6. Mở trend: `DETECT_TRENDS`
