@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildLifecycleGeometry, sharedSpan, phasesOfLatestPeriod } from '../src/lib/chart.ts';
-import { trendBadge } from '../src/lib/text.ts';
+import { buildLifecycleGeometry, daysBeforeTracking, sharedSpan, phasesOfLatestPeriod } from '../src/lib/chart.ts';
+import { formatScore, splitDayEvents, trendBadge } from '../src/lib/text.ts';
 
 describe('activity curve geometry', () => {
   it('scales X with time and breaks the line where a run is missing', () => {
@@ -39,6 +39,20 @@ describe('activity curve geometry', () => {
     assert.equal(sharedSpan([], []), null);
   });
 
+  it('counts the days before the first run and joins them to the curve', () => {
+    // The first run is at noon on the 8th in Vietnam; the 8th itself is not over yet.
+    const daily = [{ date: '2026-12-05', counts: { news: 1 } }, { date: '2026-12-07', counts: { news: 20, tiktok: 15 } }, { date: '2026-12-08', counts: { news: 7 } }];
+    const runs = [{ at: '2026-12-08T05:00:00Z', posts: 30, status: 'EMERGING' }], earlier = daysBeforeTracking(daily, runs[0].at);
+    assert.deepEqual(earlier.map(point => [point.at, point.posts]), [['2026-12-05T17:00:00.000Z', 1], ['2026-12-06T17:00:00.000Z', 0], ['2026-12-07T17:00:00.000Z', 35]]);
+    const geometry = buildLifecycleGeometry(runs, undefined, sharedSpan(runs, daily)!, earlier);
+    assert.equal(geometry.ticks[2], 36);
+    assert.equal(geometry.beforeLine.split(' ').length, 4);
+    assert.ok(geometry.before[2].x < geometry.points[0].x);
+    assert.deepEqual(geometry.seenPhases, ['EMERGING']);
+    assert.deepEqual(daysBeforeTracking([], runs[0].at), []);
+    assert.equal(buildLifecycleGeometry(runs).beforeLine, '');
+  });
+
   it('handles one point and none', () => {
     assert.equal(buildLifecycleGeometry([{ at: '2026-12-14T04:00:00Z', posts: 5, status: 'NONE' }]).segments.length, 1);
     assert.deepEqual(buildLifecycleGeometry([]).segments, []);
@@ -49,7 +63,7 @@ describe('trend badge', () => {
   const now = Date.parse('2026-12-14T00:00:00Z');
   it('says a trend just ended for three days', () => {
     assert.equal(trendBadge({ trend: { status: 'RISING' }, ended_at: null }, now).text, 'Đang lên');
-    assert.deepEqual(trendBadge({ trend: { status: 'EMERGING' }, ended_at: null }, now), { text: 'Mới nổi', tone: 'blue' });
+    assert.deepEqual(trendBadge({ trend: { status: 'EMERGING' }, ended_at: null }, now), { status: 'EMERGING', text: 'Mới nổi', tone: 'blue' });
     assert.equal(trendBadge({ trend: null, ended_at: '2026-12-11T00:00:00Z' }, now).text, 'Vừa kết thúc');
     assert.equal(trendBadge({ trend: null, ended_at: '2026-12-10T23:59:59Z' }, now).text, 'Đã kết thúc');
     assert.equal(trendBadge({ trend: null }, now).text, 'Đã kết thúc');
@@ -63,4 +77,16 @@ it('the status steps only count what the latest hot period went through', () => 
   ];
   assert.deepEqual([...phasesOfLatestPeriod(points, [{ started_at: '2026-10-20T00:00:00Z' }, { started_at: '2026-10-01T00:00:00Z' }])], ['EMERGING', 'FALLING']);
   assert.equal(phasesOfLatestPeriod(points, []).size, 0);
+});
+
+it('a day shows its major developments first, or two of the others', () => {
+  const item = (text: string, major = false) => ({ text, major });
+  assert.deepEqual(splitDayEvents([item('a'), item('b', true), item('c')]), { shown: [item('b', true)], more: [item('a'), item('c')] });
+  assert.deepEqual(splitDayEvents([item('a'), item('b'), item('c')]), { shown: [item('a'), item('b')], more: [item('c')] });
+  assert.deepEqual(splitDayEvents([]), { shown: [], more: [] });
+});
+
+it('scores keep one decimal with a Vietnamese comma', () => {
+  assert.equal(formatScore(96.2), '96,2');
+  assert.equal(formatScore(100), '100,0');
 });

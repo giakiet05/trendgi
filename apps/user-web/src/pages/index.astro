@@ -4,13 +4,14 @@
  * hot topic cards, and explore CTA at the bottom of the page.
  */
 import Base from '../layouts/Base.astro';
+import TrendBadge from '../components/TrendBadge.astro';
 import TopicCard from '../components/TopicCard.astro';
 import ErrorState from '../components/ErrorState.astro';
 import type { Ranking } from '../lib/api.ts';
 import { topicPath } from '../lib/routes.ts';
 import { homeJsonLd } from '../lib/seo.ts';
 import { api, domainsEnabled, log, readDevNamespace, siteOrigin } from '../lib/server.ts';
-import { domainName, domains, formatCompact, formatDateTime, formatLongDate, statusLabels, statusTones } from '../lib/text.ts';
+import { domainName, domains, formatCompact, formatDateTime, formatLongDate, formatScore, trendBadge } from '../lib/text.ts';
 
 const namespace = readDevNamespace(Astro.cookies);
 const requestedSlug = Astro.url.searchParams.get('linh-vuc') ?? '';
@@ -28,6 +29,8 @@ Astro.response.headers.set('Cache-Control', namespace ? 'no-store' : 'public, s-
 const allEntries = ranking?.entries ?? [];
 const visibleEntries = activeDomain ? allEntries.filter(e => e.domain === activeDomain.code) : allEntries;
 const [first, ...rest] = allEntries;
+/** Without an earlier ranking every topic would be marked as new. */
+const compared = ranking?.previous_evaluated_at != null;
 const updated = ranking?.evaluated_at ?? null;
 
 const risingCount = visibleEntries.filter(e => e.trend?.status === 'RISING').length;
@@ -36,6 +39,10 @@ const totalInteractions = visibleEntries.reduce((sum, e) => sum + (e.engagement?
 const hasInteractions = visibleEntries.some(e => (e.engagement?.posts_with_metrics ?? 0) > 0 && e.engagement?.interactions_total != null);
 
 const leaderboard = allEntries;
+/** Rows of one page of the ranking table; the script below turns the pages. */
+const pageSize = 10;
+const pages = Math.max(1, Math.ceil(visibleEntries.length / pageSize));
+const firstPage = new Set(visibleEntries.slice(0, pageSize));
 
 const rankingExportHref = (format: 'csv' | 'json') => {
   const params = new URLSearchParams({ format });
@@ -96,7 +103,7 @@ const clientMetrics = allEntries.map(e => ({
         <div class="section-head" style="margin:0 0 12px">
           <div>
             <h2 style="margin:0">Bảng xếp hạng</h2>
-            <span class="muted">Top 10 theo số bài trong 24 giờ</span>
+            <span class="muted">Điểm 0–100: 50% số bài trong 24 giờ, 25% tổng tương tác, 25% tổng bài viết. <a href="/gioi-thieu">Xem cách tính</a></span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="button" id="export-ranking-csv" href={rankingExportHref('csv')} download>Xuất CSV</a>
@@ -107,10 +114,11 @@ const clientMetrics = allEntries.map(e => ({
             <table class="leaderboard-table">
               <thead>
                 <tr>
-                  <th>#</th>
+                  <th class="num">Hạng</th>
                   <th>Chủ đề</th>
                   <th>Lĩnh vực</th>
                   <th>Trạng thái</th>
+                  <th class="num">Điểm</th>
                   <th class="num">Nền tảng</th>
                   <th class="num">Tương tác</th>
                   <th class="num">Bài viết 24h</th>
@@ -118,18 +126,16 @@ const clientMetrics = allEntries.map(e => ({
                 </tr>
               </thead>
               <tbody id="leaderboard-body">
-                {leaderboard.map((item, idx) => {
+                {leaderboard.map(item => {
                   const dom = domainName(item.domain);
                   const eng = item.engagement;
                   const activePlatforms = Object.values(item.sources ?? {}).filter(v => v > 0).length;
-                  const match = !activeDomain || item.domain === activeDomain.code;
-                  const visibleIndex = match ? leaderboard.slice(0, idx + 1).filter(x => !activeDomain || x.domain === activeDomain.code).length : 0;
-                  const hidden = !match || visibleIndex > 10;
-                  return <tr data-domain={item.domain ?? ''} hidden={hidden}>
-                    <td class="muted num lb-rank">{String(visibleIndex || idx + 1).padStart(2, '0')}</td>
-                    <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a></td>
-                    <td class="lb-badge-cell">{dom ? <span class="badge neutral">{dom}</span> : <span class="muted">—</span>}</td>
-                    <td class="lb-badge-cell">{item.trend ? <span class:list={['badge', statusTones[item.trend.status] ?? 'neutral']}>{statusLabels[item.trend.status] ?? item.trend.status}</span> : <span class="muted">—</span>}</td>
+                  return <tr data-domain={item.domain ?? ''} hidden={!firstPage.has(item)}>
+                    <td class="muted num lb-rank">{item.rank ?? '—'}</td>
+                    <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a>{item.pinned && <span class="card-label"> · Được ghim</span>}</td>
+                    <td class="lb-badge-cell lb-domain">{dom ?? '—'}</td>
+                    <td class="lb-badge-cell">{item.trend ? <TrendBadge badge={trendBadge(item)}/> : <span class="muted">—</span>}</td>
+                    <td class="num lb-stat-cell" data-label="Điểm">{item.score != null ? <strong>{formatScore(item.score)}</strong> : <span class="muted">—</span>}</td>
                     <td class="num lb-stat-cell" data-label="Nền tảng"><strong>{activePlatforms}/5</strong></td>
                     <td class="num lb-stat-cell" data-label="Tương tác">
                       {eng && eng.posts_with_metrics > 0 && eng.interactions_total != null ? (
@@ -146,6 +152,11 @@ const clientMetrics = allEntries.map(e => ({
               </tbody>
             </table>
           </div>
+          <nav class="pager lb-pager" id="leaderboard-pager" aria-label="Phân trang bảng xếp hạng" hidden={pages === 1}>
+            <button type="button" class="button" id="lb-prev" disabled>Trang trước</button>
+            <span class="muted" id="lb-page" aria-live="polite">Trang 1/{pages} · {visibleEntries.length} xu hướng</span>
+            <button type="button" class="button" id="lb-next">Trang sau</button>
+          </nav>
         </section>
       )}
 
@@ -157,13 +168,13 @@ const clientMetrics = allEntries.map(e => ({
         ? <div class="card empty"><h2>Chưa có xu hướng nào đang diễn ra</h2><p>Hãy quay lại sau lần cập nhật tới, hoặc xem toàn bộ xu hướng trong <a href="/luu-tru">trang Khám phá</a>.</p></div>
         : <>
           <div class="domain-card-wrap" data-domain={first.domain ?? ''} hidden={activeDomain !== null && first.domain !== activeDomain.code}>
-            <TopicCard topic={first} featured/>
+            <TopicCard topic={first} featured compared={compared}/>
           </div>
           {rest.length > 0 && (
             <div class="grid" id="hot-grid">
               {rest.map(topic => (
                 <div class="domain-card-wrap" data-domain={topic.domain ?? ''} hidden={activeDomain !== null && topic.domain !== activeDomain.code}>
-                  <TopicCard topic={topic}/>
+                  <TopicCard topic={topic} compared={compared}/>
                 </div>
               ))}
             </div>
@@ -177,11 +188,43 @@ const clientMetrics = allEntries.map(e => ({
     <section class="card panel" style="margin-top:24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
       <div>
         <h2 style="margin:0 0 4px">Tra cứu toàn bộ xu hướng</h2>
-        <p class="muted" style="margin:0">Lọc theo trạng thái, lĩnh vực, sắc thái, rủi ro hoặc tìm lại các chủ đề trước đây.</p>
+        <p class="muted" style="margin:0">Lọc theo trạng thái, lĩnh vực, cảm xúc hoặc tìm lại các chủ đề trước đây.</p>
       </div>
       <a class="button" href="/luu-tru">Mở trang Khám phá</a>
     </section>
   </div>
+
+  {leaderboard.length > 0 && (
+    <script is:inline define:vars={{ pageSize, startDomain: activeDomain?.code ?? '' }}>
+      (function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('#leaderboard-body tr'));
+        var section = document.getElementById('leaderboard-section');
+        var pager = document.getElementById('leaderboard-pager');
+        var label = document.getElementById('lb-page');
+        var prev = document.getElementById('lb-prev');
+        var next = document.getElementById('lb-next');
+        var domain = startDomain, page = 1;
+
+        /** Show one page of the rows of the chosen domain; without rows the whole table goes away. */
+        function show() {
+          var matched = rows.filter(function (row) { return !domain || row.getAttribute('data-domain') === domain; });
+          var pages = Math.max(1, Math.ceil(matched.length / pageSize));
+          page = Math.min(Math.max(1, page), pages);
+          rows.forEach(function (row) { row.hidden = true; });
+          matched.slice((page - 1) * pageSize, page * pageSize).forEach(function (row) { row.hidden = false; });
+          section.hidden = matched.length === 0;
+          pager.hidden = pages === 1;
+          prev.disabled = page === 1;
+          next.disabled = page === pages;
+          label.textContent = 'Trang ' + page + '/' + pages + ' · ' + matched.length + ' xu hướng';
+        }
+
+        prev.addEventListener('click', function () { page -= 1; show(); });
+        next.addEventListener('click', function () { page += 1; show(); });
+        document.addEventListener('trendgi:domain', function (event) { domain = event.detail; page = 1; show(); });
+      })();
+    </script>
+  )}
 
   {domainsEnabled && (
     <script is:inline define:vars={{ clientMetrics }}>
@@ -193,8 +236,6 @@ const clientMetrics = allEntries.map(e => ({
         var kpiRising = document.getElementById('kpi-rising');
         var kpiPosts = document.getElementById('kpi-posts');
         var kpiInter = document.getElementById('kpi-interactions');
-        var lbSection = document.getElementById('leaderboard-section');
-        var lbRows = document.querySelectorAll('#leaderboard-body tr[data-domain]');
         var cardWraps = document.querySelectorAll('.domain-card-wrap[data-domain]');
         var emptyBox = document.getElementById('domain-empty');
         var emptyReset = document.getElementById('domain-empty-reset');
@@ -225,19 +266,7 @@ const clientMetrics = allEntries.map(e => ({
           if (kpiPosts) kpiPosts.textContent = fmtCompact(posts);
           if (kpiInter) kpiInter.textContent = hasInter ? fmtCompact(inter) : '—';
 
-          var shownRows = 0;
-          lbRows.forEach(function (row) {
-            var ok = !code || row.getAttribute('data-domain') === code;
-            if (ok && shownRows < 10) {
-              shownRows += 1;
-              row.hidden = false;
-              var cell = row.querySelector('.lb-rank');
-              if (cell) cell.textContent = String(shownRows).padStart(2, '0');
-            } else {
-              row.hidden = true;
-            }
-          });
-          if (lbSection) lbSection.hidden = shownRows === 0;
+          document.dispatchEvent(new CustomEvent('trendgi:domain', { detail: code }));
 
           var shownCards = 0;
           cardWraps.forEach(function (wrap) {
