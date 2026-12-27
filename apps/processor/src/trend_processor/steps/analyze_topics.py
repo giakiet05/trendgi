@@ -11,6 +11,12 @@ from datetime import datetime, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.event_edits import (
+    EVENT_EDITS,
+    shown_events,
+    view_events,
+    withdrawn_events,
+)
 from trend_processor.processing.event_filter import (
     EventFilter,
     EventVerdicts,
@@ -188,7 +194,8 @@ def new_events(evidence: TopicEvidence, result: Writing) -> list[dict]:
     return [] if all(post.role == BACKGROUND for post in evidence.posts) else result.content["new_events"]
 
 
-def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id: str, evaluated_at: datetime) -> list[dict]:
+def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id: str, evaluated_at: datetime,
+                 edits: Sequence[Mapping] = ()) -> list[dict]:
     """Append new developments to a topic's timeline; recorded ones are never rewritten.
 
     Args:
@@ -196,6 +203,8 @@ def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id:
         new: Events of this analysis (`date`, `text`, `major`).
         run_id: Run that produced the analysis.
         evaluated_at: Evaluation time T.
+        edits: A user's edits of the timeline. A deleted event takes no place in its day but stays recorded, so it can
+            come back; a corrected one counts for its corrected day.
 
     Returns:
         At most `MAX_EVENTS` events; the oldest are dropped first. A day holds at most `MAX_EVENTS_PER_DAY`, whatever run
@@ -203,10 +212,14 @@ def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id:
     """
 
     kept = [dict(event) for event in existing if event.get("first_seen_run_id") != run_id]
-    known = {str(event.get("text", "")).casefold() for event in kept}
+    views = view_events(kept, edits)
+    shown = [view for view in views if view is not None]
+    known = {str(event.get("text", "")).casefold() for event in (*kept, *shown)}
     added = [{**event, "first_seen_run_id": run_id, "first_seen_at": evaluated_at} for event in new if event["text"].casefold() not in known]
-    stay, fitted = free_places(kept, added, replace=True)
-    return [*stay, *fitted][-MAX_EVENTS:]
+    stay, fitted = free_places(shown, added, replace=True)
+    places = {id(view) for view in stay}
+    recorded = [event for event, view in zip(kept, views, strict=True) if view is None or id(view) in places]
+    return [*recorded, *fitted][-MAX_EVENTS:]
 
 
 def latest_development(events: Sequence[Mapping]) -> str | None:
@@ -590,7 +603,7 @@ class AnalyzeTopicsStep:
         identity = evidence.identity or result.identity
         if not new or identity is None:
             return None
-        call = (identity.subject, identity.matter, evidence.events, new, summary)
+        call = (identity.subject, identity.matter, [*evidence.events, *evidence.withdrawn], new, summary)
         try:
             return cache.analyze(EVENT_KIND, self._filter.identity.key, render_events(*call), lambda: self._filter.check(*call),
                                  encode_events, decode_events)
@@ -667,10 +680,11 @@ class AnalyzeTopicsStep:
         result = draft.result
         content = dict(result.content)
         del content["new_events"]
-        events = merge_events(topic.get("events") or [], recorded, run_id=run_id, evaluated_at=evaluated_at)
+        events = merge_events(topic.get("events") or [], recorded, run_id=run_id, evaluated_at=evaluated_at,
+                              edits=topic.get(EVENT_EDITS) or ())
         identity, previous = self._writer.identity, topic.get("analysis") or {}
         content["selected_posts"] = posts if posts is not None else previous.get("selected_posts") or []
-        stored = {**content, "development": latest_development(events),
+        stored = {**content, "development": latest_development(shown_events({**topic, "events": events})),
                   # The last known labels stay until the review below answers, so readers never see them disappear.
                   "sentiment": previous.get("sentiment"), "risk": previous.get("risk"), "review_status": PENDING, "review_identity_key": None,
                   "identity_key": identity.key, "model": identity.model, "reasoning_effort": identity.reasoning_effort,
@@ -897,5 +911,6 @@ def build_evidence(db: Database, topic: Mapping, run_id: str, members: Sequence[
         top_channels=[count for _channel, count in sorted(channels.items(), key=lambda entry: (-entry[1], entry[0]))],
         posts_per_day=[(day.strftime("%d/%m"), count) for day, count in sorted(days.items())],
         comments=[Comment(str(entry.get("source") or "unknown"), entry["text"], entry.get("likes")) for entry in comments[:MAX_COMMENTS]],
-        events=[event for event in topic.get("events") or [] if event.get("first_seen_run_id") != run_id],
+        events=[event for event in shown_events(topic) if event.get("first_seen_run_id") != run_id],
+        withdrawn=withdrawn_events(topic),
         latest_day=max(days).isoformat() if days else None)

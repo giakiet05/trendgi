@@ -4,6 +4,7 @@ The server stores the decisions; runs read them:
 
 - `topics.hidden`: a user hid the topic (spam, duplicate, out of scope); its open trend ends and the LLM skips it.
 - `topics.name_override`, `topics.domain_override`: a user edited the topic; runs never take it down or merge it.
+- `topics.event_edits`: a user corrected or deleted developments; runs read the corrected timeline and leave the topic alone.
 - `topics.review_locked`: a user undid a take-down or a merge; runs never repeat it.
 - `topics.trend_blocked_until`: a user dismissed a trend of the topic; no new trend opens before that time.
 - `trends.dismissed_by == "USER"`: a user dismissed the trend; runs never overwrite it.
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 
 USER = "USER"
 # Topic fields only a user sets.
-EDIT_FIELDS = ("hidden", "name_override", "domain_override", "review_locked", "trend_blocked_until")
+EDIT_FIELDS = ("hidden", "name_override", "domain_override", "event_edits", "review_locked", "trend_blocked_until")
 
 
 def may_open(topic: Mapping, evaluated_at: datetime) -> bool:

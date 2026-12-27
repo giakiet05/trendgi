@@ -6,6 +6,7 @@ import unittest
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from trend_processor.processing.event_edits import shown_events, withdrawn_events
 from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_cache import AnalysisCache
 from trend_processor.processing.llm_common import OK, REFUSED, CallIdentity
@@ -77,6 +78,14 @@ class WritingReasonTests(unittest.TestCase):
         self.assertEqual(self.reason(self.TOPIC, {"r2": {"a"}}), "members changed")
 
 
+def edit(original: str, *, run: str = "old", text: str | None = None, date: str | None = None, deleted: bool = False,
+         original_date: str | None = None) -> dict:
+    """Build a user's edit of an event as the server stores it."""
+
+    return {"first_seen_run_id": run, "original_text": original, "original_date": original_date, "original_major": False,
+            "date": date, "text": text or original, "major": False, "deleted": deleted, "at": T}
+
+
 class EventTests(unittest.TestCase):
     """The timeline only grows."""
 
@@ -123,6 +132,31 @@ class EventTests(unittest.TestCase):
 
         new = [{"date": None, "text": str(n), "major": False} for n in range(8)]
         self.assertEqual(len(merge_events([], new, run_id="new", evaluated_at=T)), 5)
+
+    def test_a_corrected_event_keeps_its_place_and_a_deleted_one_gives_its_up(self) -> None:
+        """What a user touched stays recorded as it was; only a deleted event frees a place in its day."""
+
+        day = "2026-12-12"
+        held = [event(f"cũ {n}", day) for n in range(5)]
+        fixed = edit("cũ 0", text="đã sửa", date=day)
+        minor, major = [{"date": day, "text": "phụ", "major": False}], [{"date": day, "text": "bước ngoặt", "major": True}]
+        self.assertEqual([e["text"] for e in merge_events(held, major, run_id="new", evaluated_at=T, edits=[fixed])],
+                         ["cũ 0", "cũ 2", "cũ 3", "cũ 4", "bước ngoặt"])
+        self.assertEqual(merge_events(held, minor, run_id="new", evaluated_at=T, edits=[fixed]), held)
+        gone = merge_events(held, minor, run_id="new", evaluated_at=T, edits=[edit("cũ 1", deleted=True)])
+        self.assertEqual([e["text"] for e in gone], [*(f"cũ {n}" for n in range(5)), "phụ"])
+        moved = merge_events(held, minor, run_id="new", evaluated_at=T, edits=[edit("cũ 0", text="cũ 0", date="2026-12-01")])
+        self.assertEqual(moved[-1]["text"], "phụ")
+        self.assertEqual(merge_events(held, [{"date": None, "text": "Đã sửa", "major": False}], run_id="new", evaluated_at=T, edits=[fixed]), held)
+
+    def test_readers_see_the_edited_timeline(self) -> None:
+        """Edits name an event by run and text; the recorded versions only come back for the event check."""
+
+        topic = {"events": [event("sai", "2026-12-01"), event("xóa", "2026-12-05"), event("sai", "2026-12-02", run="other")],
+                 "event_edits": [edit("sai", text="đúng", date="2026-12-03"), edit("xóa", deleted=True, original_date="2026-12-05")]}
+        self.assertEqual([(e["text"], e["date"]) for e in shown_events(topic)], [("đúng", "2026-12-03"), ("sai", "2026-12-02")])
+        self.assertEqual(withdrawn_events(topic), [{"date": None, "text": "sai"}, {"date": "2026-12-05", "text": "xóa"}])
+        self.assertEqual((shown_events({"events": None}), withdrawn_events({"event_edits": None})), ([], []))
 
     def test_latest_development(self) -> None:
         """The latest date wins over the recording order; undated events only count among themselves."""

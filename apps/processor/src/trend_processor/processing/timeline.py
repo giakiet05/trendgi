@@ -6,6 +6,8 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import timedelta, timezone
 
+from trend_processor.processing.event_edits import EDITED
+
 DISPLAY_TZ = timezone(timedelta(hours=7))
 # Counted over every run that wrote the topic, not per run.
 MAX_EVENTS_PER_DAY = 5
@@ -22,7 +24,7 @@ def free_places(kept: Sequence[Mapping], added: Sequence[Mapping], *, replace: b
     """Fit new events into the days of a timeline, turning points first.
 
     Args:
-        kept: Events already recorded, oldest first.
+        kept: Events already recorded, oldest first. One marked `edited` carries a user's correction and is never pushed out.
         added: New events, in the order they were written.
         replace: Whether a turning point may push the oldest minor event out of a full day.
 
@@ -37,7 +39,8 @@ def free_places(kept: Sequence[Mapping], added: Sequence[Mapping], *, replace: b
         day = event_day(event)
         if held[day] < MAX_EVENTS_PER_DAY:
             held[day] += 1
-        elif replace and event.get("major") and (minor := next((old for old in stay if event_day(old) == day and not old.get("major")), None)):
+        elif replace and event.get("major") and (
+                minor := next((old for old in stay if event_day(old) == day and not old.get("major") and not old.get(EDITED)), None)):
             stay = [old for old in stay if old is not minor]
         else:
             continue
