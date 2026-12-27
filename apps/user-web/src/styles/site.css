@@ -534,11 +534,6 @@ h2 { font-size: 18px; margin: 0 0 12px; }
   color:var(--muted);
 }
 
-.figure-grid dd.bar-track {
-  height:6px;
-  margin-top:6px;
-}
-
 .svg-chart-wrap {
   width:100%;
 }

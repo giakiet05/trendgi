@@ -80,13 +80,13 @@ const trendFigures = topic && latest && lasted ? [
   { label: 'Cao nhất 24 giờ', value: formatNumber(latest.peak_posts), unit: 'bài', title: latest.peak_at ? formatDateTime(latest.peak_at) : undefined },
   latest.ended_at
     ? { label: 'Kết thúc', ...dayAndTime(latest.ended_at) }
-    : { label: '24 giờ gần nhất', value: topic.items_24h != null ? formatNumber(topic.items_24h) : '—', unit: 'bài', share: topic.items_24h != null && latest.peak_posts > 0 ? topic.items_24h / latest.peak_posts : null, title: 'Thanh so với lúc cao nhất' },
+    : { label: '24 giờ gần nhất', value: topic.items_24h != null ? formatNumber(topic.items_24h) : '—', unit: 'bài' },
 ] : [];
 const spreadFigures = dynamics ? [
   { label: 'Bài đầu tiên', ...dayAndTime(dynamics.first_post_at), title: `Trên ${firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}` },
   { label: 'Kênh tham gia', value: formatNumber(dynamics.channels) },
-  { label: 'Từ kênh ngoài', value: pct(dynamics.outside_seed_share), share: dynamics.outside_seed_share, title: 'Bài từ kênh ngoài danh sách nguồn gốc' },
-  { label: 'Từ 3 kênh lớn nhất', value: pct(dynamics.top_channels_share), share: dynamics.top_channels_share },
+  { label: 'Từ kênh ngoài', value: pct(dynamics.outside_seed_share), title: 'Bài từ kênh ngoài danh sách nguồn gốc' },
+  { label: 'Từ 3 kênh lớn nhất', value: pct(dynamics.top_channels_share) },
 ] : [];
 type DayEventItem = { text: string; major: boolean };
 type MergedTimelineEntry =
