@@ -359,6 +359,16 @@ SHAPES_V2 = """
 </script>""".replace("__IMAGE__", IMAGE)
 
 
+# The panel seen in production on 27/12/2026: no picture, a message and the two buttons. `__ACTION__` is what
+# its refresh button does.
+EXPIRED_PANEL = """
+<div class="captcha-verify-container" id="captcha-verify-container-main-page"><p>__TEXT__</p>
+  <button id="captcha_refresh_button" onclick="__ACTION__">refresh</button>
+  <button id="captcha_close_button" onclick="this.closest('.captcha-verify-container').remove(); localStorage.closed = 1">close</button>
+</div>"""
+TIMED_OUT = "Verification timed out. Please close this window."
+
+
 # Build a ring and a disc cut from one picture, the disc turned back by `angle` degrees, as PNG base64.
 # A negative angle returns a featureless (uniform grey) pair.
 SYNTHETIC_WHIRL_JS = """angle => {
@@ -422,7 +432,25 @@ class SolverBrowserTests(unittest.TestCase):
         page.goto("https://www.tiktok.com/@fixture")
         return page
 
-    def solve(self, page: Any, api: FakeApi, attempts: int = 2, settle: float = 10) -> bool:
+    def load_pages(self, documents: list[str], expected: float = 90) -> tuple[Any, list[str]]:
+        """Serve one document per page load, repeating the last, and return the page with its request log."""
+
+        page = self.load(documents[0], expected)
+        requests: list[str] = []
+
+        def answer(route: Any) -> None:
+            """Serve the document of this load."""
+
+            requests.append(route.request.url)
+            document = documents[min(len(requests), len(documents) - 1)]
+            route.fulfill(status=200, content_type="text/html",
+                          body=f"<html><body><script>window.expected = {expected};</script>{document}</body></html>")
+
+        page.unroute("**/*")
+        page.route("**/*", answer)
+        return page, requests
+
+    def solve(self, page: Any, api: FakeApi, attempts: int = 2, settle: float = 10, reload: Any = None) -> bool:
         """Run the solver with a short budget and a container-visibility challenge probe (page or frames)."""
 
         def present() -> bool:
@@ -430,7 +458,71 @@ class SolverBrowserTests(unittest.TestCase):
 
             return any(visible(frame, ".captcha-verify-container, .captcha-disable-scroll", 0.1) for frame in page.frames)
 
-        return solve_challenge(page, api, Deadline.after(60), attempts, present, low, settle)
+        return solve_challenge(page, api, Deadline.after(60), attempts, present, low, settle, reload)
+
+    def test_expired_panel_is_refreshed_then_solved(self) -> None:
+        """Press the panel's own refresh button first and answer the challenge it brings."""
+
+        # The rotate fixture's script cannot run from innerHTML, so the refresh button swaps two rendered panels.
+        document = (EXPIRED_PANEL.replace("__TEXT__", TIMED_OUT).replace(
+            "__ACTION__", "document.getElementById('hide').remove(); this.closest('.captcha-verify-container').remove()")
+            + f'<style id="hide">#fresh{{display:none}}</style><div id="fresh">{ROTATE_V2}</div>')
+        page, requests = self.load_pages([document])
+        api, reload = FakeApi(angle=90), MagicMock()
+        with self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertTrue(self.solve(page, api, attempts=1, reload=reload))
+        reload.assert_not_called()
+        self.assertEqual((len(api.calls), requests), (1, []))
+        events = [record.getMessage() for record in logs.records]
+        self.assertIn("captcha_reopened", events)
+        self.assertNotIn("captcha_layout_unknown", events)
+        self.assertEqual(next(record for record in logs.records if record.getMessage() == "captcha_expired").error_code, "CAPTCHA_EXPIRED")
+
+    def test_panel_that_stays_expired_is_closed_and_reloaded(self) -> None:
+        """Close the panel, load the page again and answer the challenge shown there."""
+
+        page, requests = self.load_pages([EXPIRED_PANEL.replace("__TEXT__", TIMED_OUT).replace("__ACTION__", ""), ROTATE_V2])
+        api = FakeApi(angle=90)
+        self.assertTrue(self.solve(page, api, attempts=1, reload=lambda: page.goto(page.url)))
+        self.assertEqual((len(api.calls), len(requests)), (1, 1))
+        self.assertEqual(page.evaluate("localStorage.closed"), "1")
+
+    def test_closing_the_panel_alone_is_not_success(self) -> None:
+        """Give up after two rounds when every reload brings the expired panel back."""
+
+        page, requests = self.load_pages([EXPIRED_PANEL.replace("__TEXT__", TIMED_OUT).replace("__ACTION__", "")])
+        api = FakeApi(angle=90)
+        with patch("tiktok_scraper.captcha.REOPEN_SETTLE_SECONDS", 1), self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertFalse(self.solve(page, api, attempts=3, reload=lambda: page.goto(page.url)))
+        self.assertEqual((api.calls, len(requests)), ([], 2))
+        self.assertNotIn("captcha_reopened", [record.getMessage() for record in logs.records])
+
+    def test_reload_without_a_challenge_continues(self) -> None:
+        """Go on when the reloaded page asks for no verification."""
+
+        page, requests = self.load_pages([EXPIRED_PANEL.replace("__TEXT__", TIMED_OUT).replace("__ACTION__", ""), "<p>videos</p>"])
+        self.assertTrue(self.solve(page, FakeApi(), reload=lambda: page.goto(page.url)))
+        self.assertEqual(len(requests), 1)
+
+    def test_empty_panel_with_unknown_wording_counts_as_expired(self) -> None:
+        """Recognise the panel by its missing picture, only after the time a challenge may take to load."""
+
+        page, requests = self.load_pages([EXPIRED_PANEL.replace("__TEXT__", "Another wording").replace("__ACTION__", ""), ROTATE_V2])
+        api = FakeApi(angle=90)
+        with patch("tiktok_scraper.captcha.REOPEN_SETTLE_SECONDS", 1), self.assertLogs("scraper.tiktok", logging.WARNING) as logs:
+            self.assertTrue(self.solve(page, api, attempts=1, settle=1, reload=lambda: page.goto(page.url)))
+        expired = next(record for record in logs.records if record.getMessage() == "captcha_expired")
+        self.assertFalse(expired.browser_diagnostic["text_matched"])
+        self.assertNotIn("Another wording", json.dumps(expired.browser_diagnostic))
+        self.assertEqual(len(requests), 1)
+
+    def test_expired_panel_without_reload_is_left_alone(self) -> None:
+        """Report the expired panel without touching it when the caller cannot reload the page."""
+
+        page, _ = self.load_pages([EXPIRED_PANEL.replace("__TEXT__", TIMED_OUT).replace("__ACTION__", "localStorage.refreshed = 1")])
+        with self.assertLogs("scraper.tiktok", logging.WARNING):
+            self.assertFalse(self.solve(page, FakeApi()))
+        self.assertEqual(page.evaluate("[localStorage.refreshed ?? null, localStorage.closed ?? null]"), [None, None])
 
     def test_rotate_challenge_is_dragged_to_the_answered_angle(self) -> None:
         """Convert 90 degrees into a slider offset over the bar's free travel and clear the challenge."""

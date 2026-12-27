@@ -26,8 +26,14 @@ from tiktok_scraper.timeouts import Deadline
 class PageRuntime(Protocol):
     """Expose page replacement on the Playwright owner thread without changing profiles."""
 
-    def replace_page(self, page: Page, budget: Deadline) -> Page:
-        """Replace an owned page or raise an actionable browser failure."""
+    def replace_page(self, page: Page, budget: Deadline, *, discard_challenge: bool = False) -> Page:
+        """Replace an owned page or raise an actionable browser failure.
+
+        Args:
+            page: Owned page to close.
+            budget: Poll deadline.
+            discard_challenge: Close the page even when it shows a challenge, instead of refusing.
+        """
 
 
 def sample_integer(minimum: int, maximum: int, sampler: DelaySampler) -> int:
@@ -129,11 +135,19 @@ class BrowsingController:
         self.batch_targets += 1
 
     def fresh_page(self, *, recovery: bool = False) -> None:
-        """Replace the runtime-owned page, preserving context and excluding active challenges."""
+        """Replace the runtime-owned page, preserving its context.
 
-        check_page_access(self.page, self.settings, self.budget)
+        Args:
+            recovery: The poll rested because the last target failed. A challenge on the old page has expired
+                during that rest and cannot be answered any more, so the page is dropped unchecked; the next
+                navigation shows a fresh challenge when TikTok still wants one. Otherwise an active challenge
+                on the old page is handled first.
+        """
+
+        if not recovery:
+            check_page_access(self.page, self.settings, self.budget)
         if self.settings.recycle_tabs:
-            self.page = self.runtime.replace_page(self.page, self.budget)
+            self.page = self.runtime.replace_page(self.page, self.budget, discard_challenge=recovery)
         # Recovery tests the failed target directly rather than generating extra feed traffic.
         if not recovery and self.settings.pacing_enabled:
             browse_between_targets(self.page, self.settings, self.budget, self.logger, self.sampler)

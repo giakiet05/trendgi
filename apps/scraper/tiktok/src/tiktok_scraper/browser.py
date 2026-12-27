@@ -123,6 +123,7 @@ def solve_automatically(page: Page, settings: ScraperSettings, budget: Deadline)
     return solve_challenge(
         page, api, budget, settings.captcha_max_attempts,
         lambda: page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)),
+        reload=lambda: navigate(page, page.url, settings, budget),
     )
 
 
@@ -312,15 +313,24 @@ class PersistentBrowserRuntime:
         self._executor.submit(self._close_resources).result()
         self._executor.shutdown(wait=True)
 
-    def replace_page(self, page: Page, budget: Deadline) -> Page:
-        """Replace only the owned page on its Playwright thread, preserving the context."""
+    def replace_page(self, page: Page, budget: Deadline, *, discard_challenge: bool = False) -> Page:
+        """Replace only the owned page on its Playwright thread, preserving the context.
+
+        Args:
+            page: Owned page to close.
+            budget: Poll deadline.
+            discard_challenge: Close the page even when it shows a challenge.
+        Raises:
+            BrowserError: The caller runs on another thread or the page is not owned.
+            ChallengeRequiredError: The page shows a challenge and ``discard_challenge`` is off.
+        """
 
         if threading.get_ident() != self._owner_thread_id:
             raise BrowserError("TikTok page replacement requires its owner thread", code="BROWSER_OWNER_THREAD_REQUIRED")
         if page is not self._page or self._context is None:
             raise BrowserError("TikTok page is not owned by this runtime", code="UNOWNED_BROWSER_PAGE")
         budget.remaining()
-        if page_has_challenge(page, budget.timeout(self._settings.browser_timeout_seconds)):
+        if not discard_challenge and page_has_challenge(page, budget.timeout(self._settings.browser_timeout_seconds)):
             raise ChallengeRequiredError("Complete verification before replacing the owned page")
         replacement = self._context.new_page()
         self._page = replacement
