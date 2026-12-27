@@ -152,6 +152,9 @@ func TestPublicChannel(t *testing.T) {
 		if got := PublicChannel("facebook", "https://facebook.com/x", ptr("Nguyễn Văn A"), followers, minFollowers); got != "tài khoản công khai" {
 			t.Errorf("small or unknown account = %q", got)
 		}
+		if got := PublicChannel("facebook", "https://facebook.com/x", ptr("Nguyễn Văn A"), followers, DefaultRules().ChannelNameMinFollowers); got != "Nguyễn Văn A" {
+			t.Errorf("default rules = %q, want the channel's name", got)
+		}
 	}
 }
 

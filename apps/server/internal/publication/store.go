@@ -450,7 +450,7 @@ func (s *MongoStore) Evidence(ctx context.Context, documentIDs []string, limit i
 	cursor, err = s.database.Collection(observationsCollection).Find(ctx, bson.M{"content_item_id": bson.M{"$in": itemIDs}},
 		options.Find().SetSort(bson.D{{Key: "collected_at", Value: 1}}).SetProjection(bson.M{
 			"content_item_id": 1, "source": 1, "url": 1, "published_at": 1, "content.title": 1,
-			"author.display_name": 1, "author.followers": 1, "metrics": 1}))
+			"author.display_name": 1, "author.username": 1, "author.followers": 1, "metrics": 1}))
 	if err != nil {
 		return nil, unavailable("find evidence observations", err)
 	}
@@ -464,6 +464,7 @@ func (s *MongoStore) Evidence(ctx context.Context, documentIDs []string, limit i
 		} `bson:"content"`
 		Author struct {
 			DisplayName *string `bson:"display_name"`
+			Username    *string `bson:"username"`
 			Followers   *int64  `bson:"followers"`
 		} `bson:"author"`
 		Metrics *struct {
@@ -480,6 +481,11 @@ func (s *MongoStore) Evidence(ctx context.Context, documentIDs []string, limit i
 	for _, o := range observations {
 		record := EvidenceRecord{ItemID: o.ItemID, Source: o.Source, URL: o.URL, Title: o.Content.Title, PublishedAt: o.PublishedAt,
 			DisplayName: o.Author.DisplayName, Followers: o.Author.Followers}
+		// Threads often reports only the account name.
+		if name := o.Author.Username; (record.DisplayName == nil || strings.TrimSpace(*record.DisplayName) == "") && name != nil && *name != "" {
+			handle := "@" + strings.TrimPrefix(*name, "@")
+			record.DisplayName = &handle
+		}
 		if o.Metrics != nil {
 			record.Likes, record.Comments, record.Shares, record.Reposts = o.Metrics.Likes, o.Metrics.Comments, o.Metrics.Shares, o.Metrics.Reposts
 		}

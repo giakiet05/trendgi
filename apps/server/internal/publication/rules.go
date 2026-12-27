@@ -185,8 +185,8 @@ func Slug(name string) string {
 
 // PublicChannel is the channel name a visitor may see for one evidence item.
 //
-// Press items show the outlet's host name. Social items show the author's display name only when it has at
-// least minFollowers followers; everything else reads "tài khoản công khai" (ADR-0046 section 9).
+// Press items show the outlet's host name. Social items show the author's display name. A minFollowers above zero
+// hides the name of channels with fewer or unknown followers, which read "tài khoản công khai" (ADR-0046 section 9).
 func PublicChannel(source, rawURL string, displayName *string, followers *int64, minFollowers int64) string {
 	if source == "news" {
 		if parsed, err := url.Parse(rawURL); err == nil && parsed.Hostname() != "" {
@@ -194,7 +194,7 @@ func PublicChannel(source, rawURL string, displayName *string, followers *int64,
 		}
 		return "báo điện tử"
 	}
-	if displayName != nil && *displayName != "" && followers != nil && *followers >= minFollowers {
+	if displayName != nil && strings.TrimSpace(*displayName) != "" && (minFollowers <= 0 || followers != nil && *followers >= minFollowers) {
 		return *displayName
 	}
 	return "tài khoản công khai"

@@ -154,6 +154,8 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .post-title { font-weight: 600; font-size: 14px; line-height: 1.5; margin: 6px 0; }
 .post-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 .source-tag { padding: 1px 8px; border-radius: 6px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+/* Slightly darker than the chart colors, so white text stays readable on the amber and cyan ones. */
+.source-tag[style] { background: color-mix(in srgb, var(--source) 82%, #000); border-color: transparent; color: #fff; }
 .chip-list { display: flex; gap: 8px; flex-wrap: wrap; }
 .tag { padding: 6px 10px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); }
 .related a { display: block; padding: 12px 0; border-top: 1px solid var(--border-subtle); font-weight: 600; font-size: 14px; color: var(--text); min-height: 44px; }

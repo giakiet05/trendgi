@@ -82,7 +82,7 @@ type Rules struct {
 	HighRisk HighRiskPolicy `json:"high_risk" bson:"high_risk"`
 	// ArchiveEnabled keeps topics whose trend ended on the archive pages.
 	ArchiveEnabled bool `json:"archive_enabled" bson:"archive_enabled"`
-	// ChannelNameMinFollowers is the follower count from which a social channel's name is shown.
+	// ChannelNameMinFollowers is the follower count from which a social channel's name is shown; 0 shows every name.
 	ChannelNameMinFollowers int64 `json:"channel_name_min_followers" bson:"channel_name_min_followers"`
 	// UpdatedAt is when an admin last saved the rules; zero for defaults.
 	UpdatedAt time.Time `json:"updated_at" bson:"updated_at"`
@@ -90,7 +90,7 @@ type Rules struct {
 
 // DefaultRules are used until an admin saves rules (ADR-0046, public-web-plan phase 2).
 func DefaultRules() Rules {
-	return Rules{HighRisk: HighRiskPublish, ArchiveEnabled: true, ChannelNameMinFollowers: 100_000}
+	return Rules{HighRisk: HighRiskPublish, ArchiveEnabled: true}
 }
 
 // Validate checks every rule is in range.

@@ -173,7 +173,7 @@ function RulesForm() {
         <option value="PUBLISH">{t('Publish automatically')}</option><option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
       </select>
     </Field>
-    <Field label="Show channel names from" hint="Social channels below this follower count read as a public account. Press outlets always show their site.">
+    <Field label="Show channel names from" hint="0 shows every channel name. Above 0, channels with fewer or unknown followers read as a public account.">
       <input type="number" min={0} disabled={!isAdmin} value={rules.channel_name_min_followers} onChange={event => change({ channel_name_min_followers: Number(event.target.value) })}/>
     </Field>
     <CheckField label="Keep ended topics in the public archive" value={rules.archive_enabled} disabled={!isAdmin} onChange={value => change({ archive_enabled: value })}/>

@@ -96,6 +96,8 @@ func TestMongoStore(t *testing.T) {
 			"content": bson.M{"title": "Bản mới"}, "metrics": bson.M{"likes": int64(4), "comments": int64(1)}},
 		bson.M{"_id": "obs-2", "content_item_id": "item-2", "source": "tiktok", "url": "https://tiktok.com/v", "collected_at": "2026-12-04T16:30:00Z",
 			"author": bson.M{"display_name": "Kênh", "followers": int64(200_000)}},
+		bson.M{"_id": "obs-3", "content_item_id": "item-3", "source": "threads", "url": "https://threads.net/t", "collected_at": "2026-12-04T10:00:00Z",
+			"author": bson.M{"display_name": nil, "username": "tin.nhanh"}},
 	)
 	store, err := NewMongoStore(database)
 	if err != nil {
@@ -115,6 +117,10 @@ func TestMongoStore(t *testing.T) {
 	}
 	if rules, err = store.Rules(ctx); err != nil || rules.ChannelNameMinFollowers != 7 || rules.HighRisk != HighRiskHide || !rules.UpdatedAt.Equal(t2) {
 		t.Fatalf("saved rules = %+v, %v", rules, err)
+	}
+
+	if named, err := store.Evidence(ctx, []string{"doc-3"}, 5); err != nil || len(named) != 1 || *named[0].DisplayName != "@tin.nhanh" {
+		t.Fatalf("a channel with only an account name = %+v, %v", named, err)
 	}
 
 	topics, err := store.Topics(ctx)

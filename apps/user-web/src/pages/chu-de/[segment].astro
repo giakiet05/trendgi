@@ -16,7 +16,7 @@ import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
 import { domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatNumber, formatShort, rankMovement, riskLevels, sentimentLabels, sentimentTones, statusLabels, statusTones, trendBadge } from '../../lib/text.ts';
-import { asSourceKey, sourceKeys, sourceLabelsVi } from '@thesis/ui/palette';
+import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
 const parsed = parseTopicSegment(Astro.params.segment ?? '');
@@ -85,7 +85,7 @@ const trendFigures = topic && latest && lasted ? [
 const spreadFigures = dynamics ? [
   { label: 'Bài đầu tiên được đăng lúc', ...dayAndTime(dynamics.first_post_at), title: `Trên ${firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}` },
   { label: 'Số kênh đã đăng bài về chủ đề này', value: formatNumber(dynamics.channels) },
-  { label: 'Tỷ lệ bài đến từ các kênh Trend Gì chưa theo dõi sẵn', value: pct(dynamics.outside_seed_share) },
+  { label: 'Tỷ lệ bài đến từ các kênh chưa theo dõi sẵn', value: pct(dynamics.outside_seed_share) },
   { label: 'Tỷ lệ bài thuộc về 3 kênh đăng nhiều nhất', value: pct(dynamics.top_channels_share) },
 ] : [];
 type DayEventItem = { text: string; major: boolean };
@@ -335,10 +335,9 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
                 const key = asSourceKey(post.source);
                 return <a href={post.url} target="_blank" rel="nofollow noopener">
                   <span style="flex:1;min-width:0">
-                    <span class="post-head"><span class="source-tag">{key ? sourceLabelsVi[key] : post.source}</span><span class="muted">{post.channel}</span></span>
+                    <span class="post-head"><span class="source-tag" style={key ? `--source:${sourcePalette[key]}` : undefined}>{key ? sourceLabelsVi[key] : post.source}</span><span class="muted">{post.channel}</span></span>
                     <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
                     <span class="facts">
-                      {post.interactions !== null && <span><strong>{formatNumber(post.interactions)}</strong> lượt tương tác</span>}
                       {post.published_at && <span>Đăng ngày {formatDate(post.published_at)}</span>}
                     </span>
                   </span>

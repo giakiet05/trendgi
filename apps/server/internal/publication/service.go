@@ -390,7 +390,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 	}
 	documents = append(documents, e.topic.DocumentIDs...)
 	if len(evidence) == 0 {
-		candidates, err := s.store.Evidence(ctx, documents, evidenceLimit*3)
+		candidates, err := s.store.Evidence(ctx, documents, evidenceLimit*8)
 		if err != nil {
 			return PublicTopic{}, err
 		}
@@ -398,8 +398,9 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		if e.topic.Subject != nil {
 			terms = append(terms, *e.topic.Subject)
 		}
-		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, evidenceLimit)
+		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, len(candidates))
 	}
+	evidence = firstPerSource(evidence)
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
 			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
@@ -424,6 +425,16 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		}
 	}
 	return page, nil
+}
+
+// firstPerSource keeps the first post of every platform, so one platform never fills the list.
+func firstPerSource(records []EvidenceRecord) []EvidenceRecord {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(records, func(record EvidenceRecord) bool {
+		taken := seen[record.Source]
+		seen[record.Source] = true
+		return taken
+	})
 }
 
 // commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).
