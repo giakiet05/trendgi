@@ -1,6 +1,6 @@
 ---
 title: "Hide, dismiss and label"
-description: "How admins hide topics, reclassify, change domain, dismiss trends, label Confirm/False alarm and undo; which reason to pick when."
+description: "How administrators hide topics, change domains, dismiss trends, label Confirm/False alarm and undo; which reason to choose when."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -16,7 +16,6 @@ These need the **Admin** role (ADMIN). Viewers cannot use these buttons.
 | You see | Do | Where |
 |---|---|---|
 | A topic that is junk, an ad, a duplicate or out of scope | **Hide topic** | Topic page |
-| The LLM picked the wrong category (an event filed as General, say) | **Reclassify** | Topic page or the list row |
 | The LLM picked the wrong domain | **Change domain** | Topic page |
 | A trend that is not a real story heating up | **Dismiss** | Trend page |
 | You want to record whether the trend was right, to measure quality | **Label** | Trend page |
@@ -38,12 +37,11 @@ Pick a reason:
 
 The note is optional (up to 500 characters) and kept in the history.
 
-Effect: the topic moves to the **Hidden** tab. If the topic has an open trend, that trend becomes **Dismissed** at the next run, and the topic does not appear on the public site. Click **Unhide** on the topic page to undo.
+Effect: the topic moves to the **Hidden** tab and does not appear on the public site. If it has an open trend, that trend **ends** in the next run. Click **Unhide** on the topic page to undo.
 
-## Reclassify and change domain
+## Changing the domain
 
-- **Reclassify** chooses between Event, General and Noise. Setting a topic to **Noise** also stops it from trending, like hiding.
-- **Change domain** picks one of the 8 domains. **Drama** topics always wait for review before reaching the public site.
+Choose one of 8 domains. The **Drama** domain always waits for approval before it appears on the public site.
 
 The human value wins over the LLM's, but the LLM's original assessment is kept. Click **Reset to LLM** in the dialog to go back.
 
@@ -82,7 +80,7 @@ To make a trend go away, use **Dismiss**. To only record your judgement, use a *
 | Action | Undo with |
 |---|---|
 | Hide topic | Unhide |
-| Reclassify, change domain | Reset to LLM |
+| Change domain | Reset to the LLM's value |
 | Dismiss trend | Restore |
 | Label | Click it again to clear, or pick the other label |
 | Rename | Rename again |

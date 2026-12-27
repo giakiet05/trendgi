@@ -11,6 +11,8 @@ export interface PipelineApi {
   run(id: string, signal?: AbortSignal): Promise<PipelineRun>;
   create(kind: PipelineKind, criteria: PipelineCriteria | null, key: string, evaluatedAt?: string | null, parameters?: Record<string, ConfigValue>): Promise<PipelineRun>;
   control(id: string, action: PipelineAction, revision: number): Promise<PipelineRun>;
+  /** Keep a run's documents, clusters and map past the seven days details are stored, or release them. */
+  pin(id: string, pinned: boolean): Promise<PipelineRun>;
   documents(query: ListQuery, signal?: AbortSignal): Promise<Page<ItemDocument>>;
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;
 }
@@ -27,26 +29,26 @@ const live: PipelineApi = {
   create: (kind, criteria, key, evaluatedAt, parameters) => resource(`${root}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key },
     body: JSON.stringify({ kind, ...(criteria ? { criteria } : {}), ...(evaluatedAt ? { evaluated_at: evaluatedAt } : {}), ...(parameters && Object.keys(parameters).length ? { parameters } : {}) }) }),
   control: (id, action, revision) => resource(`${root}/runs/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ expected_control_revision: revision }) }),
+  pin: (id, pinned) => resource(`${root}/runs/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, { method: 'POST' }),
   documents: (query, signal) => requestPage(`${root}/documents?${queryString(query)}`, signal),
   document: (id, signal) => resource(`${root}/documents/${encodeURIComponent(id)}`, { signal }),
 };
 
-const SHORT_TEXT_CHARS = 24;
 export const demoVersion = 'v1';
 
 /** Derive one synthetic document per demo item, mirroring the real composition (title, then text). */
 export function demoDocument(item: Item, runId: string): ItemDocument {
   const parts = ([['title', item.title], ['text', item.text]] as const).filter(([, value]) => value && value.trim());
   const texts: string[] = [];
-  const textParts: ItemDocument['text_parts'] = [];
+  const observation = `${item.id}:obs:${item.observations.length}`, origins: Record<string, string> = {};
   for (const [part, value] of parts) {
     const normalized = value!.normalize('NFC').split('\n').map(line => line.split(/\s+/).filter(Boolean).join(' ')).join('\n').trim();
-    if (normalized && !texts.includes(normalized)) { texts.push(normalized); textParts.push({ part, observation_id: `${item.id}:obs:${item.observations.length}` }); }
+    if (normalized && !texts.includes(normalized)) { texts.push(normalized); origins[part] = observation; }
   }
   const text = texts.join('\n');
-  return { id: item.id, content_item_id: item.id, preprocessing_version: demoVersion, observation_id: `${item.id}:obs:${item.observations.length}`,
-    source: item.source, published_at: item.published_at, collected_at: item.collected_at, analysis_text: text, text_parts: textParts,
-    char_length: text.length, flags: { empty_text: !text, short_text: text.length > 0 && text.length < SHORT_TEXT_CHARS }, built_by_run_id: runId, built_at: item.collected_at };
+  return { id: item.id, content_item_id: item.id, preprocessing_version: demoVersion, observation_id: observation,
+    source: item.source, published_at: item.published_at, collected_at: item.collected_at, analysis_text: text, parts: { title: item.title, text: item.text, transcript: null, ocr: null, hashtags: [], sources: origins },
+    char_length: text.length, built_by_run_id: runId, built_at: item.collected_at };
 }
 
 /** Build every synthetic document from the shared demo items. */
@@ -60,7 +62,6 @@ function filterDocuments(documents: ItemDocument[], query: ListQuery): ItemDocum
   const search = String(query['filter[q]'] ?? '').toLocaleLowerCase('vi');
   return documents.filter(doc => (!query['filter[source]'] || doc.source === query['filter[source]'])
     && (!query['filter[version]'] || doc.preprocessing_version === query['filter[version]'])
-    && (!query['filter[flag]'] || doc.flags[query['filter[flag]'] as keyof ItemDocument['flags']])
     && (!query['filter[run_id]'] || doc.built_by_run_id === query['filter[run_id]'])
     && (!search || doc.analysis_text.toLocaleLowerCase('vi').includes(search)));
 }
@@ -89,7 +90,7 @@ const demo: PipelineApi = {
   summary: async () => {
     const state = demoSnapshot(), documents = demoDocuments();
     return { observations: state.items.reduce((sum, item) => sum + item.observations.length, 0), items: state.items.length,
-      documents: [{ version: demoVersion, documents: documents.length, empty_text: documents.filter(d => d.flags.empty_text).length, short_text: documents.filter(d => d.flags.short_text).length }],
+      documents: [{ version: demoVersion, documents: documents.length }],
       latest_run: structuredClone(state.pipelineRuns[0] ?? null),
       active_run: structuredClone(state.pipelineRuns.find(run => ['QUEUED', 'RUNNING', 'PAUSE_REQUESTED', 'PAUSED', 'RESUME_REQUESTED', 'CANCEL_REQUESTED'].includes(run.status)) ?? null),
       backlog: demoBacklog(state.pipelineRuns) };
@@ -98,6 +99,7 @@ const demo: PipelineApi = {
   run: async id => found(demoSnapshot().pipelineRuns.find(run => run.id === id), 'PIPELINE_RUN_NOT_FOUND'),
   create: async (kind, criteria, key, evaluatedAt) => mutate((state, now) => createDemoRun(state, kind, criteria, key, now, evaluatedAt ?? null)),
   control: async (id, action, revision) => mutate((state, now) => controlDemoRun(state, id, action, revision, now)),
+  pin: async (id, pinned) => mutate(state => { const run = found(state.pipelineRuns.find(item => item.id === id), 'PIPELINE_RUN_NOT_FOUND'); state.pipelineRuns.find(item => item.id === id)!.pinned = pinned; return { ...run, pinned }; }),
   documents: async query => demoPage(filterDocuments(demoDocuments(), query), query, '-collected_at'),
   document: async id => {
     const state = demoSnapshot(), item = state.items.find(entry => entry.id === id);

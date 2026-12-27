@@ -6,11 +6,15 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/giakiet05/thesis/apps/server/internal/ranking"
 )
 
 // Facts are the inputs Visible needs about one topic.
 type Facts struct {
-	Category      string
+	// Written is false until the topic has a summary; Rated until it has a risk level.
+	Written       bool
+	Rated         bool
 	Hidden        bool
 	Absorbed      bool
 	Domain        *string
@@ -28,19 +32,16 @@ type Decision struct {
 
 // Visible applies ADR-0046 section 7 to one topic: only topics that became a trend are ever public.
 //
-// Order matters: topics that are never public (noise, not analyzed, hidden in admin, absorbed, hidden by an
-// admin, never a trend) come first; a topic whose trend ended goes to the archive; a topic with an open trend
-// is ranked unless it needs review (Drama, HIGH risk), which an admin approval skips.
+// Order matters: topics that are never public (hidden in admin, absorbed, hidden by an admin, never a trend)
+// come first. A topic without content or risk level (the LLM is off or failed) waits for an admin while it is
+// hot, because nothing has checked it. A topic whose trend ended goes to the archive; a topic with an open
+// trend is ranked unless it needs review (Drama, HIGH risk). An admin approval skips every review.
 //
-// @param facts the topic's category, admin state and trend state.
+// @param facts the topic's content, admin and trend state.
 // @param rules the current public site rules.
 // @returns the placement and the reason code.
 func Visible(facts Facts, rules Rules) Decision {
 	switch {
-	case facts.Category == "NOISE":
-		return Decision{PlacementHidden, "noise"}
-	case facts.Category == "UNANALYZED":
-		return Decision{PlacementHidden, "unanalyzed"}
 	case facts.Hidden:
 		return Decision{PlacementHidden, "hidden_in_admin"}
 	case facts.Absorbed:
@@ -49,12 +50,18 @@ func Visible(facts Facts, rules Rules) Decision {
 		return Decision{PlacementHidden, "hidden_by_admin"}
 	case !facts.HadTrend && !facts.HasOpenTrend:
 		return Decision{PlacementHidden, "no_trend"}
+	case !facts.HasOpenTrend && !facts.Written && facts.Mode != ModeApproved:
+		return Decision{PlacementHidden, "unanalyzed"}
 	case !facts.HasOpenTrend && rules.ArchiveEnabled:
 		return Decision{PlacementArchiveOnly, "trend_ended"}
 	case !facts.HasOpenTrend:
 		return Decision{PlacementHidden, "trend_ended"}
 	case facts.Mode == ModeApproved:
 		return Decision{PlacementRanked, "approved"}
+	case !facts.Written:
+		return Decision{PlacementPending, "unanalyzed"}
+	case !facts.Rated:
+		return Decision{PlacementPending, "risk_unknown"}
 	case facts.Domain != nil && *facts.Domain == DomainDrama:
 		return Decision{PlacementPending, "drama_review"}
 	case facts.OpenTrendRisk != nil && *facts.OpenTrendRisk == "HIGH" && rules.HighRisk == HighRiskHide:
@@ -70,42 +77,48 @@ type RankEntry struct {
 	TopicID      string
 	Rank         int
 	PreviousRank *int
-	Items        int64
+	Score        float64
 }
 
-// RankHot orders topics by item count at the latest evaluation and compares with the previous one.
+// order ranks the listed topics by score, best first; ties by posts of the last 24 hours, then topic ID.
+// Every topic counts for the peaks, listed or not, so a score is the same number here and in the admin console.
+func order(topics map[string]ranking.Activity, listed func(id string) bool) []RankEntry {
+	peaks := ranking.PeaksOf(topics)
+	entries := make([]RankEntry, 0, len(topics))
+	for id, activity := range topics {
+		if listed(id) {
+			entries = append(entries, RankEntry{TopicID: id, Score: ranking.Score(activity, peaks)})
+		}
+	}
+	slices.SortFunc(entries, func(a, b RankEntry) int {
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(topics[b.TopicID].Recent, topics[a.TopicID].Recent), cmp.Compare(a.TopicID, b.TopicID))
+	})
+	for index := range entries {
+		entries[index].Rank = index + 1
+	}
+	return entries
+}
+
+// RankHot orders topics by the trend score and compares with the previous evaluation.
 //
-// Ties keep a stable order by topic ID. Every current topic is ranked, a trend with no posts in the latest
-// window included (last). A topic with no posts in the previous evaluation has no PreviousRank (shown as "new").
+// Every listed topic is ranked, a trend with no posts in the latest window included. A topic with no posts in the
+// previous evaluation has no PreviousRank (shown as "new").
 //
-// @param current item counts per topic at the latest evaluation, already limited to eligible topics.
-// @param previous item counts per topic at the previous evaluation (may be empty).
+// @param current activity of every topic with an open trend at the latest evaluation.
+// @param previous the same topics at the previous evaluation (may be empty).
+// @param listed whether a topic is on the ranking; the others only set the scale of the score.
 // @returns the entries, best first.
-func RankHot(current, previous map[string]int64) []RankEntry {
-	order := func(counts map[string]int64, keepZero bool) []string {
-		ids := make([]string, 0, len(counts))
-		for id, items := range counts {
-			if items > 0 || keepZero {
-				ids = append(ids, id)
-			}
-		}
-		slices.SortFunc(ids, func(a, b string) int {
-			return cmp.Or(cmp.Compare(counts[b], counts[a]), cmp.Compare(a, b))
-		})
-		return ids
-	}
+func RankHot(current, previous map[string]ranking.Activity, listed func(id string) bool) []RankEntry {
+	seen := func(id string) bool { return listed(id) && previous[id].Recent > 0 }
 	previousRank := map[string]int{}
-	for index, id := range order(previous, false) {
-		previousRank[id] = index + 1
+	for _, entry := range order(previous, seen) {
+		previousRank[entry.TopicID] = entry.Rank
 	}
-	ids := order(current, true)
-	entries := make([]RankEntry, 0, len(ids))
-	for index, id := range ids {
-		entry := RankEntry{TopicID: id, Rank: index + 1, Items: current[id]}
-		if rank, ok := previousRank[id]; ok {
-			entry.PreviousRank = &rank
+	entries := order(current, listed)
+	for index := range entries {
+		if rank, ok := previousRank[entries[index].TopicID]; ok {
+			entries[index].PreviousRank = &rank
 		}
-		entries = append(entries, entry)
 	}
 	return entries
 }

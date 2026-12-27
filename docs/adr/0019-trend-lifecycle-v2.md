@@ -1,6 +1,6 @@
 # ADR-0019: Vòng đời trend theo tỷ lệ 24 giờ, giữ một trend qua nhiều sóng
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md)<br>
 > Date: 2026-11-23<br>
 > Sửa đổi: phần chuyển trạng thái của trend đã mở (`next_trend_status`, v0.2). Phần mở trend của ADR-0016 giữ nguyên.<br>
 > Liên quan: v0.4.0-plan.md (local reference: `docs/plans/v0.4.0-plan.md`) đợt 1–2 và mục 3.5, [ADR-0016](0016-seasonal-z-score-trend-detection.md), [ADR-0018](0018-topic-matching-by-shared-items.md), [report đợt 1](../../experiments/trend-detection/reports/lifecycle-v4-baseline/REPORT.md), [report đợt 2](../../experiments/trend-detection/reports/lifecycle-v4-v2/REPORT.md)

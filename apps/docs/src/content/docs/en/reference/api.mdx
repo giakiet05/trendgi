@@ -41,7 +41,7 @@ Paginated lists add page information to `meta`. Errors look like:
 - The console signs in with Google (OIDC). The server issues a session cookie; every browser write must come from the console's own address (CSRF protection).
 - There are two roles: **VIEWER** reads every page but changes nothing; **ADMIN** can do everything, including configuration, access and backup restores. Managed on [Access](/en/admin/access/).
 - Rule: reads need VIEWER, every write needs ADMIN, the Access page is ADMIN-only. A few trend page reads (overview, analytics snapshot, topic detail, system info) are public.
-- Command-line tools (`trend-processor backtest`) call with the header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
+- Tools outside the browser use the header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
 - Locally with `AUTH_MODE=off`, no sign-in is needed.
 
 Every write is logged with who made it.
@@ -54,8 +54,8 @@ Everything is under `/api/v1/admin`.
 |---|---|---|
 | `/overview`, `/events` | Overview page; an event stream (SSE) telling the console to reload when data changes | `GET` |
 | `/scrapers` | Scrapers: configuration, schedule, seed channels, keywords, crawl runs | `GET /scrapers`, `GET/PUT /:source/config`, `PUT /:source/schedule`, `/:source/seed-channels`, `/:source/keywords`, `POST /:source/runs`, `GET /runs`, `POST /runs/:id/cancel\|pause\|resume` |
-| `/pipeline` | Processing runs, schedule, configuration, documents, Kafka | `GET/POST /runs`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
-| `/analytics` | Topics, trends, statistics and manual actions | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/category\|domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore\|reanalyze`; `PUT /trends/:id/label\|title`; `GET /actions`; `GET /trend-labels.csv` |
+| `/pipeline` | Processing runs, schedule, configuration, documents, Kafka | `GET/POST /runs`, `POST /runs/:id/pin\|unpin`, `GET/POST /backtests`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
+| `/analytics` | Topics, trends, statistics and manual actions | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore`; `PUT /trends/:id/label`; `GET /actions`; `GET /trend-labels.csv` |
 | `/publication` | Managing the public site: rules, pins, reader feedback, views | `GET /topics`, `GET/PUT /rules`, `GET /feedback`, `POST /feedback/:id/status`, `GET /traffic` |
 | `/keyword-proposals` | Keyword proposals and keyword policy | `GET`, `POST /:id/approve\|reject\|restore`, `GET/PUT /policy` |
 | `/backup` | Backup, restore, Google Drive connection | `GET/POST /runs`, `POST /restore`, `GET/PUT /settings`, `POST /schedule/pause\|resume`, `/drive` |

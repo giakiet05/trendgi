@@ -1,6 +1,6 @@
 # Làm sạch và ghép văn bản
 
-> 23/12/2026. **Đã chốt**, chưa code. Bước trong pipeline: `BUILD_DOCUMENTS`.
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `BUILD_DOCUMENTS`.
 
 **Tóm tắt.** Bước này gộp tiêu đề, nội dung và hashtag của mỗi bài thành một văn bản sạch để máy so nghĩa. Giữ nguyên luật làm sạch và cách ghép; đổi ba chỗ để không làm và không lưu thứ không dùng. Không gọi LLM.
 

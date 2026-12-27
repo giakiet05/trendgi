@@ -41,7 +41,7 @@ Danh sách có phân trang thêm thông tin trang trong `meta`. Lỗi có dạng
 - Console đăng nhập bằng Google (OIDC). Server cấp cookie phiên; mọi lệnh ghi từ trình duyệt phải đến từ đúng địa chỉ console (chống CSRF).
 - Có hai vai trò: **VIEWER** đọc được mọi trang nhưng không đổi gì; **ADMIN** làm được mọi việc, kể cả cấu hình, phân quyền và khôi phục sao lưu. Quản lý ở [Phân quyền](/vi/admin/access/).
 - Quy tắc: lệnh đọc cần VIEWER, mọi lệnh ghi cần ADMIN, trang Phân quyền chỉ ADMIN. Vài lệnh đọc trang trend (tổng quan, ảnh chụp số liệu, chi tiết chủ đề, thông tin hệ thống) mở công khai.
-- Công cụ dòng lệnh (`trend-processor backtest`) gọi bằng header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
+- Công cụ gọi API từ ngoài trình duyệt dùng header `Authorization: Bearer <SERVER_SERVICE_TOKEN>`.
 - Chạy local với `AUTH_MODE=off` thì không cần đăng nhập.
 
 Mọi lệnh ghi được ghi log kèm người thực hiện.
@@ -54,8 +54,8 @@ Tất cả nằm dưới `/api/v1/admin`.
 |---|---|---|
 | `/overview`, `/events` | Trang Tổng quan; luồng sự kiện (SSE) báo console tải lại khi dữ liệu đổi | `GET` |
 | `/scrapers` | Bộ cào dữ liệu: cấu hình, lịch, kênh seed, từ khoá, lượt cào | `GET /scrapers`, `GET/PUT /:source/config`, `PUT /:source/schedule`, `/:source/seed-channels`, `/:source/keywords`, `POST /:source/runs`, `GET /runs`, `POST /runs/:id/cancel\|pause\|resume` |
-| `/pipeline` | Lượt xử lý, lịch, cấu hình, tài liệu, Kafka | `GET/POST /runs`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
-| `/analytics` | Chủ đề, trend, thống kê và thao tác tay | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/category\|domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore\|reanalyze`; `PUT /trends/:id/label\|title`; `GET /actions`; `GET /trend-labels.csv` |
+| `/pipeline` | Lượt xử lý, lịch, cấu hình, tài liệu, Kafka | `GET/POST /runs`, `POST /runs/:id/pin\|unpin`, `GET/POST /backtests`, `GET/PUT /config`, `GET /config/history`, `GET/PUT /schedule`, `GET /documents`, `/offset-resets`, `/recluster`, `/reset-analytics` |
+| `/analytics` | Chủ đề, trend, thống kê và thao tác tay | `GET /snapshot`, `/insights`, `/topics`, `/trends`; `POST /topics/:id/hide\|unhide\|reanalyze`; `PATCH /topics/:id/domain`; `PUT /topics/:id/name`; `POST /trends/:id/dismiss\|restore`; `PUT /trends/:id/label`; `GET /actions`; `GET /trend-labels.csv` |
 | `/publication` | Quản lý trang công khai: quy tắc, ghim, phản hồi người dùng, lượt xem | `GET /topics`, `GET/PUT /rules`, `GET /feedback`, `POST /feedback/:id/status`, `GET /traffic` |
 | `/keyword-proposals` | Đề xuất từ khoá và chính sách từ khoá | `GET`, `POST /:id/approve\|reject\|restore`, `GET/PUT /policy` |
 | `/backup` | Sao lưu, khôi phục, kết nối Google Drive | `GET/POST /runs`, `POST /restore`, `GET/PUT /settings`, `POST /schedule/pause\|resume`, `/drive` |

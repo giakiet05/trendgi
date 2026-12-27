@@ -8,9 +8,9 @@ import { createDemoState } from '../../data/fixtures';
 import { demoSnapshot } from '../../data/demo-store';
 import { hideTopicAction, performAction, trendLabelsCsvUrl } from '../../data/analytics-api';
 import type { DemoState, ManualAction } from '../../data/contracts';
-import { topicCategory, topicTitle } from './parts';
-import { filterTopics, TopicsPage } from '../topics/pages';
-import { filterTrends, TrendDetailPage, TrendsPage } from '../trends/pages';
+import { demoList } from '../../data/demo-lists';
+import { TopicsPage } from '../topics/pages';
+import { TrendDetailPage, TrendsPage } from '../trends/pages';
 import { stateText } from './manual-actions';
 
 type Call = { url: string; method: string; body: unknown };
@@ -37,23 +37,16 @@ function backend(state: DemoState, history: ManualAction[] = []) {
         if (action === 'label') trend.label = body.value ? { value: body.value, note: body.note || '', at: new Date().toISOString() } : null;
       }
     }
-    if (path === '/api/v1/admin/analytics/topics' && !init?.method) {
-      const params = parsed.searchParams, tab = params.get('tab') || 'EVENT';
-      const base = new URLSearchParams(params); base.delete('tab');
-      const candidates = filterTopics(state.topics, state.trends, base);
-      const counts: Record<string, number> = { EVENT: 0, GENERAL: 0, NOISE: 0, UNANALYZED: 0, HIDDEN: 0 };
-      for (const topic of candidates) counts[topic.hidden ? 'HIDDEN' : topicCategory(topic)]++;
-      const filtered = candidates.filter(topic => tab === 'HIDDEN' ? Boolean(topic.hidden) : !topic.hidden && topicCategory(topic) === tab);
-      const size = Number(params.get('page[size]')), page = Number(params.get('page[number]'));
-      const rows = filtered.slice((page - 1) * size, page * size).map(topic => ({ id: topic.id, name: topicTitle(topic), category: topicCategory(topic), domain: null, size: topic.size, sources: topic.sources, keywords: topic.keywords, quality: topic.analysis?.coherence, hidden: topic.hidden, reviewed: Boolean(topic.category_override), sparkline: [] }));
-      return new Response(JSON.stringify({ success: true, data: rows, meta: { counts, page: { number: page, size, total_items: filtered.length, total_pages: Math.ceil(filtered.length / size) } } }));
+    if ((path === '/api/v1/admin/analytics/topics' || path === '/api/v1/admin/analytics/trends') && !init?.method) {
+      const params = new URLSearchParams(parsed.searchParams), size = Number(params.get('page[size]')); params.set('page', params.get('page[number]') ?? '1');
+      const list = demoList(state, path.endsWith('/topics') ? 'topics' : 'trends', params, size);
+      return new Response(JSON.stringify({ success: true, data: list.items, meta: { counts: list.counts, page: list.page } }));
     }
     if (match && !match[3] && (!init?.method || init.method === 'GET')) {
       return new Response(JSON.stringify({ success: true, data: { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }, meta: {} }));
     }
     const data = url.startsWith('/api/v1/admin/system/info') ? { mode: 'production' }
-      : url.startsWith('/api/v1/admin/analytics/snapshot') ? { topics: state.topics, trends: state.trends, items: state.items, updated_at: state.updated_at }
-        : url.startsWith('/api/v1/admin/analytics/actions') ? history
+      : url.startsWith('/api/v1/admin/analytics/actions') ? history
           : url.endsWith('/analyses') ? []
             : {};
     return new Response(JSON.stringify({ success: true, data, meta: {} }), { status: 200 });
@@ -76,7 +69,7 @@ beforeEach(() => {
 
 describe('topic hide', () => {
   it('sends the reason and note, moves the topic to Hidden, and unhides it', async () => {
-    const state = createDemoState(), topic = state.topics[0], title = topic.analysis!.name!;
+    const state = createDemoState(), topic = state.topics[0], title = topic.name;
     const calls = backend(state);
     renderAt('/admin/topics', '/admin/topics', <TopicsPage/>);
     fireEvent.click(await screen.findByRole('button', { name: `Hide ${title}` }));
@@ -151,14 +144,6 @@ describe('trend list', () => {
     renderAt('/admin/trends', '/admin/trends', <TrendsPage/>);
     expect(await screen.findByRole('heading', { name: 'Trends' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Export labels/ })).not.toBeInTheDocument();
-  });
-
-  it('filters user dismissals and labels', () => {
-    const state = createDemoState();
-    const dismissed = filterTrends(state.trends, state.items, new URLSearchParams('status=USER_DISMISSED'));
-    expect(dismissed.map(trend => trend.id)).toEqual([state.trends[8].id]);
-    expect(filterTrends(state.trends, state.items, new URLSearchParams('status=ALL&label=CONFIRMED')).map(trend => trend.id)).toEqual([state.trends[0].id]);
-    expect(filterTrends(state.trends, state.items, new URLSearchParams('status=ALL&label=NONE')).some(trend => trend.id === state.trends[0].id)).toBe(false);
   });
 
   it('summarizes action states', () => {

@@ -6,7 +6,7 @@ import json
 import logging
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 
 from pyspark.sql import DataFrame, SparkSession
@@ -14,6 +14,7 @@ from pyspark.sql import DataFrame, SparkSession
 from trend_processor.config import MongoTarget, Settings
 from trend_processor.logs import configure_logging
 from trend_processor.offsets import OffsetRange
+from trend_processor.preprocessing.intake import skip_reason
 from trend_processor.preprocessing.records import KafkaRecord, Rejection, parse_record
 from trend_processor.preprocessing.selection import summarize_item
 from trend_processor.spark import SparkProvider
@@ -64,13 +65,14 @@ def read_kafka_ranges(spark: SparkSession, bootstrap_servers: str, ranges: list[
     )
 
 
-def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str) -> Iterator[dict[str, int]]:
+def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str, max_age: timedelta) -> Iterator[dict[str, int]]:
     """Validate one Spark partition of Kafka rows and insert accepted observations.
 
     Args:
         rows: Spark rows with topic, partition, offset, value.
         target: MongoDB target.
         run_id: Ingesting run.
+        max_age: Posts older than this when crawled are dropped, comments included.
 
     Returns:
         Iterator yielding one counter dictionary for the partition.
@@ -102,6 +104,11 @@ def ingest_partition(rows: Iterable, *, target: MongoTarget, run_id: str) -> Ite
                 logger.warning("raw event rejected: %s", result.message, extra={
                     "run_id": run_id, "step": "STORE_OBSERVATIONS", "topic": row.topic, "partition": row.partition,
                     "offset": row.offset, "reason": result.code})
+                continue
+            reason = skip_reason(result, max_age)
+            if reason:
+                counts[f"skipped_{reason}_{result['source']}"] += 1
+                counts["skipped"] += 1
                 continue
             batch.append(result)
             if len(batch) >= target.batch_size:
@@ -150,22 +157,25 @@ class StoreObservationsStep:
         """Store observations from the sealed ranges, then recompute touched items.
 
         Args:
-            job_input: Sealed offsets.
+            job_input: Sealed offsets and parameters (the analysis window bounds the age of stored posts).
             context: Job context; cancellation stops Spark through the job group.
 
         Returns:
-            Counters: records_read, accepted, replayed, rejected_<CODE>, items_written, published_at_conflicts.
+            Counters: records_read, accepted, replayed, rejected_<CODE> (broken records),
+            skipped and skipped_<reason>_<source> (valid but unusable posts), items_written, published_at_conflicts.
         """
 
         ranges = [OffsetRange.from_dict(r.model_dump()) for r in job_input.offsets or []]
         readable = [r for r in ranges if not r.is_empty]
         target = self._settings.mongo
-        totals: dict[str, int] = {"records_read": 0, "accepted": 0, "replayed": 0, "items_written": 0, "published_at_conflicts": 0}
+        totals: dict[str, int] = {"records_read": 0, "accepted": 0, "replayed": 0, "skipped": 0, "items_written": 0, "published_at_conflicts": 0}
         if not readable:
             return StepResult(totals)
         with self._spark.job(context.job_id) as spark:
             frame = read_kafka_ranges(spark, self._settings.kafka_bootstrap_servers, readable)
-            parts = frame.rdd.mapPartitions(partial(ingest_partition, target=target, run_id=context.run_id)).collect()
+            parts = frame.rdd.mapPartitions(partial(
+                ingest_partition, target=target, run_id=context.run_id,
+                max_age=timedelta(hours=job_input.parameters.cluster_window_hours))).collect()
             ingest_counts = {**totals, **merge_counts(parts)}
             if ingest_counts["records_read"] > 0 and ingest_counts["accepted"] == 0 and ingest_counts["replayed"] == ingest_counts["records_read"]:
                 logger.warning(

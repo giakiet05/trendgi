@@ -1,0 +1,210 @@
+{
+ "clusters": 60,
+ "shared_clusters": 57,
+ "gemma_shared": {
+  "M2_kind": {
+   "n": 57,
+   "wrong": 4,
+   "false_yes": 3,
+   "false_no": 1,
+   "recall_yes": 0.975,
+   "recall_no": 0.8235294117647058,
+   "balanced": 0.8992647058823529
+  },
+  "M3_same": {
+   "n": 157,
+   "wrong": 4,
+   "false_yes": 4,
+   "false_no": 0,
+   "recall_yes": 1.0,
+   "recall_no": 0.9661016949152542,
+   "balanced": 0.9830508474576272
+  }
+ },
+ "gemma_all": {
+  "M2_kind": {
+   "n": 60,
+   "wrong": 4,
+   "false_yes": 3,
+   "false_no": 1,
+   "recall_yes": 0.9767441860465116,
+   "recall_no": 0.8235294117647058,
+   "balanced": 0.9001367989056087
+  },
+  "M3_same": {
+   "n": 166,
+   "wrong": 4,
+   "false_yes": 4,
+   "false_no": 0,
+   "recall_yes": 1.0,
+   "recall_no": 0.967741935483871,
+   "balanced": 0.9838709677419355
+  }
+ },
+ "typesafe/jev-1.16": {
+  "unanswered": 0,
+  "shared": {
+   "M1_posts": {
+    "n": 1710,
+    "wrong": 74,
+    "false_yes": 45,
+    "false_no": 29,
+    "recall_yes": 0.9746059544658494,
+    "recall_no": 0.920774647887324,
+    "balanced": 0.9476903011765867
+   },
+   "M2_kind": {
+    "n": 57,
+    "wrong": 3,
+    "false_yes": 2,
+    "false_no": 1,
+    "recall_yes": 0.975,
+    "recall_no": 0.8823529411764706,
+    "balanced": 0.9286764705882353
+   },
+   "M3_same": {
+    "n": 157,
+    "wrong": 4,
+    "false_yes": 1,
+    "false_no": 3,
+    "recall_yes": 0.9230769230769231,
+    "recall_no": 0.9915254237288136,
+    "balanced": 0.9573011734028684
+   },
+   "share_error": 0.03157894736842105,
+   "zones": {
+    "OK->OK": 39,
+    "REMOVE->REMOVE": 11,
+    "REMOVE->WATCH": 1,
+    "WATCH->OK": 3,
+    "WATCH->WATCH": 3
+   }
+  },
+  "own": {
+   "M1_posts": {
+    "n": 1800,
+    "wrong": 79,
+    "false_yes": 45,
+    "false_no": 34,
+    "recall_yes": 0.9720853858784894,
+    "recall_no": 0.9226804123711341,
+    "balanced": 0.9473828991248117
+   },
+   "M2_kind": {
+    "n": 60,
+    "wrong": 3,
+    "false_yes": 2,
+    "false_no": 1,
+    "recall_yes": 0.9767441860465116,
+    "recall_no": 0.8823529411764706,
+    "balanced": 0.9295485636114911
+   },
+   "M3_same": {
+    "n": 166,
+    "wrong": 5,
+    "false_yes": 1,
+    "false_no": 4,
+    "recall_yes": 0.9047619047619048,
+    "recall_no": 0.9919354838709677,
+    "balanced": 0.9483486943164363
+   },
+   "share_error": 0.032777777777777774,
+   "zones": {
+    "OK->OK": 42,
+    "REMOVE->REMOVE": 11,
+    "REMOVE->WATCH": 1,
+    "WATCH->OK": 3,
+    "WATCH->WATCH": 3
+   }
+  },
+  "shared_input_tokens": {
+   "cluster": 220505,
+   "posts": 192975
+  },
+  "shared_usd_at_list_price": 0.01736616,
+  "median_seconds": 0.7313520119641908
+ },
+ "google/gemini-decision-2": {
+  "unanswered": 3,
+  "shared": {
+   "M1_posts": {
+    "n": 1710,
+    "wrong": 75,
+    "false_yes": 30,
+    "false_no": 45,
+    "recall_yes": 0.9605954465849387,
+    "recall_no": 0.9471830985915493,
+    "balanced": 0.953889272588244
+   },
+   "M2_kind": {
+    "n": 57,
+    "wrong": 8,
+    "false_yes": 1,
+    "false_no": 7,
+    "recall_yes": 0.825,
+    "recall_no": 0.9411764705882353,
+    "balanced": 0.8830882352941176
+   },
+   "M3_same": {
+    "n": 157,
+    "wrong": 5,
+    "false_yes": 1,
+    "false_no": 4,
+    "recall_yes": 0.8974358974358975,
+    "recall_no": 0.9915254237288136,
+    "balanced": 0.9444806605823555
+   },
+   "share_error": 0.03450292397660818,
+   "zones": {
+    "OK->OK": 39,
+    "REMOVE->REMOVE": 11,
+    "REMOVE->WATCH": 1,
+    "WATCH->WATCH": 5,
+    "WATCH->OK": 1
+   }
+  },
+  "own": {
+   "M1_posts": {
+    "n": 1710,
+    "wrong": 75,
+    "false_yes": 30,
+    "false_no": 45,
+    "recall_yes": 0.9605954465849387,
+    "recall_no": 0.9471830985915493,
+    "balanced": 0.953889272588244
+   },
+   "M2_kind": {
+    "n": 57,
+    "wrong": 8,
+    "false_yes": 1,
+    "false_no": 7,
+    "recall_yes": 0.825,
+    "recall_no": 0.9411764705882353,
+    "balanced": 0.8830882352941176
+   },
+   "M3_same": {
+    "n": 157,
+    "wrong": 5,
+    "false_yes": 1,
+    "false_no": 4,
+    "recall_yes": 0.8974358974358975,
+    "recall_no": 0.9915254237288136,
+    "balanced": 0.9444806605823555
+   },
+   "share_error": 0.03450292397660818,
+   "zones": {
+    "OK->OK": 39,
+    "REMOVE->REMOVE": 11,
+    "REMOVE->WATCH": 1,
+    "WATCH->WATCH": 5,
+    "WATCH->OK": 1
+   }
+  },
+  "shared_input_tokens": {
+   "cluster": 179578,
+   "posts": 206536
+  },
+  "shared_usd_at_list_price": 0.038611400000000004,
+  "median_seconds": 0.5280826514936052
+ }
+}

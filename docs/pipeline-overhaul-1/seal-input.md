@@ -1,6 +1,6 @@
 # Chốt đầu vào của run
 
-> 23/12/2026. **Đã chốt**, chưa code. Bước trong pipeline: `SEAL_INPUT`, bước đầu tiên.
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `SEAL_INPUT`, bước đầu tiên.
 
 **Tóm tắt.** Bước này chốt run sẽ xử lý đúng những bài nào và lấy "bây giờ" là lúc nào. Giữ nguyên cơ chế, chỉ ghi thêm giờ cào thành công gần nhất của từng nguồn để nhận ra nguồn sập.
 

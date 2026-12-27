@@ -1,6 +1,6 @@
 # ADR-0016: Tìm trend bằng baseline theo khung giờ và z-score Poisson
 
-> Status: Accepted<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md)<br>
 > Date: 2026-11-19 (cập nhật 2026-11-21 theo backtest bản code cuối)<br>
 > Sửa đổi: [ADR-0013](0013-processing-steps-by-checkpoint.md) (phần quyết định của `EVALUATE_TRENDS`)<br>
 > Liên quan: v0.3.0-plan.md (local reference: `docs/plans/v0.3.0-plan.md`) mục 3.0 và 3.5, [trend-detection.md](../trend.md), [experiments/trend-detection](../../experiments/trend-detection/README.md)

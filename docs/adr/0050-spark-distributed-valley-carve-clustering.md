@@ -1,6 +1,6 @@
 # ADR-0050: Spark-Distributed Two-Scale Density-Valley Graph Clustering (Milestone 3A)
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)
 - **Date:** 2026-12-07
 - **Deciders:** Gia Kiet
 - **Related:** ADR-0042 (Two-Scale Density-Valley Graph Clustering), `docs/v0.9.1-plan.md`

@@ -36,15 +36,7 @@ from trend_processor.worker.schemas import JobInput
 
 T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
 CENTERS = {"vàng": 0, "bão": 1, "tạng": 2}
-PARAMETERS = {
-    "max_item_age_hours": 720, "cluster_window_hours": 48, "trend_window_hours": 6, "baseline_windows": 4,
-    "coverage_start": None, "min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 2,
-    "seed": 42, "topic_match_threshold": 0.8, "query_relevance_min": 0.21,
-    "score": {}, "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5,
-                               "stable_observations": 3, "falling_windows_to_end": 2},
-    # The 48-hour cluster window holds one seasonal day: compare with the same slot yesterday.
-    "detection": {"baseline_days": 1},
-}
+PARAMETERS = {"min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 2, "analysis_mode": "none"}
 
 
 class FakeEmbedder:
@@ -125,7 +117,7 @@ class QueryGateIntegrationTests(unittest.TestCase):
                                      "author": {"external_id": None, "username": f"user-{cls.counter % 7}"},
                                      "discovery": {"scope": scope, "query": query},
                                      "kafka": {"topic": "raw-threads", "partition": 0, "offset": cls.counter * 10 + path}})
-            items.append({"_id": item_id, "source": "threads", "external_id": item_id, "topic_membership": None})
+            items.append({"_id": item_id, "source": "threads", "external_id": item_id})
         cls.db[DOCUMENTS].insert_many(documents)
         cls.db[OBSERVATIONS].insert_many(observations)
         cls.db[ITEMS].insert_many(items)
@@ -145,11 +137,6 @@ class QueryGateIntegrationTests(unittest.TestCase):
         return {"embed": embed, "topics": {**FilterOffQueryStep(self.settings)(job_input, context).counts,
                                            **ClusterDocumentsStep(self.settings)(job_input, context).counts,
                                            **MatchTopicsStep(self.settings)(job_input, context).counts}}
-
-    def membership(self, group: str) -> list[dict]:
-        """Return the topic membership of every item of a group."""
-
-        return [self.db[ITEMS].find_one({"_id": item_id})["topic_membership"] for item_id in self.ids[group]]
 
     def test_gate_removes_off_query_results(self) -> None:
         """Off-query search results and short posts never reach clustering; retries reuse query vectors."""
@@ -174,12 +161,9 @@ class QueryGateIntegrationTests(unittest.TestCase):
         assigned = {row["content_item_id"] for row in self.db[ASSIGNMENTS].find({"run_id": run_id})}
         self.assertFalse(assigned & off_ids)
         self.assertTrue(set(self.ids["on_query"]) & assigned)
-        for membership in self.membership("off_query"):
-            self.assertEqual((membership["topic_id"], membership["excluded_reason"], membership["run_id"]), (None, "off_query", run_id))
-        trusted = self.membership("seed_and_query")[0]
-        self.assertEqual(trusted["run_id"], run_id)
-        self.assertNotIn("excluded_reason", trusted)
-        self.assertIsNone(self.membership("short")[0])
+        kept = self.db[RUN_DOCUMENTS].find_one({"run_id": run_id, "content_item_id": self.ids["seed_and_query"][0]})
+        self.assertIsNone(kept["excluded_reason"])
+        self.assertIsNone(self.db[RUN_DOCUMENTS].find_one({"run_id": run_id, "content_item_id": self.ids["short"][0]}))
 
         again = self.run_steps(run_id, embedders)
         self.assertEqual(again["embed"]["query_embeddings_created"], 0)

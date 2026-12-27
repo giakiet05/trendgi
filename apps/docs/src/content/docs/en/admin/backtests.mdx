@@ -14,15 +14,14 @@ Select **New series** and configure:
 - **Name**: 3–40 lowercase letters, digits or dashes (for example `nov-week-2`). This name becomes the `namespace` for the series' topics and trends.
 - **From – To** and **Step**: 1, 2, 3, 4, 6, 8, 12 or 24 hours. The end time cannot be in the future, and a series is capped at **200 runs**.
 - **LLM analysis mode**:
-  - **No LLM (`none`, default)**: fast and free, but skips LLM coherence and scope filters so trend openings can differ from full mode.
-  - **Topics only (`topics_only`)**: runs LLM topic analysis (including coherence and `EVENT`/`GENERAL` scope used by trend detection) without writing LLM trend briefings.
-  - **Full (`full`)**: analyzes both topics and trends, matching live behaviour while reusing `llm_analysis_cache` where applicable.
+  - **No LLM (`none`, default)**: fast and free, but mixed clusters are not filtered, so results differ from full mode; topics have no summary.
+  - **Full (`full`)**: exactly like a live run, reusing stored LLM answers when the input is identical.
 - **Data sources**, **Discovery paths** (`all` or `seed_only`) and optional **Parameter overrides** for this series.
 
 The active processing configuration and any overrides are **frozen for the entire series** when created.
 
 <Aside type="caution">
-A series can span dozens of runs. When choosing `topics_only` or `full`, keep **LLM API cost** in mind (even with cache reuse), as well as Modal GPU embedding cost if vectors for that window are not yet cached.
+A series can have dozens of runs. With `full`, mind the **LLM cost** (identical answers are reused from `llm_analysis_cache`) and the Modal embedding cost when the window has no vectors yet.
 </Aside>
 
 ## Monitoring, controlling and viewing results

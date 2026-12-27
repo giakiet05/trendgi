@@ -1,6 +1,6 @@
 # Topic matching
 
-> 23/12/2026. Luồng chính **đã chốt**, chưa code. Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
+> 23/12/2026. Luồng chính **đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
 
 **Tóm tắt.** Matching hiện chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Hướng mới: hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn hiện tại.
 
@@ -92,7 +92,7 @@ Bước này có hơn 10 tham số và nhiều lớp vá lên nhau: ưu tiên b�
 1. **Danh tính gốc của topic không đổi.** Chuyện khác thì tạo topic mới.
 2. **Chuyện riêng có cụm riêng thì có topic riêng.** U17 World Cup không vào "Bóng đá". Cùng lĩnh vực không phải lý do để nối.
 3. **Mảnh vỡ của cùng một chuyện vào chung một topic.**
-4. **Chỉ giữ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này.
+4. **Topic mới chỉ sinh từ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này. Topic lỡ sinh sai do [bước review](review-topics.md) gỡ.
 5. **Càng ít bước LLM càng tốt**, và phải chạy được khi tắt LLM.
 
 ### Luồng mới
@@ -114,13 +114,21 @@ Một lời gọi Decisions API cho mỗi cụm, đọc 30 bài ngẫu nhiên v�
 
 | Câu hỏi | Vì sao cần |
 |---|---|
-| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1 |
+| Có phải một chuyện không? | Quan trọng nhất. Chặn 4/5 ca trùng cao mà khác chuyện ở mục 3.1. Từ 24/12/2026, dịp có tên cũng được nhận: có tên riêng, có bắt đầu và kết thúc, tuần bình thường không có (Halloween, một giải đấu, một cơn bão) |
 | Phần lớn bài có phải quảng cáo không? | Chặn các đợt bán hàng cũng là "một chuyện" |
 | Cùng chuyện với topic cũ nào? | Nhận ra mảnh ít trùng bài |
 
+**Bốc bài mẫu:** mỗi bài có một số thứ tự ngẫu nhiên cố định tính từ ID, lấy 30 bài có số nhỏ nhất. Cụm ít đổi thì LLM đọc gần như cùng 30 bài, nên câu trả lời không dao động chỉ vì bốc trúng bài khác. Đã thử 20 và 15 bài: tiết kiệm token nhưng bỏ sót 5/58 cụm chuyện thật, nên giữ 30 ([số đo](../../experiments/pipeline-overhaul/prompts/REPORT-goal-3.md)).
+
+**Topic vừa bị gỡ:** cụm sắp thành topic mới được so thêm một lần với các topic bị gỡ trong 7 ngày gần nhất có chung bài. Xem [bước review](review-topics.md#phần-a-gỡ-topic-sai).
+
+**Thứ tự xét** (đổi ngày 24/12/2026): câu "cùng chuyện với topic cũ nào" xét **trước**, rồi mới tới "một chuyện" và "quảng cáo". Cụm chắc từ 70% là cùng chuyện với topic cũ thì nối luôn, kể cả khi câu "một chuyện" thấp. Lý do: Halloween và biểu tình Pháp là chuyện thật, nhưng câu "một chuyện" dao động giữa các run nên cụm của chúng bị bỏ qua và topic mất bài. Topic nối theo đường này sai thì [bước review](review-topics.md) gỡ.
+
+**Chuyện rộng có tên riêng và thời gian thì được làm topic,** ví dụ "Halloween 2026". "Tin bóng đá" thì không, vì không có tên riêng hay thời gian.
+
 **Ranh giới quảng cáo:** bỏ khi phần lớn bài do bên bán, nhãn hàng hoặc đối tác đăng để mời mua. Giữ khi báo chí hoặc công chúng bàn về thương hiệu, như Shark Thủy hay một vụ tẩy chay.
 
-**Khi bỏ một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
+**Khi bỏ qua một cụm:** lưu lý do, và đánh dấu topic cũ liên quan để không coi là đã kết thúc.
 
 ### Nhánh B: tắt LLM
 
@@ -140,42 +148,33 @@ Nhánh này chặn được giai đoạn "bị nuốt" ở mục 3.1, nhưng **k
 
 Bỏ mốc 30 ngày: topic nào cũng được xét để nối lại. "Lưu trữ" chỉ còn nghĩa là ẩn khỏi danh sách. LLM vẫn chỉ nhận 3 topic gần nhất nên không tốn thêm lời gọi.
 
-### Gắn bài lẻ
+### Gom lại phần bị bỏ
 
-> Đã chốt 23/12/2026: chỉ dùng để đếm, độ giống từ 0,70 và hơn topic đứng nhì 0,05. Đo lại hai ngưỡng khi phát lại chuỗi run.
+> 25/12/2026: **mặc định bật** (`matching.regroup_leftovers`) sau khi chuỗi 59 run đạt đủ tiêu chí ([kết quả](goal-3-report.md#bật-gom-lại-phần-bị-bỏ)). Cần bật LLM.
 
-Topic cần cụm từ 100 bài trong 7 ngày mới được đếm. Chuyện nguội còn 10 bài mỗi ngày sẽ rơi về 0 dù vẫn có người đăng. Vì vậy sau khi mọi cụm đã xét xong, code gắn thêm từng bài lẻ, không gọi LLM.
+Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi các cụm chính đã xét xong, code gom thêm một lần phần còn lại.
 
-![Gắn bài lẻ vào topic cũ](images/loose-posts-proposed.png)
+![Gom lại phần bị bỏ](images/regroup-proposed.png)
 
-Đo trên bài mới trong 24 giờ, topic lấy từ 7 ngày trước, giả sử không còn cụm nào ([REPORT](../../experiments/hdbscan-fair-comparison/REPORT.md)):
+- **Topic tốt không mất bài:** bài của nó không nằm trong phần gom lại. Cụm con cùng chuyện thì được nối thêm vào.
+- **Ít tốn LLM:** chỉ hỏi cụm đủ nóng để mở trend, hoặc cụm giữ ít nhất 25% số bài của một topic cũ. Nhờ vế sau, topic nhỏ không mất cụm khi nguội đi.
+- **Không tạo hai topic cho một chuyện:** cụm con được so với cả topic vừa tạo trong cùng run.
+- **Số đo:** thêm 12 chuyện thật ở 4 run data prod ([REPORT](../../experiments/pipeline-overhaul/REPORT-leftovers.md)).
 
-| Độ giống từ | Tìm lại được | Gắn sai (`flat` / `full`) |
-|---:|---:|---:|
-| 0,60 | 80–81% | 5,6% / 13,7% |
-| **0,70** | **67–68%** | **3,1% / 8,3%** |
-| 0,80 | 37–38% | 1,8% / 5,3% |
+### Bài ngoài mọi cụm
 
-Bài lẻ được lưu với dấu riêng và **chỉ dùng để đếm**:
+> Từ v0.9.24 không gắn bài lẻ nữa. Trước đó bài giống topic từ 0,70 được đếm thêm cho topic. Lý do bỏ và số đo: [REPORT](../../experiments/loose-posts/REPORT.md).
 
-| Việc | Bài chính thức (trong cụm) | Bài lẻ |
-|---|---|---|
-| Đếm bài, kênh, vẽ biểu đồ, mở và kết thúc trend | Có | Có |
-| Đếm bài trùng ở run sau | Có | Không |
-| Vector trung bình, bài neo, bài đại diện | Có | Không |
-| Bài đưa cho LLM đọc | Có | Không |
-| Mức 70% để phân tích lại topic | Có | Không |
+Bài không nằm trong cụm nào thì không thuộc topic nào và không được đếm. Mọi con số của topic và trend chỉ tính bài trong cụm.
 
-Dấu này tính lại mỗi run. Run sau bài lẻ vào một cụm thì thành bài chính thức của topic nhận cụm đó. Nhờ vậy một bài gắn nhầm không kéo thêm bài nhầm khác.
-
-**Mỗi bài chỉ thuộc một topic trong một run.** Số bài không cộng dồn mà đếm lại từ đầu mỗi run, trên các bài trong cửa sổ 7 ngày. Bài lẻ của topic A mà run sau vào cụm của topic B thì tự rời A, không cần bước trừ riêng.
+**Mỗi bài chỉ thuộc một topic trong một run.** Số bài không cộng dồn mà đếm lại từ đầu mỗi run, trên các bài trong cửa sổ 7 ngày.
 
 - **Biểu đồ** đếm theo ngày đăng, dùng lần gán mới nhất của từng bài. Vì vậy các ngày trong 7 ngày gần nhất có thể thay đổi nhẹ; ngày cũ hơn thì cố định.
-- **Trend đã mở không bị xóa ngược.** Nếu bài lẻ rời đi làm topic A còn dưới 20 bài ở 8 run liền thì trend kết thúc theo luật thường.
+- **Topic không có cụm trong một run** thì run đó có 0 bài. Trend đang mở chỉ kết thúc khi dưới 20 bài ở 8 run liền, nên mất cụm vài run không làm đóng trend.
 
 Đổi lại, topic mất cụm quá 7 ngày sẽ không còn bài trùng để so. Bật LLM thì vẫn nối lại được nhờ độ gần nghĩa; tắt LLM thì thành topic mới.
 
-Số bài của topic nguội sẽ thấp hơn thực tế khoảng một phần ba.
+Số bài của topic nguội sẽ thấp hơn thực tế.
 
 ### Khác gì so với hiện tại
 

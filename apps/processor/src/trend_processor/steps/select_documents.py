@@ -23,8 +23,6 @@ from trend_processor.preprocessing.compose import (
     compose_parts,
 )
 from trend_processor.processing.embedding import Embedder, build_embedder, identity_of
-from trend_processor.processing.keywords import encode_tokens, keyword_tokens_version
-from trend_processor.processing.source_balance import cap_source_share
 from trend_processor.steps.base import StepContext, StepError, StepResult
 from trend_processor.steps.batching import chunked
 from trend_processor.steps.embed_documents import require_embedding
@@ -80,8 +78,8 @@ class SelectDocumentsStep:
             context: Job context.
 
         Returns:
-            Counters `documents_selected`, `documents_excluded_<flag>` for every excluding flag and
-            `documents_capped_<source>` for each source cut to `source_max_share`; a
+            Counters `documents_selected` and `documents_excluded_<flag>` for every excluding flag (only documents built
+            before junk stopped being stored carry flags); a
             non-default recipe adds `documents_missing_parts`, `composed_texts_written` and, with a gate,
             `gate_checked_<part>` and `gate_dropped_<part>`.
         """
@@ -96,19 +94,18 @@ class SelectDocumentsStep:
                                                               sources=params.data_sources, seed_only=params.discovery_scope == "seed_only")
             if recipe.name == load_recipes().default:
                 documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at, population=population)
-                documents, capped = cap_source_share(documents, params.source_max_share, salt=str(params.seed))
                 context.checkpoint()
-                selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at)
+                selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at,
+                                               namespace=params.topic_namespace)
                 excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at, population=population)
                 extra: dict[str, int] = {}
             else:
                 documents, excluded, extra = self._compose(db, recipe, job_input, start, context, population)
-                documents, capped = cap_source_share(documents, params.source_max_share, salt=str(params.seed))
                 context.checkpoint()
                 selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at,
-                                               composed=True)
+                                               composed=True, namespace=params.topic_namespace)
         counts = {"documents_selected": selected, **{f"documents_excluded_{name}": count for name, count in excluded.items()},
-                  **population_counts, **extra, **{f"documents_capped_{source}": count for source, count in capped.items()}}
+                  **population_counts, **extra}
         logger.info("documents selected", extra={"run_id": context.run_id, "step": "SELECT_DOCUMENTS", "recipe": recipe.name,
                                                  "counts": counts})
         return StepResult(counts, {"preprocessing_version": self._version, "compose_recipe": recipe.name,
@@ -160,25 +157,23 @@ class SelectDocumentsStep:
             for name, value in flags.items():
                 excluded[name] += value
             if not any(flags.values()):
-                documents.append(EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], text))
+                documents.append(EligibleDocument(row["_id"], row["content_item_id"], row["source"], row["published_at"], text, row.get("channel")))
         extra["composed_texts_written"] = self._store_texts(db, documents)
         return documents, excluded, dict(extra)
 
     @staticmethod
     def _store_texts(db: Database, documents: list[EligibleDocument]) -> int:
-        """Store composed texts with their keyword tokens, once per distinct text.
+        """Store composed texts, once per distinct text.
 
         Returns:
-            Number of texts written (texts stored by earlier runs with current tokens are reused).
+            Number of texts written (texts stored by earlier runs are reused).
         """
 
-        version = keyword_tokens_version()
         by_hash = {text_hash(document.text): document.text for document in documents}
         current: set[str] = set()
         for chunk in chunked(sorted(by_hash), BATCH):
-            current |= {row["_id"] for row in db[COMPOSED_TEXTS].find({"_id": {"$in": chunk}, "keyword_version": version}, projection={"_id": 1})}
-        operations = [UpdateOne({"_id": digest}, {"$set": {"text": text, "keyword_tokens": encode_tokens(text), "keyword_version": version,
-                                                           "created_at": datetime.now(timezone.utc)}}, upsert=True)
+            current |= {row["_id"] for row in db[COMPOSED_TEXTS].find({"_id": {"$in": chunk}}, projection={"_id": 1})}
+        operations = [UpdateOne({"_id": digest}, {"$set": {"text": text, "created_at": datetime.now(timezone.utc)}}, upsert=True)
                       for digest, text in by_hash.items() if digest not in current]
         for chunk in chunked(operations, BATCH):
             db[COMPOSED_TEXTS].bulk_write(chunk, ordered=False)

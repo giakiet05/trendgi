@@ -1,6 +1,6 @@
 # ADR-0026: Merge guard: trả bài về topic cũ khi HDBSCAN gộp hai topic vào một cụm
 
-> Status: Proposed<br>
+> Status: Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-11-25<br>
 > Sửa đổi: [ADR-0018](0018-topic-matching-by-shared-items.md) (ghép một-một), bổ sung [ADR-0024](0024-topic-split-join-lifecycle-general-hysteresis.md) (join là chiều ngược lại)<br>
 > Liên quan: v0.7.0-plan.md (local reference: `docs/plans/v0.7.0-plan.md`) mục 3.9, [ca ECCO/Lào](../investigations/2026-11-25-ecco-laos-trend.md), [lab sticky và guard](../../experiments/trend-detection/reports/match-v07-sticky), [so backtest](../../experiments/trend-detection/reports/match-v07-guard)

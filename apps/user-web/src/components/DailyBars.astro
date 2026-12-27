@@ -4,18 +4,21 @@
  * Zero client JS; hover tooltips use native SVG `<title>`.
  */
 import type { PublicDailyCount } from '../lib/api.ts';
+import type { ChartSpan } from '../lib/chart.ts';
 import { formatNumber } from '../lib/text.ts';
 import { sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
 
-interface Props { days: PublicDailyCount[] }
-const { days } = Astro.props;
+interface Props { days: PublicDailyCount[]; span?: ChartSpan | null }
+const { span } = Astro.props, given = new Map(Astro.props.days.map(entry => [entry.date, entry]));
+// Days without posts keep their place, so the axis matches the activity curve above.
+const days: PublicDailyCount[] = span ? span.days.map(date => given.get(date) ?? { date, counts: {} }) : Astro.props.days;
 const presentSources = sourceKeys.filter(src => days.some(d => (d.counts[src] ?? 0) > 0));
 const totals = days.map(d => presentSources.reduce((sum, src) => sum + (d.counts[src] ?? 0), 0));
 const maxTotal = Math.max(1, ...totals);
-const W = 560, H = 190, padL = 36, padR = 12, padT = 12, padB = 26;
+const W = 560, H = 190, padL = 42, padR = 14, padT = 12, padB = 26;
 const plotW = W - padL - padR, plotH = H - padT - padB;
 const slot = days.length > 0 ? plotW / days.length : plotW;
-const barW = Math.max(8, Math.min(34, slot * 0.65));
+const barW = Math.min(34, Math.max(3, slot * 0.65));
 const dayLabel = (iso: string) => { const [, m, d] = iso.split('-'); return m && d ? `${d}/${m}` : iso; };
 const ticks = [0, Math.round(maxTotal / 2), maxTotal];
 ---

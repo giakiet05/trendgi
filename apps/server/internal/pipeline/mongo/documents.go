@@ -60,10 +60,8 @@ func (r *DocumentRepository) Summary(ctx context.Context) (model.Summary, error)
 	}
 	pipeline := mongo.Pipeline{
 		{{Key: "$group", Value: bson.M{
-			"_id":        "$preprocessing_version",
-			"documents":  bson.M{"$sum": 1},
-			"empty_text": bson.M{"$sum": bson.M{"$cond": bson.A{"$flags.empty_text", 1, 0}}},
-			"short_text": bson.M{"$sum": bson.M{"$cond": bson.A{"$flags.short_text", 1, 0}}},
+			"_id":       "$preprocessing_version",
+			"documents": bson.M{"$sum": 1},
 		}}},
 		{{Key: "$sort", Value: bson.M{"_id": 1}}},
 	}
@@ -89,9 +87,6 @@ func (r *DocumentRepository) ListDocuments(ctx context.Context, query model.Docu
 	}
 	if query.Version != "" {
 		filter["preprocessing_version"] = query.Version
-	}
-	if query.Flag != "" {
-		filter["flags."+query.Flag] = true
 	}
 	if query.RunID != "" {
 		filter["built_by_run_id"] = query.RunID

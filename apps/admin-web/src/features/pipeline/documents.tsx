@@ -5,7 +5,7 @@ import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
 import { Badge, BackLink, Button, Empty, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
-import { sourceNames, sources, type DocumentDetail, type DocumentParts, type ItemDocument, type RawObservation } from '../../data/contracts';
+import { sourceNames, sources, type DocumentDetail, type DocumentParts, type RawObservation } from '../../data/contracts';
 import { date, number, pageNumber, safeLink } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
@@ -30,17 +30,15 @@ export function DocumentsPage() {
       <div className="filters">
         <Field label="Search text"><input className="search-field" placeholder={t('Words in the analysis text…')} maxLength={100} value={filters.params.get('q') || ''} onChange={e => filters.set('q', e.target.value)}/></Field>
         <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">{t('All sources')}</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
-        <Field label="Flag"><select value={filters.params.get('flag') || ''} onChange={e => filters.set('flag', e.target.value)}><option value="">{t('Any')}</option><option value="empty_text">{t('Empty text')}</option><option value="short_text">{t('Short text')}</option></select></Field>
         <Field label="Version"><select value={versionParam} onChange={e => filters.set('version', e.target.value)}><option value="all">{t('All versions')}</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
       </div>
       {runId && <div className="row-actions"><span className="muted">{t('Built by run')} <code>{runId.slice(-8)}</code></span><Button variant="secondary" onClick={() => filters.set('run_id', '')}><X size={14}/>{t('Clear run filter')}</Button></div>}
       <QueryState query={documents}>{documents.data && (documents.data.items.length ? <>
-        <div className="table-wrap"><table><thead><tr><th>{t('Analysis text')}</th><th>{t('Source')}</th><th>{t('Characters')}</th><th>{t('Flags')}</th><th>{t('Collected')}</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>{t('Analysis text')}</th><th>{t('Source')}</th><th>{t('Characters')}</th><th>{t('Collected')}</th></tr></thead><tbody>
           {documents.data.items.map(doc => <RecordRow key={doc.id} to={`/admin/processing/documents/${doc.id}`}>
-            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || t('(empty text)')}</Link><small>{doc.text_parts.map(p => t(partNames[p.part])).join(' + ') || t('No usable parts')} · {doc.preprocessing_version}</small></td>
+            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || t('(empty text)')}</Link><small>{Object.keys(doc.parts?.sources ?? {}).map(part => t(partNames[part] ?? part)).join(' + ') || t('No usable parts')} · {doc.preprocessing_version}</small></td>
             <td><SourceBadge source={doc.source}/></td>
             <td>{number(doc.char_length)}</td>
-            <td><Flags document={doc}/></td>
             <td className="nowrap">{date(doc.collected_at)}</td>
           </RecordRow>)}
         </tbody></table></div>
@@ -48,13 +46,6 @@ export function DocumentsPage() {
       </> : <Empty title="No matching documents"/>)}</QueryState>
     </Panel>
   </>;
-}
-
-/** Flag badges, or a neutral marker when nothing needs attention. */
-function Flags({ document }: { document: ItemDocument }) {
-  const t = useT();
-  if (!document.flags.empty_text && !document.flags.short_text) return <span className="muted">{t('None')}</span>;
-  return <>{document.flags.empty_text && <Badge value="EMPTY_TEXT">{t('Empty text')}</Badge>}{document.flags.short_text && <Badge value="SHORT_TEXT">{t('Short text')}</Badge>}</>;
 }
 
 /** One document with full provenance back to the raw observations. */
@@ -91,18 +82,17 @@ function rawPart(part: string, observation: RawObservation | undefined): string 
 /** Render the loaded document detail. */
 function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
   const t = useT(), { document: doc, item, observations } = detail;
-  const byId = new Map(observations.map(o => [o.id, o]));
+  const byId = new Map(observations.map(o => [o.id, o])), origins = Object.entries(doc.parts?.sources ?? {});
   const url = item ? safeLink(item.canonical_url) : undefined;
   return <>
     <div className="stats-grid">
       <Stat label="Source" value={<SourceBadge source={doc.source}/>} detail={item ? item.content_type : 'Item not found'}/>
       <Stat label="Characters" value={number(doc.char_length)} note={`${t('Version')} ${doc.preprocessing_version}`}/>
-      <Stat label="Flags" value={<Flags document={doc}/>} detail="Flags never remove a document"/>
       <Stat label="Observations" value={number(item?.observation_count ?? observations.length)} detail="Times this item was collected"/>
     </div>
     <div className="two-col wide-left">
       <Panel title="Analysis text" description="Text of the default compose recipe (v3): normalized and composed in the order title, text, transcript, image text, tags. Other recipes compose from the parts below.">
-        {doc.analysis_text ? <p className="original-text">{doc.analysis_text}</p> : <Empty title="No usable text" description="The item is stored and flagged; it is not sent to embedding."/>}
+        {doc.analysis_text ? <p className="original-text">{doc.analysis_text}</p> : <Empty title="No usable text" description="The item is stored; it is not sent to embedding."/>}
       </Panel>
       <Panel title="Build">
         <dl className="definition-list">
@@ -123,12 +113,12 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
       </tbody></table></div>
     </Panel>}
     <Panel title="Text provenance" description="Each part of the analysis text and the raw value it came from. A transcript may come from an older observation when the latest attempt failed.">
-      {doc.text_parts.length ? <div className="table-wrap"><table><thead><tr><th>{t('Part')}</th><th>{t('Observation')}</th><th>{t('Raw value')}</th></tr></thead><tbody>
-        {doc.text_parts.map(part => { const raw = rawPart(part.part, byId.get(part.observation_id)); return <tr key={part.part}>
-          <td>{t(partNames[part.part] ?? part.part)}{part.observation_id !== doc.observation_id && <small>{t('From an older observation')}</small>}{part.truncated && <small>{t('Cut to fit the length budget')}{part.chars ? ` (${t('{count} characters kept', { count: part.chars })})` : ''}</small>}</td>
-          <td><code>{part.observation_id.slice(-12)}</code></td>
-          <td><span className="clamp-3">{raw ?? t('Observation not in the latest 50')}</span></td>
-        </tr>; })}
+      {origins.length ? <div className="table-wrap"><table><thead><tr><th>{t('Part')}</th><th>{t('Observation')}</th><th>{t('Raw value')}</th></tr></thead><tbody>
+        {origins.map(([part, observationId]) => <tr key={part}>
+          <td>{t(partNames[part] ?? part)}{observationId !== doc.observation_id && <small>{t('From an older observation')}</small>}</td>
+          <td><code>{observationId.slice(-12)}</code></td>
+          <td><span className="clamp-3">{rawPart(part, byId.get(observationId)) ?? t('Observation not in the latest 50')}</span></td>
+        </tr>)}
       </tbody></table></div> : <Empty title="No contributing parts"/>}
     </Panel>
     {item && <Panel title="Content item" description="Stable identity across repeated collections.">

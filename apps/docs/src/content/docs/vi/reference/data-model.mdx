@@ -17,7 +17,7 @@ TrendGi lưu trạng thái trong **MongoDB** (database `trend_detection`). Ảnh
 | Dữ liệu nguồn đã nhận | `content_items`, `item_observations`, `item_comments`, `item_documents` | Processor |
 | Làm giàu và ghép chữ | `media_ocr`, `document_embeddings`, `query_embeddings`, `composed_texts`, `llm_analysis_cache` | Processor |
 | Kết quả theo lượt | `run_documents`, `run_clusters`, `run_cluster_maps`, `topic_assignments` | Processor |
-| Chủ đề và trend | `topics`, `topic_observations`, `topic_analyses`, `trends`, `trend_observations`, `trend_analyses` | Processor; server ghi các sửa tay |
+| Chủ đề và trend | `topics`, `topic_observations`, `topic_analyses`, `trends` | Processor; server ghi các sửa tay |
 | Từ khoá | `keyword_proposals`, `keyword_policy` | Processor tạo đề xuất; server ghi quyết định |
 | Quyết định của người và trang công khai | `manual_actions`, `public_site_config`, `public_feedback`, `public_traffic` | Server |
 | Đăng nhập | `auth_users`, `auth_sessions`, `auth_login_states` | Server |
@@ -31,7 +31,7 @@ TrendGi lưu trạng thái trong **MongoDB** (database `trend_detection`). Ảnh
 | Document (`item_documents`) | `uuid5(item_id:preprocessing_version)` | Một bài có một document cho mỗi phiên bản tiền xử lý |
 | Vector (`document_embeddings`) | Theo document, bộ mã hoá và chữ được embed | Đổi chữ hoặc bộ mã hoá thì không dùng lại vector cũ |
 | Lượt chạy (`pipeline_runs`) | UUID | Giữ ảnh chụp đầu vào và tham số, không đổi sau khi tạo |
-| Chủ đề (`topics`) | UUID | Không bao giờ bị xoá; chủ đề bị gộp ghi `absorbed_into` |
+| Chủ đề (`topics`) | UUID | Không bao giờ bị xoá |
 | Trend (`trends`) | UUID | Mỗi chủ đề có tối đa một trend đang mở |
 
 Kafka được bảo vệ khỏi nhận trùng: toạ độ Kafka (topic, partition, offset) của mỗi lần quan sát là duy nhất.
@@ -42,14 +42,15 @@ Kafka được bảo vệ khỏi nhận trùng: toạ độ Kafka (topic, partit
 
 **`run_documents`**: document nào được chọn trong lượt, độ liên quan (`query_relevance`), lý do loại (`excluded_reason`, ví dụ `off_query`) và nhóm được gán (`cluster_label`; `-1` là outlier).
 
-**`topics`**: tên, từ khoá, trạng thái hiển thị (`ACTIVE`, `DORMANT`, `ARCHIVED`), loại (`EVENT`, `GENERAL`, `NOISE`), lĩnh vực, `namespace` (dữ liệu thật hay một chuỗi kiểm thử lịch sử). Mỗi lượt thêm một bản ghi `topic_observations`. Xem [Chủ đề](/vi/system/topics/).
+**`topics`**: danh tính gốc (`subject`, `matter`, bài neo), tên, lĩnh vực, đã xác nhận hay chưa (`confirmed`), trạng thái hiển thị, nội dung mới nhất (`analysis`), `namespace` (dữ liệu thật hay một chuỗi kiểm thử lịch sử). Mỗi lượt thêm một bản ghi `topic_observations`. Xem [Chủ đề](/vi/system/topics/).
 
-**`trends`**: trạng thái, tỷ lệ 24 giờ, mức trước trend, ngưỡng kết thúc, các đợt bùng (`waves`), điểm, phân tích LLM, bình luận nổi bật, nhãn của người. Mỗi lượt thêm một bản ghi `trend_observations`. Xem [Trend](/vi/system/trends/).
+**`trends`**: chủ đề (`topic_id`), trạng thái, số liệu 24 giờ, đỉnh, lý do mở và đóng, nhãn của người. Không chứa chữ do LLM viết. Xem [Trend](/vi/system/trends/).
 
-**`manual_actions`**: mọi thao tác tay (ẩn, đổi loại, loại trend, gắn nhãn…) kèm người làm và lý do. Xem [Thao tác tay](/vi/system/manual-actions/).
+**`manual_actions`**: mọi thao tác tay (ẩn, đổi lĩnh vực, bỏ qua trend, gắn nhãn…) kèm người làm và lý do. Xem [Thao tác tay](/vi/system/manual-actions/).
 
 ## Lưu ý vận hành
 
-- Lịch sử chủ đề, trend và phân tích giữ mã của lượt đã tạo ra chúng. Xem lại lịch sử không thay bằng tên hiện tại hay sửa tay mới hơn.
+- Bài trong lượt, nhóm và bản đồ của **lượt thật** được xoá sau 7 ngày, trừ khi lượt được ghim. Lượt của kiểm thử lịch sử giữ mãi.
+- Lịch sử chủ đề, trend và phân tích giữ mã của lượt đã tạo ra chúng.
 - Index được tạo bởi code của đúng phiên bản đang chạy. Không tự xoá index hay bản ghi trùng bằng tay.
 - Toàn bộ database được sao lưu định kỳ; xem [Sao lưu & Khôi phục](/vi/admin/backup/).

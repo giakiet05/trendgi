@@ -1,8 +1,8 @@
 # Database
 
-> 23/12/2026. **Đã chốt**, chưa code. Mục 16 của [checklist](checklist.md).
+> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Mục 16 của [checklist](checklist.md).
 
-**Tóm tắt.** Giữ MongoDB. Không gộp các bảng bài viết. Bỏ hai bảng nội dung và số liệu riêng của trend, không chép "bài thuộc topic nào" theo từng run nữa, và chi tiết của run thật tự xóa sau 7 ngày. Từ 44 còn 42 bảng, trong đó 12 bảng chính.
+**Tóm tắt.** Giữ MongoDB. Không gộp các bảng bài viết. Bỏ hai bảng nội dung và số liệu riêng của trend, không chép "bài thuộc topic nào" theo từng run nữa, và chi tiết của run thật tự xóa sau 7 ngày. Từ 44 còn 43 bảng, trong đó 12 bảng chính.
 
 ## 1. Đang chạy thế nào
 
@@ -30,6 +30,7 @@ Hai điểm nghẽn khác: `trends` có 49 trường vì vừa giữ số liệu
 | `topic_observations` | Nhận lịch sử của trend qua `trend_id`, trạng thái và hướng tăng/giảm |
 | `trends` | Còn khoảng 20 trường số liệu và trạng thái |
 | `trend_observations`, `trend_analyses` | **Bỏ** |
+| `topic_checks` | **Mới** (24/12/2026): mỗi lần [bước review](review-topics.md) hỏi LLM là một dòng |
 
 Các bảng khác giữ nguyên.
 
@@ -38,6 +39,7 @@ Các bảng khác giữ nguyên.
 - **Topic đang có trend mở thì run nào cũng phải có một dòng `topic_observations`,** kể cả khi không có bài mới. Thiếu dòng thì biểu đồ hổng và đếm sai số run liền dưới 20 bài.
 - **Chỉ tự xóa chi tiết của run thật.** Run chạy thử giữ tới khi người dùng xóa đợt đó, vì các công cụ phát lại đọc `run_documents` và `run_clusters`.
 - **Khi so cụm với topic, chỉ tính bài của topic còn trong cửa sổ 7 ngày.** `topic_assignments` mới giữ mọi bài từ trước tới nay; tính hết thì topic càng già càng khó đạt mức 25%.
+- **Gỡ hoặc gộp topic không xóa dòng nào.** Topic mang `removed` (lý do, topic nhận, lần kiểm tra); bài, trend và diễn biến được chuyển đi mang mã lần kiểm tra để khôi phục đúng chỗ cũ.
 - **Chạy lại một run phải ra đúng kết quả cũ.** Bản gắn topic trước run phải khôi phục được trước khi ghi lại.
 
 ## 4. Mất gì

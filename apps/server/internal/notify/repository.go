@@ -14,16 +14,15 @@ import (
 )
 
 const (
-	settingsDocID           = "current"
-	pipelineRunsCollection  = "pipeline_runs"
-	topicsCollection        = "topics"
-	trendsCollection        = "trends"
-	keywordsCollection      = "scraper_keywords"
-	proposalsCollection     = "keyword_proposals"
-	scraperRunsCollection   = "scraper_runs"
-	backupRunsCollection    = "backup_runs"
-	digestTopTrendsLimit    = 5
-	hotTrendsQueryLimit     = 100
+	settingsDocID          = "current"
+	pipelineRunsCollection = "pipeline_runs"
+	topicsCollection       = "topics"
+	trendsCollection       = "trends"
+	keywordsCollection     = "scraper_keywords"
+	proposalsCollection    = "keyword_proposals"
+	scraperRunsCollection  = "scraper_runs"
+	backupRunsCollection   = "backup_runs"
+	digestTopTrendsLimit   = 5
 )
 
 // SettingsStore persists the single notification_settings document.
@@ -42,7 +41,8 @@ type SummaryReader interface {
 	GetScraperFailure(ctx context.Context, runID string) (*FailureAlert, error)
 	GetBackupFailure(ctx context.Context, runID string) (*FailureAlert, error)
 	IsLivePipelineRun(ctx context.Context, runID string) (bool, error)
-	ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, error)
+	ListOpenTrends(ctx context.Context) ([]TrendAlert, error)
+	ListCooledTrends(ctx context.Context, ids []string) ([]TrendAlert, error)
 }
 
 // Repository implements SettingsStore and SummaryReader on MongoDB.
@@ -139,15 +139,15 @@ func (r *Repository) casUpdateSettings(ctx context.Context, expectedRevision int
 		"revision": expectedRevision,
 	}, bson.M{
 		"$set": bson.M{
-			"email_enabled":    update.EmailEnabled,
-			"email_recipients": nonNilStrings(update.EmailRecipients),
-			"telegram_enabled": update.TelegramEnabled,
+			"email_enabled":     update.EmailEnabled,
+			"email_recipients":  nonNilStrings(update.EmailRecipients),
+			"telegram_enabled":  update.TelegramEnabled,
 			"telegram_chat_ids": nonNilStrings(update.TelegramChatIDs),
-			"on_auto_approve":  update.OnAutoApprove,
-			"on_alerts":        update.OnAlerts,
-			"on_new_trend":     update.OnNewTrend,
-			"digest":           update.Digest,
-			"updated_at":       updatedAt,
+			"on_auto_approve":   update.OnAutoApprove,
+			"on_alerts":         update.OnAlerts,
+			"on_new_trend":      update.OnNewTrend,
+			"digest":            update.Digest,
+			"updated_at":        updatedAt,
 		},
 		"$inc": bson.M{"revision": int64(1)},
 	}, opts).Decode(&updated)
@@ -281,37 +281,22 @@ func (r *Repository) BuildDigest(ctx context.Context, now time.Time) (DigestSumm
 	summary.ActiveTopics = activeTopics
 
 	// 4. Live open trends and top 5.
-	trendCursor, err := r.database.Collection(trendsCollection).Find(
-		ctx,
-		bson.M{
-			"namespace":    nil,
-			"dismissed_by": nil,
-			"status":       bson.M{"$nin": []string{"ENDED", "DISMISSED"}},
-		},
-		options.Find().SetSort(bson.D{{Key: "latest_score.score", Value: -1}, {Key: "updated_at", Value: -1}}),
-	)
+	open, err := r.ListOpenTrends(ctx)
 	if err != nil {
-		return DigestSummary{}, classifyMongoError(ctx, "list open trends", err)
+		return DigestSummary{}, err
 	}
-	var trendDocs []storedTrendRow
-	if err := trendCursor.All(ctx, &trendDocs); err != nil {
-		return DigestSummary{}, classifyMongoError(ctx, "decode open trends", err)
-	}
-	summary.OpenTrends = int64(len(trendDocs))
-	for _, doc := range trendDocs {
-		switch doc.Status {
+	summary.OpenTrends = int64(len(open))
+	for _, trend := range open {
+		switch trend.Status {
+		case "EMERGING":
+			summary.EmergingTrends++
 		case "RISING":
 			summary.RisingTrends++
-		case "STABLE", "PEAKED":
-			summary.StableTrends++
+		default:
+			summary.FallingTrends++
 		}
 		if len(summary.TopTrends) < digestTopTrendsLimit {
-			summary.TopTrends = append(summary.TopTrends, DigestTopicTrend{
-				ID:         doc.ID,
-				Title:      doc.displayTitle(),
-				Status:     doc.Status,
-				TrendScore: doc.scoreValue(),
-			})
+			summary.TopTrends = append(summary.TopTrends, DigestTopicTrend{ID: trend.ID, Title: trend.Title, Status: trend.Status, Posts24h: trend.Posts24h})
 		}
 	}
 
@@ -630,77 +615,62 @@ func (r *Repository) IsLivePipelineRun(ctx context.Context, runID string) (bool,
 	return count > 0, nil
 }
 
-// ListLiveHotTrends returns live undismissed trends currently in RISING or STABLE state.
-func (r *Repository) ListLiveHotTrends(ctx context.Context) ([]NewTrendAlert, error) {
-	cursor, err := r.database.Collection(trendsCollection).Find(
-		ctx,
-		bson.M{
-			"namespace":    nil,
-			"dismissed_by": nil,
-			"status":       bson.M{"$in": []string{"RISING", "STABLE", "PEAKED"}},
-		},
-		options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}).SetLimit(hotTrendsQueryLimit),
-	)
+// ListOpenTrends returns every live trend that is still open, busiest in the last 24 hours first.
+func (r *Repository) ListOpenTrends(ctx context.Context) ([]TrendAlert, error) {
+	return r.trends(ctx, bson.M{"status": bson.M{"$in": bson.A{"EMERGING", "RISING", "FALLING"}}})
+}
+
+// ListCooledTrends returns those of the given live trends that ended because their topic cooled down. Trends
+// closed by hand, by hiding the topic or by the data migration are left out: nobody needs a message for them.
+func (r *Repository) ListCooledTrends(ctx context.Context, ids []string) ([]TrendAlert, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return r.trends(ctx, bson.M{"_id": bson.M{"$in": ids}, "status": "ENDED", "end_reason": "COOLED_DOWN"})
+}
+
+// trends reads live, undismissed trends with the name and summary of their topic.
+func (r *Repository) trends(ctx context.Context, filter bson.M) ([]TrendAlert, error) {
+	filter["namespace"], filter["dismissed_by"] = nil, nil
+	cursor, err := r.database.Collection(trendsCollection).Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: filter}},
+		{{Key: "$sort", Value: bson.D{{Key: "posts_24h", Value: -1}, {Key: "_id", Value: 1}}}},
+		{{Key: "$lookup", Value: bson.M{"from": topicsCollection, "localField": "topic_id", "foreignField": "_id",
+			"pipeline": mongo.Pipeline{{{Key: "$project", Value: bson.M{"name": 1, "name_override": 1, "analysis.summary": 1}}}}, "as": "topic"}}},
+		{{Key: "$project", Value: bson.M{"topic_id": 1, "status": 1, "posts_24h": 1, "peak_posts": 1, "topic": bson.M{"$arrayElemAt": bson.A{"$topic", 0}}}}},
+	})
 	if err != nil {
-		return nil, classifyMongoError(ctx, "list live hot trends", err)
+		return nil, classifyMongoError(ctx, "list trends", err)
 	}
-	var docs []storedTrendRow
-	if err := cursor.All(ctx, &docs); err != nil {
-		return nil, classifyMongoError(ctx, "decode live hot trends", err)
+	var rows []struct {
+		ID        string `bson:"_id"`
+		TopicID   string `bson:"topic_id"`
+		Status    string `bson:"status"`
+		Posts24h  int64  `bson:"posts_24h"`
+		PeakPosts int64  `bson:"peak_posts"`
+		Topic     struct {
+			Name         string  `bson:"name"`
+			NameOverride *string `bson:"name_override"`
+			Analysis     *struct {
+				Summary *string `bson:"summary"`
+			} `bson:"analysis"`
+		} `bson:"topic"`
 	}
-	alerts := make([]NewTrendAlert, 0, len(docs))
-	for _, doc := range docs {
-		summary := ""
-		if doc.Analysis != nil && doc.Analysis.Summary != nil {
-			summary = *doc.Analysis.Summary
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, classifyMongoError(ctx, "decode trends", err)
+	}
+	alerts := make([]TrendAlert, 0, len(rows))
+	for _, row := range rows {
+		alert := TrendAlert{ID: row.ID, TopicID: row.TopicID, Title: row.Topic.Name, Status: row.Status, Posts24h: row.Posts24h, PeakPosts: row.PeakPosts}
+		if row.Topic.NameOverride != nil && strings.TrimSpace(*row.Topic.NameOverride) != "" {
+			alert.Title = *row.Topic.NameOverride
 		}
-		status := doc.Status
-		if status == "PEAKED" {
-			status = "STABLE"
+		if row.Topic.Analysis != nil && row.Topic.Analysis.Summary != nil {
+			alert.Summary = *row.Topic.Analysis.Summary
 		}
-		alerts = append(alerts, NewTrendAlert{
-			ID:         doc.ID,
-			TopicID:    doc.TopicID,
-			Title:      doc.displayTitle(),
-			Status:     status,
-			Summary:    summary,
-			TrendScore: doc.scoreValue(),
-		})
+		alerts = append(alerts, alert)
 	}
 	return alerts, nil
-}
-
-type storedTrendRow struct {
-	ID            string  `bson:"_id"`
-	TopicID       string  `bson:"topic_id"`
-	Title         string  `bson:"title"`
-	TitleOverride *string `bson:"title_override"`
-	Status        string  `bson:"status"`
-	Analysis      *struct {
-		Title   *string `bson:"title"`
-		Summary *string `bson:"summary"`
-	} `bson:"analysis"`
-	LatestScore *struct {
-		Score *float64 `bson:"score"`
-	} `bson:"latest_score"`
-}
-
-func (t storedTrendRow) displayTitle() string {
-	if t.TitleOverride != nil && strings.TrimSpace(*t.TitleOverride) != "" {
-		return strings.TrimSpace(*t.TitleOverride)
-	}
-	if t.Analysis != nil && t.Analysis.Title != nil && strings.TrimSpace(*t.Analysis.Title) != "" {
-		return strings.TrimSpace(*t.Analysis.Title)
-	}
-	return strings.TrimSpace(t.Title)
-}
-
-func (t storedTrendRow) scoreValue() *float64 {
-	if t.LatestScore == nil || t.LatestScore.Score == nil {
-		return nil
-	}
-	v := *t.LatestScore.Score
-	return &v
 }
 
 func (d storedSettings) toModel() Settings {

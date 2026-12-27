@@ -9,12 +9,12 @@ import { setLocale } from '../../lib/i18n';
 
 vi.mock('../../data/cluster-map-api', () => ({ getClusterMap: vi.fn() }));
 const data: RunClusterMap = {
- matching_status: 'COMPLETED', analysis_status: 'COMPLETED', trends_status: 'COMPLETED', metadata_basis: 'run',
- run_id: 'run', clustering_method: 'valley_carve', projection: 'pca_2d', total_documents: 2, sampled_documents: 2, lineage_available: true,
- clusters: [{ label: 0, size: 2, sampled_size: 2, carved: true, coarse_labels: [3], sources: { news: 2 }, keywords: [{ term: 'ECCO', weight: 1 }], topics: [{ topic_id: 'topic', topic_name: 'ECCO factory', size: 2, trend_id: 'trend', trend_state: 'RISING' }] }],
- macro_clusters: [{ label: 3, size: 2, sampled_size: 2, sources: { news: 2 } }],
- points: [{ document_id: 'd1', x: 0, y: 0, label: 0, coarse_label: 3, carved: true, source: 'news', preview: 'ECCO closure' }],
+ matching_status: 'COMPLETED', analysis_status: 'COMPLETED', trends_status: 'COMPLETED', run_id: 'run', projection: 'pca_2d', total_documents: 2, sampled_documents: 2,
+ clusters: [{ label: 0, size: 2, sampled_size: 2, sources: { news: 2 }, topic_name: 'ECCO factory', trend_id: 'trend', trend_state: 'RISING',
+   decision: { action: 'JOINED', topic_id: 'topic', reason: null, one_story: 0.93, advertising: 0.02, compared: [{ topic_id: 'topic', topic_name: 'ECCO factory', similarity: 0.981, cluster_share: 0.8, topic_share: 0.4, same: 0.97 }] } }],
+ points: [{ document_id: 'd1', x: 0, y: 0, label: 0, source: 'news', preview: 'ECCO closure' }],
 };
+const dropped = { label: 1, size: 5, sampled_size: 2, sources: { tiktok: 5 }, decision: { action: 'DROPPED' as const, topic_id: null, reason: 'NOT_ONE_STORY', one_story: 0.12, advertising: 0.05, compared: null } };
 
 /** Render the real query panel under the same preferences/router used by the application. */
 function mount() { return render(<AppProviders><MemoryRouter><ClusterMapPanel runId="run"/></MemoryRouter></AppProviders>); }
@@ -31,7 +31,7 @@ describe('ClusterMapPanel', () => {
    expect(await screen.findByText('No cluster map is available for this run.')).toBeInTheDocument();
    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
  });
- it('defaults to UMAP and switches locally while preserving cluster selection across stages', async () => {
+ it('defaults to UMAP and switches locally while preserving cluster selection', async () => {
    vi.mocked(getClusterMap).mockClear();
    vi.mocked(getClusterMap).mockResolvedValue({ ...data, projections: ['pca_2d', 'umap_2d'], points: data.points.map(point => ({ ...point, positions: { pca_2d: { x: point.x, y: point.y }, umap_2d: { x: 0.8, y: -0.6 } } })) });
    mount();
@@ -41,13 +41,8 @@ describe('ClusterMapPanel', () => {
    fireEvent.change(select, { target: { value: 'pca_2d' } });
    expect(select).toHaveValue('pca_2d');
    expect(screen.getByRole('heading', { name: 'ECCO factory' })).toBeInTheDocument();
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 1 (Louvain Macro)' }));
-   expect(select).toHaveValue('pca_2d');
-   expect(screen.getByRole('button', { name: 'Macro cluster #3 · 2 posts' })).toHaveAttribute('aria-pressed', 'true');
    fireEvent.change(select, { target: { value: 'umap_2d' } });
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 2 (Final)' }));
    expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
-   expect(select).toHaveValue('umap_2d');
    expect(getClusterMap).toHaveBeenCalledTimes(1);
    setLocale('vi');
    expect(await screen.findByRole('combobox', { name: 'Phép chiếu' })).toHaveValue('umap_2d');
@@ -66,81 +61,60 @@ describe('ClusterMapPanel', () => {
    fireEvent.change(within(directory).getByRole('searchbox'), { target: { value: 'ECCO' } });
    fireEvent.click(within(directory).getByRole('button', { name: /Cluster #0 · 2 posts/ }));
    const details = screen.getByRole('complementary', { name: 'Selected cluster' });
-   expect(within(details).getByRole('link', { name: 'ECCO factory' })).toHaveAttribute('href', '/admin/topics/topic');
+   expect(within(details).getAllByRole('link', { name: 'ECCO factory' })[0]).toHaveAttribute('href', '/admin/topics/topic');
    fireEvent.change(within(directory).getByRole('searchbox'), { target: { value: '' } });
    expect(within(directory).getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
    expect(within(details).getByRole('heading', { name: 'ECCO factory' })).toBeInTheDocument();
    expect(getClusterMap).toHaveBeenCalledTimes(1);
  });
- it('switches stages without moving points, selects clusters and links real topics/trends', async () => {
+ it('shows why a cluster joined its topic, with links to the topic and its trend', async () => {
    vi.mocked(getClusterMap).mockResolvedValue(data); mount();
-   const final = await screen.findByRole('button', { name: 'Stage 2 (Final)' });
-   expect(final).toHaveAttribute('aria-pressed', 'true');
-   fireEvent.click(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ }));
-   expect(screen.getByRole('link', { name: 'ECCO factory' })).toHaveAttribute('href', '/admin/topics/topic');
-   expect(screen.getByRole('link', { name: /Trend/ })).toHaveAttribute('href', '/admin/trends/trend');
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 1 (Louvain Macro)' }));
-   expect(screen.getByRole('button', { name: 'Macro cluster #3 · 2 posts' })).toHaveAttribute('aria-pressed', 'true');
-   fireEvent.click(final);
-   expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 1 (Louvain Macro)' }));
-   fireEvent.click(screen.getByRole('button', { name: 'Macro cluster #3 · 2 posts' }));
-   expect(screen.getByRole('heading', { name: 'Macro cluster #3' })).toBeInTheDocument();
-   fireEvent.click(screen.getByRole('button', { name: 'Highlight carved' }));
-   expect(screen.getByRole('button', { name: 'Highlight carved' })).toHaveAttribute('aria-pressed', 'true');
+   fireEvent.click(await screen.findByRole('button', { name: /Cluster #0 · 2 posts · Joined a topic/ }));
+   const details = screen.getByRole('complementary', { name: 'Selected cluster' });
+   expect(within(details).getAllByRole('link', { name: 'ECCO factory' })[0]).toHaveAttribute('href', '/admin/topics/topic');
+   expect(within(details).getByRole('link', { name: /Rising/ })).toHaveAttribute('href', '/admin/trends/trend');
+   expect(details).toHaveTextContent('One story (LLM)93%');
+   expect(details).toHaveTextContent('similarity 0.98 · shared posts: 80% of the cluster, 40% of the topic · same story (LLM) 97%');
    fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
    expect(screen.getByRole('heading', { name: 'Select a cluster' })).toBeInTheDocument();
  });
- it('searches topic names, cluster keywords and sampled document text without accents', async () => {
-   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [...data.clusters, { ...data.clusters[0], label: 1, keywords: [{ term: 'lao động', weight: 1 }], topics: [{ topic_id: 'other', topic_name: 'Nhà máy đóng cửa', size: 2 }] }] });
+ it('explains a dropped cluster and hides LLM figures when the LLM was off', async () => {
+   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [dropped, { ...data.clusters[0], decision: { ...data.clusters[0].decision!, one_story: null, advertising: null, compared: [{ ...data.clusters[0].decision!.compared![0], same: null }] } }] }); mount();
+   fireEvent.click(await screen.findByRole('button', { name: /Cluster #1 · 5 posts · Dropped/ }));
+   expect(screen.getByText('The LLM found more than one story in it.')).toBeInTheDocument();
+   expect(screen.getByRole('heading', { name: 'Cluster #1' })).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button', { name: /Cluster #0/ }));
+   expect(screen.queryByText(/\(LLM\)/)).not.toBeInTheDocument();
+ });
+ it('searches topic names and sampled document text without accents', async () => {
+   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [...data.clusters, { ...data.clusters[0], label: 1, topic_name: 'Nhà máy đóng cửa' }] });
    mount(); await screen.findByRole('searchbox');
    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nha may' } });
    expect(screen.getByRole('button', { name: /Cluster #1 · 2 posts/ })).toBeInTheDocument();
    expect(screen.queryByRole('button', { name: /Cluster #0 · 2 posts/ })).not.toBeInTheDocument();
-   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'lao dong' } });
-   expect(screen.getByRole('button', { name: /Cluster #1 · 2 posts/ })).toBeInTheDocument();
    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'closure' } });
    expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toBeInTheDocument();
    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'unmatched' } });
    expect(screen.getByText('No clusters match this search.')).toBeInTheDocument();
  });
- it('retains a merged final cluster across all of its macro origins', async () => {
-   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [{ ...data.clusters[0], coarse_labels: [3, 4] }], macro_clusters: [...data.macro_clusters!, { label: 4, size: 1, sampled_size: 1, sources: { news: 1 } }] });
-   mount(); fireEvent.click(await screen.findByRole('button', { name: /Cluster #0 · 2 posts/ }));
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 1 (Louvain Macro)' }));
-   expect(screen.getByRole('button', { name: 'Macro cluster #3 · 2 posts' })).toHaveAttribute('aria-pressed', 'true');
-   expect(screen.getByRole('button', { name: 'Macro cluster #4 · 1 post' })).toHaveAttribute('aria-pressed', 'true');
-   expect(screen.getByRole('heading', { name: 'ECCO factory' })).toBeInTheDocument();
-   fireEvent.click(screen.getByRole('button', { name: 'Stage 2 (Final)' }));
-   expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toHaveAttribute('aria-pressed', 'true');
- });
- it('explains incomplete topic analysis while leaving clustering output usable', async () => {
-   vi.mocked(getClusterMap).mockResolvedValue({ ...data, analysis_status: 'RUNNING', trends_status: 'PENDING', clusters: [{ ...data.clusters[0], topics: [] }] });
+ it('explains incomplete matching while leaving clustering output usable', async () => {
+   vi.mocked(getClusterMap).mockResolvedValue({ ...data, matching_status: 'RUNNING', analysis_status: 'PENDING', trends_status: 'PENDING', clusters: [{ label: 0, size: 2, sampled_size: 2, sources: { news: 2 }, decision: null }] });
    mount();
-   expect(await screen.findByText('Topic analysis has not completed. Cluster keywords remain available.')).toBeInTheDocument();
-   expect(screen.getByRole('button', { name: /ECCO Cluster #0/ })).toBeInTheDocument();
-   expect(screen.getByText('Awaiting pipeline step')).toBeInTheDocument();
+   expect(await screen.findByText('Clusters show what was decided about them once matching completes.')).toBeInTheDocument();
+   expect(screen.getByRole('button', { name: /Cluster #0 · 2 posts/ })).toBeInTheDocument();
+   expect(screen.getAllByText('Awaiting pipeline step').length).toBeGreaterThan(0);
  });
  it('labels cluster IDs and post counts explicitly in English and Vietnamese', async () => {
    vi.mocked(getClusterMap).mockResolvedValue(data); mount();
-   fireEvent.click(await screen.findByRole('button', { name: /Cluster #0 · 2 posts/ }));
-   expect(screen.getByText('Macro cluster #3 · 2 posts')).toBeInTheDocument();
-   expect(screen.getAllByText('2 posts').length).toBeGreaterThan(0);
+   expect(await screen.findByRole('button', { name: /Cluster #0 · 2 posts/ })).toBeInTheDocument();
    setLocale('vi');
-   expect(await screen.findByRole('button', { name: /Cụm #0 · 2 bài/ })).toBeInTheDocument();
-   expect(screen.getByText('Cụm Macro #3 · 2 bài')).toBeInTheDocument();
-   expect(screen.getAllByText('2 bài').length).toBeGreaterThan(0);
+   expect(await screen.findByRole('button', { name: /Cụm #0 · 2 bài · Nối vào chủ đề/ })).toBeInTheDocument();
+   setLocale('en');
  });
  it('names the outlier population explicitly and excludes it from the cluster count', async () => {
-   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [...data.clusters, { label: -1, size: 3, sampled_size: 1, carved: false, keywords: [], sources: { news: 3 }, topics: [] }] });
+   vi.mocked(getClusterMap).mockResolvedValue({ ...data, clusters: [...data.clusters, { label: -1, size: 3, sampled_size: 1, sources: { news: 3 }, decision: null }] });
    mount();
    expect(await screen.findByRole('button', { name: 'Outliers (-1) · 3 posts' })).toBeInTheDocument();
    expect(screen.getByText('1 cluster')).toBeInTheDocument();
- });
- it('supports Vietnamese and hides macro switching when lineage is absent', async () => {
-   setLocale('vi'); vi.mocked(getClusterMap).mockResolvedValue({ ...data, lineage_available: false }); mount();
-   expect(await screen.findByText('Lượt chạy cũ này chưa có thông tin cụm Macro gốc.')).toBeInTheDocument();
-   expect(screen.queryByRole('group', { name: 'Tầng gom cụm' })).not.toBeInTheDocument();
-   setLocale('en');
  });
 });

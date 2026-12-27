@@ -21,11 +21,14 @@ func TestRunResponseShowsStoredSteps(t *testing.T) {
 				{Number: 1, JobID: "job-1", Status: model.StepFailed, Error: &model.RunError{Code: "STEP_FAILED"}},
 				{Number: 2, JobID: "job-2", Status: model.StepCompleted, Counts: map[string]int64{"topics": 4}},
 			}},
-			{Name: model.StepEvaluateTrends, Stage: model.StageProcessing},
+			{Name: model.StepUpdateTrends, Stage: model.StageProcessing},
 		}}
 	response := NewRunResponse(run)
 	if len(response.Stages) != 2 || response.Stages[0].Name != model.StagePreprocessing || response.Stages[1].Name != model.StageProcessing {
 		t.Fatalf("stages = %+v", response.Stages)
+	}
+	if response.Parameters != nil {
+		t.Fatalf("parameters of the retired rules must not be shown as current ones: %+v", response.Parameters)
 	}
 	names := func(stage StageResponse) []model.StepName {
 		out := []model.StepName{}
@@ -38,7 +41,7 @@ func TestRunResponseShowsStoredSteps(t *testing.T) {
 		t.Fatalf("preprocessing = %v", got)
 	}
 	processing := response.Stages[1].Steps
-	if got := names(response.Stages[1]); len(got) != 3 || got[0] != model.StepEmbedDocuments || got[1] != "DISCOVER_TOPICS" || got[2] != model.StepEvaluateTrends {
+	if got := names(response.Stages[1]); len(got) != 3 || got[0] != model.StepEmbedDocuments || got[1] != "DISCOVER_TOPICS" || got[2] != model.StepUpdateTrends {
 		t.Fatalf("processing = %v", got)
 	}
 	discover := processing[1]

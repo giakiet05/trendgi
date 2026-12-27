@@ -19,7 +19,7 @@ from trend_processor.config import Settings  # noqa: E402
 from trend_processor.jsonl import preprocess_jsonl  # noqa: E402
 from trend_processor.replay import replay_jsonl  # noqa: E402
 
-COMPARED_FIELDS = ("_id", "content_item_id", "observation_id", "analysis_text", "text_parts", "char_length", "flags")
+COMPARED_FIELDS = ("_id", "content_item_id", "observation_id", "analysis_text", "parts", "channel", "char_length", "content_sha256")
 
 
 @unittest.skipUnless(os.getenv("PROCESSOR_INTEGRATION"), "Run via apps/processor/docker-compose.test.yml")

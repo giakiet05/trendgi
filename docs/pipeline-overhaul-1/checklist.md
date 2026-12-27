@@ -1,6 +1,6 @@
 # Checklist đại tu
 
-`[x]` là đã chốt hướng thiết kế, chưa có nghĩa là đã code.
+`[x]` là đã chốt hướng thiết kế. Mục 1–12 và 16 đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026), kết quả ở [goal-report.md](goal-report.md). Đợt sửa sau lượt review, gồm mục 9b: [goal-2.md](goal-2.md), kết quả ở [goal-2-report.md](goal-2-report.md).
 
 ## Tiền xử lý
 
@@ -16,11 +16,14 @@
 - [x] 7. `FILTER_OFF_QUERY`: loại bài lạc từ khóa tìm kiếm; giữ nguyên, ngưỡng 0,21 ([chi tiết](filter-off-query.md))
 - [x] 8. `CLUSTER_DOCUMENTS`: gom cụm ([chi tiết](clustering.md))
 - [x] 9. `MATCH_TOPICS`: nối cụm vào topic ([chi tiết](topic-matching.md))
+- [x] 9a. Gom lại phần bị bỏ: mặc định bật ([chi tiết](topic-matching.md#gom-lại-phần-bị-bỏ))
+- [x] 9b. `REVIEW_TOPICS`: gỡ topic sai, gộp topic trùng ([chi tiết](review-topics.md))
 - [x] 10. `ANALYZE_TOPICS`: đặt tên và viết toàn bộ nội dung topic ([chi tiết](topic-analysis.md))
 - [x] 11. `EVALUATE_TRENDS`: tách thành 2 bước
   - [x] `DETECT_TRENDS`: mở trend ([chi tiết](detect-trends.md))
   - [x] `UPDATE_TRENDS`: theo dõi và kết thúc trend ([chi tiết](update-trends.md))
   - [x] Nguồn cào bị sập: không để trend giảm hoặc kết thúc oan ([chi tiết](update-trends.md#khi-nguồn-cào-bị-sập))
+- [x] 11b. Xếp hạng trend có tính tương tác: cách đầu **không đạt** ([chi tiết](trend-ranking.md)); đã thay bằng điểm ba phần: bài 24 giờ, tương tác, tổng bài ([ADR-0058](../adr/0058-three-part-trend-ranking.md))
 - [x] 12. `ANALYZE_TRENDS`: **bỏ**, nội dung chuyển về bước 10 ([chi tiết](topic-analysis.md#phần-nhận-từ-bước-12))
 
 ## Kiến trúc hệ thống

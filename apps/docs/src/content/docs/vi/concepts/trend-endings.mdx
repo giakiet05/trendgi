@@ -1,24 +1,26 @@
 ---
 title: "Trend kết thúc thế nào"
-description: "Các cách một trend kết thúc: tự nguội, bị đóng sớm, thứ tự ưu tiên lý do, và bùng lại trong 7 ngày."
+description: "Hai lý do hệ thống đóng trend, thao tác bỏ qua của người, và điều gì xảy ra sau đó."
 ---
 
-import Figure from '../../../../components/Figure.astro';
+| Lý do | Mã | Khi nào |
+|---|---|---|
+| **Đã nguội** | `COOLED_DOWN` | Dưới **20 bài** trong 24 giờ, suốt **8 lượt liên tiếp** (khoảng 2 ngày) |
+| **Chủ đề bị ẩn** | `TOPIC_HIDDEN` | Quản trị viên ẩn chủ đề; trend đóng ở lượt kế tiếp |
 
-Có hai kiểu. **Tự nguội**: độ nóng tụt về gần mức bình thường, như câu chuyện mẫu ở trang [Vòng đời trend](/vi/concepts/lifecycle/). **Bị đóng sớm**: chưa nguội nhưng có lý do để dừng, ví dụ AI phát hiện đây là chủ đề chung chung, hoặc người dùng ẩn đi. Đóng sớm luôn được xét trước.
+Người dùng cũng có thể **bỏ qua** một trend. Khi đó trend mang trạng thái `DISMISSED`, không phải `ENDED`, và khôi phục được.
 
-## Tự nguội
+## Vì sao phải đợi 8 lượt?
 
-<Figure name="close-life" />
+Một chuyện lớn có thể lắng ban đêm rồi sôi lại buổi sáng. Đợi khoảng 2 ngày giúp trend không bị cắt thành nhiều mảnh. Chỉ cần một lượt có từ 20 bài trở lên là bộ đếm về 0.
 
-## Bị đóng sớm
+Ngưỡng đóng (20 bài) thấp hơn ngưỡng mở (40 bài), nên trend không bật tắt liên tục quanh một con số.
 
-<Figure name="close-forced" />
+Khi có nguồn ngừng cào, lượt đó không được tính là lượt nguội, vì ít bài có thể chỉ do thiếu dữ liệu.
 
-## Nếu nhiều lý do cùng lúc thì lý do nào thắng?
+## Sau khi kết thúc
 
-<Figure name="ladder" />
-
-## Trend đã hết có quay lại được không?
-
-<Figure name="after-end" />
+- Trend giữ nguyên lịch sử và vẫn mở xem được.
+- Chủ đề vẫn còn. Nóng lại thì mở **trend mới** trên cùng chủ đề.
+- Trên Trend Gì, chủ đề rời bảng xếp hạng và chuyển sang mục lưu trữ nếu tính năng này đang bật.
+- Trend bị **người dùng bỏ qua** thì chủ đề không mở trend mới trong 7 ngày.

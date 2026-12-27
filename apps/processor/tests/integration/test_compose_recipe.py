@@ -30,14 +30,7 @@ from trend_processor.worker.schemas import JobInput
 T = datetime(2026, 11, 4, 12, tzinfo=timezone.utc)
 # Words that decide a fake vector's direction; "nhạc" marks song lyrics unrelated to the post.
 CENTERS = {"vàng": 0, "bão": 1, "nhạc": 2}
-PARAMETERS = {
-    "max_item_age_hours": 720, "cluster_window_hours": 48, "trend_window_hours": 6, "baseline_windows": 4,
-    "coverage_start": None, "min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 2,
-    "seed": 42, "topic_match_threshold": 0.8, "score": {},
-    "lifecycle": {"min_items_enough_data": 5, "min_channels_spread": 3, "change_ratio": 1.5, "stable_observations": 3,
-                  "falling_windows_to_end": 2},
-    "detection": {"baseline_days": 1},
-}
+PARAMETERS = {"min_cluster_size": 5, "min_samples": 2, "umap_neighbors": 5, "umap_components": 2}
 
 
 class FakeEmbedder:
@@ -104,8 +97,7 @@ class ComposeRecipeIntegrationTests(unittest.TestCase):
         analysis = "\n".join(part for part in (title, text, transcript) if part)
         return {"_id": f"doc-{name}", "content_item_id": f"item-{name}", "preprocessing_version": PREPROCESSING_VERSION,
                 "source": "tiktok", "channel": f"tiktok:{name}", "published_at": T - timedelta(hours=2), "collected_at": T,
-                "analysis_text": analysis, "flags": {"empty_text": False, "short_text": False, "bot_author": False, "reply": False,
-                                                     "low_content": False},
+                "analysis_text": analysis,
                 "parts": {"title": title, "text": text, "transcript": transcript, "ocr": None, "hashtags": [],
                           "sources": {"title": f"obs-{name}"}}}
 

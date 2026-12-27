@@ -5,7 +5,7 @@ import { useT } from '../../lib/i18n';
 export const PRIVACY_UPDATED = '2026-11-30';
 
 /**
- * Public privacy policy of the Socitrend deployment, linked from the Google OAuth consent screen
+ * Public privacy policy of the TrendGi deployment, linked from the Google OAuth consent screen
  * (ADR-0032 needs the app in production, and Google asks for a policy link before publishing).
  * It must stay reachable without signing in, see `pageAccess`.
  */

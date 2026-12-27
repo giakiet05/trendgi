@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { AppProviders, queryClient } from './context';
 import { AppLayout } from './layout';
 import { MovedTo } from './moved';
-import { fetchAnalytics } from '../data/analytics-api';
+import { fetchInsights } from '../data/analytics-queries';
 import { sources } from '../data/contracts';
 import { setAnalyticsNamespace } from '../data/namespace';
 import { OffsetResetPanel } from '../features/pipeline/offset-reset';
@@ -106,11 +106,11 @@ describe('moved admin routes', () => {
 });
 
 describe('analytics namespace', () => {
-  it('reads a series snapshot only when a namespace is given', async () => {
+  it('reads a series only when a namespace is given', async () => {
     const calls = backend('dev');
-    await fetchAnalytics(undefined, null);
-    await fetchAnalytics(undefined, 'nov week');
-    expect(calls.map(call => call.url)).toEqual(['/api/v1/admin/analytics/snapshot', '/api/v1/admin/analytics/snapshot?namespace=nov%20week']);
+    await fetchInsights(null);
+    await fetchInsights('nov week');
+    expect(calls.map(call => call.url)).toEqual(['/api/v1/admin/analytics/insights', '/api/v1/admin/analytics/insights?namespace=nov%20week']);
   });
 });
 

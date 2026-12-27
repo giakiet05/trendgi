@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError
@@ -173,68 +174,77 @@ INTERACTION_FIELDS = ("likes", "comments", "shares", "reposts", "quotes", "saves
 
 @dataclass(frozen=True)
 class ItemMetrics:
-    """Latest observed engagement totals for one content item (plan v0.9.8 3.1).
+    """Engagement totals of one content item as known at one moment (plan v0.9.8 3.1).
 
     Attributes:
         interactions: Sum of likes, comments, shares, reposts, quotes and saves; None when unreported.
         views: View count; None when unreported.
+        read_at: When the newest number inside `interactions` was read; None without interactions.
     """
 
     interactions: float | None = None
     views: int | None = None
+    read_at: datetime | None = None
 
 
-def latest_metrics(collection: Collection, item_ids: Sequence[str]) -> dict[str, ItemMetrics]:
-    """Return the latest observed interactions and views per content item (plan v0.8 3.5, v0.9.8 3.1).
+def _read_time(collected_at: str) -> datetime:
+    """Parse `collected_at`; its precision differs per scraper, so the strings cannot be compared."""
 
-    Interactions are likes + comments + shares + reposts + quotes + saves; fields a source does not report are
-    skipped. Views are tracked separately so total interactions never include views. Items without any reported
-    metrics (News, failed reads) are omitted.
+    moment = datetime.fromisoformat(collected_at)
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def latest_metrics(collection: Collection, item_ids: Sequence[str], until: datetime | None) -> dict[str, ItemMetrics]:
+    """Return the interactions and views per content item as known at `until` (plan v0.8 3.5, v0.9.8 3.1).
+
+    Interactions are likes + comments + shares + reposts + quotes + saves. A read often misses one of them, so each one
+    comes from its own latest read that has a value. One that was never read adds nothing: Threads leaves out the likes
+    of posts nobody liked. Views are tracked separately so total interactions never include views. Items without any
+    reported metrics (News, failed reads) are omitted.
 
     Args:
         collection: `item_observations`.
         item_ids: Items to look up.
+        until: Reads after this moment are ignored, so replaying a past run does not see later numbers; None
+            reads everything stored.
 
     Returns:
-        Latest `ItemMetrics` per content item ID; items without metrics are absent.
+        `ItemMetrics` per content item ID; items without metrics are absent.
     """
 
-    latest_int: dict[str, tuple[str, float]] = {}
-    latest_views: dict[str, tuple[str, int]] = {}
-    for offset in range(0, len(item_ids), 1000):
-        cursor = collection.find({"content_item_id": {"$in": list(item_ids[offset:offset + 1000])}, "metrics": {"$ne": None}},
+    latest: dict[str, dict[str, tuple[datetime, float]]] = {}
+    for chunk in chunked(item_ids, _LOOKUP_BATCH):
+        cursor = collection.find({"content_item_id": {"$in": chunk}, "metrics": {"$ne": None}},
                                  projection={"content_item_id": 1, "collected_at": 1, "metrics": 1})
         for row in cursor:
-            metrics = row["metrics"]
-            stamp = str(row.get("collected_at"))
-            item = row["content_item_id"]
-            values = [metrics.get(name) for name in INTERACTION_FIELDS]
-            values = [value for value in values if isinstance(value, int | float) and not isinstance(value, bool)]
-            if values and (item not in latest_int or stamp > latest_int[item][0]):
-                latest_int[item] = (stamp, float(sum(values)))
-            views = metrics.get("views")
-            if isinstance(views, int | float) and not isinstance(views, bool):
-                if item not in latest_views or stamp > latest_views[item][0]:
-                    latest_views[item] = (stamp, int(views))
-    all_items = set(latest_int) | set(latest_views)
-    return {
-        item: ItemMetrics(
-            interactions=latest_int[item][1] if item in latest_int else None,
-            views=latest_views[item][1] if item in latest_views else None,
+            read_at = _read_time(row["collected_at"])
+            if until is not None and read_at > until:
+                continue
+            for name in (*INTERACTION_FIELDS, "views"):
+                value = row["metrics"].get(name)
+                if not isinstance(value, int | float) or isinstance(value, bool):
+                    continue
+                known = latest.setdefault(row["content_item_id"], {})
+                if name not in known or read_at > known[name][0]:
+                    known[name] = (read_at, value)
+    result = {}
+    for item, known in latest.items():
+        reads = [known[name] for name in INTERACTION_FIELDS if name in known]
+        result[item] = ItemMetrics(
+            interactions=float(sum(value for _, value in reads)) if reads else None,
+            views=int(known["views"][1]) if "views" in known else None,
+            read_at=max(read_at for read_at, _ in reads) if reads else None,
         )
-        for item in all_items
-    }
+    return result
 
 
-def latest_interactions(collection: Collection, item_ids: Sequence[str]) -> dict[str, float]:
-    """Return the interactions of each item's latest observation that reported metrics (plan v0.8 3.5).
-
-    Interactions are likes + comments + shares + reposts + quotes + saves; fields a source does not report are
-    skipped, and an observation reporting none of them counts as no metrics.
+def latest_interactions(collection: Collection, item_ids: Sequence[str], until: datetime | None = None) -> dict[str, float]:
+    """Return the interactions of each item as known at `until` (plan v0.8 3.5); see `latest_metrics`.
 
     Args:
         collection: `item_observations`.
         item_ids: Items to look up.
+        until: Reads after this moment are ignored; None reads everything stored.
 
     Returns:
         Interactions per item; items without metrics (News, failed reads) are absent.
@@ -242,6 +252,6 @@ def latest_interactions(collection: Collection, item_ids: Sequence[str]) -> dict
 
     return {
         item: metrics.interactions
-        for item, metrics in latest_metrics(collection, item_ids).items()
+        for item, metrics in latest_metrics(collection, item_ids, until).items()
         if metrics.interactions is not None
     }

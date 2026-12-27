@@ -44,6 +44,5 @@ A post may have no topic because:
 | **Cluster too small** | It was in a cluster, but the cluster had fewer posts than the minimum topic size and was dropped |
 | **Off-query** | Found through a keyword but unrelated to it, removed before clustering. See [Embeddings and off-topic filter](/en/concepts/embedding/) |
 | **Too old** | Older than the cluster window (7 days by default) or the maximum item age |
-| **Cut by the source cap** | One platform had too many posts in the run; the excess is dropped so it does not dominate. See [Selection and source cap](/en/concepts/selection/) |
 
 Admins can see the exact reason for each post on a run's [Documents](/en/admin/documents/) page.

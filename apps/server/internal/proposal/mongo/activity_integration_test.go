@@ -58,9 +58,12 @@ func TestActivityReadsTopicsCrawlsAndHits(t *testing.T) {
 		bson.M{"_id": "o2", "content_item_id": "i2", "source": "tiktok", "discovery": bson.M{"query": "ecco"}, "collected_at": started.Add(10 * time.Minute)},
 		bson.M{"_id": "o3", "content_item_id": "i3", "source": "tiktok", "discovery": bson.M{"query": "ecco"}, "collected_at": seen},
 		bson.M{"_id": "o4", "content_item_id": "i4", "source": "tiktok", "discovery": bson.M{"query": "other"}, "collected_at": inside})
-	insert(itemsCollection,
-		bson.M{"_id": "i1", "topic_membership": bson.M{"topic_id": "t1"}}, bson.M{"_id": "i2", "topic_membership": bson.M{"topic_id": "t1"}},
-		bson.M{"_id": "i3", "topic_membership": bson.M{"topic_id": "t1"}}, bson.M{"_id": "i4", "topic_membership": bson.M{"topic_id": "t1"}})
+	// i2 has two documents in the topic and counts once; i5 belongs to it only in a backtest series.
+	insert(observationsCollection, bson.M{"_id": "o5", "content_item_id": "i5", "source": "tiktok", "discovery": bson.M{"query": "ecco"}, "collected_at": inside})
+	insert(assignmentsCollection,
+		bson.M{"_id": "live:d1", "namespace": nil, "topic_id": "t1", "content_item_id": "i1"}, bson.M{"_id": "live:d2", "namespace": nil, "topic_id": "t1", "content_item_id": "i2"},
+		bson.M{"_id": "live:d2b", "namespace": nil, "topic_id": "t1", "content_item_id": "i2"}, bson.M{"_id": "live:d3", "namespace": nil, "topic_id": "t1", "content_item_id": "i3"},
+		bson.M{"_id": "live:d4", "namespace": nil, "topic_id": "t1", "content_item_id": "i4"}, bson.M{"_id": "bt:d5", "namespace": "bt", "topic_id": "t1", "content_item_id": "i5"})
 	hits, err := activity.TopicHits(ctx, scrapermodel.SourceTikTok, "ecco", crawls[0], "t1")
 	if err != nil || hits != 2 {
 		t.Fatalf("hits = %d, err = %v", hits, err)

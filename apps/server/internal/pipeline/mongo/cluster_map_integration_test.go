@@ -3,13 +3,19 @@ package pipelinemongo
 import (
 	"context"
 	"errors"
-	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"testing"
 	"time"
+
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// TestClusterMapAgainstMongo verifies BSON decoding, split ownership and open-trend enrichment.
+// mapSteps returns stored steps with the given statuses for MATCH_TOPICS, ANALYZE_TOPICS and UPDATE_TRENDS.
+func mapSteps(matching, analysis, trends string) bson.A {
+	return bson.A{bson.M{"name": "MATCH_TOPICS", "status": matching}, bson.M{"name": "ANALYZE_TOPICS", "status": analysis}, bson.M{"name": "UPDATE_TRENDS", "status": trends}}
+}
+
+// TestClusterMapAgainstMongo joins the decision, topic names and the trend state the run itself recorded.
 func TestClusterMapAgainstMongo(t *testing.T) {
 	db := devToolsDatabase(t)
 	repo, err := NewDocumentRepository(db)
@@ -18,62 +24,58 @@ func TestClusterMapAgainstMongo(t *testing.T) {
 	}
 	ctx := context.Background()
 	at := time.Date(2026, 11, 3, 5, 0, 0, 0, time.UTC)
-	finished := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
-	insert(t, db, "pipeline_runs", bson.M{"_id": "run", "evaluated_at": at, "finished_at": finished, "steps": bson.A{bson.M{"name": "MATCH_TOPICS", "status": "COMPLETED"}, bson.M{"name": "ANALYZE_TOPICS", "status": "COMPLETED"}, bson.M{"name": "EVALUATE_TRENDS", "status": "COMPLETED"}}})
+	insert(t, db, "pipeline_runs", bson.M{"_id": "run", "evaluated_at": at, "steps": mapSteps("COMPLETED", "COMPLETED", "COMPLETED")})
 	if _, err := repo.GetClusterMap(ctx, "missing"); !errors.Is(err, model.ErrClusterMapNotFound) {
 		t.Fatalf("missing map: %v", err)
 	}
-	insert(t, db, "run_cluster_maps", bson.M{"_id": "run", "run_id": "run", "clusters": bson.A{bson.M{"label": 0, "size": 2, "keywords": bson.A{bson.M{"term": "run keyword", "weight": 1}}}, bson.M{"label": 1, "size": 1}}, "points": bson.A{bson.M{"document_id": "d1", "label": 0, "coarse_label": 0, "x": 0.4, "y": -0.2}}})
-	insert(t, db, "run_documents", bson.M{"_id": "run:d1", "run_id": "run", "cluster_label": 0}, bson.M{"_id": "run:d2", "run_id": "run", "cluster_label": 0}, bson.M{"_id": "run:d3", "run_id": "run", "cluster_label": 1})
-	insert(t, db, "topic_assignments", bson.M{"_id": "run:d1", "run_id": "run", "topic_id": "t1"}, bson.M{"_id": "run:d2", "run_id": "run", "topic_id": "t2"}, bson.M{"_id": "run:d3", "run_id": "run", "topic_id": "t1"})
-	insert(t, db, "topics", bson.M{"_id": "t1", "name": "ECCO", "name_override": "Future manual name"}, bson.M{"_id": "t2", "name": "Labour"})
-	insert(t, db, "trends", bson.M{"_id": "closed", "topic_id": "t1", "status": "ENDED"}, bson.M{"_id": "open", "topic_id": "t1", "status": "RISING"})
-	insert(t, db, "topic_analyses",
-		bson.M{"_id": "prior", "topic_id": "t1", "run_id": "prior-run", "name": "Factory closure", "coherence": "COHERENT", "scope": "EVENT", "evaluated_at": at.Add(-time.Hour), "analyzed_at": finished.Add(-time.Hour)},
-		bson.M{"_id": "future", "topic_id": "t1", "run_id": "future-run", "name": "Future analysis name", "evaluated_at": at.Add(time.Hour), "analyzed_at": finished.Add(-time.Minute)},
-		bson.M{"_id": "late", "topic_id": "t1", "run_id": "late-run", "name": "Late retroactive analysis", "evaluated_at": at, "analyzed_at": finished.Add(time.Hour)})
-	insert(t, db, "trend_observations", bson.M{"_id": "run:open", "run_id": "run", "topic_id": "t1", "trend_id": "open", "status": "RISING"}, bson.M{"_id": "future:open", "run_id": "future-run", "topic_id": "t1", "trend_id": "open", "status": "ENDED"})
+	insert(t, db, "run_cluster_maps", bson.M{"_id": "run", "run_id": "run", "clusters": bson.A{bson.M{"label": 0, "size": 120}, bson.M{"label": 1, "size": 105}, bson.M{"label": -1, "size": 40}},
+		"points": bson.A{bson.M{"document_id": "d1", "label": 0, "x": 0.4, "y": -0.2}}})
+	insert(t, db, "run_clusters",
+		bson.M{"_id": "run:0", "run_id": "run", "label": 0, "decision": bson.M{"action": "JOINED", "topic_id": "t1", "reason": nil, "one_story": 0.95, "advertising": 0.02,
+			"compared": bson.A{bson.M{"topic_id": "t1", "similarity": 0.8, "cluster_share": 0.9, "topic_share": 0.7, "same": 0.93}, bson.M{"topic_id": "t2", "similarity": 0.4, "cluster_share": 0.0, "topic_share": 0.0, "same": 0.01}}}},
+		bson.M{"_id": "run:1", "run_id": "run", "label": 1, "decision": bson.M{"action": "DROPPED", "topic_id": nil, "reason": "ADVERTISING", "one_story": 0.9, "advertising": 0.97}},
+		bson.M{"_id": "other:1", "run_id": "other", "label": 1, "decision": bson.M{"action": "CREATED", "topic_id": "t2"}})
+	insert(t, db, "topics", bson.M{"_id": "t1", "name": "Factory closure", "name_override": "ECCO closes its factory"}, bson.M{"_id": "t2", "name": "Labour"})
+	insert(t, db, "topic_observations", bson.M{"_id": "run:t1", "run_id": "run", "topic_id": "t1", "trend_id": "open", "trend_status": "RISING"},
+		bson.M{"_id": "later:t1", "run_id": "later", "topic_id": "t1", "trend_id": "open", "trend_status": "ENDED"})
 	result, err := repo.GetClusterMap(ctx, "run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Clusters[0].Topics) != 2 || result.Clusters[0].TopicID != "" {
-		t.Fatalf("split cluster assigned a false single owner: %+v", result.Clusters[0])
+	joined, dropped, outliers := result.Clusters[0], result.Clusters[1], result.Clusters[2]
+	if joined.Decision == nil || joined.Decision.Action != "JOINED" || joined.TopicName != "ECCO closes its factory" || joined.TrendID != "open" || joined.TrendState != "RISING" {
+		t.Fatalf("joined cluster: %+v", joined)
 	}
-	cluster := result.Clusters[1]
-	if cluster.TopicID != "t1" || cluster.TopicName != "Factory closure" || cluster.TrendID != "open" || cluster.TrendState != "RISING" {
-		t.Fatalf("enrichment: %+v", cluster)
+	if compared := joined.Decision.Compared; len(compared) != 2 || compared[1].TopicName != "Labour" || compared[0].Same == nil || *compared[0].Same != 0.93 {
+		t.Fatalf("compared topics: %+v", compared)
 	}
-	if result.MetadataBasis != "run" || result.Clusters[1].Topics[0].AnalysisRunID != "prior-run" || result.Clusters[1].Topics[0].Coherence != "COHERENT" {
-		t.Fatalf("historical metadata: %+v", result)
+	if dropped.Decision == nil || dropped.Decision.Reason == nil || *dropped.Decision.Reason != "ADVERTISING" || dropped.TopicName != "" || dropped.Decision.Compared == nil {
+		t.Fatalf("dropped cluster: %+v", dropped)
 	}
-	if result.Clusters[0].Topics[1].TopicName != "run keyword" || result.Clusters[0].Topics[1].NameSource != "keywords" {
-		t.Fatalf("missing history must not use current topic name: %+v", result.Clusters[0].Topics)
-	}
-	if result.Points[0].CoarseLabel == nil || *result.Points[0].CoarseLabel != 0 {
-		t.Fatal("macro label zero was lost")
+	if outliers.Decision != nil || result.TrendsStatus != "COMPLETED" || !result.EvaluatedAt.Equal(at) {
+		t.Fatalf("map: %+v", result)
 	}
 }
 
-// TestClusterMapProgressDoesNotLeakLaterMetadata checks incomplete pipeline phases and missing history.
-func TestClusterMapProgressDoesNotLeakLaterMetadata(t *testing.T) {
+// TestClusterMapWaitsForItsSteps shows no decision before MATCH_TOPICS and no trend before UPDATE_TRENDS completed.
+func TestClusterMapWaitsForItsSteps(t *testing.T) {
 	db := devToolsDatabase(t)
 	ctx := context.Background()
-	at := time.Now().UTC()
-	insert(t, db, "pipeline_runs", bson.M{"_id": "run", "evaluated_at": at, "steps": bson.A{bson.M{"name": "MATCH_TOPICS", "status": "COMPLETED"}, bson.M{"name": "ANALYZE_TOPICS", "status": "RUNNING"}}})
-	insert(t, db, "run_cluster_maps", bson.M{"_id": "run", "run_id": "run", "clusters": bson.A{bson.M{"label": 0, "keywords": bson.A{bson.M{"term": "keyword", "weight": 1}}}}, "points": bson.A{}})
-	insert(t, db, "run_documents", bson.M{"_id": "run:d", "run_id": "run", "cluster_label": 0})
-	insert(t, db, "topic_assignments", bson.M{"_id": "run:d", "topic_id": "topic"})
-	insert(t, db, "topic_analyses", bson.M{"_id": "analysis", "topic_id": "topic", "name": "Should not leak", "evaluated_at": at})
 	repo, err := NewDocumentRepository(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := repo.GetClusterMap(ctx, "run")
-	if err != nil {
-		t.Fatal(err)
+	insert(t, db, "topics", bson.M{"_id": "t1", "name": "Topic"})
+	for run, steps := range map[string]bson.A{"matching": mapSteps("RUNNING", "PENDING", "PENDING"), "updating": mapSteps("COMPLETED", "COMPLETED", "RUNNING")} {
+		insert(t, db, "pipeline_runs", bson.M{"_id": run, "command_id": run, "steps": steps})
+		insert(t, db, "run_cluster_maps", bson.M{"_id": run, "run_id": run, "clusters": bson.A{bson.M{"label": 0}}, "points": bson.A{}})
+		insert(t, db, "run_clusters", bson.M{"_id": run + ":0", "run_id": run, "label": 0, "decision": bson.M{"action": "CREATED", "topic_id": "t1"}})
+		insert(t, db, "topic_observations", bson.M{"_id": run + ":t1", "run_id": run, "topic_id": "t1", "trend_id": "tr", "trend_status": "RISING"})
 	}
-	if result.AnalysisStatus != "RUNNING" || result.TrendsStatus != "PENDING" || result.Clusters[0].Topics[0].TopicName != "keyword" || result.Clusters[0].Topics[0].TrendID != "" {
-		t.Fatalf("progress leak: %+v", result)
+	if result, err := repo.GetClusterMap(ctx, "matching"); err != nil || result.Clusters[0].Decision != nil {
+		t.Fatalf("matching: %+v %v", result, err)
+	}
+	if result, err := repo.GetClusterMap(ctx, "updating"); err != nil || result.Clusters[0].TopicName != "Topic" || result.Clusters[0].TrendID != "" {
+		t.Fatalf("updating: %+v %v", result, err)
 	}
 }

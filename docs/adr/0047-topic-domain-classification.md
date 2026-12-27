@@ -1,6 +1,6 @@
 # ADR-0047: Phân loại lĩnh vực của topic
 
-> Status: Accepted<br>
+> Status: Accepted, sửa bởi [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)<br>
 > Date: 2026-12-06<br>
 > Liên quan: plan v0.9.1 mục 3.13 (local reference: `docs/plans/v0.9.1-plan.md`), [ADR-0046](0046-public-site-trendgi-and-trend-publication.md), [báo cáo lab](../../experiments/topic-domain/REPORT.md)
 

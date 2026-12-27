@@ -105,15 +105,6 @@ func (s *Service) ItemDetail(ctx context.Context, id, namespace string) (ItemDet
 	return apicache.Read(ctx, s.cache, "analytics:items:detail:"+string(key), 30*time.Second, func(c context.Context) (ItemDetailResult, error) { return s.queries.ItemDetail(c, id, namespace) })
 }
 
-// SetTopicCategory commits the store mutation before invalidating derived reads and notifying clients.
-func (s *Service) SetTopicCategory(ctx context.Context, id string, value *TopicCategory) (*TopicCategoryOverride, error) {
-	result, err := s.Store.SetTopicCategory(ctx, id, value)
-	if err == nil {
-		s.changed()
-	}
-	return result, err
-}
-
 // SetTopicDomain commits the store mutation before invalidating derived reads and notifying clients.
 func (s *Service) SetTopicDomain(ctx context.Context, id string, value *TopicDomain) (*TopicDomainOverride, error) {
 	result, err := s.Store.SetTopicDomain(ctx, id, value)
@@ -135,6 +126,15 @@ func (s *Service) HideTopic(ctx context.Context, id string, reason HideReason, n
 // UnhideTopic commits the store mutation before invalidating derived reads and notifying clients.
 func (s *Service) UnhideTopic(ctx context.Context, id string) error {
 	err := s.Store.UnhideTopic(ctx, id)
+	if err == nil {
+		s.changed()
+	}
+	return err
+}
+
+// ReinstateTopic commits the store mutation before invalidating derived reads and notifying clients.
+func (s *Service) ReinstateTopic(ctx context.Context, id string) error {
+	err := s.Store.ReinstateTopic(ctx, id)
 	if err == nil {
 		s.changed()
 	}
@@ -169,8 +169,8 @@ func (s *Service) SetTrendLabel(ctx context.Context, id string, value *TrendLabe
 }
 
 // Rename commits the store mutation before invalidating derived reads and notifying clients.
-func (s *Service) Rename(ctx context.Context, subject ActionSubject, id string, value *string) (NameUpdate, error) {
-	result, err := s.Store.Rename(ctx, subject, id, value)
+func (s *Service) Rename(ctx context.Context, id string, value *string) (NameUpdate, error) {
+	result, err := s.Store.Rename(ctx, id, value)
 	if err == nil {
 		s.changed()
 	}
@@ -178,8 +178,8 @@ func (s *Service) Rename(ctx context.Context, subject ActionSubject, id string, 
 }
 
 // RequestReanalysis commits the store mutation before invalidating derived reads and notifying clients.
-func (s *Service) RequestReanalysis(ctx context.Context, subject ActionSubject, id string) (ReanalysisUpdate, error) {
-	result, err := s.Store.RequestReanalysis(ctx, subject, id)
+func (s *Service) RequestReanalysis(ctx context.Context, id string) (ReanalysisUpdate, error) {
+	result, err := s.Store.RequestReanalysis(ctx, id)
 	if err == nil {
 		s.changed()
 	}

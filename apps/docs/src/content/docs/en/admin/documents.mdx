@@ -32,5 +32,4 @@ Flags **never delete a document**, but during **Select documents** (`SELECT_DOCU
 
 - It is flagged `empty_text` or `short_text` (not sent to embedding).
 - It is older than `max_item_age_hours` or outside `cluster_window_hours`.
-- It is trimmed by the per-source share cap (`source_max_share`).
 - It came from keyword search and scored too far from its query (`off_query`). Seed-channel posts are never excluded for being off-query.

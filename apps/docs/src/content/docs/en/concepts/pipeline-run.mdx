@@ -1,24 +1,22 @@
 ---
-title: "One pipeline run"
-description: "What one run does, from new posts to trends: 7 stages in plain words, the post funnel of a real run and the 12 real steps."
+title: "A pipeline run"
+description: "What a run does, from new posts to trends: 7 stages in plain words and the 12 real steps."
 ---
 
 import Figure from '../../../../components/Figure.astro';
 
-Every few hours the system makes one pass (called a **run**). Each run answers exactly one question: **what have people been talking about over the last 7 days, and which of those stories is heating up unusually fast?** To answer it, posts go through the 7 stages below. Click a stage to open its page.
+Every 6 hours the system does one **run**. Each run answers one question: **what have people been talking about in the last 7 days, and which stories are hot?** To answer it, posts go through the 7 stages below. Click a stage to open its page.
 
 <Figure name="route" />
 
-## A few words to remember
+## A few words to know
 
 <Figure name="words-pipeline" />
 
-<Figure name="ecco-callout" />
-
-## A real run: 23,637 posts in, how many are left?
-
-<Figure name="funnel" />
-
-## The 12 real steps and 3 run types
+## The 12 real steps and 3 kinds of run
 
 <Figure name="steps-tech" />
+
+## When a step fails
+
+Every step reads and writes MongoDB, so running a step again creates no duplicates. A failed step is retried with exactly the same input; finished steps are not repeated. Look up error codes in [Run error codes](/en/reference/run-errors/).

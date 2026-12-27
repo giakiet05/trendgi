@@ -47,7 +47,7 @@ Trend lifecycle rules:
 
 - Topic evaluations are `INSUFFICIENT_DATA`, `LOW_POTENTIAL`, `STABLE_TOPIC`, or `POTENTIAL_TOPIC`. Trend states are `CANDIDATE`, `RISING`, `STABLE`, `FALLING`, `ENDED`, `DISMISSED`, and `ARCHIVED` under BU-R-02.
 - Cluster membership is evidence of a topic, not proof of a trend. Confirmation and transitions require comparable time windows, independent spread, and adequate coverage.
-- An ended trend remains queryable. Lifecycle v2 can revive a recent episode as another wave; a distinct story or expired revival horizon can require another episode.
+- An ended trend remains queryable and never reopens. When its topic is hot again, a new trend opens.
 - Risk follows BU-R-03; trend merging follows BU-R-04.
 
 ## 4. Use Cases
@@ -94,10 +94,10 @@ Existing FR IDs remain stable because the API, architecture, and implementation 
 | FR-UBI-003 | UC-01–05 | When storing or returning timestamps, the system uses ISO 8601 UTC. | Check timestamps across component boundaries. |
 | FR-EVT-001 | UC-01 | On schedule, the backend submits an idempotent command to each configured scraper, follows its poll to a terminal state, and distinguishes accepted, completed, failed, and unknown outcomes. Scrapers publish normalized records with broker acknowledgment. | Exercise command replay, terminal polling, scraper restart, and publication failure. |
 | FR-EVT-002 | UC-02 | Build versioned analysis text from preserved observations and embed selected documents using the run's encoder profile; vector dimension follows that profile. | Check text provenance, flags, profile identity and vector reuse. |
-| FR-EVT-003 | UC-02 | Cluster selected documents with the configured HDBSCAN or valley_carve strategy and retain explicit outliers and run-local lineage. | Test each strategy and its validated parameter block. |
+| FR-EVT-003 | UC-02 | Cluster selected documents with HDBSCAN on centred vectors and retain explicit outliers. | Test the validated parameters and the outlier label. |
 | FR-EVT-004 | UC-02 | Detect unusual/sustained attention using temporal evidence and configured gates; keep diagnostic scores separate from the opening decision. | Check decision, counts, gates, unavailable baseline and reasons. |
 | FR-EVT-005 | UC-03 | When analysis is enabled, validate provider classifications/narrative against the supported schema and retain evidence/provenance. | Test disabled, successful, malformed and failed provider paths. |
-| FR-EVT-006 | UC-04 | Continue topic identity and episode story across runs; lifecycle v2 can revive a recent ended trend as another wave. | Test continuation, split/join, drift and revival boundaries. |
+| FR-EVT-006 | UC-04 | Keep the identity of a topic fixed across runs; open a new trend for every hot period. | Test joining, creating and dropping clusters, and a topic with two hot periods. |
 | FR-EVT-007 | UC-02, UC-04 | Replay sealed input with stable item/observation identities; distinguish identical job resend from a new retry attempt. | Check repeated input, counters, output identities and persisted attempts. |
 | FR-STA-001 | UC-05 | When a trend is `RISING` under §3.2, the interface highlights it and supports filtering by that state; a topic with insufficient data is not presented as confirmed. | Check badge and filter with qualifying and insufficient data. |
 | FR-STA-002 | UC-02 | When comparable observations show sustained decline with adequate coverage, the system may move a trend toward `FALLING` or `ENDED`; missing input does not prove decline. | Test consecutive observations, missing coverage, and state stability. |

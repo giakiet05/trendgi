@@ -1,6 +1,6 @@
 ---
 title: "Quality evaluation"
-description: "How we know clustering and trend detection are right: the labelled datasets, the metrics, and the comparison between the old and new clustering methods."
+description: "How we know clustering and trend detection are right: the labelled datasets, the metrics, and how the current pipeline compares with the previous one."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -14,7 +14,7 @@ To know whether the machine groups posts correctly, you need an answer key. Tren
 | Set | Size | Used for |
 |---|---|---|
 | `topic-labels-20261105` | 525 posts, stratified sample of one 7-day window | Measuring topic quality in the early phase (v0.2) |
-| `trend-labels-20261127` | All 68,028 posts (document set v3), backtest window 13 Oct – 4 Nov | Measuring clustering **and** trend detection; used since v0.8 |
+| `benchmark-66k-v2` | All 68,028 posts (document set v3), backtest window 13 Oct – 4 Nov | Measuring clustering **and** trend detection. Reuses the labels of `trend-labels-20261127` and adds lifecycle expectations and negative controls |
 
 The second set gives each post one of **14 event labels** (for example `ecco`, `olympia`, `binance_hack`, `organ_donation`…) or `noise` (no event; about 54 thousand posts). Labels were assigned by an LLM following a fixed brief, then checked:
 
@@ -27,23 +27,23 @@ This 66-thousand-post dataset is an **answer key for the algorithms**, not the s
 
 ## Expectations per event
 
-Each event has a written set of **expectations** (`expectations.json`). For ECCO:
+Each event has a written set of **expectations** (`benchmark.json`). For the Binance hack:
 
 | Expectation | Threshold |
 |---|---|
-| Coverage: share of ECCO posts in its main topic | ≥ 60% |
-| Purity: share of the main topic that is ECCO posts | ≥ 60% |
-| Fragments: topics holding ≥ 10% of ECCO posts | ≤ 1 |
-| Detection: a trend opens for ECCO | Within 12 hours of the event's onset |
+| Coverage: share of the event's posts in its main topic | ≥ 60% |
+| Purity: share of the main topic that is about the event | ≥ 60% |
+| Fragments: topics holding ≥ 10% of the event's posts | ≤ 1 |
+| Detection: a trend opens for the event | Within 12 hours of the event's onset |
 
-Large events such as organ donation are looser (2 fragments allowed, 24 hours delay). In total there are **55 expectations** across 14 events.
+Large events such as organ donation are looser (2 fragments allowed, 24 hours delay). Each event may also have only one trend open at a time, and the number of times it heats up again must fall in a given range. An event has 5–6 checks; the 12 large events are scored, and the 2 events under 100 posts are reported for information only because the smallest cluster is 100 posts.
 
 ## Metrics
 
 | Metric | Meaning | Better when |
 |---|---|---|
-| Expectations met | Percentage of the 55 expectations met | Higher |
-| Events fully met | Number of events (of 14) meeting all their expectations | Higher |
+| Expectations met | Percentage of expectations met, over the checks that could be measured | Higher |
+| Events fully met | Number of large events (of 12) meeting all their expectations | Higher |
 | ARI | Agreement between how the machine and the labels split posts, from 0 (random) to 1 (identical) | Higher |
 | False trends | Trends opened that track no labelled event | Lower |
 
@@ -59,20 +59,23 @@ A change is accepted when, compared with the running version:
 - No event that was fully met drops, and
 - False trends rise by at most **2**.
 
-## Results: old and new clustering
+## Results: the previous version and the current pipeline
 
-Benchmark of 59 runs, 3 seeds, on the traffic-flattened set:
+Benchmark of 59 runs, 6 hours apart, scored with the same scorer:
 
-| Metric | UMAP + HDBSCAN (old, threshold 100) | valley_carve (new) |
-|---|---|---|
-| Expectations met (55) | 70.91% | **84.24%** |
-| Events fully met (/14) | 3.67 | **7.33** |
-| ARI | 0.786 | **0.867** |
-| False trends | 3.67 | **2.67** |
-| Small/medium events cleanly split | 0/7 | **6/7** |
-| Big topics in one piece | 5/7 | **7/7** |
+| Metric | v0.9.14 (Valley Carve, LLM on) | v0.9.14 (HDBSCAN, LLM off) | Current pipeline (self-hosted LLM) |
+|---|---|---|---|
+| Expectations met | **82.6%** | 75.4% | 65.2% |
+| Large events with a trend (/12) | **10** | **10** | 7 |
+| ARI | **0.844** | 0.652 | 0.478 |
+| False trends | 3 / 16 | 11 / 27 | **0 / 10** |
+| Negative control violations | **0** | 1 | **0** |
 
-The new method wins on every metric, so it has been the default since v0.9 ([ADR-0042](/en/reference/adr/)). The interactive figures and the ECCO case are on the [Clustering](/en/concepts/clustering/) page.
+The current pipeline opens no false trend but misses more events. Most misses come from the LLM used for the measurement, which rejects too many clusters at the "one story" question.
+
+<Aside type="caution">
+The last column was measured with the self-hosted Qwen3.6-35B, **not** the model production uses (`gpt-6-luna`). Over the same last 8 runs, `gpt-6-luna` opened 9 trends and Qwen 6. There is no full 59-run result with `gpt-6-luna` yet.
+</Aside>
 
 ## Running an evaluation yourself
 
@@ -80,7 +83,7 @@ The new method wins on every metric, so it has been the default since v0.9 ([ADR
 2. Score the whole series with the script in `experiments/ground-truth`:
 
 ```bash
-gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/trend-labels-20261127 --series <series-name>'
+gtdb 'python evaluate_trends.py --mongodb-uri "$PROCESSOR_MONGODB_URI" --database trend_detection --labels sets/benchmark-66k-v2 --series <series-name>'
 ```
 
 `gtdb` is a shell function that runs the script inside the processor image with the deployment's environment; its definition and the other commands are in `experiments/ground-truth/README.md`. The output is the metrics above, with each expectation marked met or missed.

@@ -1,6 +1,6 @@
 # ADR-0052: Anti-Greedy Trend Lifecycle, Wave Hysteresis, and Cross-Platform Soft Gate
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)
 - **Date:** 2026-12-09
 - **Related:** [ADR-0019](0019-trend-lifecycle-v2.md), [ADR-0045](0045-source-share-cap-in-select-documents.md), [v0.9.14-plan.md](../v0.9.14-plan.md)
 

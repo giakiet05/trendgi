@@ -19,7 +19,10 @@ from uuid import uuid7
 
 from trend_contracts import RAW_TOPIC_BY_SOURCE
 
-from trend_processor.preprocessing.cleaning import signatures_from_observations
+from trend_processor.preprocessing.cleaning import (
+    EXCLUDING_FLAGS,
+    signatures_from_observations,
+)
 from trend_processor.preprocessing.compose import PREPROCESSING_VERSION
 from trend_processor.preprocessing.records import (
     Rejection,
@@ -104,13 +107,13 @@ def preprocess_jsonl(
         result = build_document(item_id, history, version=PREPROCESSING_VERSION, run_id=run_id, built_at=built_at,
                                 signatures=signatures)
         items.append(summary.fields)
-        documents.append(result.document)
         counts["published_at_conflicts"] += summary.published_at_conflict
-        counts["empty_text"] += result.document["flags"]["empty_text"]
-        counts["short_text"] += result.document["flags"]["short_text"]
-        for name in ("bot_author", "reply", "low_content"):
-            counts[name] += result.document["flags"][name]
-        counts["hashtags_removed"] += bool(result.document["removed_hashtags"])
+        for name in EXCLUDING_FLAGS:
+            counts[name] += name in result.junk
+        counts["hashtags_removed"] += result.hashtags_removed
+        # Junk text is counted and left out, exactly like BUILD_DOCUMENTS does.
+        if not result.junk:
+            documents.append(result.document)
         counts["transcript_borrowed"] += result.transcript_borrowed
     counts["items"] = len(items)
     counts["documents"] = len(documents)

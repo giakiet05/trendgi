@@ -12,24 +12,25 @@ from trend_processor.processing.llm_clients import (
     HttpResult,
     JevDecisionsClient,
     LLMProviderError,
+    LogprobDecisionsClient,
     OpenAICompatResponsesClient,
     SplitLLMClient,
     _clean_json_text,
+    _is_sandbase,
     build_llm_client,
 )
-from trend_processor.processing.topic_analysis import (
-    QUESTIONS,
-    OpenAITopicAnalyzer,
-    TopicDescription,
-    TopicInput,
-    identity_of,
+from trend_processor.processing.llm_common import (
     judgement_from,
+    scoring_identity,
+    writing_identity,
+    yes_no_question,
 )
-from trend_processor.processing.trend_analysis import (
-    OpenAITrendAnalyzer,
-    TrendEvidencePost,
-    TrendInput,
-    trend_identity_of,
+from trend_processor.processing.topic_review import LLMTopicReviewer, ReviewInput
+from trend_processor.processing.topic_writer import (
+    EvidencePost,
+    LLMTopicWriter,
+    TopicBirth,
+    TopicEvidence,
 )
 
 BASE_ENV = {
@@ -39,7 +40,24 @@ BASE_ENV = {
     "LLM_MAX_OUTPUT_TOKENS": "4000",
     "LLM_TIMEOUT_SECONDS": "120",
     "LLM_REANALYZE_JACCARD": "0.7",
-    "LLM_INCOHERENT_FLAG_MIN": "0.3",
+}
+
+
+def _question(name: str, *values: str) -> dict:
+    """Return one choice question."""
+
+    return {"type": "choice", "name": name, "instructions": "Judge.", "choices": [{"value": v, "description": v.lower()} for v in values]}
+
+
+QUESTIONS = [_question("coherence", "COHERENT", "MIXED", "INCOHERENT"), _question("scope", "EVENT", "GENERAL", "NOISE"),
+             _question("domain", "NEWS", "OTHER")]
+ADVICE = {"rationale": "Lý do.", "actions": {f"action_{n}": f"Việc {n}" for n in range(1, 6)}}
+TOPIC = {
+    "subject": "VTV Cup", "matter": "Giải Pickleball VTV Cup 2026", "name": "Giải Pickleball VTV Cup 2026", "domain": "SPORTS",
+    "summary": "Giải đấu thu hút nhiều tay vợt.", "search_queries": ["pickleball vtv cup 2026"], "new_events": [],
+    "entities": ["VTV Cup"], "selected_posts": [{"post_index": 1, "display_title": "Bán kết"}],
+    "marketing": {"stance": "RIDE", **ADVICE}, "social_management": {"stance": "MONITOR", **ADVICE},
+    "risk_reason": "Ít tranh cãi.",
 }
 
 
@@ -54,8 +72,8 @@ class LLMSettingsSplitTest(unittest.TestCase):
         self.assertEqual(settings.response_provider, "openai")
         self.assertEqual(settings.effective_provider, "openai")
         self.assertEqual(settings.effective_model, "gpt-6-luna")
-        self.assertEqual(identity_of(settings).provider, "openai")
-        self.assertEqual(identity_of(settings).model, "gpt-6-luna")
+        for identity in (scoring_identity(settings, "v1"), writing_identity(settings, "v1")):
+            self.assertEqual((identity.provider, identity.model), ("openai", "gpt-6-luna"))
 
     def test_split_gemini_and_nim_config(self) -> None:
         env = {
@@ -75,8 +93,8 @@ class LLMSettingsSplitTest(unittest.TestCase):
         self.assertEqual(settings.effective_model, "gemini-decision-1+meta/llama-3.3-70b-instruct")
         prod_settings = LLMSettings.from_env(BASE_ENV)
         assert prod_settings is not None
-        self.assertNotEqual(identity_of(settings).key, identity_of(prod_settings).key)
-        self.assertNotEqual(trend_identity_of(settings).key, trend_identity_of(prod_settings).key)
+        self.assertNotEqual(scoring_identity(settings, "v1").key, scoring_identity(prod_settings, "v1").key)
+        self.assertNotEqual(writing_identity(settings, "v1").key, writing_identity(prod_settings, "v1").key)
 
     def test_split_jev_default_model_and_validation(self) -> None:
         env = {
@@ -151,7 +169,7 @@ class RestDecisionsAdaptersTest(unittest.TestCase):
         self.assertAlmostEqual(coh.probabilities["COHERENT"], 0.91)
         scope = judgement_from(by_name["scope"])
         self.assertEqual(scope.choice, "EVENT")
-        self.assertAlmostEqual(scope.confidence or 0.0, 0.88)
+        self.assertAlmostEqual(scope.of("EVENT"), 0.88)
         dom = judgement_from(by_name["domain"])
         self.assertEqual(dom.status, "REFUSED")
         self.assertEqual(res.usage.input_tokens, 512)
@@ -215,12 +233,7 @@ class OpenAICompatResponsesTest(unittest.TestCase):
                 formats_seen.append(fmt)
                 if fmt == "json_schema":
                     raise _FakeBadRequest("json_schema not supported")
-                payload = {
-                    "name": "Hội nghị Thượng đỉnh G20 2026",
-                    "summary": "Lãnh đạo Việt Nam tham dự Hội nghị Thượng đỉnh G20.",
-                    "key_points": ["Phát biểu tại phiên toàn thể"],
-                    "search_queries": ["hội nghị g20 2026"],
-                }
+                payload = TOPIC
                 content = f"<think>internal reasoning</think>\n```json\n{json.dumps(payload, ensure_ascii=False)}\n```"
                 return SimpleNamespace(
                     choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=content, refusal=None))],
@@ -242,13 +255,13 @@ class OpenAICompatResponsesTest(unittest.TestCase):
             model="qwen/qwen3-235b-a22b",
             instructions="Write Vietnamese JSON",
             input="Evidence",
-            text_format=TopicDescription,
+            text_format=TopicBirth,
             max_output_tokens=2000,
         )
         self.assertEqual(formats_seen, ["json_schema", "json_object"])
         self.assertEqual(res.status, "completed")
-        self.assertIsInstance(res.output_parsed, TopicDescription)
-        self.assertEqual(res.output_parsed.name, "Hội nghị Thượng đỉnh G20 2026")
+        self.assertIsInstance(res.output_parsed, TopicBirth)
+        self.assertEqual(res.output_parsed.name, TOPIC["name"])
         self.assertEqual(res.usage.input_tokens, 100)
         self.assertEqual(res.usage.input_tokens_details.cached_tokens, 20)
         self.assertEqual(res.usage.output_tokens, 60)
@@ -257,9 +270,24 @@ class OpenAICompatResponsesTest(unittest.TestCase):
             model="qwen/qwen3-235b-a22b",
             instructions="Write Vietnamese JSON",
             input="Evidence 2",
-            text_format=TopicDescription,
+            text_format=TopicBirth,
         )
         self.assertEqual(formats_seen, ["json_schema", "json_object", "json_object"])
+
+    def test_thinking_is_only_ever_turned_off(self) -> None:
+        sent: list[dict] = []
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                sent.append(kwargs)
+                return SimpleNamespace(choices=[], usage=None)
+
+        adapter = OpenAICompatResponsesClient(api_key="k", base_url="https://api.sandbase.ai/v1",
+                                              sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions())))
+        for reasoning in ({"effort": "none"}, {"effort": "low"}, None):
+            adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning=reasoning)
+        self.assertEqual([request.get("reasoning_effort") for request in sent], ["none", None, None])
+        self.assertNotIn("reasoning_effort", sent[1])
 
     def test_clean_json_text_and_end_to_end_analyzers(self) -> None:
         self.assertEqual(_clean_json_text('Sure! {"a": 1} thanks'), '{"a": 1}')
@@ -275,29 +303,8 @@ class OpenAICompatResponsesTest(unittest.TestCase):
 
         class _FakeCompletions:
             def create(self, **kwargs):
-                name = kwargs["response_format"]["json_schema"]["name"]
-                if name == "TopicDescription":
-                    data = {
-                        "name": "Giải Pickleball VTV Cup 2026",
-                        "summary": "Giải đấu thu hút nhiều tay vợt tham gia.",
-                        "key_points": ["Khai mạc giải đấu"],
-                        "search_queries": ["pickleball vtv cup 2026"],
-                    }
-                else:
-                    data = {
-                        "development": "Vòng bán kết diễn ra sôi nổi.",
-                        "summary": "Giải đấu đang bước vào giai đoạn quyết định.",
-                        "key_events": ["Vòng bán kết khởi tranh"],
-                        "new_events": [{"date": "2026-12-14", "text": "Khai mạc bán kết", "major": True}],
-                        "selected_evidence": [{"post_index": 1, "display_title": "Trực tiếp bán kết Pickleball VTV Cup"}],
-                        "entities": ["VTV Cup"],
-                        "marketing_rationale": "Phù hợp thương hiệu thể thao.",
-                        "marketing_actions": ["Lên nội dung thể thao"],
-                        "social_management_rationale": "Thảo luận tích cực.",
-                        "social_management_actions": ["Theo dõi kết quả"],
-                    }
                 return SimpleNamespace(
-                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=json.dumps(data, ensure_ascii=False), refusal=None))],
+                    choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=json.dumps(TOPIC, ensure_ascii=False), refusal=None))],
                     usage=SimpleNamespace(prompt_tokens=300, completion_tokens=150),
                 )
 
@@ -319,32 +326,28 @@ class OpenAICompatResponsesTest(unittest.TestCase):
             ),
         )
 
-        topic_res = OpenAITopicAnalyzer(settings, client=split_client).analyze(
-            TopicInput(topic_id="t1", keywords=[("pickleball", 0.9)], size=50, sources={"news": 50}, posts=["Giải Pickleball VTV Cup 2026"])
-        )
-        self.assertEqual(topic_res.description_status, "OK")
-        self.assertEqual(topic_res.name, "Giải Pickleball VTV Cup 2026")
-        self.assertEqual(topic_res.coherence.choice, "COHERENT")
-        self.assertEqual(topic_res.usage["input_tokens"], 500)
+        evidence = TopicEvidence(50, {"news": 50}, [EvidencePost("doc-1", "Bán kết Pickleball VTV Cup", "news", "14/12", "recent")])
+        written = LLMTopicWriter(settings, client=split_client).write(evidence)
+        self.assertEqual((written.status, written.identity.name), ("OK", TOPIC["name"]))
+        self.assertEqual(written.content["selected_posts"], TOPIC["selected_posts"])
+        self.assertEqual(written.usage["input_tokens"], 300)
 
-        trend_res = OpenAITrendAnalyzer(settings, client=split_client).analyze(
-            TrendInput(
-                trend_id="tr1",
-                topic_name="Giải Pickleball VTV Cup 2026",
-                topic_summary="Giải đấu thể thao.",
-                topic_scope="EVENT",
-                keywords=[("pickleball", 0.9)],
-                status="RISING",
-                created_at=None,
-                detection=None,
-                sources={"facebook": 10},
-                posts=[TrendEvidencePost(text="Bán kết Pickleball VTV Cup", source="facebook", published_at=None, document_id="doc-1")],
-            )
-        )
-        self.assertEqual(trend_res.description_status, "OK")
-        self.assertEqual(len(trend_res.selected_evidence), 1)
-        self.assertEqual(trend_res.selected_evidence[0]["document_id"], "doc-1")
-        self.assertEqual(trend_res.selected_evidence[0]["display_title"], "Trực tiếp bán kết Pickleball VTV Cup")
+        review = LLMTopicReviewer(settings, client=split_client).review(ReviewInput(["pickleball vtv cup"], TOPIC["name"], None, "bài"))
+        self.assertTrue(review.complete)
+        self.assertEqual((review.keywords[0].decision, review.usage["input_tokens"]), ("APPROVE", 200))
+
+    def test_self_hosted_decisions_need_an_address(self) -> None:
+        """An OpenAI-compatible decision server must name its URL; its key never falls back to the OpenAI one."""
+
+        env = {**BASE_ENV, "LLM_DECISION_PROVIDER": "openai_compat", "LLM_DECISION_MODEL": "qwen", "LLM_RESPONSE_PROVIDER": "openai_compat",
+               "LLM_RESPONSE_BASE_URL": "http://llm/v1", "LLM_RESPONSE_MODEL": "qwen"}
+        with self.assertRaises(ValueError):
+            LLMSettings.from_env(env)
+        settings = LLMSettings.from_env({**env, "LLM_DECISION_BASE_URL": "http://llm/v1"})
+        with self.assertRaisesRegex(ValueError, "LLM_DECISION_API_KEY"):
+            build_llm_client(settings, env={"OPENAI_API_KEY": "sk", "LLM_RESPONSE_API_KEY": "own"})
+        client = build_llm_client(settings, env={"LLM_RESPONSE_API_KEY": "own", "LLM_DECISION_API_KEY": "own"})
+        self.assertIsInstance(client.decisions, LogprobDecisionsClient)
 
     def test_build_llm_client_wires_split_providers(self) -> None:
         settings = LLMSettings.from_env({
@@ -362,6 +365,49 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         self.assertIsInstance(client, SplitLLMClient)
         self.assertIsInstance(client.decisions, GeminiDecisionsClient)
         self.assertIsInstance(client.responses, OpenAICompatResponsesClient)
+
+    def test_sandbase_serves_both_calls_with_its_own_key(self) -> None:
+        settings = LLMSettings.from_env({
+            **BASE_ENV,
+            "LLM_DECISION_PROVIDER": "jev",
+            "LLM_DECISION_MODEL": "typesafe/jev-1.16",
+            "LLM_DECISION_BASE_URL": "https://api.sandbase.ai/v1/decisions",
+            "LLM_RESPONSE_PROVIDER": "openai_compat",
+            "LLM_RESPONSE_BASE_URL": "https://api.sandbase.ai/v1",
+            "LLM_RESPONSE_MODEL": "deepseek/deepseek-v4.1-flash",
+        })
+        assert settings is not None
+        others = {"OPENAI_API_KEY": "openai", "TYPESAFE_API_KEY": "typesafe"}
+        client = build_llm_client(settings, env={**others, "SANDBASE_API_KEY": "sandbase"})
+        self.assertIsInstance(client.decisions, JevDecisionsClient)
+        self.assertEqual((client.decisions._api_key, client.responses._api_key), ("sandbase", "sandbase"))
+        with self.assertRaises(ValueError):
+            build_llm_client(settings, env=others)
+
+    def test_only_the_host_name_makes_an_address_sandbase(self) -> None:
+        self.assertTrue(_is_sandbase("https://api.sandbase.ai/v1"))
+        for address in (None, "", "https://example.com/sandbase.ai", "https://notsandbase.ai/v1"):
+            self.assertFalse(_is_sandbase(address))
+
+    def test_jev_answers_yes_or_no_with_its_own_type(self) -> None:
+        sent: list[dict] = []
+
+        def fake_post(url, headers, body, timeout):
+            sent.append(json.loads(body)["questions"])
+            return HttpResult(200, {}, json.dumps({"answers": {"post_1": {"noul": 0.9, "type": "noul"}, "post_2": {"noul": 0, "type": "noul"}}}))
+
+        questions = [yes_no_question(name, "It counts.") for name in ("post_1", "post_2", "post_3")]
+        answers = JevDecisionsClient(api_key="k", transport=fake_post).create(model="m", input="x", questions=[*questions, QUESTIONS[0]]).answers
+        self.assertEqual(sent[0]["post_1"], {"type": "noul", "instructions": "It counts."})
+        self.assertEqual(sent[0]["coherence"]["type"], "choice")
+        self.assertEqual([judgement_from(answer).of("YES") for answer in answers[:2]], [0.9, 0.0])
+        self.assertEqual([answer.choice for answer in answers[:2]], ["YES", "NO"])
+        self.assertEqual(answers[2].type, "refusal")
+
+    def test_a_proxy_timeout_is_asked_again(self) -> None:
+        replies = [HttpResult(524, {}, "timeout"), HttpResult(200, {}, json.dumps({"answers": {}}))]
+        client = JevDecisionsClient(api_key="k", transport=lambda *_: replies.pop(0), sleep=lambda _: None, max_retries=1)
+        self.assertEqual(client.create(model="m", input="x", questions=QUESTIONS[:1]).answers[0].type, "refusal")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { EngagementSummary, Item, Trend, TrendScore } from '../../data/contracts';
+import { AppProviders } from '../../app/context';
+import type { EngagementSummary, Item } from '../../data/contracts';
+import { demoList } from '../../data/demo-lists';
 import { createDemoState } from '../../data/fixtures';
-import { SpreadPanel } from '../trends/dynamics';
-import { TrendTable } from '../trends/pages';
-import { EngagementCell, EngagementPanel, ScoreBreakdownPanel, TopCommentsPanel } from './engagement';
+import { SpreadPanel } from '../topics/activity';
+import { EngagementCell, EngagementPanel, TopCommentsPanel } from './engagement';
+import { AnalyticsRows } from './list';
 
 const sampleEngagement: EngagementSummary = {
   views_total: 160000,
@@ -37,7 +39,7 @@ const sampleItems: Item[] = [
   },
 ];
 
-describe('engagement display and TrendScore breakdown (v0.9.8 Part A)', () => {
+describe('engagement display', () => {
   it('renders interactions and views in EngagementCell and em dash for News-only or missing', () => {
     const { rerender } = render(<EngagementCell engagement={sampleEngagement}/>);
     expect(screen.getByText(/1\.3k/i)).toBeTruthy();
@@ -59,7 +61,7 @@ describe('engagement display and TrendScore breakdown (v0.9.8 Part A)', () => {
   });
 
   it('renders per-platform breakdown and top posts in EngagementPanel', () => {
-    render(<MemoryRouter><EngagementPanel engagement={sampleEngagement} items={sampleItems} scope="trend"/></MemoryRouter>);
+    render(<MemoryRouter><EngagementPanel engagement={sampleEngagement} items={sampleItems}/></MemoryRouter>);
     expect(screen.getByText('Engagement')).toBeTruthy();
     expect(screen.getByText('By platform')).toBeTruthy();
     expect(screen.getByText('3 / 4')).toBeTruthy();
@@ -67,47 +69,16 @@ describe('engagement display and TrendScore breakdown (v0.9.8 Part A)', () => {
     expect(screen.getByText(/heavily dominated by TikTok views/)).toBeTruthy();
   });
 
-  it('renders all five TrendScore components with weights and marks E as not measurable for News-only', () => {
-    const score: TrendScore = {
-      score: 64.2,
-      burst: 0.8,
-      velocity: 0.65,
-      spread: 0.5,
-      coverage: 0.2,
-      engagement: null,
-      weights: { burst: 0.3, velocity: 0.2, spread: 0.15, coverage: 0.15, engagement: 0.2 },
-    };
-    const newsOnly: EngagementSummary = {
-      views_total: null,
-      interactions_total: null,
-      posts_total: 5,
-      posts_with_metrics: 0,
-      by_source: { news: { posts: 5, posts_with_metrics: 0, views: null, interactions: null } },
-      top_item_ids: [],
-    };
-    render(<ScoreBreakdownPanel score={score} engagement={newsOnly}/>);
-    expect(screen.getByText('TrendScore breakdown')).toBeTruthy();
-    expect(screen.getByText('64')).toBeTruthy();
-    expect(screen.getByText('Burst')).toBeTruthy();
-    expect(screen.getByText('Velocity')).toBeTruthy();
-    expect(screen.getByText('Spread')).toBeTruthy();
-    expect(screen.getByText('Platform coverage')).toBeTruthy();
-    expect(screen.getByText('Engagement')).toBeTruthy();
-    expect(screen.getByText('Not measurable')).toBeTruthy();
-    expect(screen.getByText(/News-only topics have no engagement metrics/)).toBeTruthy();
-  });
-
-  it('shows the Engagement column on the compact leaderboard TrendTable', () => {
-    const demo = createDemoState();
-    const trends: Trend[] = [{ ...demo.trends[0], engagement: sampleEngagement }];
-    render(<MemoryRouter><TrendTable trends={trends} topics={demo.topics} compact/></MemoryRouter>);
+  it('shows the Engagement column in the full trend list only', () => {
+    const row = { ...demoList(createDemoState(), 'trends', new URLSearchParams(), 1).items[0], engagement: sampleEngagement };
+    render(<AppProviders><MemoryRouter><AnalyticsRows collection="trends" rows={[row]}/></MemoryRouter></AppProviders>);
     expect(screen.getByText('Engagement')).toBeTruthy();
     expect(screen.getByText(/1\.3k/i)).toBeTruthy();
   });
 
-  it('omits the obsolete Engagement change box from SpreadPanel', () => {
-    const trend = createDemoState().trends[2];
-    render(<SpreadPanel dynamics={trend.dynamics}/>);
+  it('shows how a topic spreads without the obsolete Engagement change box', () => {
+    render(<SpreadPanel dynamics={createDemoState().topics[2].dynamics}/>);
+    expect(screen.getByText('How it spreads')).toBeTruthy();
     expect(screen.queryByText(/Engagement change/)).toBeNull();
   });
 

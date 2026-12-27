@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import asdict
 from datetime import datetime, timezone
 
@@ -80,6 +81,56 @@ def load_matrix(db: Database, documents: list[EligibleDocument], identity_key: s
     return np.stack([vectors[document.id] for document in documents]) if documents else np.zeros((0, 1), np.float32)
 
 
+def encode_batches(embedder: Embedder, batches: Sequence[list[EligibleDocument]],
+                   store: Callable[[list[EligibleDocument], np.ndarray], None], *, concurrency: int,
+                   checkpoint: Callable[[], None]) -> None:
+    """Encode batches with several calls in flight and store each one as soon as it finishes.
+
+    The remote GPU sits idle while a batch travels, so overlapping calls shorten the step. After a failure or a
+    cancellation no new batch is sent, but batches already in flight are awaited and stored: they are paid for.
+
+    Args:
+        embedder: Encoder, safe to call from several threads.
+        batches: Non-empty batches of documents.
+        store: Persists one batch; always called from the calling thread.
+        concurrency: Largest number of calls in flight.
+        checkpoint: Raises when the job was cancelled.
+
+    Raises:
+        Exception: The first error of an encoder call, a store or the checkpoint.
+    """
+
+    queue = iter(batches)
+    pending: dict[Future, list[EligibleDocument]] = {}
+    failure: BaseException | None = None
+    with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="embed") as pool:
+        while True:
+            while failure is None and len(pending) < concurrency:
+                batch = next(queue, None)
+                if batch is None:
+                    break
+                try:
+                    checkpoint()
+                except Exception as error:
+                    failure = error
+                    break
+                pending[pool.submit(embedder.encode, [document.text for document in batch])] = batch
+            if not pending:
+                break
+            finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in finished:
+                batch = pending.pop(future)
+                try:
+                    store(batch, future.result())
+                except Exception as error:
+                    # Only the first error is raised; later ones usually share its cause but must stay visible.
+                    logger.warning("embedding batch failed", extra={"step": "EMBED_DOCUMENTS", "documents": len(batch),
+                                                                    "error": str(error)})
+                    failure = failure or error
+    if failure is not None:
+        raise failure
+
+
 class EmbedDocumentsStep:
     """Encode missing vectors chunk by chunk, so a retry only encodes what is still missing."""
 
@@ -125,9 +176,10 @@ class EmbedDocumentsStep:
             counts = {"documents_eligible": len(documents), "embeddings_reused": len(done), "embeddings_created": 0}
             context.report_progress(counts)
             started = time.perf_counter()
-            for chunk in chunked(missing, embedding.chunk_size):
-                context.checkpoint()
-                vectors = self._embedder_for(embedding).encode([document.text for document in chunk])
+
+            def store(chunk: list[EligibleDocument], vectors: np.ndarray) -> None:
+                """Write one finished batch at once, so a later failure never re-encodes it."""
+
                 counts["embeddings_created"] += write_embeddings(
                     # strict: an encoder returning fewer vectors than texts must fail, not drop documents.
                     db[EMBEDDINGS],
@@ -135,6 +187,10 @@ class EmbedDocumentsStep:
                     identity=asdict(identity),
                     identity_key=slot, run_id=context.run_id, created_at=datetime.now(timezone.utc))
                 context.report_progress(counts)
+
+            if missing:
+                encode_batches(self._embedder_for(embedding), list(chunked(missing, embedding.chunk_size)), store,
+                               concurrency=embedding.concurrency, checkpoint=context.checkpoint)
             if params.query_relevance_min is not None:
                 counts.update(self._embed_queries(db, documents, embedding, context))
         if missing:

@@ -9,6 +9,7 @@ import unittest
 from uuid import uuid4, uuid7
 
 from pydantic import ValidationError
+from trend_processor.config import LLMSettings
 from trend_processor.steps.base import JobCancelled, StepContext, StepResult
 from trend_processor.storage.kafka_offsets import resolve_offsets
 from trend_processor.worker.api import (
@@ -43,7 +44,7 @@ def command(step: JobStep = JobStep.STORE_OBSERVATIONS, kind: str = "INGEST", **
     """Build a valid job command; defaults to an INGEST step with sealed offsets."""
 
     if not input_fields:
-        input_fields = {"offsets": OFFSETS} if step != JobStep.SEAL_INPUT else {"previous_offsets": []}
+        input_fields = {"offsets": OFFSETS, "parameters": {}} if step != JobStep.SEAL_INPUT else {"previous_offsets": []}
     return JobCommand(job_id=str(uuid7()), run_id=str(uuid7()), step=step, attempt_number=1, input=JobInput(kind=kind, **input_fields))
 
 
@@ -93,7 +94,8 @@ class SchemaTests(unittest.TestCase):
         command(JobStep.BUILD_DOCUMENTS, kind="REPROCESS", criteria=CRITERIA)
         invalid = [
             (JobStep.SEAL_INPUT, "INGEST", {"offsets": OFFSETS}),
-            (JobStep.STORE_OBSERVATIONS, "REPROCESS", {"offsets": OFFSETS}),
+            (JobStep.STORE_OBSERVATIONS, "INGEST", {"offsets": OFFSETS}),
+            (JobStep.STORE_OBSERVATIONS, "REPROCESS", {"offsets": OFFSETS, "parameters": {}}),
             (JobStep.STORE_OBSERVATIONS, "INGEST", {"offsets": OFFSETS, "criteria": CRITERIA}),
             (JobStep.BUILD_DOCUMENTS, "INGEST", {"criteria": CRITERIA}),
         ]
@@ -352,6 +354,20 @@ class WatermarkApiTests(unittest.TestCase):
         failure = get_watermarks(WorkerRuntime(manager, "v1", list, lambda: None, broken))
         self.assertEqual((failure.status_code, json.loads(failure.body)["error"]["code"]), (503, "KAFKA_UNAVAILABLE"))
 
+
+
+class ModelsApiTests(unittest.TestCase):
+    """The Backend reads the configured models to pin them per backtest series."""
+
+    def test_split_models_are_described_without_secrets(self) -> None:
+        """Each call names its provider and model; URLs and keys never leave the worker."""
+
+        settings = LLMSettings.from_env({
+            "LLM_PROVIDER": "split", "LLM_MODEL": "gpt-6-luna", "LLM_REASONING_EFFORT": "low", "LLM_MAX_OUTPUT_TOKENS": "1000",
+            "LLM_TIMEOUT_SECONDS": "10", "LLM_REANALYZE_JACCARD": "0.7", "LLM_DECISION_PROVIDER": "openai_compat",
+            "LLM_DECISION_BASE_URL": "https://example.test/v1", "LLM_DECISION_MODEL": "qwen", "LLM_RESPONSE_PROVIDER": "openai"})
+        self.assertEqual(settings.describe(), {"decision_provider": "openai_compat", "decision_model": "qwen",
+                                               "response_provider": "openai", "response_model": "gpt-6-luna"})
 
 
 class OffsetApiTests(unittest.TestCase):

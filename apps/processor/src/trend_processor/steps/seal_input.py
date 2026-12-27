@@ -72,7 +72,7 @@ class SealInputStep:
         """Return sealed offsets (INGEST), the reprocess window, or the evaluation time, always with `evaluated_at`.
 
         Args:
-            job_input: Previous offsets (INGEST), criteria (REPROCESS) or the requested time (EVALUATE).
+            job_input: Previous offsets and last successful crawls (INGEST), criteria (REPROCESS) or the requested time (EVALUATE).
             context: Job context.
 
         Returns:
@@ -91,7 +91,10 @@ class SealInputStep:
             logger.warning("sealed input skipped unavailable Kafka records",
                            extra={"run_id": context.run_id, "step": "SEAL_INPUT", "counts": warnings})
         counts = {"partitions": len(ranges), "records_sealed": sum(r.end_offset - r.start_offset for r in ranges if not r.is_empty), **warnings}
-        return StepResult(counts, {"offsets": [r.to_dict() for r in ranges], "evaluated_at": evaluated_at})
+        # Recorded here so a retry judges source outages by the same times, even if a source recovered meanwhile.
+        health = {} if job_input.source_last_success is None else {
+            "source_last_success": {str(source): _iso(moment) for source, moment in sorted(job_input.source_last_success.items())}}
+        return StepResult(counts, {"offsets": [r.to_dict() for r in ranges], "evaluated_at": evaluated_at, **health})
 
 
 def _iso(value: datetime) -> str:

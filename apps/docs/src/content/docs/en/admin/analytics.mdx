@@ -1,6 +1,6 @@
 ---
 title: "Analytics and manual actions"
-description: "Admin controls across Analytics: overriding topic domains and categories, renaming, requesting reanalysis, auditing manual action history and exporting trend labels."
+description: "Administration tools for Analytics: change domain, rename, request reanalysis, manual action history and trend label CSV export."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -19,9 +19,9 @@ All actions below require the `ADMIN` role and **never delete underlying records
 | Action | Where | Effect |
 |---|---|---|
 | **Hide / Unhide topic** | Topic detail | Removes the topic from default lists and the public site with a reason (`Spam`, `Duplicate`, `Out of scope`, `Other`). Any open trend on that topic is dismissed |
-| **Override category / domain** | Topic detail | Overrides `EVENT` / `GENERAL` / `NOISE` or domain |
-| **Rename** | Topic or trend detail | Sets a custom name (up to 160 chars) preserved across future LLM analyses. Renaming from a trend renames its topic. Includes a button to revert to the generated name |
-| **Reanalyze** | Topic or trend detail | Queues LLM reanalysis for the next pipeline run (does not invoke the LLM immediately) |
+| **Change domain** | Topic detail page | Overrides the domain chosen by the LLM |
+| **Rename** | Topic or trend detail page | Overrides the topic's display name (up to 160 characters). On a trend page it renames the trend's topic too. A button restores the generated name |
+| **Reanalyze** | Topic detail page | Asks the LLM to rewrite the topic in the next run (no immediate call) |
 | **Dismiss / Restore trend** | Trend detail | Marks `dismissed_by = "USER"` with a reason (`False alarm`, `Not an event`, `Duplicate`, `Other`). The pipeline never overwrites user-dismissed trends |
 | **Label quality** | Trend detail | Marks `CONFIRMED` or `FALSE_ALARM` for accuracy tracking without changing lifecycle state |
 

@@ -1,6 +1,6 @@
 ---
 title: "Đề xuất từ khoá"
-description: "Duyệt từ khoá do LLM đề xuất từ các chủ đề sự kiện mạch lạc: duyệt tay, thay thế khi chạm trần, khôi phục từ kho lưu trữ và cấu hình tự động duyệt."
+description: "Duyệt từ khoá do LLM đề xuất từ các chủ đề đã xác nhận: duyệt tay, thay thế khi chạm trần, khôi phục từ kho lưu trữ và cấu hình tự động duyệt."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -11,7 +11,7 @@ Trang **Thu thập → Đề xuất từ khoá** là nơi quản trị viên ki�
 
 ## Đề xuất đến từ đâu
 
-Ở bước **Phân tích chủ đề** (`ANALYZE_TOPICS`), với các chủ đề sự kiện (`EVENT`) có độ mạch lạc cao, LLM đề xuất các cụm từ tìm kiếm ngắn để scraper tìm thêm bài ngoài danh sách kênh seed.
+Ở bước **Phân tích chủ đề** (`ANALYZE_TOPICS`), với các chủ đề đã được xác nhận, LLM đề xuất các cụm từ tìm kiếm ngắn để scraper tìm thêm bài ngoài danh sách kênh seed.
 
 Nếu cấu hình xử lý bật `keyword_review_mode = LLM_ASSISTED`, LLM chấm thêm **điểm chất lượng (0–100)**, gắn gợi ý *Duyệt* hoặc *Từ chối*, kèm lý do ngắn. Danh sách **Chờ duyệt** tự động xếp các đề xuất điểm cao lên đầu.
 

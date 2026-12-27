@@ -1,6 +1,6 @@
 # ADR-0042: Two-Scale Density-Valley Graph Clustering and SmartMatch Guards
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0056](0056-topic-centred-pipeline.md) (2026-12-24)
 - **Date:** 2026-12-03
 - **Related:** ADR-0026 (merge guard), ADR-0036 (burst pass & dimension reduction), [topic-trend-research/REPORT.md](../../experiments/lab/reports/topic-trend-research/REPORT.md)
 

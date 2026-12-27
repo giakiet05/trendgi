@@ -47,6 +47,8 @@ type JobInput struct {
 	// EvaluatedAt (RFC 3339) and Parameters feed SEAL_INPUT of EVALUATE runs and every Processing step.
 	EvaluatedAt *string               `json:"evaluated_at"`
 	Parameters  *ProcessingParameters `json:"parameters"`
+	// SourceLastSuccess (RFC 3339 per source) goes to SEAL_INPUT, DETECT_TRENDS and UPDATE_TRENDS of INGEST runs.
+	SourceLastSuccess map[string]string `json:"source_last_success,omitempty"`
 }
 
 // CriteriaInput is the wire form of Criteria (RFC 3339 timestamps, explicit null sources).
@@ -77,6 +79,16 @@ type JobOutput struct {
 	Offsets     []Offset       `json:"offsets"`
 	Criteria    *CriteriaInput `json:"criteria"`
 	EvaluatedAt *string        `json:"evaluated_at"`
+	// SourceLastSuccess echoes the crawl times the run was sealed with.
+	SourceLastSuccess map[string]time.Time `json:"source_last_success"`
+}
+
+// LanguageModels names the provider and model of each LLM call of the worker; a backtest series pins them.
+type LanguageModels struct {
+	DecisionProvider string `bson:"decision_provider" json:"decision_provider"`
+	DecisionModel    string `bson:"decision_model" json:"decision_model"`
+	ResponseProvider string `bson:"response_provider" json:"response_provider"`
+	ResponseModel    string `bson:"response_model" json:"response_model"`
 }
 
 // JobSnapshot is the worker's authoritative in-memory status of one job.

@@ -1,6 +1,6 @@
 # Phân tích topic
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau `MATCH_TOPICS` và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau `MATCH_TOPICS` và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
 
 **Tóm tắt.** Bước 9 đã lo việc "cụm này có đáng thành topic không", nên bước này chỉ còn viết nội dung. Topic mới được viết danh tính gốc, tên và lĩnh vực **một lần rồi khóa cứng**; về sau chỉ cập nhật nội dung. Mọi nội dung, kể cả diễn biến, cảm xúc và rủi ro, đều thuộc về topic; trend chỉ là số liệu tăng trưởng. Mỗi topic cần viết lại tốn 2 lời gọi LLM: một để viết, một để chấm.
 
@@ -13,7 +13,7 @@ Biến một nhóm bài thành thứ người đọc hiểu được, và gợi 
 ![Luồng phân tích topic hiện tại](images/topic-analysis-current.png)
 
 - **Khi nào phân tích lại:** topic mới, có người yêu cầu, đổi model hoặc prompt, hoặc phần bài chung với lần phân tích gần nhất dưới 70% tổng số bài của hai lần gộp lại.
-- **Đọc gì:** tối đa 18 bài gồm bài gần tâm, bài mới nhất và bài ngẫu nhiên, kèm từ khóa và số bài theo nguồn, kênh, ngày.
+- **Đọc gì:** 3 bài gần tâm (được đọc lại, chỉ cho tóm tắt) và tối đa 15 bài **chưa từng đọc** (cho diễn biến): bài mới nhất mỗi nền tảng, rồi mẫu ngẫu nhiên trong bài đăng sau lần viết trước. Ít bài mới thì đọc ít. Lời gọi chấm vẫn đọc 18 bài như trước, kèm từ khóa và số bài theo nguồn, kênh, ngày.
 - **Tên:** LLM có thể đổi tên ở mỗi lần phân tích, tới khi topic có trend thì khóa.
 - Đầu vào giống hệt lần trước thì lấy kết quả từ bộ nhớ đệm.
 
@@ -49,9 +49,17 @@ LLM viết hai trường đầu ở lần phân tích đầu tiên. Từ đó ch
 
 | Cố định từ lần đầu | Cập nhật khi bài đổi nhiều |
 |---|---|
-| Danh tính gốc, tên, lĩnh vực | Tóm tắt, ý chính, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
+| Danh tính gốc, tên, lĩnh vực | Tóm tắt, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
 
 Riêng **dòng thời gian diễn biến** chỉ nối thêm, không sửa cái đã ghi.
+
+**Độ dài** (đổi ngày 24/12/2026, sau khi đọc trang public thấy dài và lặp):
+
+| Phần | Luật |
+|---|---|
+| Tóm tắt | 3 câu, khoảng 70 từ, giữ con số quan trọng nhất. Không kể lại từng ngày |
+| Ý chính | **Bỏ**, vì lặp lại tóm tắt và diễn biến |
+| Diễn biến | Chỉ ghi việc đã xảy ra, không ghi nhận định chung. Tối đa 5 ý mỗi ngày, tính gộp mọi lần viết, chặn bằng code; đủ 5 thì chỉ bước ngoặt mới được thay ý phụ cũ nhất. Trước khi lưu, model chấm bỏ ý đã được ghi bằng câu khác và ý chỉ là nhận định (xác suất ≥ 0,70); lời gọi này lỗi thì giữ nguyên các ý. Lần viết đầu phải có ít nhất một ý |
 
 Khuôn đầu ra của lần cập nhật **không có** các trường cố định, nên LLM không sửa được chúng. Người dùng vẫn đổi tên và lĩnh vực bằng tay.
 
@@ -60,7 +68,8 @@ Khuôn đầu ra của lần cập nhật **không có** các trường cố đ�
 | Nội dung | Ai làm |
 |---|---|
 | Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu | Lời gọi viết |
-| Marketing nên tham gia không, quản lý dư luận cần can thiệp không, kèm lý do và hành động | Lời gọi viết, tự chọn luôn mức |
+| Marketing nên tham gia không, quản lý dư luận cần can thiệp không, kèm lý do và đúng 5 hành động | Lời gọi viết, tự chọn luôn mức |
+| Lý do rủi ro truyền thông, một câu | Lời gọi viết; mức rủi ro vẫn do lời gọi chấm |
 | Cảm xúc chủ đạo, mức rủi ro | Lời gọi chấm, cùng lúc với từ khóa |
 | Câu diễn biến mới nhất | Code lấy diễn biến có ngày gần nhất |
 

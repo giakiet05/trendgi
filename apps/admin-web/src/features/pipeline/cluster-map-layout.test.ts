@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunClusterMap } from '../../data/cluster-map-api';
 import { mapPosition, mapProjections } from './cluster-map-layout';
 
-const point = { document_id: 'd', x: 0.1, y: 0.2, label: 7, carved: false, source: 'news', preview: 'post' };
+const point = { document_id: 'd', x: 0.1, y: 0.2, label: 7, source: 'news', preview: 'post' };
 const map = { projection: 'pca_2d', points: [point] } as RunClusterMap;
 
 describe('map projection coordinates', () => {

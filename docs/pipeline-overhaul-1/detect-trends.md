@@ -1,6 +1,6 @@
 # Mở trend
 
-> 23/12/2026. **Đã chốt** luồng mới, chưa code. Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
+> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
 
 **Tóm tắt.** Topic đang nóng thì mở trend, không đòi phải tăng đột biến. "Nóng" là trong 24 giờ gần nhất có ít nhất **40 bài, từ 10 kênh và 3 nguồn khác nhau**. Chỉ khi tắt LLM mới xét thêm topic có đang tăng không.
 
@@ -38,8 +38,9 @@ Thấy từ code; chưa đo chỗ nào chặn nhiều nhất.
 
 1. Chỉ xét topic có bài trong run này, chưa có trend đang mở, không bị người dùng ẩn hay chặn.
 2. Đếm bài, kênh và nguồn có bài trong 24 giờ gần nhất, theo **giờ đăng bài**, tính lùi từ mốc thời gian của run. Không đủ một trong ba mức thì không mở.
-3. LLM ở bước 9 đã xác nhận topic là một chuyện cụ thể thì **mở luôn**.
-4. Chưa được xác nhận (LLM tắt) thì tỉ trọng 24 giờ phải gấp ít nhất 1,5 lần trung bình 3 ngày trước đó. Điều này chặn chủ đề chung ngày nào cũng nhiều bài.
+3. LLM ở bước 9 đã xác nhận topic là một chuyện cụ thể, **và** topic đạt ở lần [soát](review-topics.md#phần-a-gỡ-topic-sai) gần nhất (hơn một nửa số bài đúng chuyện) thì **mở luôn**. Chưa đạt thì run sau xét lại. Topic người dùng đã sửa tay không bị soát nên không cần điều kiện này.
+4. Topic **vừa sinh trong run này** mà giống một topic cũ thì chưa mở, đợi `REVIEW_TOPICS` của run sau so hai topic. "Giống" dùng đúng hai ngưỡng chọn cặp để so. Trùng thì bị gộp nên không bao giờ thành trend trùng; khác chuyện thì mở trễ một run. Thêm ngày 27/12/2026, lý do ở [báo cáo backtest](../../experiments/v0924-backtest/REPORT.md#sửa-sau-backtest).
+5. Chưa được xác nhận (LLM tắt) thì tỉ trọng 24 giờ phải gấp ít nhất 1,5 lần trung bình 3 ngày trước đó. Điều này chặn chủ đề chung ngày nào cũng nhiều bài.
 
 Bước này không gọi LLM.
 
@@ -52,6 +53,8 @@ Khi có [nguồn cào bị sập](update-trends.md#khi-nguồn-cào-bị-sập),
 | 300 bài trong 7 ngày, hôm nay còn 12 bài | Không mở |
 | Trend cũ đã kết thúc, hôm nay nóng lại 50 bài | Mở trend mới, không mở lại trend cũ |
 | 50 bài đều trên Threads | Không mở, chờ có thêm 2 nguồn |
+| 60 bài nhưng chỉ khoảng 40% đúng chuyện | Không mở, chờ tới khi đạt lần soát |
+| Topic mới 60 bài, giống một topic đang có | Không mở ở run này, chờ so cặp ở run sau |
 
 ### Vì sao 40 bài
 
