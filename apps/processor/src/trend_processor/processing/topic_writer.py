@@ -25,7 +25,7 @@ from trend_processor.processing.llm_common import (
     writing_identity,
 )
 
-PROMPT_VERSION = "topic-writer-v4"
+PROMPT_VERSION = "topic-writer-v5"
 DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 
 POST_CHARS = 400
@@ -42,10 +42,9 @@ RATIONALE_MAX_CHARS = 500
 RISK_REASON_MAX_CHARS = 300
 ITEM_MAX_CHARS = 300
 ENTITY_MAX_CHARS = 80
-POST_TITLE_MAX_CHARS = 160
 # Same bound as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_CHARS = 200
-MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 3, 12, 8, 5, 5
+MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_ACTIONS = 3, 12, 8, 5
 # A model once filled an action with one stray word; real ones have more than ten.
 ACTION_MIN_WORDS = 3
 # Role of a post an earlier call already read.
@@ -127,9 +126,6 @@ _SHARED = (
     "`text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho bước ngoặt làm câu chuyện đổi hướng, "
     "phần lớn ngày không có).\n"
     "- `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.\n"
-    "- `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm "
-    "`post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc "
-    "đề cho đủ số.\n"
     "- `marketing`: gợi ý cho đội marketing, gồm:\n"
     "  * `stance`: RIDE (an toàn, nên tham gia), CAUTIOUS (còn tranh cãi, chỉ tham gia thận trọng) hoặc AVOID (tai "
     "nạn, tội phạm, khủng hoảng, nên tránh).\n"
@@ -160,15 +156,6 @@ class NewEvent(BaseModel):
     date: str
     text: str
     major: bool
-
-
-class SelectedPost(BaseModel):
-    """One sample post worth showing, referenced by its number in the input."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    post_index: int
-    display_title: str
 
 
 class Actions(BaseModel):
@@ -227,7 +214,6 @@ class TopicUpdate(BaseModel):
     search_queries: list[str]
     new_events: list[NewEvent]
     entities: list[str]
-    selected_posts: list[SelectedPost]
     marketing: MarketingAdvice
     social_management: SocialAdvice
     risk_reason: str
@@ -324,8 +310,7 @@ class Writing:
         status: `OK`, `REFUSED` or `INCOMPLETE`; the content fields are empty unless `OK`.
         incomplete_reason: Why an answer is incomplete.
         identity: Identity written by a first call; None on updates.
-        content: Fields of `TopicUpdate`, bounded. `selected_posts` keep the post number, because a cached answer is
-            reused for equal evidence.
+        content: Fields of `TopicUpdate`, bounded.
         usage: Token usage.
     """
 
@@ -433,17 +418,6 @@ def clean_events(events: Sequence[NewEvent]) -> list[dict]:
     return list(cleaned.values())[:MAX_NEW_EVENTS]
 
 
-def clean_selected(items: Sequence[SelectedPost], posts: int) -> list[dict]:
-    """Keep selected posts that exist and have a title, once each."""
-
-    cleaned: dict[int, dict] = {}
-    for item in items:
-        title = clip_text(item.display_title, POST_TITLE_MAX_CHARS)
-        if 1 <= item.post_index <= posts and title:
-            cleaned.setdefault(item.post_index, {"post_index": item.post_index, "display_title": title})
-    return list(cleaned.values())[:MAX_SELECTED_POSTS]
-
-
 def _advice(advice: MarketingAdvice | SocialAdvice) -> dict:
     """Bound one piece of advice and drop actions too short to say anything."""
 
@@ -452,7 +426,7 @@ def _advice(advice: MarketingAdvice | SocialAdvice) -> dict:
                                    limit=MAX_ACTIONS, max_chars=ITEM_MAX_CHARS)}
 
 
-def content_of(parsed: TopicUpdate, posts: int) -> dict:
+def content_of(parsed: TopicUpdate) -> dict:
     """Return the bounded content fields of a parsed answer."""
 
     return {
@@ -460,7 +434,6 @@ def content_of(parsed: TopicUpdate, posts: int) -> dict:
         "search_queries": clean_queries(parsed.search_queries),
         "new_events": clean_events(parsed.new_events),
         "entities": clean_items(parsed.entities, limit=MAX_ENTITIES, max_chars=ENTITY_MAX_CHARS),
-        "selected_posts": clean_selected(parsed.selected_posts, posts),
         "marketing": _advice(parsed.marketing),
         "social_management": _advice(parsed.social_management),
         "risk_reason": clip_text(parsed.risk_reason, RISK_REASON_MAX_CHARS),
@@ -502,7 +475,7 @@ class LLMTopicWriter:
         if response.status == "incomplete" or parsed is None:
             details = getattr(response, "incomplete_details", None)
             return Writing(INCOMPLETE, details.reason if details else "empty_output", usage=usage)
-        content = content_of(parsed, len(evidence.posts))
+        content = content_of(parsed)
         identity = None
         if first:
             identity = Identity(clip_text(parsed.subject, SUBJECT_MAX_CHARS), clip_text(parsed.matter, MATTER_MAX_CHARS),

@@ -43,7 +43,10 @@ class TopicsAndTrendsTests(unittest.TestCase):
         analysis = gold["analysis"]
         self.assertEqual((analysis["sentiment"], analysis["risk"], analysis["review_status"], analysis["development"]),
                          ("NEUTRAL", "LOW", "OK", "Diễn biến 45"))
-        self.assertIn(analysis["selected_posts"][0]["document_id"], gold["representative_document_ids"])
+        # The most popular post of every platform, most interactions first; posts get as many likes as their place in the seed.
+        sources = {row["_id"]: row["source"] for row in self.db["item_documents"].find({"_id": {"$in": [f"doc-{n:05d}" for n in range(1, 46)]}})}
+        best = {source: max(document for document, held in sources.items() if held == source) for source in set(sources.values())}
+        self.assertEqual([post["document_id"] for post in analysis["selected_posts"]], sorted(best.values(), reverse=True))
         self.assertEqual(gold["engagement"]["posts_total"], 45)
         # 45 posts open a trend, 30 do not; both topics get their numbers.
         trend = world.trends(gold["_id"])[0]
@@ -129,6 +132,19 @@ class TopicsAndTrendsTests(unittest.TestCase):
         counts = world.run(T + 2 * RUN).counts("ANALYZE_TOPICS")
         self.assertEqual((counts["events_dropped"], counts["event_checks_failed"], counts["topics_failed"]), (0, 1, 0))
         self.assertEqual([event["text"] for event in world.topic("vang")["events"]], ["Diễn biến 45", "Diễn biến 195"])
+
+    def test_failed_picks_keep_the_posts_already_shown(self) -> None:
+        """When picking is down, the topic is still written and keeps the posts of the last writing."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        shown = world.topic("vang")["analysis"]["selected_posts"]
+        world.model.fail_picker = True
+        world.posts("vang", 60, at=T + RUN, spread_hours=5)
+        counts = world.run(T + RUN).counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["topics_analyzed"], counts["post_picks_failed"], counts["topics_failed"]), (1, 1, 0))
+        self.assertEqual((len(shown), world.topic("vang")["analysis"]["selected_posts"]), (len({post["source"] for post in shown}), shown))
 
     def test_a_flawed_writing_is_written_again(self) -> None:
         """One flawed answer costs one more writing; a run that replays its attempts asks nothing again."""

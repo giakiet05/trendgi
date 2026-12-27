@@ -18,6 +18,7 @@ from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_cache import MATTER_KIND
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
+from trend_processor.processing.post_picker import Candidate, PostPicks
 from trend_processor.processing.topic_inspector import (
     ON_MATTER,
     Inspection,
@@ -107,6 +108,7 @@ class FakeModel:
         fail_writer: Raise on every writing call.
         fail_inspector: Raise on every REVIEW_TOPICS question.
         fail_filter: Raise on every check of new events.
+        fail_picker: Raise on every pick of representative posts.
         repeats: Texts of new events the check calls already told.
         flawed_writings: How many next writings miss their main event, by the check.
         few_actions: How many next writings give four suggestions.
@@ -118,6 +120,7 @@ class FakeModel:
     fail_writer: bool = False
     fail_inspector: bool = False
     fail_filter: bool = False
+    fail_picker: bool = False
     repeats: set[str] = field(default_factory=set)
     flawed_writings: int = 0
     few_actions: int = 0
@@ -173,10 +176,19 @@ class FakeModel:
         advice = {"rationale": "Lý do", "actions": [f"Việc {n}" for n in range(1, 5 if few else 6)]}
         content = {"summary": f"Tóm tắt {story}, {evidence.size} bài{', thiếu việc' if flawed else ''}", "search_queries": [f"tìm {story}"],
                    "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
-                   "selected_posts": [{"post_index": 1, "display_title": "Tiêu đề"}], "marketing": {"stance": "RIDE", **advice},
+                   "marketing": {"stance": "RIDE", **advice},
                    "social_management": {"stance": "MONITOR", **advice}, "risk_reason": "Ít tranh cãi."}
         identity = None if evidence.identity else Identity(story, f"Chuyện {story}", f"Tên {story} ({evidence.size})", "NEWS")
         return Writing("OK", identity=identity, content=content, usage=USAGE)
+
+    def choose(self, topic: Identity, candidates: Sequence[Candidate]) -> PostPicks:
+        """Take the first post of every platform."""
+
+        self.calls["pick"] += 1
+        if self.fail_picker:
+            raise RuntimeError("provider down")
+        first = {candidate.source: position for position, candidate in reversed(list(enumerate(candidates)))}
+        return PostPicks("OK", tuple((position, f"Tiêu đề {source}") for source, position in sorted(first.items())), USAGE)
 
     def review(self, item: ReviewInput) -> ReviewResult:
         """Approve every keyword."""
@@ -272,7 +284,7 @@ class Scenario:
             "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
             "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
             "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
-            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 4),
+            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 5),
             "DETECT_TRENDS": DetectTrendsStep(self.settings),
             "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
         }
