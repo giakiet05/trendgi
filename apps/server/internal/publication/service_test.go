@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/ranking"
+	"github.com/giakiet05/thesis/apps/server/internal/storyevents"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // fakeStore is an in-memory Store for service and handler tests.
@@ -497,5 +499,32 @@ func TestTopicsWithoutLLMContentWaitForReview(t *testing.T) {
 	}
 	if page, err := service.Topic(ctx, "bbbb2222"); err != nil || page.Name != "Mưa lớn gây ngập TP.HCM" {
 		t.Fatalf("approved topic page = %+v, %v", page, err)
+	}
+}
+
+// TestEditTimelineHidesDeletedDevelopments checks that past analyses cannot bring back what the admin deleted or
+// corrected, and that the others stay.
+func TestEditTimelineHidesDeletedDevelopments(t *testing.T) {
+	steps := []PublicTimelineStep{{Development: ptr("sai")}, {Development: ptr("cũ")}, {Development: ptr("đúng")}, {}}
+	editTimeline(steps, []storyevents.Edit{{OriginalText: "sai", Text: "sai", Deleted: true}, {OriginalText: "cũ", Text: "mới"}})
+	if steps[0].Development != nil || *steps[1].Development != "mới" || *steps[2].Development != "đúng" || steps[3].Development != nil {
+		t.Fatalf("steps = %+v", steps)
+	}
+}
+
+// TestRecordAppliesEventEdits checks that the public site reads the edited timeline and its latest development.
+func TestRecordAppliesEventEdits(t *testing.T) {
+	var topic storedTopic
+	raw, err := bson.Marshal(bson.M{"_id": "t", "analysis": bson.M{"development": "sai"}, "events": bson.A{
+		bson.M{"date": "2026-12-01", "text": "đúng", "first_seen_run_id": "r"}, bson.M{"date": "2026-12-02", "text": "sai", "first_seen_run_id": "r"}},
+		"event_edits": bson.A{bson.M{"first_seen_run_id": "r", "original_text": "sai", "text": "sai", "deleted": true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bson.Unmarshal(raw, &topic); err != nil {
+		t.Fatal(err)
+	}
+	if record := topic.record(); len(record.Events) != 1 || record.Events[0].Text != "đúng" || *record.Development != "đúng" {
+		t.Fatalf("record = %+v", record)
 	}
 }

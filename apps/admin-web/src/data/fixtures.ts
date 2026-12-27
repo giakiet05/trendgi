@@ -38,9 +38,9 @@ function demoObservations(index: number, trendId: string | null, at: (hours: num
 function demoEvents(name: string, at: (hours: number) => string): StoryEvent[] {
   const day = (hours: number) => new Date(Date.parse(at(hours)) + 7 * 3600000).toISOString().slice(0, 10), first = uuid(), second = uuid();
   return [
-    { date: day(60), text: `Thảo luận về ${name.toLocaleLowerCase('vi')} bắt đầu xuất hiện trên nhiều kênh độc lập.`, major: true, first_seen_run_id: first, first_seen_at: at(54) },
-    { date: day(36), text: 'Báo chí đưa tin, cộng đồng chia sẻ trải nghiệm.', major: false, first_seen_run_id: first, first_seen_at: at(30) },
-    { date: null, text: 'Nhiều ý kiến trái chiều được bàn luận trong các nhóm.', major: false, first_seen_run_id: second, first_seen_at: at(1) },
+    { id: uuid(), original: null, date: day(60), text: `Thảo luận về ${name.toLocaleLowerCase('vi')} bắt đầu xuất hiện trên nhiều kênh độc lập.`, major: true, first_seen_run_id: first, first_seen_at: at(54) },
+    { id: uuid(), original: null, date: day(36), text: 'Báo chí đưa tin, cộng đồng chia sẻ trải nghiệm.', major: false, first_seen_run_id: first, first_seen_at: at(30) },
+    { id: uuid(), original: null, date: null, text: 'Nhiều ý kiến trái chiều được bàn luận trong các nhóm.', major: false, first_seen_run_id: second, first_seen_at: at(1) },
   ];
 }
 
@@ -77,7 +77,7 @@ export function createDemoState(clock = new Date()): DemoState {
   const topics: Topic[] = names.map((name, index) => ({ id: topicIds[index], name, name_override: null, subject: index === 11 ? null : name, matter: index === 11 ? null : `Thảo luận quanh ${name.toLocaleLowerCase('vi')}`,
     domain: index === 11 ? null : domains[index], domain_override: null, confirmed: index !== 11, archived: false, created_at: at(200 + index * 3), last_seen_at: at(index * .1), lifecycle_status: 'ACTIVE',
     size: 0, sources: {}, clusters: 1, daily: dailyOf(index), representative_ids: [], sample_ids: [], anchor_ids: [], observations: demoObservations(index, trendIds[index], at), analysis: demoAnalysis(name, index, at(index * .1)),
-    events: index === 11 ? [] : demoEvents(name, at), hidden: null, removed: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [] }));
+    events: index === 11 ? [] : demoEvents(name, at), deleted_events: [], hidden: null, removed: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [] }));
   const items = names.flatMap((name, index) => Array.from({ length: 6 }, (_, i) => {
     const source: Source = sources[(index + i) % 4];
     return { id: uuid(), source, title: i % 3 === 0 ? null : `${name}: góc nhìn ${i + 1}`, text: `Nội dung minh họa về ${name.toLocaleLowerCase('vi')}. Một góc nhìn từ cộng đồng với các câu chuyện, trải nghiệm và thảo luận liên quan. Đây là data tổng hợp dành cho bản demo, không phải bài đăng đã được thu thập.`,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/giakiet05/thesis/apps/server/internal/ranking"
+	"github.com/giakiet05/thesis/apps/server/internal/storyevents"
 )
 
 // ErrTopicNotFound marks a topic that does not exist or is not live data.
@@ -134,11 +135,13 @@ type TopicRecord struct {
 	Development  *string
 	Entities     []string
 	Events       []StoryEventRecord
-	Sentiment    *string
-	Risk         *string
-	RiskReason   *string
-	Guidance     *PublicGuidance
-	Dynamics     *PublicDynamics
+	// EventEdits are the admin's edits, already applied to Events and Development.
+	EventEdits []storyevents.Edit
+	Sentiment  *string
+	Risk       *string
+	RiskReason *string
+	Guidance   *PublicGuidance
+	Dynamics   *PublicDynamics
 	// SelectedPosts are the representative posts the LLM picked, best first.
 	SelectedPosts []CuratedEvidenceRecord
 	Hidden        bool

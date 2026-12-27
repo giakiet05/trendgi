@@ -113,6 +113,8 @@ class FakeModel:
         flawed_writings: How many next writings miss their main event, by the check.
         few_actions: How many next writings give four suggestions.
         matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
+        written_from: Recorded developments the last writing read.
+        checked_against: Recorded developments the last event check read.
         calls: Calls made per kind.
     """
 
@@ -125,6 +127,8 @@ class FakeModel:
     flawed_writings: int = 0
     few_actions: int = 0
     matter_share: dict[str, float] = field(default_factory=dict)
+    written_from: list[str] = field(default_factory=list)
+    checked_against: list[str] = field(default_factory=list)
     calls: Counter[str] = field(default_factory=Counter)
     identity: CallIdentity = CallIdentity("fake", "fake", "", "v1")
 
@@ -159,6 +163,7 @@ class FakeModel:
         """Call the listed events repeats, every other one a new happening, and trust what the newest summary says of itself."""
 
         self.calls["check"] += 1
+        self.checked_against = [event["text"] for event in recorded]
         if self.fail_filter:
             raise RuntimeError("provider down")
         return EventVerdicts(tuple(EventVerdict(0.95 if event["text"] in self.repeats else 0.05, 0.05) for event in new),
@@ -168,6 +173,7 @@ class FakeModel:
         """Name a topic after its story, once."""
 
         self.calls["write"] += 1
+        self.written_from = [event["text"] for event in evidence.events]
         if self.fail_writer:
             raise RuntimeError("provider down")
         story = story_of(evidence.posts[0].text)

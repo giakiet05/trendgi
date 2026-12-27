@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/giakiet05/thesis/apps/server/internal/storyevents"
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -76,32 +77,33 @@ type storedOverride struct {
 }
 
 type storedTopic struct {
-	ID                        string             `bson:"_id"`
-	Name                      string             `bson:"name"`
-	NameOverride              *string            `bson:"name_override"`
-	Subject                   *string            `bson:"subject"`
-	Matter                    *string            `bson:"matter"`
-	Domain                    *string            `bson:"domain"`
-	DomainOverride            *storedOverride    `bson:"domain_override"`
-	Confirmed                 bool               `bson:"confirmed"`
-	Archived                  bool               `bson:"archived_model"`
-	CreatedAt                 time.Time          `bson:"created_at"`
-	LastSeenAt                time.Time          `bson:"last_seen_at"`
-	LifecycleStatus           *string            `bson:"lifecycle_status"`
-	Size                      int64              `bson:"size"`
-	Sources                   map[string]int64   `bson:"sources"`
-	Clusters                  int64              `bson:"clusters"`
-	RepresentativeDocumentIDs []string           `bson:"representative_document_ids"`
-	SampleDocumentIDs         []string           `bson:"sample_document_ids"`
-	AnchorDocumentIDs         []string           `bson:"anchor_document_ids"`
-	Analysis                  *storedAnalysis    `bson:"analysis"`
-	Events                    []storedStoryEvent `bson:"events"`
-	Hidden                    *storedHidden      `bson:"hidden"`
-	Removed                   *storedRemoval     `bson:"removed"`
-	ReanalyzeRequestedAt      *time.Time         `bson:"reanalyze_requested_at"`
-	EmbeddingModel            *string            `bson:"embedding_model"`
-	Engagement                *storedEngagement  `bson:"engagement"`
-	Dynamics                  map[string]any     `bson:"dynamics"`
+	ID                        string              `bson:"_id"`
+	Name                      string              `bson:"name"`
+	NameOverride              *string             `bson:"name_override"`
+	Subject                   *string             `bson:"subject"`
+	Matter                    *string             `bson:"matter"`
+	Domain                    *string             `bson:"domain"`
+	DomainOverride            *storedOverride     `bson:"domain_override"`
+	Confirmed                 bool                `bson:"confirmed"`
+	Archived                  bool                `bson:"archived_model"`
+	CreatedAt                 time.Time           `bson:"created_at"`
+	LastSeenAt                time.Time           `bson:"last_seen_at"`
+	LifecycleStatus           *string             `bson:"lifecycle_status"`
+	Size                      int64               `bson:"size"`
+	Sources                   map[string]int64    `bson:"sources"`
+	Clusters                  int64               `bson:"clusters"`
+	RepresentativeDocumentIDs []string            `bson:"representative_document_ids"`
+	SampleDocumentIDs         []string            `bson:"sample_document_ids"`
+	AnchorDocumentIDs         []string            `bson:"anchor_document_ids"`
+	Analysis                  *storedAnalysis     `bson:"analysis"`
+	Events                    []storyevents.Event `bson:"events"`
+	EventEdits                []storyevents.Edit  `bson:"event_edits"`
+	Hidden                    *storedHidden       `bson:"hidden"`
+	Removed                   *storedRemoval      `bson:"removed"`
+	ReanalyzeRequestedAt      *time.Time          `bson:"reanalyze_requested_at"`
+	EmbeddingModel            *string             `bson:"embedding_model"`
+	Engagement                *storedEngagement   `bson:"engagement"`
+	Dynamics                  map[string]any      `bson:"dynamics"`
 }
 
 // displayName is the name readers see: the user's, otherwise the topic's own.
@@ -192,15 +194,6 @@ type storedAnalysis struct {
 	ReviewStatus     *string           `bson:"review_status"`
 	Model            string            `bson:"model"`
 	AnalyzedAt       time.Time         `bson:"analyzed_at"`
-}
-
-// storedStoryEvent is one element of a topic's `events` array as the Processor writes it.
-type storedStoryEvent struct {
-	Date           *string   `bson:"date"`
-	Text           string    `bson:"text"`
-	Major          bool      `bson:"major"`
-	FirstSeenRunID string    `bson:"first_seen_run_id"`
-	FirstSeenAt    time.Time `bson:"first_seen_at"`
 }
 
 type storedObservation struct {
@@ -395,6 +388,12 @@ func orEmptyMap[V any](values map[string]V) map[string]V {
 
 // topicView maps a stored topic to the API shape, without its observations, daily counts and comments.
 func topicView(topic storedTopic, itemOf map[string]string) Topic {
+	analysis := topicAnalysis(topic.Analysis, itemOf)
+	if analysis != nil && len(topic.EventEdits) > 0 {
+		// The stored sentence may tell what the user corrected or deleted.
+		analysis.Development = storyevents.Latest(storyevents.Apply(topic.Events, topic.EventEdits))
+	}
+	shown, deleted := storyEvents(topic.Events, topic.EventEdits)
 	return Topic{ID: topic.ID, Name: topic.Name, NameOverride: topic.NameOverride, Subject: topic.Subject, Matter: topic.Matter,
 		Domain: topic.Domain, DomainOverride: topicDomainOverride(topic.DomainOverride), Confirmed: topic.Confirmed, Archived: topic.Archived,
 		CreatedAt: format(topic.CreatedAt), LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus,
@@ -402,7 +401,7 @@ func topicView(topic storedTopic, itemOf map[string]string) Topic {
 		RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 		SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf),
 		AnchorIDs:         memberItems(topic.AnchorDocumentIDs, len(topic.AnchorDocumentIDs), itemOf),
-		Observations:      []TopicObservation{}, Analysis: topicAnalysis(topic.Analysis, itemOf), Events: storyEvents(topic.Events),
+		Observations:      []TopicObservation{}, Analysis: analysis, Events: shown, DeletedEvents: deleted,
 		Hidden: topicHidden(topic.Hidden), Removed: topicRemoval(topic.Removed), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
 		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{}}
 }
@@ -419,16 +418,6 @@ func trendView(trend storedTrend, topic storedTopic) Trend {
 		view.Summary, view.Sentiment, view.Risk = topic.Analysis.Summary, topic.Analysis.Sentiment, topic.Analysis.Risk
 	}
 	return view
-}
-
-// storyEvents converts stored story events, keeping their order; never nil, so the JSON is always an array.
-func storyEvents(stored []storedStoryEvent) []StoryEvent {
-	events := make([]StoryEvent, 0, len(stored))
-	for _, event := range stored {
-		events = append(events, StoryEvent{Date: event.Date, Text: event.Text, Major: event.Major, FirstSeenRunID: event.FirstSeenRunID,
-			FirstSeenAt: format(event.FirstSeenAt)})
-	}
-	return events
 }
 
 // topicObservation maps a stored observation to the API shape.

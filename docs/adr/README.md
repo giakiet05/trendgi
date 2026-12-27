@@ -62,3 +62,4 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0056](0056-topic-centred-pipeline.md) | ADR-0056: Topic-centred pipeline | Accepted |
 | [0057](0057-per-target-crawl-queue.md) | ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách | Proposed |
 | [0058](0058-three-part-trend-ranking.md) | ADR-0058: Rank Trends by Recent Posts, Interactions and Size | Accepted |
+| [0059](0059-timeline-edits-apart-from-runs.md) | ADR-0059: Keep a User's Timeline Edits Apart from the Data Runs Write | Accepted |

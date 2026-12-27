@@ -285,7 +285,8 @@ class TopicEvidence:
         top_channels: Post counts of the largest channels, largest first.
         posts_per_day: `(dd/mm, count)` pairs, oldest first.
         comments: Comments, best first.
-        events: Developments already recorded (`date`, `text`), oldest first.
+        events: Developments already recorded (`date`, `text`), oldest first, as readers see them.
+        withdrawn: Recorded developments a user corrected or deleted; only the event check reads them.
         latest_day: Publish day of the newest post as `YYYY-MM-DD` in UTC+7. The other days have no year, and without it
             the model guesses one.
     """
@@ -299,6 +300,7 @@ class TopicEvidence:
     posts_per_day: Sequence[tuple[str, int]] = ()
     comments: Sequence[Comment] = ()
     events: Sequence[Mapping] = ()
+    withdrawn: Sequence[Mapping] = ()
     latest_day: str | None = None
 
 

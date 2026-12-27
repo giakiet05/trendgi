@@ -103,6 +103,8 @@ type Topic struct {
 	Analysis *TopicAnalysis `json:"analysis"`
 	// Events lists every development of the story, oldest first.
 	Events []StoryEvent `json:"events"`
+	// DeletedEvents lists the developments a user deleted; no reader but this page sees them.
+	DeletedEvents []StoryEvent `json:"deleted_events"`
 	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
 	Hidden *TopicHidden `json:"hidden"`
 	// Removed is set when REVIEW_TOPICS took the topic down or merged it into another one.
@@ -242,6 +244,8 @@ type PostComment struct {
 
 // StoryEvent is one development of a topic's story, recorded once by the analysis that first saw it.
 type StoryEvent struct {
+	// ID names the development in the edit, delete and restore actions.
+	ID string `json:"id"`
 	// Date is the day the development happened (YYYY-MM-DD) per the posts; null when they do not say.
 	Date *string `json:"date"`
 	// Text is one Vietnamese sentence describing the development.
@@ -252,6 +256,8 @@ type StoryEvent struct {
 	FirstSeenRunID string `json:"first_seen_run_id"`
 	// FirstSeenAt is the evaluation time of that run (RFC 3339).
 	FirstSeenAt string `json:"first_seen_at"`
+	// Original holds the recorded values of a development a user edited; null when nobody did.
+	Original *EventValue `json:"original"`
 }
 
 // SourceEngagement aggregates post counts and observed engagement metrics for one platform (plan v0.9.8 3.1).

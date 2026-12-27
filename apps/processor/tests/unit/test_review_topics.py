@@ -225,7 +225,7 @@ class ManualTests(unittest.TestCase):
         """Every kind of edit counts; an untouched topic has none."""
 
         self.assertFalse(edited_by_user({"hidden": None, "name_override": None}))
-        for topic_field in ("hidden", "name_override", "domain_override", "review_locked", "trend_blocked_until"):
+        for topic_field in ("hidden", "name_override", "domain_override", "event_edits", "review_locked", "trend_blocked_until"):
             self.assertTrue(edited_by_user({topic_field: "x"}), topic_field)
 
 

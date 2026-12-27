@@ -14,7 +14,7 @@ export const hideReasons: readonly (readonly [HideReason, string])[] = [['SPAM',
 export const dismissReasons: readonly (readonly [DismissReason, string])[] = [['FALSE_ALARM', 'False alarm'], ['NOT_AN_EVENT', 'Not an event'], ['DUPLICATE', 'Duplicate'], ['OTHER', 'Other']];
 
 const reasonNames: Record<string, string> = Object.fromEntries([...hideReasons, ...dismissReasons]);
-const actionNames: Record<string, string> = { HIDE: 'Hidden', UNHIDE: 'Unhidden', DISMISS: 'Dismissed', RESTORE: 'Restored', LABEL: 'Labelled', RENAME: 'Renamed', REANALYZE: 'Reanalysis requested', REINSTATE: 'Brought back' };
+const actionNames: Record<string, string> = { HIDE: 'Hidden', UNHIDE: 'Unhidden', DISMISS: 'Dismissed', RESTORE: 'Restored', LABEL: 'Labelled', RENAME: 'Renamed', REANALYZE: 'Reanalysis requested', REINSTATE: 'Brought back', EDIT_EVENT: 'Development edited', DELETE_EVENT: 'Development deleted', RESTORE_EVENT: 'Development restored' };
 
 /**
  * Human-readable name of a manual action reason.

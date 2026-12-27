@@ -133,6 +133,28 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual((counts["events_dropped"], counts["event_checks_failed"], counts["topics_failed"]), (0, 1, 0))
         self.assertEqual([event["text"] for event in world.topic("vang")["events"]], ["Diễn biến 45", "Diễn biến 195"])
 
+    def test_a_run_respects_a_corrected_timeline(self) -> None:
+        """The writer reads the user's version, the check also knows the recorded one, and a run changes no edit."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        topic = world.topic("vang")
+        recorded = topic["events"][0]
+        edits = [{"first_seen_run_id": recorded["first_seen_run_id"], "original_text": recorded["text"], "original_date": recorded["date"],
+                  "original_major": recorded["major"], "date": recorded["date"], "text": "Đã sửa", "major": False, "deleted": False, "at": T}]
+        self.db["topics"].update_one({"_id": topic["_id"]}, {"$set": {"event_edits": edits}})
+        world.posts("vang", 60, at=T + RUN, spread_hours=5)
+        world.run(T + RUN)
+        self.assertEqual((world.model.written_from, world.model.checked_against), (["Đã sửa"], ["Đã sửa", "Diễn biến 45"]))
+        after = world.topic("vang")
+        self.assertEqual(([event["text"] for event in after["events"]], after["event_edits"]), (["Diễn biến 45", "Diễn biến 105"], edits))
+        self.db["topics"].update_one({"_id": topic["_id"]}, {"$set": {"event_edits.0.deleted": True}})
+        world.posts("vang", 90, at=T + 2 * RUN, spread_hours=5)
+        world.run(T + 2 * RUN)
+        self.assertEqual((world.model.written_from, world.model.checked_against), (["Diễn biến 105"], ["Diễn biến 105", "Diễn biến 45"]))
+        self.assertEqual(world.topic("vang")["events"][0]["text"], "Diễn biến 45")
+
     def test_failed_picks_keep_the_posts_already_shown(self) -> None:
         """When picking is down, the topic is still written and keeps the posts of the last writing."""
 

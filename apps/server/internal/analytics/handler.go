@@ -35,6 +35,9 @@ type Store interface {
 	TrendLabels(context.Context) ([]TrendLabelRow, error)
 	Rename(context.Context, string, *string) (NameUpdate, error)
 	RequestReanalysis(context.Context, string) (ReanalysisUpdate, error)
+	EditEvent(context.Context, string, string, EventValue) (EventsUpdate, error)
+	DeleteEvent(context.Context, string, string) (EventsUpdate, error)
+	RestoreEvent(context.Context, string, string) (EventsUpdate, error)
 }
 
 // Handler serves `/api/v1/admin/analytics`.
@@ -114,6 +117,9 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) error {
 	group.PUT("/trends/:id/label", h.LabelTrend)
 	group.PUT("/topics/:id/name", h.RenameTopic)
 	group.POST("/topics/:id/reanalyze", h.ReanalyzeTopic)
+	group.PUT("/topics/:id/events/:event_id", h.EditTopicEvent)
+	group.DELETE("/topics/:id/events/:event_id", h.DeleteTopicEvent)
+	group.POST("/topics/:id/events/:event_id/restore", h.RestoreTopicEvent)
 	group.GET("/actions", h.ListActions)
 	group.GET("/topics/:id/analyses", h.ListTopicAnalyses)
 	group.GET("/trend-labels.csv", h.TrendLabelsCSV)
@@ -433,6 +439,8 @@ func (h *Handler) writeActionError(c *gin.Context, err error, operation, subject
 	switch {
 	case errors.Is(err, ErrTopicNotFound):
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeTopicNotFound, "Topic was not found.", nil)
+	case errors.Is(err, ErrEventNotFound):
+		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeTopicEventNotFound, "The topic no longer has this development.", nil)
 	case errors.Is(err, ErrTrendNotFound):
 		httpserver.WriteError(c, http.StatusNotFound, httpserver.ErrorCodeTrendNotFound, "Trend was not found.", nil)
 	case errors.Is(err, ErrActionConflict):

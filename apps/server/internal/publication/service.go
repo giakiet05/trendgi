@@ -15,6 +15,7 @@ import (
 
 	"github.com/giakiet05/thesis/apps/server/internal/apicache"
 	"github.com/giakiet05/thesis/apps/server/internal/ranking"
+	"github.com/giakiet05/thesis/apps/server/internal/storyevents"
 )
 
 // vietnam is the site's calendar zone; Vietnam has no daylight saving, so a fixed offset is exact and needs no tzdata.
@@ -425,8 +426,27 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		if page.Timeline, err = reader.Timeline(ctx, e.topic.ID); err != nil {
 			return PublicTopic{}, err
 		}
+		editTimeline(page.Timeline, e.topic.EventEdits)
 	}
 	return page, nil
+}
+
+// editTimeline applies the admin's edits to the developments of past analyses, which repeat the recorded text.
+func editTimeline(steps []PublicTimelineStep, edits []storyevents.Edit) {
+	for i := range steps {
+		if steps[i].Development == nil {
+			continue
+		}
+		for _, edit := range edits {
+			if edit.OriginalText != *steps[i].Development {
+				continue
+			}
+			if steps[i].Development = nil; !edit.Deleted {
+				steps[i].Development = &edit.Text
+			}
+			break
+		}
+	}
 }
 
 // groupBySource keeps the first limit posts of every platform and puts the posts of one platform together, platforms
