@@ -7,6 +7,7 @@ import Base from '../../layouts/Base.astro';
 import SourceShares from '../../components/SourceShares.astro';
 import DailyBars from '../../components/DailyBars.astro';
 import LifecycleChart from '../../components/LifecycleChart.astro';
+import FigureGrid from '../../components/FigureGrid.astro';
 import TrendBadge from '../../components/TrendBadge.astro';
 import ErrorState from '../../components/ErrorState.astro';
 import type { TopicPage } from '../../lib/api.ts';
@@ -14,7 +15,7 @@ import { phasesOfLatestPeriod, sharedSpan } from '../../lib/chart.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
-import { domainName, domains, formatCompact, formatDate, formatDateTime, formatNumber, formatShort, rankMovement, riskLevels, sentimentLabels, sentimentTones, statusLabels, statusTones, trendBadge } from '../../lib/text.ts';
+import { domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatNumber, formatShort, rankMovement, riskLevels, sentimentLabels, sentimentTones, statusLabels, statusTones, trendBadge } from '../../lib/text.ts';
 import { asSourceKey, sourceKeys, sourceLabelsVi } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
@@ -70,6 +71,23 @@ const span = topic ? sharedSpan(topic.lifecycle ?? [], topic.daily ?? []) : null
 const badge = topic && (topic.trend || latest) ? trendBadge(topic) : null;
 const seenSteps = phasesOfLatestPeriod(topic?.lifecycle ?? [], topic?.trends ?? []);
 const activeStep = lifecycleSteps.indexOf(topic?.trend?.status ?? 'ENDED');
+/** The day as the figure and the time as its small unit, so both fit one line on a phone. */
+const dayAndTime = (iso: string) => { const [value, unit] = formatShort(iso).split(' '); return { value, unit }; };
+const lasted = topic && latest ? formatDuration(latest.started_at, latest.ended_at ?? topic.last_seen_at) : null;
+const trendFigures = topic && latest && lasted ? [
+  { label: 'Đợt bùng lên', value: String(latest.number) },
+  { label: 'Đã kéo dài', ...lasted, title: `Từ ${formatDateTime(latest.started_at)}` },
+  { label: 'Cao nhất 24 giờ', value: formatNumber(latest.peak_posts), unit: 'bài', title: latest.peak_at ? formatDateTime(latest.peak_at) : undefined },
+  latest.ended_at
+    ? { label: 'Kết thúc', ...dayAndTime(latest.ended_at) }
+    : { label: '24 giờ gần nhất', value: topic.items_24h != null ? formatNumber(topic.items_24h) : '—', unit: 'bài', share: topic.items_24h != null && latest.peak_posts > 0 ? topic.items_24h / latest.peak_posts : null, title: 'Thanh so với lúc cao nhất' },
+] : [];
+const spreadFigures = dynamics ? [
+  { label: 'Bài đầu tiên', ...dayAndTime(dynamics.first_post_at), title: `Trên ${firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}` },
+  { label: 'Kênh tham gia', value: formatNumber(dynamics.channels) },
+  { label: 'Từ kênh ngoài', value: pct(dynamics.outside_seed_share), share: dynamics.outside_seed_share, title: 'Bài từ kênh ngoài danh sách nguồn gốc' },
+  { label: 'Từ 3 kênh lớn nhất', value: pct(dynamics.top_channels_share), share: dynamics.top_channels_share },
+] : [];
 type DayEventItem = { text: string; major: boolean };
 type MergedTimelineEntry =
   | { kind: 'milestone'; at: number; rawAt: string; text: string }
@@ -250,22 +268,12 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
                 </li>
               ))}
             </ol>
-            <div class="spread-grid" style="margin-top:16px">
-              <div><strong>Đợt {latest.number}</strong><span>{periods.length > 1 ? `Tổng ${periods.length} đợt bùng lên` : 'Lần đầu thành xu hướng'}</span></div>
-              <div><strong>{formatShort(latest.started_at)}</strong><span>Thành xu hướng</span></div>
-              <div><strong>{formatNumber(latest.peak_posts)} bài</strong><span>Cao nhất trong 24 giờ</span>{latest.peak_at && <small>{formatShort(latest.peak_at)}</small>}</div>
-              <div><strong>{latest.ended_at ? formatShort(latest.ended_at) : `${topic.items_24h != null ? formatNumber(topic.items_24h) : '—'} bài`}</strong><span>{latest.ended_at ? 'Kết thúc' : 'Trong 24 giờ gần nhất'}</span></div>
-            </div>
+            <FigureGrid figures={trendFigures}/>
           </section>}
 
           {dynamics && <section class="card panel">
             <h2>Mức độ lan truyền</h2>
-            <div class="spread-grid">
-              <div><strong>{formatDateTime(dynamics.first_post_at)}</strong><span>Bài đầu tiên</span><small>{firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}</small></div>
-              <div><strong>{formatNumber(dynamics.channels)}</strong><span>Kênh độc lập tham gia</span></div>
-              <div><strong>{pct(dynamics.outside_seed_share)}</strong><span>Bài từ kênh ngoài danh sách nguồn gốc</span></div>
-              <div><strong>{pct(dynamics.top_channels_share)}</strong><span>Tỷ trọng của 3 kênh lớn nhất</span></div>
-            </div>
+            <FigureGrid figures={spreadFigures}/>
           </section>}
 
           {hasGuidance && <section class="card panel">

@@ -92,6 +92,13 @@ export function formatNumber(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/** Time between two moments: hours under two days, then days with at most one decimal: "6,5" "ngày". */
+export function formatDuration(from: string, to: string): { value: string; unit: string } {
+  const hours = Math.max(0, (Date.parse(to) - Date.parse(from)) / 3_600_000);
+  if (hours < 48) return { value: String(Math.round(hours)), unit: 'giờ' };
+  return { value: (hours / 24).toFixed(1).replace('.', ',').replace(',0', ''), unit: 'ngày' };
+}
+
 /** Compact counts: 1200000 → "1,2 triệu", 4300 → "4.300". */
 export function formatCompact(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} triệu`;

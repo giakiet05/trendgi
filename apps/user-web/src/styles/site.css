@@ -116,10 +116,6 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .development { color: var(--primary); font-weight: 600; font-size: 14px; line-height: 1.5; margin: 0; }
 .featured .development { font-size: 15px; }
 .summary { color: var(--muted); font-size: 14px; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-/* A rule and heavier figures set the numbers of a card apart from its summary. */
-.card-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-.stat-time { margin-left: auto; text-align: right; }
-.stat-time strong { font-weight: 500; color: var(--text-secondary); }
 
 /* Bars and charts */
 .bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--border-subtle); }
@@ -495,28 +491,52 @@ h2 { font-size: 18px; margin: 0 0 12px; }
   background:var(--primary, #2563eb);
 }
 
-.spread-grid {
+.figure-grid {
   display:grid;
   grid-template-columns:repeat(2, minmax(0, 1fr));
-  gap:12px;
+  margin:18px 0 0;
+  border-top:1px solid var(--border-subtle);
 }
 
-.spread-grid > div {
-  padding:10px 12px;
-  border:1px solid var(--border);
-  border-radius:10px;
-  display:flex;
-  flex-direction:column;
-  gap:2px;
+.figure-grid > div {
+  padding:14px 0 14px 20px;
 }
 
-.spread-grid strong {
-  font-size:15px;
+.figure-grid > div:nth-child(odd) {
+  padding:14px 20px 14px 0;
+  border-right:1px solid var(--border-subtle);
 }
 
-.spread-grid span, .spread-grid small {
-  font-size:12px;
+.figure-grid > div:nth-child(-n+2) {
+  border-bottom:1px solid var(--border-subtle);
+}
+
+.figure-grid > div:nth-child(n+3) {
+  padding-bottom:0;
+}
+
+.figure-grid dt {
+  font-size:13px;
   color:var(--muted);
+}
+
+.figure-grid dd {
+  margin:0;
+  font-size:22px;
+  font-weight:700;
+  line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
+
+.figure-grid dd > span {
+  font-size:14px;
+  font-weight:500;
+  color:var(--muted);
+}
+
+.figure-grid dd.bar-track {
+  height:6px;
+  margin-top:6px;
 }
 
 .svg-chart-wrap {
@@ -608,7 +628,7 @@ a.domain-pill:hover {
   margin:0;
   padding:4px 0 0;
   display:grid;
-  grid-template-columns:repeat(5, minmax(0, 1fr));
+  grid-template-columns:repeat(4, minmax(0, 1fr));
   gap:8px;
 }
 

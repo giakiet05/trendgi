@@ -1,0 +1,15 @@
+---
+/** Four figures in a two-by-two grid split by thin rules: a label over a number, and a bar when the figure is a share. */
+interface Figure { label: string; value: string; unit?: string; share?: number | null; title?: string }
+interface Props { figures: Figure[] }
+const { figures } = Astro.props;
+/** Bar width in percent, kept between 0 and 100. */
+const width = (share: number) => Math.round(Math.min(1, Math.max(0, share)) * 100);
+---
+<dl class="figure-grid">
+  {figures.map(figure => <div title={figure.title}>
+    <dt>{figure.label}</dt>
+    <dd>{figure.value}{figure.unit && <span> {figure.unit}</span>}</dd>
+    {figure.share != null && <dd class="bar-track" aria-hidden="true"><span style={`width:${width(figure.share)}%`}></span></dd>}
+  </div>)}
+</dl>
