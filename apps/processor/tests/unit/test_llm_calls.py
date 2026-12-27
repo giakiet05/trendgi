@@ -82,6 +82,7 @@ from trend_processor.processing.topic_writer import (
     TopicBirth,
     TopicEvidence,
     TopicUpdate,
+    drop_english,
     render_evidence,
 )
 
@@ -280,6 +281,44 @@ class TopicWriterTests(unittest.TestCase):
         self.assertNotIn("key_points", written)
         self.assertEqual(written["search_queries"], ["asean cup", "a", "b"])
         self.assertEqual(written["new_events"], [{"date": "2026-12-10", "text": "A", "major": True}, {"date": None, "text": "B", "major": False}])
+
+    def test_only_the_first_prompt_has_identity_rules(self) -> None:
+        """The first call reads the rules and examples of a lasting name once; an update cannot change the name, so it does not."""
+
+        prompts = []
+        for identity, parsed in ((None, TopicBirth(subject="s", matter="m", name="n", domain="OTHER", **content())), (IDENTITY, TopicUpdate(**content()))):
+            fake = FakeResponses(parsed)
+            LLMTopicWriter(SETTINGS, client(responses=fake)).write(evidence(identity=identity))
+            prompts.append(fake.calls[0]["instructions"])
+        for field in ("- `subject`: ", "- `matter`: ", "- `name`: ", "- `domain`: ", "- `summary`: ", "| SEA Games 33 |"):
+            self.assertEqual(prompts[0].count(field), 1, field)
+        self.assertNotIn("SEA Games 33", prompts[1])
+
+    def test_english_sentences_are_dropped(self) -> None:
+        """Only whole English sentences go; names, quotes, fixtures and Vietnamese without accents stay."""
+
+        leak = 'U17 Ý gặp "lời nguyền World Cup". The article only mentions the phrase "lời nguyền World Cup" and does not explain it. I will not add details.'
+        self.assertEqual(drop_english(leak), 'U17 Ý gặp "lời nguyền World Cup".')
+        self.assertEqual(drop_english("The post is about a football match."), "")
+        for text in ("FW vs FPL, EA vs ANK, BRU vs FS.", "Anh cùng DJ Lost Frequencies trình diễn bản remix ca khúc Come My Way.",
+                     "The Voice of Vietnam trở lại.  Khán giả chờ đợi.", "Touliver và SlimV mở màn KOSMIK Live Concert in Hanoi.", ""):
+            with self.subTest(text=text):
+                self.assertEqual(drop_english(text), text)
+
+    def test_english_never_reaches_readers(self) -> None:
+        """Every written field is filtered; an English development disappears and an English summary is an incomplete answer."""
+
+        remark = "I will not add details to this."
+        parsed = TopicUpdate(**content(
+            summary=f"Việt Nam vào chung kết. {remark}", risk_reason=f"Không có tranh cãi. {remark}",
+            new_events=[NewEvent(date="", text=remark, major=False), NewEvent(date="", text=f"Việt Nam thắng. {remark}", major=False)],
+            marketing=MarketingAdvice(stance="RIDE", rationale=f"An toàn. {remark}", actions={**ACTIONS, "action_5": remark})))
+        written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
+        self.assertNotIn("details", str(written))
+        self.assertEqual([event["text"] for event in written["new_events"]], ["Việt Nam thắng."])
+        self.assertEqual(len(written["marketing"]["actions"]), 4)
+        only = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(TopicUpdate(**content(summary=remark))))).write(evidence(identity=IDENTITY))
+        self.assertEqual((only.status, only.incomplete_reason), (INCOMPLETE, "empty_field"))
 
     def test_rendering(self) -> None:
         """Counts, shares, numbered posts, at most 30 comments and recorded events appear; document IDs do not."""

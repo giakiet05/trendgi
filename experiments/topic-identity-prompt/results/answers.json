@@ -1,0 +1,1433 @@
+{
+ "counts_note": "see REPORT.md",
+ "answers": [
+  {
+   "n": 1,
+   "story": "01ace280-538f-5d53-94a0-08349fa83a3f",
+   "stored": "Shark Thủy hầu tòa",
+   "old": {
+    "subject": "Nguyễn Ngọc Thủy (Shark Thủy)",
+    "matter": "Phiên tòa xét xử ông Nguyễn Ngọc Thủy cùng các đồng phạm trong vụ án tại Egroup về tội lừa đảo chiếm đoạt tài sản và đưa hối lộ.",
+    "name": "Nguyễn Ngọc Thủy hầu tòa trong vụ án Egroup",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Nguyễn Ngọc Thủy (Shark Thủy) và Egroup",
+    "matter": "Vụ án Nguyễn Ngọc Thủy (Shark Thủy) cùng các đồng phạm tại Egroup bị truy tố lừa đảo chiếm đoạt tài sản và đưa hối lộ, gồm phiên tòa, lời khai và đề nghị mức án.",
+    "name": "Shark Thủy và đại án Egroup",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 2,
+   "story": "0374e283-8b86-5c56-bc30-ca170537e05c",
+   "stored": "Miss Grand International All Stars mùa 2 tổ chức bán kết",
+   "old": {
+    "subject": "MGI All Stars mùa 2",
+    "matter": "Diễn biến bán kết và vòng phỏng vấn cuộc thi nhan sắc MGI All Stars mùa 2 tại Thái Lan",
+    "name": "MGI All Stars mùa 2 tại Thái Lan",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Miss Grand International All Stars mùa 2",
+    "matter": "Miss Grand International All Stars mùa 2 tại Thái Lan, gồm các phần thi, kết quả và chuyện bên lề của toàn bộ sự kiện.",
+    "name": "Miss Grand International All Stars mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 3,
+   "story": "0374e283-8b86-5c56-bc30-ca170537e05c",
+   "stored": "Miss Grand International All Stars mùa 2 gây tranh cãi",
+   "old": {
+    "subject": "Miss Grand International All Stars",
+    "matter": "Các diễn biến và tranh cãi tại Miss Grand International All Stars mùa 2, gồm kết quả bán kết và công bố điều hành mùa 3.",
+    "name": "Tranh cãi tại Miss Grand International All Stars mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Miss Grand International All Stars Mùa 2",
+    "matter": "Cuộc thi Miss Grand International All Stars mùa 2 tại Thái Lan, gồm các vòng thi, chấm điểm và kết quả chung cuộc.",
+    "name": "Miss Grand International All Stars Mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 4,
+   "story": "0374e283-8b86-5c56-bc30-ca170537e05c",
+   "stored": "Miss Grand International All Stars mùa 2 khởi tranh",
+   "old": {
+    "subject": "Miss Grand International All Stars mùa 2",
+    "matter": "Cuộc thi Miss Grand International All Stars mùa thứ hai đang diễn ra, với hai thí sinh Việt Nam cùng tranh tài ở vòng bán kết tại Thái Lan.",
+    "name": "Miss Grand International All Stars mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Miss Grand International All Stars mùa 2",
+    "matter": "Cuộc thi Miss Grand International All Stars mùa 2 tại Thái Lan, gồm các vòng thi, kết quả và chuyện bên lề.",
+    "name": "Miss Grand International All Stars mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 5,
+   "story": "07c3f62d-b542-5c6f-a0c4-53d176a47b20",
+   "stored": "Cựu cán bộ huyện Trà Ôn bị truy tố vụ nữ sinh tử vong",
+   "old": {
+    "subject": "Viện Kiểm sát nhân dân tối cao",
+    "matter": "Viện Kiểm sát nhân dân tối cao truy tố nhóm cựu cán bộ huyện Trà Ôn liên quan đến việc không xử lý tài xế trong vụ tai nạn khiến nữ sinh tử vong.",
+    "name": "Truy tố cựu cán bộ huyện Trà Ôn vụ nữ sinh Vĩnh Long tử vong",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ nữ sinh Nguyễn Ngọc Bảo Trân tử vong ở Vĩnh Long",
+    "matter": "Vụ tai nạn ngày 4/9/2024 khiến nữ sinh Nguyễn Ngọc Bảo Trân ở Vĩnh Long tử vong, việc điều tra ban đầu và các diễn biến truy tố cán bộ sau đó.",
+    "name": "Vụ nữ sinh Vĩnh Long tử vong",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 6,
+   "story": "07c3f62d-b542-5c6f-a0c4-53d176a47b20",
+   "stored": "Nữ sinh Vĩnh Long tử vong",
+   "old": {
+    "subject": "Viện Kiểm sát nhân dân tối cao",
+    "matter": "Viện Kiểm sát nhân dân tối cao truy tố 6 cựu cán bộ huyện Trà Ôn liên quan việc xử lý vụ tai nạn khiến nữ sinh Nguyễn Ngọc Bảo Trân tử vong.",
+    "name": "Truy tố cựu cán bộ huyện Trà Ôn vụ nữ sinh Vĩnh Long tử vong",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ nữ sinh Vĩnh Long tử vong",
+    "matter": "Vụ nữ sinh 14 tuổi tử vong do tai nạn giao thông ở Trà Ôn, Vĩnh Long và quá trình điều tra, truy tố những cán bộ bị cho là bỏ lọt tội phạm.",
+    "name": "Vụ nữ sinh Vĩnh Long tử vong",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 7,
+   "story": "07f3c2b2-fb8f-5eff-9f2a-a072d04c1cce",
+   "stored": "Gadi Eisenkot tuyên bố lập chính phủ mới",
+   "old": {
+    "subject": "Gadi Eisenkot",
+    "matter": "Cựu Tổng tham mưu trưởng Gadi Eisenkot tuyên bố đã thành lập được chính phủ mới nhằm thay thế Thủ tướng Benjamin Netanyahu.",
+    "name": "Gadi Eisenkot lập chính phủ mới tại Israel",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Chính phủ mới của Israel do Gadi Eisenkot thành lập",
+    "matter": "Chính trường Israel với việc Gadi Eisenkot lập chính phủ mới nhằm thay Thủ tướng Benjamin Netanyahu, gồm các bước đàm phán, bỏ phiếu tín nhiệm và chuyện bên lề.",
+    "name": "Gadi Eisenkot lập chính phủ mới thay Thủ tướng Benjamin Netanyahu",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 8,
+   "story": "07f3c2b2-fb8f-5eff-9f2a-a072d04c1cce",
+   "stored": "Thủ tướng Israel Gadi Eisenkot nhậm chức",
+   "old": {
+    "subject": "Gadi Eisenkot",
+    "matter": "Quốc hội Israel thông qua chính phủ mới do Gadi Eisenkot làm Thủ tướng, thay thế Benjamin Netanyahu.",
+    "name": "Gadi Eisenkot trở thành Thủ tướng Israel",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Gadi Eisenkot trở thành Thủ tướng Israel",
+    "matter": "Việc Israel có thủ tướng mới là Gadi Eisenkot, thay Benjamin Netanyahu, cùng chính phủ mới và phản ứng trong nước và quốc tế.",
+    "name": "Israel có thủ tướng mới Gadi Eisenkot",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 9,
+   "story": "10711a93-388b-55a5-9699-a75483c2e8ab",
+   "stored": "Traphaco bị phát hiện dùng phụ gia thực phẩm sản xuất thuốc",
+   "old": {
+    "subject": "Công ty Cổ phần Traphaco",
+    "matter": "Thanh tra Chính phủ kết luận Traphaco dùng phụ gia thực phẩm làm tá dược sản xuất thuốc và có vi phạm quy trình, nguồn gốc.",
+    "name": "Traphaco bị Thanh tra Chính phủ kết luận vi phạm sản xuất thuốc",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Thanh tra Chính phủ",
+    "matter": "Kết luận thanh tra của Thanh tra Chính phủ về quản lý, kinh doanh dược giai đoạn 2023-2025, trong đó có việc Traphaco dùng bột Talc khai báo phụ gia thực phẩm để sản xuất thuốc và các vi phạm liên quan, cùng diễn biến xử lý sau đó.",
+    "name": "Thanh tra Chính phủ kết luận thanh tra quản lý kinh doanh dược giai đoạn 2023-2025",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 10,
+   "story": "1b5d9ebc-a19e-5a74-85c1-025c640a7797",
+   "stored": "Người nộp thuế bị tạm hoãn xuất cảnh vì nợ thuế",
+   "old": {
+    "subject": "Cục Thuế",
+    "matter": "Phản ứng về việc người dân và kiều bào bị tạm hoãn xuất cảnh do nợ thuế hoặc mã số thuế tồn đọng và các biện pháp hỗ trợ của ngành thuế dịp Tết",
+    "name": "Cục Thuế hỗ trợ người bị tạm hoãn xuất cảnh vì nợ thuế",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Cục Thuế",
+    "matter": "Việc người nộp thuế và kiều bào bị tạm hoãn xuất cảnh vì nợ thuế hoặc vướng mã số thuế, cùng các biện pháp hỗ trợ và xử lý của cơ quan thuế.",
+    "name": "Tạm hoãn xuất cảnh vì nợ thuế",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 11,
+   "story": "1b5d9ebc-a19e-5a74-85c1-025c640a7797",
+   "stored": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+   "old": {
+    "subject": "Người Việt bị mạo danh thông tin để thành lập doanh nghiệp",
+    "matter": "Tình trạng thông tin cá nhân bị mạo danh để thành lập doanh nghiệp, dẫn đến bị tạm hoãn xuất cảnh do nợ thuế.",
+    "name": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+    "matter": "Tình trạng người dân bị mạo danh thông tin cá nhân để đứng tên doanh nghiệp, dẫn đến nợ thuế và bị tạm hoãn xuất cảnh; các bước trình báo, xử lý và chặn lỗ hổng đăng ký doanh nghiệp.",
+    "name": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 12,
+   "story": "1d1054eb-97be-5d78-a293-7da113434660",
+   "stored": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+   "old": {
+    "subject": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "matter": "Sự kiện Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5 và các hoạt động tiếp đón kiều bào của lãnh đạo Việt Nam.",
+    "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "matter": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5, gồm phiên họp, hoạt động gặp gỡ kiều bào và các chương trình bên lề.",
+    "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 13,
+   "story": "1d1054eb-97be-5d78-a293-7da113434660",
+   "stored": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+   "old": {
+    "subject": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "matter": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5 diễn ra tại Hà Nội.",
+    "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "matter": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5 tại Hà Nội, gồm các phiên họp, phát biểu và hoạt động bên lề với kiều bào.",
+    "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 14,
+   "story": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+   "stored": "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+   "old": {
+    "subject": "Jensen Huang và Tập đoàn Nvidia",
+    "matter": "Những diễn biến quanh các phiên điều trần của CEO Nvidia trước Quốc hội Mỹ và các nghi vấn liên quan.",
+    "name": "CEO Nvidia Jensen Huang điều trần trước Quốc hội Mỹ",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Jensen Huang điều trần trước Quốc hội Mỹ",
+    "matter": "Phiên điều trần của CEO Nvidia Jensen Huang trước Quốc hội Mỹ về nghi vấn chip Nvidia bị tuồn sang Trung Quốc và quan hệ đời tư bị đặt dấu hỏi, gồm các phiên công khai và kín cùng diễn biến sau đó.",
+    "name": "Jensen Huang điều trần trước Quốc hội Mỹ",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 15,
+   "story": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+   "stored": "Nvidia phục chức cho Jensen Huang giữa loạt điều tra",
+   "old": {
+    "subject": "Nvidia",
+    "matter": "Thông tin về việc CEO Nvidia Jensen Huang bị giảm lương còn 1 USD và các cuộc điều tra liên quan đến ông.",
+    "name": "Nvidia giảm lương CEO Jensen Huang xuống 1 USD",
+    "domain": "ECONOMY"
+   },
+   "new": {
+    "subject": "Jensen Huang và Nvidia",
+    "matter": "Các diễn biến quanh việc CEO Nvidia Jensen Huang được phục chức, mức lương mới và các cuộc điều tra liên quan.",
+    "name": "Bê bối và việc phục chức CEO Nvidia Jensen Huang",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 16,
+   "story": "231e3207-bba3-5e9e-b177-937be81557f7",
+   "stored": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+   "old": {
+    "subject": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "matter": "Việc tổ chức Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại Hà Nội",
+    "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 khai mạc tại Hà Nội",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại Sân bay Gia Lâm, Hà Nội, gồm khai mạc, trưng bày khí tài, trình diễn và hoạt động mở cửa cho công chúng.",
+    "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 17,
+   "story": "231e3207-bba3-5e9e-b177-937be81557f7",
+   "stored": "TP-150 ra mắt tại Triển lãm Quốc phòng Quốc tế Việt Nam 2026",
+   "old": {
+    "subject": "Máy bay huấn luyện TP-150",
+    "matter": "Máy bay huấn luyện TP-150 do Flying Legend Vietnam sản xuất được trưng bày tại Triển lãm Quốc phòng Quốc tế Việt Nam 2026.",
+    "name": "TP-150 trình làng tại Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại sân bay Gia Lâm, gồm các khí tài trưng bày, máy bay TP-150 và hoạt động bên lề.",
+    "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 18,
+   "story": "231e3207-bba3-5e9e-b177-937be81557f7",
+   "stored": "TP-150 trưng bày tại Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+   "old": {
+    "subject": "Flying Legend Vietnam và máy bay huấn luyện TP-150",
+    "matter": "Flying Legend Vietnam trưng bày ba máy bay huấn luyện TP-150 tại Triển lãm Quốc phòng quốc tế Việt Nam 2026, thu hút chú ý vì là dòng máy bay huấn luyện lắp ráp trong nước.",
+    "name": "TP-150 trưng bày tại Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "domain": "TECH"
+   },
+   "new": {
+    "subject": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại Hà Nội, gồm các gian trưng bày, khí tài, máy bay và hoạt động bên lề.",
+    "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 19,
+   "story": "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "stored": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+   "old": {
+    "subject": "Nhà thờ Đức Bà Sài Gòn",
+    "matter": "Không khí trang trí và điểm check-in Giáng sinh tại TP.HCM thu hút đông người dân và du khách trong tháng 12",
+    "name": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+    "domain": "LIFESTYLE"
+   },
+   "new": {
+    "subject": "Giáng sinh 2026 tại Việt Nam",
+    "matter": "Mùa Giáng sinh 2026 tại Việt Nam, gồm việc trang trí, điểm check-in và không khí lễ hội ở các thành phố.",
+    "name": "Giáng sinh 2026 tại Việt Nam",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 20,
+   "story": "29fd83da-30ad-5f41-bdc9-09b322fb1c9e",
+   "stored": "Lê Văn Luân bị bắt vì sát hại chị dâu và cháu ruột",
+   "old": {
+    "subject": "Công an thành phố Đồng Nai và nghi phạm Lê Văn Luân",
+    "matter": "Bắt giữ nghi phạm trong vụ sát hại chị dâu và cháu ruột 4 tuổi tại xã Phú Hòa, thành phố Đồng Nai.",
+    "name": "Nghi phạm sát hại chị dâu và cháu ruột ở Đồng Nai bị bắt",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ án mạng tại Đồng Nai nghi em chồng sát hại chị dâu và cháu ruột",
+    "matter": "Vụ án mạng tại Đồng Nai, nghi phạm là em chồng, nạn nhân là chị dâu và cháu ruột, gồm điều tra và thông tin về nguyên nhân.",
+    "name": "Vụ án mạng ở Đồng Nai nghi em chồng sát hại chị dâu và cháu ruột",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 21,
+   "story": "2c61f759-6ced-57a5-bd22-110e584b7927",
+   "stored": "Bộ Công an điều tra gian lận thi tốt nghiệp THPT tại Tuyên Quang",
+   "old": {
+    "subject": "Bộ Công an",
+    "matter": "Bộ Công an điều tra, mở rộng vụ gian lận thi tốt nghiệp THPT tại Tuyên Quang và làm rõ trách nhiệm các cơ quan liên quan.",
+    "name": "Bộ Công an điều tra gian lận thi tốt nghiệp THPT ở Tuyên Quang",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ gian lận thi tốt nghiệp THPT ở Tuyên Quang",
+    "matter": "Vụ gian lận điểm thi tốt nghiệp THPT tại Tuyên Quang, gồm các kỳ thi bị điều tra, các bị can và trách nhiệm của đơn vị liên quan.",
+    "name": "Vụ gian lận thi tốt nghiệp THPT ở Tuyên Quang",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 22,
+   "story": "2c61f759-6ced-57a5-bd22-110e584b7927",
+   "stored": "Bộ Công an điều tra gian lận thi cử tại Tuyên Quang",
+   "old": {
+    "subject": "Vụ gian lận thi cử tại Trường THPT Chuyên Tuyên Quang",
+    "matter": "Bộ Công an điều tra, làm rõ trách nhiệm trong vụ gian lận thi cử tại Tuyên Quang",
+    "name": "Gian lận thi cử tại Tuyên Quang",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ gian lận thi tốt nghiệp THPT tại Trường THPT Chuyên Tuyên Quang",
+    "matter": "Vụ gian lận thi tốt nghiệp THPT tại Trường THPT Chuyên Tuyên Quang, diễn biến điều tra, trách nhiệm của các cá nhân và UBND tỉnh.",
+    "name": "Vụ gian lận thi ở Tuyên Quang",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 23,
+   "story": "2d7daf52-b488-55e9-88d7-68676f7fbd7a",
+   "stored": "Tăng Duy Tân cầu hôn Bích Phương",
+   "old": {
+    "subject": "Tăng Duy Tân",
+    "matter": "Thông tin Tăng Duy Tân cầu hôn Bích Phương tại Tây Tạng sau nhiều năm hẹn hò kín tiếng.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "DRAMA"
+   },
+   "new": {
+    "subject": "Tăng Duy Tân và Bích Phương",
+    "matter": "Việc ca sĩ Tăng Duy Tân cầu hôn Bích Phương tại Tây Tạng, gồm diễn biến và phản ứng sau đó.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 24,
+   "story": "2d7daf52-b488-55e9-88d7-68676f7fbd7a",
+   "stored": "Tăng Duy Tân cầu hôn Bích Phương",
+   "old": {
+    "subject": "Tăng Duy Tân và Bích Phương",
+    "matter": "Tăng Duy Tân cầu hôn Bích Phương.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "DRAMA"
+   },
+   "new": {
+    "subject": "Tăng Duy Tân",
+    "matter": "Chuyện Tăng Duy Tân cầu hôn Bích Phương, khoảnh khắc công khai và phản ứng của công chúng, gia đình.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 25,
+   "story": "2d7daf52-b488-55e9-88d7-68676f7fbd7a",
+   "stored": "Tăng Duy Tân cầu hôn Bích Phương",
+   "old": {
+    "subject": "Tăng Duy Tân và Bích Phương",
+    "matter": "Tăng Duy Tân cầu hôn Bích Phương và được bạn gái đồng ý trong chuyến du lịch ở Tây Tạng.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Tăng Duy Tân cầu hôn Bích Phương",
+    "matter": "Khoảnh khắc Tăng Duy Tân cầu hôn Bích Phương trong chuyến du lịch ở Tây Tạng và phản ứng của công chúng.",
+    "name": "Tăng Duy Tân cầu hôn Bích Phương",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 26,
+   "story": "3a8fa43e-7723-5534-ac69-c1857cc86247",
+   "stored": "Sân vận động VinFast – Trống Đồng thi công",
+   "old": {
+    "subject": "Sân vận động VinFast – Trống Đồng",
+    "matter": "Tiến độ thi công sân vận động VinFast – Trống Đồng tại Hà Nội, bao gồm việc hoàn thành các siêu trụ chịu lực và chuẩn bị nâng mái thép.",
+    "name": "Sân vận động VinFast – Trống Đồng hoàn thành siêu trụ chịu lực",
+    "domain": "ECONOMY"
+   },
+   "new": {
+    "subject": "Sân vận động VinFast – Trống Đồng",
+    "matter": "Sân vận động VinFast – Trống Đồng tại Hà Nội do Vingroup đầu tư, gồm tiến độ thi công, thiết kế, kế hoạch hoàn thành và các dự án liên quan.",
+    "name": "Sân vận động VinFast – Trống Đồng",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 27,
+   "story": "46b83db9-46e1-5682-b09c-cc7aca5f5a76",
+   "stored": "Fed họp lãi suất tháng 12",
+   "old": {
+    "subject": "Cục Dự trữ Liên bang Mỹ (Fed)",
+    "matter": "Thị trường kỳ vọng Cục Dự trữ Liên bang Mỹ sẽ tăng lãi suất tại cuộc họp tháng 12.",
+    "name": "Fed họp quyết định lãi suất tháng 12",
+    "domain": "ECONOMY"
+   },
+   "new": {
+    "subject": "Cục Dự trữ Liên bang Mỹ",
+    "matter": "Cuộc họp chính sách của Cục Dự trữ Liên bang Mỹ tháng 12/2026, gồm kỳ vọng trước họp, quyết định lãi suất và các tác động tới thị trường Việt Nam.",
+    "name": "Cuộc họp Fed tháng 12/2026",
+    "domain": "ECONOMY"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 28,
+   "story": "476e9ed9-d8c4-5286-98bc-a507be8f1c8e",
+   "stored": "Bữa ăn 16 người gần 4,8 triệu đồng tại Phan Thiết gây tranh cãi",
+   "old": {
+    "subject": "UBND phường Mũi Né",
+    "matter": "Tranh cãi về bữa ăn của đoàn khách 16 người tại Phan Thiết và việc cơ quan chức năng xác minh",
+    "name": "Tranh cãi bữa ăn 16 người tại Phan Thiết",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Bữa ăn 16 người tại Phan Thiết gây tranh cãi",
+    "matter": "Vụ tranh cãi về bữa ăn cho đoàn khách tại villa ở Phan Thiết, gồm phản ánh của khách, phản hồi của bên phục vụ và việc chính quyền xác minh.",
+    "name": "Bữa ăn 16 người ở Phan Thiết gây tranh cãi",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 29,
+   "story": "476e9ed9-d8c4-5286-98bc-a507be8f1c8e",
+   "stored": "Xác minh bữa ăn gần 4,8 triệu đồng ở Phan Thiết",
+   "old": {
+    "subject": "UBND phường Mũi Né",
+    "matter": "Tranh cãi về bữa ăn 16 người giá gần 4,8 triệu đồng tại villa ở Phan Thiết và việc chính quyền vào cuộc xác minh.",
+    "name": "Bữa ăn gần 4,8 triệu đồng ở Phan Thiết gây tranh cãi",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Bữa ăn 16 người gần 4,8 triệu đồng tại Phan Thiết",
+    "matter": "Vụ bữa ăn 16 người gần 4,8 triệu đồng tại Phan Thiết bị phản ánh kém chất lượng, gồm diễn biến xác minh và phản hồi của đơn vị phục vụ.",
+    "name": "Bữa ăn 4,8 triệu đồng tại Phan Thiết",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 30,
+   "story": "476e9ed9-d8c4-5286-98bc-a507be8f1c8e",
+   "stored": "Bữa ăn 4,8 triệu đồng ở Phan Thiết bị phản ánh",
+   "old": {
+    "subject": "Vụ tiệc hải sản ở Phường Phú Thủy, Phan Thiết",
+    "matter": "Vụ tiệc hải sản gần 4,8 triệu đồng cho đoàn 16 du khách ở Phan Thiết bị phản ánh định lượng không tương xứng và được cơ quan chức năng xác minh.",
+    "name": "Phan Thiết truy xét vụ tiệc hải sản 4,8 triệu đồng",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Bữa tiệc hải sản gần 4,8 triệu đồng tại Phan Thiết",
+    "matter": "Vụ bữa tiệc hải sản gần 4,8 triệu đồng cho 16 người tại Phan Thiết, phản ánh của du khách và việc cơ quan chức năng xác minh.",
+    "name": "Bữa tiệc hải sản 4,8 triệu đồng ở Phan Thiết",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 31,
+   "story": "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+   "stored": "Giải Pickleball VTV Cup 2026 khai mạc",
+   "old": {
+    "subject": "Giải Pickleball VTV Cup 2026",
+    "matter": "Giải pickleball VTV Cup 2026 khai mạc và bước vào ngày thi đấu đầu tiên tại Hà Nội.",
+    "name": "Giải Pickleball VTV Cup 2026 khai mạc",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "Pickleball VTV Cup 2026",
+    "matter": "Giải pickleball do Đài Truyền hình Việt Nam tổ chức tại Hà Nội, gồm các nội dung thi đấu, hoạt động bên lề và mọi diễn biến suốt giải.",
+    "name": "Pickleball VTV Cup 2026",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 32,
+   "story": "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+   "stored": "Pickleball VTV Cup 2026",
+   "old": {
+    "subject": "Pickleball VTV Cup 2026",
+    "matter": "Giải pickleball Pickleball VTV Cup 2026 thi đấu tại Việt Nam và kết thúc với các trận chung kết diễn ra từ ngày 7 đến 13 tháng 12.",
+    "name": "Pickleball VTV Cup 2026 kết thúc",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "Pickleball VTV Cup 2026",
+    "matter": "Giải pickleball Pickleball VTV Cup 2026, gồm các nội dung thi đấu, kết quả và chuyện bên lề.",
+    "name": "Pickleball VTV Cup 2026",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 33,
+   "story": "4fb094f9-3f62-54c7-b5f6-5104afd124f8",
+   "stored": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+   "old": {
+    "subject": "Xã Yên Khương",
+    "matter": "Việc cơ quan chức năng xác minh và đề xuất kỷ luật ba nữ cán bộ xã Yên Khương sau xô xát tại công sở.",
+    "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Ba nữ cán bộ xã Yên Khương, Thanh Hóa",
+    "matter": "Vụ ba nữ cán bộ xã Yên Khương, Thanh Hóa bị tố uống rượu buổi trưa rồi xô xát tại trụ sở, cùng quá trình xác minh và xử lý kỷ luật.",
+    "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 34,
+   "story": "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "stored": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+   "old": {
+    "subject": "Nhà thờ Đức Bà Sài Gòn",
+    "matter": "Nhà thờ Đức Bà Sài Gòn trang trí đèn Giáng sinh, thu hút đông người dân và du khách đến chụp ảnh, check-in.",
+    "name": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Giáng sinh 2026",
+    "matter": "Không khí và hoạt động Giáng sinh 2026 tại TP.HCM, nhất là khu Nhà thờ Đức Bà Sài Gòn, gồm trang trí, check-in và dịch vụ quanh khu vực.",
+    "name": "Giáng sinh 2026 tại Nhà thờ Đức Bà Sài Gòn",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 35,
+   "story": "4fe27be6-2210-58d1-ab7b-0be2ae127b14",
+   "stored": "Hậu Hoàng điều trị bệnh ung thư máu",
+   "old": {
+    "subject": "Hậu Hoàng",
+    "matter": "Thông tin về bệnh tình và quá trình điều trị ung thư máu của YouTuber Hậu Hoàng, cùng lời chia sẻ trên mạng xã hội và phản ứng của công chúng.",
+    "name": "Hậu Hoàng mắc ung thư máu",
+    "domain": "LIFESTYLE"
+   },
+   "new": {
+    "subject": "Hậu Hoàng",
+    "matter": "Tình trạng sức khỏe và quá trình điều trị bệnh ung thư của Hậu Hoàng, cùng phản ứng của cộng đồng và những ồn ào xung quanh.",
+    "name": "Hậu Hoàng điều trị ung thư",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 36,
+   "story": "546d50e9-48c3-5c0c-a3d0-4ac9ef068ba6",
+   "stored": "JBL Fest 2026",
+   "old": {
+    "subject": "JBL Fest 2026",
+    "matter": "Sự kiện âm nhạc JBL Fest 2026 và các hoạt động săn vé, thảo luận của khán giả xung quanh.",
+    "name": "JBL Fest 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "JBL Fest 2026",
+    "matter": "Sự kiện âm thanh JBL Fest 2026, gồm các hoạt động, khách mời, vé và phản ứng của người tham dự.",
+    "name": "JBL Fest 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 37,
+   "story": "546d50e9-48c3-5c0c-a3d0-4ac9ef068ba6",
+   "stored": "JBL Fest 2026 diễn ra",
+   "old": {
+    "subject": "JBL Fest 2026",
+    "matter": "Sự kiện âm nhạc JBL Fest 2026 diễn ra và thông tin về vé, nghệ sĩ được cộng đồng quan tâm.",
+    "name": "JBL Fest 2026 diễn ra",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "JBL Fest 2026",
+    "matter": "JBL Fest 2026 do JBL Việt Nam tổ chức, gồm bán vé, quà giới hạn, dàn nghệ sĩ biểu diễn và chuyện bên lề.",
+    "name": "JBL Fest 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 38,
+   "story": "561dd2ab-2a1d-5618-a0d8-a5ac0f7e758b",
+   "stored": "Cờ tướng tại Đại hội Thể thao toàn quốc lần thứ X",
+   "old": {
+    "subject": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "matter": "Sự kiện môn cờ tướng và cờ vua tại Đại hội Thể thao toàn quốc lần thứ X năm 2026, với các kỳ thủ hàng đầu tranh huy chương.",
+    "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 môn cờ tướng và cờ vua",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP. HCM, gồm mọi môn thi, kết quả và chuyện bên lề.",
+    "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 39,
+   "story": "596b71c2-95e4-5b60-9eec-3abcfaf02953",
+   "stored": "Vietnam iContent 2026 diễn ra tại Thành phố Hồ Chí Minh",
+   "old": {
+    "subject": "Vietnam iContent 2026",
+    "matter": "Ngày hội và lễ trao giải vinh danh nhà sáng tạo nội dung số tại Vietnam iContent 2026.",
+    "name": "Vietnam iContent 2026 diễn ra tại TP.HCM",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Vietnam iContent 2026",
+    "matter": "Ngày hội sáng tạo nội dung số Vietnam iContent 2026 tại TP.HCM, gồm diễn đàn, triển lãm và lễ trao Vietnam iContent Awards 2026 cùng mọi hoạt động bên lề.",
+    "name": "Vietnam iContent 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 40,
+   "story": "5ca86c41-2c6a-580f-8b13-eda2da46d603",
+   "stored": "Tô Lâm tham dự Hội nghị Thượng đỉnh G20 tại Hoa Kỳ",
+   "old": {
+    "subject": "Tổng Bí thư, Chủ tịch nước Tô Lâm",
+    "matter": "Tổng Bí thư, Chủ tịch nước Tô Lâm nhận lời mời của Tổng thống Hoa Kỳ Donald Trump và sẽ dẫn đầu đoàn Việt Nam tham dự Hội nghị Thượng đỉnh G20 năm 2026 tại Hoa Kỳ.",
+    "name": "Tô Lâm tham dự Hội nghị Thượng đỉnh G20 tại Hoa Kỳ",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Hội nghị Thượng đỉnh G20 2026",
+    "matter": "Chuyến tham dự Hội nghị Thượng đỉnh G20 2026 tại Mỹ của Tổng Bí thư, Chủ tịch nước Tô Lâm, gồm chương trình nghị sự và các hoạt động song phương Việt Nam – Hoa Kỳ.",
+    "name": "Hội nghị Thượng đỉnh G20 2026",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 41,
+   "story": "5fe896b8-2c23-5214-9301-2e28caba0fbc",
+   "stored": "Các vụ nổ khí gas gây thương vong ở TP.HCM và Hà Nội",
+   "old": {
+    "subject": "Các vụ nổ khí gas ở khu dân cư tại Hà Nội và Thành phố Hồ Chí Minh",
+    "matter": "Các vụ nổ nghi do rò rỉ khí gas trong nhà ở gây thương vong và thiệt hại nhà cửa",
+    "name": "Hà Nội và TP.HCM xảy ra các vụ nổ khí gas",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Các vụ nổ khí gas tại Hà Nội và TP.HCM tháng 12/2026",
+    "matter": "Các vụ nổ, cháy nghi do rò rỉ khí gas gây thương vong ở Hà Nội và TP.HCM, cùng diễn biến điều tra, xử lý và cảnh báo an toàn.",
+    "name": "Nổ khí gas gây thương vong ở Hà Nội và TP.HCM",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 42,
+   "story": "6219a52f-d72e-52ba-bd5b-b73f47eab0ad",
+   "stored": "Đường dây livestream khiêu dâm trên MMLive bị triệt phá",
+   "old": {
+    "subject": "Đường dây livestream khiêu dâm trên MMLive",
+    "matter": "Triệt phá nhóm livestream khiêu dâm trên ứng dụng trực tuyến tại Thái Nguyên và Cao Bằng, nhiều người bị khởi tố.",
+    "name": "Triệt phá đường dây livestream khiêu dâm trên MMLive",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Đường dây livestream khiêu dâm trên MMLive",
+    "matter": "Vụ đường dây livestream khiêu dâm trên MMLive, HOT51 và mạng xã hội bị triệt phá ở Thái Nguyên và Cao Bằng, gồm cả việc khởi tố và điều tra sau đó.",
+    "name": "Đường dây livestream khiêu dâm trên MMLive",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 43,
+   "story": "66415407-c775-5c73-84bc-f3cf662fb743",
+   "stored": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "old": {
+    "subject": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP. Hồ Chí Minh diễn ra và khép lại với thành tích, huy chương và bế mạc.",
+    "name": "Đại hội Thể thao toàn quốc 2026",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP. Hồ Chí Minh, gồm mọi môn thi, huy chương, kỷ lục và chuyện bên lề.",
+    "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 44,
+   "story": "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "stored": "LPBank V.League 1 2026/27 diễn ra",
+   "old": {
+    "subject": "LPBank V.League 1 2026/27",
+    "matter": "Các diễn biến của LPBank V.League 1 2026/27 khi cuộc đua ngôi đầu bước vào giai đoạn căng thẳng.",
+    "name": "LPBank V.League 1 2026/27 diễn ra",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "LPBank V.League 1 2026/27",
+    "matter": "Giải bóng đá chuyên nghiệp Việt Nam LPBank V.League 1 2026/27, gồm các vòng đấu, kết quả, bảng xếp hạng và chuyện bên lề.",
+    "name": "LPBank V.League 1 2026/27",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 45,
+   "story": "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4",
+   "stored": "\"Căn Nhà Không Mái Che\" lên sóng tập mới",
+   "old": {
+    "subject": "Căn Nhà Không Mái Che",
+    "matter": "Phim Căn Nhà Không Mái Che lên sóng các tập mới trên VTV3 với mạch drama về Hạnh, Toản, Khang và Sơn.",
+    "name": "Căn Nhà Không Mái Che phát sóng tập mới",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Căn Nhà Không Mái Che",
+    "matter": "Bộ phim truyền hình Căn Nhà Không Mái Che, gồm toàn bộ các tập phát sóng và diễn biến nhân vật.",
+    "name": "Phim Căn Nhà Không Mái Che",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 46,
+   "story": "70d2c381-8770-5052-b571-a738d432ecf6",
+   "stored": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan",
+   "old": {
+    "subject": "Sơn Tùng M-TP",
+    "matter": "Màn trình diễn bất ngờ ca khúc Come My Way cùng Lost Frequencies của Sơn Tùng M-TP trên sân khấu Tomorrowland Thailand",
+    "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thailand",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Tomorrowland Thailand 2026",
+    "matter": "Đêm nhạc điện tử Tomorrowland Thailand 2026 tại Thái Lan, gồm mọi màn trình diễn, khách mời và chuyện bên lề.",
+    "name": "Tomorrowland Thailand 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 47,
+   "story": "781e88b8-924b-569d-a110-cab7cbd2c78e",
+   "stored": "Bitcoin lao dốc vì lo ngại AI và máy tính lượng tử",
+   "old": {
+    "subject": "Bitcoin",
+    "matter": "Đợt giảm mạnh của Bitcoin giữa lo ngại về rủi ro bảo mật từ AI và máy tính lượng tử",
+    "name": "Bitcoin lao dốc vì lo ngại lượng tử",
+    "domain": "ECONOMY"
+   },
+   "new": {
+    "subject": "Bitcoin",
+    "matter": "Đợt lao dốc của thị trường tiền mã hóa trong những ngày đầu tháng 12/2026, nguyên nhân và diễn biến xung quanh.",
+    "name": "Bitcoin lao dốc về vùng 40.000 USD",
+    "domain": "ECONOMY"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 48,
+   "story": "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789",
+   "stored": "Pickleball xuất hiện lần đầu tại Đại hội Thể thao toàn quốc 2026",
+   "old": {
+    "subject": "Pickleball tại Đại hội Thể thao toàn quốc 2026",
+    "matter": "Môn pickleball lần đầu góp mặt trong chương trình chính thức của Đại hội Thể thao toàn quốc 2026 với nhiều tay vợt hàng đầu tranh tài.",
+    "name": "Pickleball tại Đại hội Thể thao toàn quốc 2026",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP.HCM, gồm các môn thi đấu, trong đó các nội dung pickleball Cúp Viettel Tammi, kết quả và chuyện bên lề.",
+    "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 49,
+   "story": "7bb38914-b3bd-5708-beb6-ba7933b75006",
+   "stored": "Ngày của Phở 2026 khai mạc tại Thành phố Hồ Chí Minh",
+   "old": {
+    "subject": "Ngày của Phở 2026",
+    "matter": "Lễ hội Ngày của Phở 2026 khai mạc tại TP. Hồ Chí Minh",
+    "name": "Ngày của Phở 2026 khai mạc tại TP.HCM",
+    "domain": "LIFESTYLE"
+   },
+   "new": {
+    "subject": "Ngày của Phở 2026",
+    "matter": "Lễ hội ẩm thực Ngày của Phở 2026 tại Công viên Lê Văn Tám, TP.HCM gồm các gian hàng phở ba miền, hoạt động trải nghiệm và sự kiện bên lề trong hai ngày 12-13/12.",
+    "name": "Ngày của Phở 2026",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 50,
+   "story": "7f686f4a-b000-5a8b-9476-fb6e7134c470",
+   "stored": "Tiếng hát Hà Nội 2026 bước vào bán kết",
+   "old": {
+    "subject": "Tiếng hát Hà Nội 2026",
+    "matter": "Tiếng hát Hà Nội 2026 bước vào vòng bán kết và mở bình chọn chọn thí sinh vào chung kết.",
+    "name": "Tiếng hát Hà Nội 2026 bước vào bán kết",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Tiếng hát Hà Nội 2026",
+    "matter": "Cuộc thi Tiếng hát Hà Nội 2026 do Đài Hà Nội tổ chức, gồm các vòng thi, kết quả và hoạt động bình chọn của khán giả.",
+    "name": "Tiếng hát Hà Nội 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 51,
+   "story": "7f686f4a-b000-5a8b-9476-fb6e7134c470",
+   "stored": "Tiếng hát Hà Nội 2026",
+   "old": {
+    "subject": "Cuộc thi Tiếng hát Hà Nội 2026",
+    "matter": "Cuộc thi Tiếng hát Hà Nội 2026 đang bước vào giai đoạn cuối với vòng chung kết và các hoạt động trải nghiệm di sản.",
+    "name": "Tiếng hát Hà Nội 2026 bước vào vòng chung kết",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Tiếng hát Hà Nội 2026",
+    "matter": "Cuộc thi Tiếng hát Hà Nội 2026, gồm các vòng thi, thí sinh, hoạt động bên lề và đêm chung kết.",
+    "name": "Tiếng hát Hà Nội 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 52,
+   "story": "7f686f4a-b000-5a8b-9476-fb6e7134c470",
+   "stored": "Tiếng hát Hà Nội 2026 bước vào chung kết",
+   "old": {
+    "subject": "Tiếng hát Hà Nội 2026",
+    "matter": "Cuộc thi Tiếng hát Hà Nội 2026 bước vào giai đoạn chung kết với bình chọn khán giả và hoạt động trải nghiệm di sản.",
+    "name": "Tiếng hát Hà Nội 2026 vào chung kết",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Tiếng hát Hà Nội 2026",
+    "matter": "Cuộc thi Tiếng hát Hà Nội 2026 do Cơ quan Báo và Phát thanh, truyền hình Hà Nội tổ chức, gồm các vòng thi, thí sinh, bình chọn và hoạt động bên lề.",
+    "name": "Tiếng hát Hà Nội 2026",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 53,
+   "story": "84172d3a-175f-53a3-b256-42dd30bf072c",
+   "stored": "2 Ngày 1 Đêm Mùa 5 phát sóng Tập 110",
+   "old": {
+    "subject": "2 Ngày 1 Đêm Mùa 5",
+    "matter": "Tập 110 của chương trình 2 Ngày 1 Đêm Mùa 5 lên sóng",
+    "name": "2 Ngày 1 Đêm Mùa 5 phát sóng tập 110",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "2 Ngày 1 Đêm Mùa 5",
+    "matter": "Chương trình thực tế 2 Ngày 1 Đêm mùa 5, gồm các tập phát sóng và hoạt động của dàn khách mời.",
+    "name": "2 Ngày 1 Đêm Mùa 5",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 54,
+   "story": "91da64f7-a168-5bb1-9f08-1fa4cb1a6b4f",
+   "stored": "Quán Nhà Haha phát sóng tập mới",
+   "old": {
+    "subject": "Quán Nhà Haha",
+    "matter": "Loạt show thực tế Quán Nhà Haha phát sóng các tập mới và nhận được thảo luận rộng rãi về dàn cast, bối cảnh và văn hóa địa phương.",
+    "name": "Quán Nhà Haha phát sóng tập mới",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Quán Nhà Haha",
+    "matter": "Chương trình truyền hình thực tế Quán Nhà Haha, gồm mọi tập phát sóng, dàn cast, địa điểm ghi hình và chuyện bên lề.",
+    "name": "Quán Nhà Haha",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 55,
+   "story": "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "stored": "Trang trí Giáng sinh 2026",
+   "old": {
+    "subject": "Giáng sinh 2026",
+    "matter": "Các thảo luận về xu hướng trang trí và đón Giáng sinh 2026.",
+    "name": "Giáng sinh 2026 đến gần",
+    "domain": "LIFESTYLE"
+   },
+   "new": {
+    "subject": "Giáng sinh 2026",
+    "matter": "Dịp Giáng sinh 2026 tại Việt Nam, gồm không khí lễ hội, xu hướng trang trí nhà cửa, quà tặng, lời chúc và các địa điểm check-in.",
+    "name": "Giáng sinh 2026",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 56,
+   "story": "b3837069-cf54-5fa6-813c-cdfa26d61024",
+   "stored": "Hà Nội đào vỉa hè cuối năm",
+   "old": {
+    "subject": "Hà Nội",
+    "matter": "Tình trạng đào xới, lát lại vỉa hè dồn dập vào cuối năm trên nhiều tuyến phố và phản hồi của chính quyền Hà Nội về vấn đề này.",
+    "name": "Hà Nội đào vỉa hè cuối năm",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Hà Nội",
+    "matter": "Tình trạng đào, lát lại vỉa hè dồn dập ở Hà Nội vào cuối năm, nghi vấn thi công để kịp giải ngân và yêu cầu của thành phố.",
+    "name": "Hà Nội đào vỉa hè cuối năm để kịp giải ngân",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 57,
+   "story": "b801e1fe-40d4-515f-9657-c5943644de08",
+   "stored": "Diễn viên Trương Ngọc Ánh bị truy tố",
+   "old": {
+    "subject": "Trương Ngọc Ánh",
+    "matter": "Viện kiểm sát nhân dân Thành phố Hồ Chí Minh truy tố Trương Ngọc Ánh về tội lạm dụng tín nhiệm chiếm đoạt tài sản",
+    "name": "Trương Ngọc Ánh bị truy tố",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Trương Ngọc Ánh",
+    "matter": "Vụ án diễn viên Trương Ngọc Ánh bị cáo buộc lạm dụng tín nhiệm chiếm đoạt tài sản qua dự án bất động sản tại TP.HCM, gồm cáo trạng, việc khắc phục hậu quả và tiến trình xử lý.",
+    "name": "Trương Ngọc Ánh bị tố lạm dụng tín nhiệm chiếm đoạt tài sản",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 58,
+   "story": "bff228c0-d72c-5724-a52b-efb13daf8f31",
+   "stored": "Trump Tower được công bố xây dựng tại Hà Nội",
+   "old": {
+    "subject": "Tháp Trump Tower tại khu Đoàn ngoại giao, Hà Nội",
+    "matter": "Sở Tài chính Hà Nội công bố thông tin về dự án Tháp Trump Tower 86 tầng tại khu Đoàn ngoại giao.",
+    "name": "Tháp Trump Tower 86 tầng tại Hà Nội",
+    "domain": "ECONOMY"
+   },
+   "new": {
+    "subject": "Dự án Trump Tower tại khu Đoàn ngoại giao Hà Nội",
+    "matter": "Đề xuất dự án tháp Trump Tower khu Đoàn ngoại giao Hà Nội, gồm vị trí, quy mô, vốn và tác động dự kiến.",
+    "name": "Dự án Trump Tower tại Hà Nội",
+    "domain": "ECONOMY"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 59,
+   "story": "c906ebfe-3d46-5a5f-9df9-e2e0dd802395",
+   "stored": "Mợ Ngố Khen Ngon mùa 2",
+   "old": {
+    "subject": "Mợ Ngố Khen Ngon",
+    "matter": "Chương trình thực tế ẩm thực Mợ Ngố Khen Ngon phát sóng mùa 2 với dàn khách mời Việt và Hàn Quốc.",
+    "name": "Mợ Ngố Khen Ngon mùa 2 khép lại",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Mợ Ngố Khen Ngon! Mùa 2",
+    "matter": "Chương trình thực tế ẩm thực Mợ Ngố Khen Ngon! Mùa 2 với dàn khách mời Song Ji Hyo, David Lee, DILLAN và DANG HONG HAI, quay tại Việt Nam.",
+    "name": "Mợ Ngố Khen Ngon Mùa 2",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 60,
+   "story": "cd68282c-3b68-57b7-8965-f3fbf281b02c",
+   "stored": "Meta gặp sự cố dịch vụ",
+   "old": {
+    "subject": "Meta Platforms",
+    "matter": "Sự cố khiến các nền tảng và dịch vụ của Meta gặp lỗi trên diện rộng.",
+    "name": "Meta gặp sự cố diện rộng",
+    "domain": "TECH"
+   },
+   "new": {
+    "subject": "Meta",
+    "matter": "Sự cố gián đoạn các dịch vụ Facebook, Messenger, Instagram, WhatsApp và Threads của Meta tại nhiều quốc gia, nguyên nhân và diễn biến khắc phục.",
+    "name": "Meta sập dịch vụ",
+    "domain": "TECH"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 61,
+   "story": "cd68282c-3b68-57b7-8965-f3fbf281b02c",
+   "stored": "Facebook, Messenger, Instagram và WhatsApp gặp lỗi",
+   "old": {
+    "subject": "Meta",
+    "matter": "Sự cố gián đoạn dịch vụ đồng loạt trên các nền tảng của Meta.",
+    "name": "Meta gặp sự cố trên Facebook, Instagram, Messengers",
+    "domain": "TECH"
+   },
+   "new": {
+    "subject": "Meta và các nền tảng Facebook, Instagram, Messenger, WhatsApp",
+    "matter": "Sự cố gián đoạn đồng loạt của các nền tảng thuộc Meta gồm Facebook, Instagram, Messenger và WhatsApp ngày 14/12, nguyên nhân, phạm vi ảnh hưởng và quá trình khắc phục.",
+    "name": "Meta gặp sự cố dịch vụ ngày 14/12",
+    "domain": "TECH"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 62,
+   "story": "d0dd5802-932f-5fe0-bc26-33431437f360",
+   "stored": "Động đất tại Cam Túc",
+   "old": {
+    "subject": "Tỉnh Cam Túc, Trung Quốc",
+    "matter": "Trận động đất tại tỉnh Cam Túc, Trung Quốc, gây thiệt hại nặng về người và nhà cửa, kèm công tác cứu hộ khẩn cấp.",
+    "name": "Động đất tại Cam Túc, Trung Quốc",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Động đất ở Cam Túc, Trung Quốc",
+    "matter": "Vụ động đất ở huyện Hội Ninh, tỉnh Cam Túc, Trung Quốc, gồm thương vong, công tác cứu hộ và ảnh hưởng tới Việt Nam.",
+    "name": "Động đất ở Cam Túc, Trung Quốc",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 63,
+   "story": "da5d1a39-7039-5dc7-8d83-1a29007bc5bf",
+   "stored": "Tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz",
+   "old": {
+    "subject": "Tiêm kích F-16 của Mỹ",
+    "matter": "Vụ một tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz và nguyên nhân đang được điều tra",
+    "name": "F-16 Mỹ rơi gần Eo biển Hormuz",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Vụ tiêm kích F-16 của Mỹ rơi ở eo biển Hormuz",
+    "matter": "Vụ tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz, gồm nguyên nhân, điều tra và việc giải cứu phi công.",
+    "name": "F-16 Mỹ rơi ở eo biển Hormuz",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 64,
+   "story": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+   "stored": "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+   "old": {
+    "subject": "Liên đoàn Bóng đá Việt Nam (VFF)",
+    "matter": "Việc Liên đoàn Bóng đá Việt Nam và huấn luyện viên Kim Sang-sik đạt thỏa thuận gia hạn hợp đồng dẫn dắt đội tuyển quốc gia.",
+    "name": "Huấn luyện viên Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam",
+    "domain": "SPORTS"
+   },
+   "new": {
+    "subject": "VFF và HLV Kim Sang-sik",
+    "matter": "Việc VFF và HLV Kim Sang-sik đạt thỏa thuận gia hạn hợp đồng, tiếp tục dẫn dắt các đội tuyển quốc gia Việt Nam và mục tiêu hướng tới World Cup 2030.",
+    "name": "VFF gia hạn hợp đồng với HLV Kim Sang-sik",
+    "domain": "SPORTS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 65,
+   "story": "e4aed85f-da65-54ba-980b-7555c911cef6",
+   "stored": "Dịu Dàng Màu Nắng phát hành tập mới",
+   "old": {
+    "subject": "Dịu Dàng Màu Nắng",
+    "matter": "Phim truyền hình 'Dịu Dàng Màu Nắng' được lan truyền rộng rãi qua các đoạn trích trên mạng xã hội.",
+    "name": "Phim Dịu Dàng Màu Nắng gây chú ý",
+    "domain": "ENTERTAINMENT"
+   },
+   "new": {
+    "subject": "Dịu Dàng Màu Nắng",
+    "matter": "Phim truyền hình Dịu Dàng Màu Nắng, gồm các tập phát sóng và chuyện bên lề xoay quanh câu chuyện ngoại tình, gia đình của nhân vật Bắc.",
+    "name": "Dịu Dàng Màu Nắng",
+    "domain": "ENTERTAINMENT"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 66,
+   "story": "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb",
+   "stored": "Miền Bắc nắng nóng kỷ lục giữa tháng 12",
+   "old": {
+    "subject": "Miền Bắc",
+    "matter": "Đợt nắng nóng bất thường giữa mùa đông khiến nhiều nơi ở miền Bắc lập kỷ lục nhiệt độ tháng 12.",
+    "name": "Miền Bắc nắng nóng bất thường giữa mùa đông",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Miền Bắc",
+    "matter": "Đợt nắng nóng bất thường giữa mùa đông ở miền Bắc, các mức nhiệt và kỷ lục ghi nhận được, cùng dự báo chuyển lạnh sau đó.",
+    "name": "Nắng nóng bất thường giữa mùa đông ở miền Bắc",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "new",
+    "B": "old"
+   }
+  },
+  {
+   "n": 67,
+   "story": "e5dad390-d4b9-5308-b41e-dcc6de5eede9",
+   "stored": "Căng thẳng Iran - Mỹ tại eo biển Hormuz",
+   "old": {
+    "subject": "Eo biển Hormuz",
+    "matter": "Căng thẳng quân sự giữa Iran và Hoa Kỳ gắn với eo biển Hormuz, trong đó hai bên áp đặt phong tỏa và tàu thuyền trong khu vực bị tấn công.",
+    "name": "Iran và Hoa Kỳ căng thẳng ở eo biển Hormuz",
+    "domain": "NEWS"
+   },
+   "new": {
+    "subject": "Căng thẳng Mỹ - Iran quanh eo biển Hormuz",
+    "matter": "Căng thẳng Mỹ - Iran quanh eo biển Hormuz và vùng Vịnh, gồm phong tỏa hải quân, giao tranh, cảnh báo hai phía và các nỗ lực ngoại giao.",
+    "name": "Căng thẳng Mỹ - Iran ở eo biển Hormuz",
+    "domain": "NEWS"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  },
+  {
+   "n": 68,
+   "story": "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+   "stored": "Nhà thờ Đức Bà lên đèn Giáng sinh",
+   "old": {
+    "subject": "Nhà thờ Đức Bà Sài Gòn",
+    "matter": "Nhà thờ Đức Bà Sài Gòn lên đèn trang trí Giáng sinh và thu hút người dân, du khách tới ngắm, chụp ảnh.",
+    "name": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+    "domain": "LIFESTYLE"
+   },
+   "new": {
+    "subject": "Giáng sinh 2026",
+    "matter": "Các điểm trang trí và không khí Giáng sinh 2026 tại nhiều thành phố, gồm Nhà thờ Đức Bà Sài Gòn lên đèn tối 8-12 cùng các điểm check-in tại TP.HCM, Đà Nẵng và Đà Lạt.",
+    "name": "Giáng sinh 2026",
+    "domain": "LIFESTYLE"
+   },
+   "shown_as": {
+    "A": "old",
+    "B": "new"
+   }
+  }
+ ]
+}
