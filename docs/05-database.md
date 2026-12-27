@@ -2200,7 +2200,7 @@ Current text and labels of a topic.
 | `development` | `string` | R | — | — | — | How the story moved so far. |
 | `entities` | `array<string>` | R | — | — | — | People, places and organizations. |
 | `search_queries` | `array<string>` | R | — | — | — | Phrases proposed as crawl keywords. |
-| `selected_posts` | `array<document>` | R | — | — | — | Representative posts, at most one per platform, picked by their own LLM call from the 10 most popular posts of each platform; a failed call keeps the previous ones. |
+| `selected_posts` | `array<document>` | R | — | — | — | Representative posts, up to three per platform and grouped by platform, picked by their own LLM call from the 10 most popular posts of each platform; a failed call keeps the previous ones. |
 | `marketing` | `document` | R | — | — | App: stance RIDE, CAUTIOUS, AVOID | Stance, rationale and actions. |
 | `social_management` | `document` | R | — | — | App: stance MONITOR, WATCH, INTERVENE | Stance, rationale and 5 actions, like `marketing`. |
 | `sentiment` | `string` | R; null allowed | — | — | App: POSITIVE, NEUTRAL, NEGATIVE | Label of the review call. |

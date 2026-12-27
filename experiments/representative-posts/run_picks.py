@@ -1,7 +1,7 @@
 """Pick the representative posts of stored topics with the real call, to read them by hand or to fill a preview database.
 
-Usage: `python run_picks.py trial <out.json>` picks for 12 random topics and writes nothing to the database, `check` does so for
-12 others, never read while the prompt was being written;
+Usage: `python run_picks.py 1 <out.json>` picks for the 12 random topics of round 1 and writes nothing to the database; every
+later round (2, 3, 4) takes 12 others, so a prompt is never judged on topics that were read while it was being written;
 `python run_picks.py fill <out.json>` picks for every topic that has content and stores the answer.
 """
 
@@ -19,6 +19,7 @@ from trend_processor.processing.llm_common import OK
 from trend_processor.processing.post_picker import (
     CANDIDATES_PER_PLATFORM,
     LLMPostPicker,
+    arrange_picks,
     choose_candidates,
     rank_members,
 )
@@ -39,11 +40,11 @@ def main() -> None:
     with connect(settings.mongo) as client:
         db = client[settings.mongo.database]
         topics = list(db["topics"].find({"analysis": {"$ne": None}, "matter": {"$ne": None}, "removed": None}, projection={"centroid": 0, "before": 0}).sort("_id", 1))
-        if mode in ("trial", "check"):
-            wide = [topic for topic in topics if len(topic["sources"]) >= MIN_PLATFORMS]
-            both = random.Random(SEED).sample(wide, TOPICS_READ)
-            rest = [topic for topic in wide if topic not in both]
-            topics = both if mode == "trial" else random.Random(SEED + 1).sample(rest, TOPICS_READ)
+        if mode != "fill":
+            rest = [topic for topic in topics if len(topic["sources"]) >= MIN_PLATFORMS]
+            for number in range(int(mode)):
+                topics = random.Random(SEED + number).sample(rest, TOPICS_READ)
+                rest = [topic for topic in rest if topic not in topics]
 
         def pick(topic: dict) -> dict:
             """Pick for one topic."""
@@ -55,8 +56,8 @@ def main() -> None:
             name, domain = display(topic)
             result = picker.choose(Identity(topic["subject"], topic["matter"], name, domain or "OTHER"), candidates)
             count = {row["document_id"]: interactions.get(row["content_item_id"], -1.0) for row in members}
-            picks = sorted(({"document_id": candidates[position].document_id, "source": candidates[position].source, "display_title": title,
-                             "position": position + 1} for position, title in result.picks), key=lambda post: -count[post["document_id"]])
+            place = {candidate.document_id: number for number, candidate in enumerate(candidates, start=1)}
+            picks = [{**post, "position": place[post["document_id"]]} for post in arrange_picks(result.picks, candidates, count)]
             return {"topic_id": topic["_id"], "name": name, "matter": topic["matter"], "status": result.status, "usage": result.usage, "picks": picks,
                     "candidates": [{"n": n, "source": candidate.source, "interactions": count[candidate.document_id], "text": candidate.text}
                                    for n, candidate in enumerate(candidates, start=1)]}

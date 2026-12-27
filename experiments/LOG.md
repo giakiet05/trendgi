@@ -372,7 +372,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 ## Chọn bài viết tiêu biểu (27/12/2026)
 
-[representative-posts](representative-posts/REPORT.md): lời gọi riêng chọn mỗi nền tảng một bài trong 10 bài đầu bảng, DeepSeek V4.1 Flash. Lần 1 (5 bài, lời dặn chặt) không đạt vì bỏ trống sai 14% nền tảng. Lần 2 trên 12 topic khác **đạt**: không lặp nền tảng, 2/50 bài lệch chuyện, 1/59 nền tảng bỏ trống sai.
+[representative-posts](representative-posts/REPORT.md): lời gọi riêng chọn mỗi nền tảng một bài trong 10 bài đầu bảng, DeepSeek V4.1 Flash. Lần 1 (5 bài, lời dặn chặt) không đạt vì bỏ trống sai 14% nền tảng. Lần 2 trên 12 topic khác **đạt**: không lặp nền tảng, 2/50 bài lệch chuyện, 1/59 nền tảng bỏ trống sai. Sau đó đổi thành tối đa 3 bài mỗi nền tảng (lần 3 và 4, topic mới): lần 4 không thấy bài lạc đề, nhưng 5,4% bài nhắc lại tin của bài cùng nền tảng, **hụt nhẹ** mức 5%.
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 

@@ -1,6 +1,6 @@
 # Lời gọi riêng để chọn bài viết tiêu biểu (27/12/2026)
 
-**Kết luận: đạt ở lần 2.** Cho DeepSeek V4.1 Flash xem 10 bài đầu bảng của mỗi nền tảng rồi chọn mỗi nền tảng một bài: không lặp nền tảng, 2/50 bài bị lệch chuyện, 1/59 nền tảng bị bỏ trống dù có bài đúng. Lần 1 (5 bài mỗi nền tảng, lời dặn chặt hơn) không đạt.
+**Kết luận: dùng được, còn hụt nhẹ một tiêu chí.** DeepSeek V4.1 Flash xem 10 bài đầu bảng của mỗi nền tảng rồi chọn tối đa 3 bài. Ở lần chấm cuối (148 bài) không thấy bài lạc đề, không nền tảng nào bị bỏ trống sai, nhưng 5,4% bài chỉ nhắc lại tin của bài khác cùng nền tảng, trên mức 5%. Bản chọn một bài mỗi nền tảng (lần 2) đạt đủ tiêu chí.
 
 ## Vì sao cần
 
@@ -14,7 +14,7 @@ Trước đây lời gọi viết nội dung chọn luôn bài tiêu biểu. 163
 - Lần 1: 12 topic, seed 42. Lần 2: 12 topic khác, seed 43, chưa đọc trong lúc sửa lời dặn.
 - Tiêu chí ghi trong [plan v0.9.25](../../docs/v0.9.25-plan.md) trước khi chạy.
 
-## Kết quả
+## Chọn một bài mỗi nền tảng (lần 1 và 2)
 
 | Tiêu chí | Đạt khi | Lần 1 | Lần 2 |
 |---|---|---|---|
@@ -30,16 +30,35 @@ Sửa giữa hai lần:
 
 Hai bài lệch đều thuộc topic NVIDIA giảm lương CEO: một bài về gói thưởng nhân viên, một bài về cổ phiếu giảm. Chỗ bỏ trống sai là báo chí ở topic Kim Jong-un thăm Trung Quốc.
 
+## Chọn tối đa 3 bài mỗi nền tảng (lần 3 và 4)
+
+Kiệt đổi sang tối đa 3 bài vì LLM đằng nào cũng đọc từng đó bài. Mỗi lần 12 topic chưa đọc (seed 44, 45), thêm tiêu chí về bài trùng tin.
+
+| Tiêu chí | Đạt khi | Lần 3 | Lần 4 |
+|---|---|---|---|
+| Quá 3 bài hoặc sai nền tảng | 0 | 0 | 0 |
+| Bài lạc đề | ≤ 5% | 2–4/120 (tối đa 3,3%) | 0/148 |
+| Bỏ trống dù có bài đúng trong ứng viên | ≤ 5% | 0/59 | 0/60 |
+| Chỉ nhắc lại tin của bài khác cùng nền tảng | ≤ 5% | khoảng 10/120 (8%) | khoảng 8/148 (5,4%) |
+
+Giữa hai lần chỉ sửa một chỗ: dặn LLM so bài thứ hai và thứ ba với các bài đã lấy trước khi chọn.
+
+Lần 4 có một tiêu đề sai số liệu: bài Facebook ghi Bitcoin thủng 51.000 USD, tiêu đề LLM đặt lại ghi 42.000 USD, là số của bài kế bên. Tiêu đề này chỉ hiện với bài không có tiêu đề gốc.
+
+## Có cần đọc 10 bài không
+
+Ở lần chạy bù một bài mỗi nền tảng (87 topic, 374 bài được chọn), 60 bài (16%) nằm từ hạng 6 trở xuống. Chỉ đọc 5 bài thì mất các bài này. Chưa thử 5 bài với lời dặn mới.
+
 ## Chạy bù
 
-87 topic của bản xem thử, không lời gọi nào lỗi, 350.000 token vào và 18.000 token ra. Trong 46 topic đang công khai: 36 topic đủ 5 nền tảng, 9 topic có 4, 1 topic có 3.
+87 topic của bản xem thử, không lời gọi nào lỗi, 369.000 token vào và 41.000 token ra. Trong 46 topic đang công khai: 34 topic đủ 5 nền tảng, 9 topic có 4, 3 topic có 3; mỗi topic từ 7 đến 15 bài.
 
 ## Giới hạn
 
-- Mỗi lần chỉ 12 topic, một người đọc, một lượt chạy. 4% nằm sát mức 5%.
+- Mỗi lần chỉ 12 topic, Claude đọc một mình, một lượt chạy. Thế nào là "trùng tin" có phần cảm tính, nên 5,4% là số gần đúng.
 - Số bài đúng chuyện trong Traphaco đếm bằng từ khóa, không đọc hết.
 - Nền tảng mà cả 10 bài đầu đều lạc đề thì vẫn trống, dù bài đúng có thể nằm sâu hơn.
 
 ## Chạy lại
 
-`run_picks.py trial|check|fill <out.json>` trong image processor, cần `PROCESSOR_MONGODB_URI`, `PROCESSOR_MONGODB_DATABASE` và cấu hình LLM. `fill` ghi vào database đang trỏ tới, nên chỉ chạy trên bản sao. File kết quả chứa nguyên văn bài đăng nên không commit.
+`run_picks.py 1|2|3|4|fill <out.json>` trong image processor, cần `PROCESSOR_MONGODB_URI`, `PROCESSOR_MONGODB_DATABASE` và cấu hình LLM. `fill` ghi vào database đang trỏ tới, nên chỉ chạy trên bản sao. File kết quả chứa nguyên văn bài đăng nên không commit.
