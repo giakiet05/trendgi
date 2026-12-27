@@ -31,8 +31,20 @@ type queueStore struct {
 // queueDefaults are the settings shared by every source; defaults adds what one source changes.
 var queueDefaults = model.DefaultQueueSettings(model.SourceYouTube)
 
-// facebookTargetsPerDay is the default daily cap of Facebook.
-var facebookTargetsPerDay = defaults(model.SourceFacebook).TargetsPerDay
+// facebookTargetsPerDay is the daily cap an admin may set for Facebook; there is none by default.
+const facebookTargetsPerDay = 600
+
+// cappedFacebook returns Facebook settings with that cap and a gap that stretches after blocks.
+func cappedFacebook() model.QueueSettings {
+	cfg := defaults(model.SourceFacebook)
+	cfg.TargetsPerDay, cfg.PaceBlockFactor, cfg.PaceMax = facebookTargetsPerDay, 2, 4
+	return cfg
+}
+
+// capFacebook saves the cap in the store the queue reads.
+func (q *queueStore) capFacebook() {
+	q.settings[model.SourceFacebook] = model.StoredQueueSettings{Source: model.SourceFacebook, Values: map[string]float64{"targets_per_day": facebookTargetsPerDay}}
+}
 
 // defaults returns the queue settings of a source that no admin changed.
 func defaults(source model.Source) model.QueueSettings { return model.DefaultQueueSettings(source) }
@@ -362,14 +374,20 @@ func TestSettleTargets(t *testing.T) {
 		{name: "still nothing", result: &model.TargetResult{State: "COMPLETED"}, prepare: func(s *model.CrawlState) { s.CreatedAt = *ago(3) }, want: 72 * time.Hour},
 		{name: "dormant", result: &model.TargetResult{State: "COMPLETED"}, prepare: func(s *model.CrawlState) { s.CreatedAt = queueNow.Add(-15 * 24 * time.Hour) }, want: 72 * time.Hour},
 		{name: "partial counts as success", result: &model.TargetResult{State: "FAILED", ItemCount: 30, PostsPerDay: 30, ErrorCode: &code}, want: 12 * time.Hour},
-		{name: "failed", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: time.Hour},
-		{name: "failed repeatedly", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, prepare: func(s *model.CrawlState) { s.ConsecutiveFailures = 20 }, want: 72 * time.Hour},
+		{name: "failed", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: 15 * time.Minute},
+		{name: "failed twice", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, prepare: func(s *model.CrawlState) { s.ConsecutiveFailures = 1 }, want: 15 * time.Minute},
+		{name: "failed three times", result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, prepare: func(s *model.CrawlState) { s.ConsecutiveFailures = 2 }, want: 24 * time.Hour},
+		{name: "busy seed failed repeatedly", result: &model.TargetResult{State: "FAILED", ErrorCode: &code},
+			prepare: func(s *model.CrawlState) { rate := 50.0; s.PostsPerDay, s.ConsecutiveFailures = &rate, 20 }, want: 6 * time.Hour},
 		{name: "not attempted", result: &model.TargetResult{State: "NOT_ATTEMPTED"}, status: model.RunFailed, want: -1},
-		{name: "scraper died", status: model.RunUnknown, want: 30 * time.Minute},
-		{name: "cancelled", status: model.RunCancelled, want: time.Hour},
+		{name: "scraper died", status: model.RunUnknown, want: 15 * time.Minute},
+		{name: "scraper died repeatedly", status: model.RunUnknown, prepare: func(s *model.CrawlState) { s.ConsecutiveFailures = 2 }, want: 24 * time.Hour},
+		{name: "cancelled", status: model.RunCancelled, want: 15 * time.Minute},
 		{name: "keyword", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "COMPLETED", ItemCount: 3}, want: 6 * time.Hour},
-		{name: "keyword failed", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: 6 * time.Hour},
-		{name: "keyword blocked", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &blocked}, want: queueDefaults.BlockedPause},
+		{name: "keyword failed", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &code}, want: 15 * time.Minute},
+		{name: "keyword failed repeatedly", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &code},
+			prepare: func(s *model.CrawlState) { s.ConsecutiveFailures = 2 }, want: 6 * time.Hour},
+		{name: "keyword blocked", kind: model.TargetKindKeyword, result: &model.TargetResult{State: "FAILED", ErrorCode: &blocked}, want: 5 * time.Minute},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -410,12 +428,12 @@ func TestSettleTargets(t *testing.T) {
 	}
 }
 
-// TestSettleSource pauses failing sources longer each time and adapts the TikTok pace.
+// TestSettleSource rests failing sources for the same time after every run and adapts the TikTok pace.
 func TestSettleSource(t *testing.T) {
 	code := "RATE_LIMITED"
 	failed := model.ScraperRun{ID: "1", Source: model.SourceTikTok, Status: model.RunFailed, StartedAt: &queueNow, TargetResults: []model.TargetResult{{State: "FAILED", ErrorCode: &code}}}
 	state := settleSource(defaults(model.SourceTikTok), model.SourceQueueState{Source: model.SourceTikTok}, failed, time.Time{}, queueNow)
-	if state.PausedUntil == nil || state.PausedUntil.Sub(queueNow) != queueDefaults.BlockedPause || state.TargetDelaySeconds <= queueDefaults.DelayStart.Seconds() {
+	if state.PausedUntil == nil || state.PausedUntil.Sub(queueNow) != 5*time.Minute || state.TargetDelaySeconds <= queueDefaults.DelayStart.Seconds() {
 		t.Fatalf("blocked = %+v", state)
 	}
 	if again := settleSource(defaults(model.SourceTikTok), state, failed, time.Time{}, queueNow); again.FailedRuns != 1 {
@@ -423,7 +441,7 @@ func TestSettleSource(t *testing.T) {
 	}
 	failed.ID = "2"
 	slower := settleSource(defaults(model.SourceTikTok), state, failed, time.Time{}, queueNow)
-	if slower.PausedUntil.Sub(queueNow) != 2*queueDefaults.BlockedPause {
+	if slower.PausedUntil.Sub(queueNow) != 5*time.Minute {
 		t.Fatalf("second pause = %v", slower.PausedUntil.Sub(queueNow))
 	}
 	calm := settleSource(defaults(model.SourceTikTok), slower, model.ScraperRun{ID: "3", Source: model.SourceTikTok, Status: model.RunCompleted, StartedAt: &queueNow}, time.Time{}, queueNow)
@@ -447,17 +465,26 @@ func TestSettleSourceStops(t *testing.T) {
 			t.Fatalf("%s did not stop Facebook: %+v", code, state)
 		}
 	}
+	endless := model.SourceQueueState{Source: model.SourceTikTok}
+	for index := range 10 {
+		endless = settleSource(defaults(model.SourceTikTok), endless, failed(model.SourceTikTok, fmt.Sprint(index), "CHALLENGE_REQUIRED"), time.Time{}, queueNow)
+	}
+	if endless.StoppedAt != nil || endless.PausedUntil.Sub(queueNow) != 5*time.Minute {
+		t.Fatalf("ten blocked runs = %+v", endless)
+	}
+	stopping := defaults(model.SourceTikTok)
+	stopping.MaxBlockedRuns = 3
 	state := model.SourceQueueState{Source: model.SourceTikTok}
 	for index, code := range []string{"CHALLENGE_REQUIRED", "RATE_LIMITED", "ACCESS_DENIED_HTTP_403"} {
 		if state.StoppedAt != nil {
 			t.Fatalf("stopped after %d blocked runs", index)
 		}
-		state = settleSource(defaults(model.SourceTikTok), state, failed(model.SourceTikTok, fmt.Sprint(index), code), time.Time{}, queueNow)
+		state = settleSource(stopping, state, failed(model.SourceTikTok, fmt.Sprint(index), code), time.Time{}, queueNow)
 	}
 	if state.StoppedAt == nil || state.StopReason != "BLOCKED_REPEATEDLY" {
 		t.Fatalf("three blocked runs = %+v", state)
 	}
-	mixed := settleSource(defaults(model.SourceTikTok), model.SourceQueueState{Source: model.SourceTikTok, BlockedRuns: 2}, failed(model.SourceTikTok, "9", "BROWSER_FAILED"), time.Time{}, queueNow)
+	mixed := settleSource(stopping, model.SourceQueueState{Source: model.SourceTikTok, BlockedRuns: 2}, failed(model.SourceTikTok, "9", "BROWSER_FAILED"), time.Time{}, queueNow)
 	if mixed.StoppedAt != nil || mixed.BlockedRuns != 0 {
 		t.Fatalf("ordinary failure = %+v", mixed)
 	}

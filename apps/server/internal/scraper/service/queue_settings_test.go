@@ -134,6 +134,32 @@ func TestDeploymentPaceIsTheTikTokDefault(t *testing.T) {
 	}
 }
 
+// TestRetiredSettingsAreSkipped keeps the other saved values when a release drops one of the settings.
+func TestRetiredSettingsAreSkipped(t *testing.T) {
+	queue, store := newQueue(t)
+	store.settings[model.SourceTikTok] = model.StoredQueueSettings{Source: model.SourceTikTok, Values: map[string]float64{"max_pause_minutes": 5, "blocked_pause_minutes": 7}, Revision: 2}
+	view, err := queue.GetSettings(context.Background(), model.SourceTikTok)
+	if err != nil || view.Current.BlockedPause != 7*time.Minute || view.Revision != 2 {
+		t.Fatalf("view = %+v, %v", view, err)
+	}
+	save(t, queue, model.SourceTikTok, map[string]float64{"blocked_pause_minutes": 8})
+	if saved := store.settings[model.SourceTikTok].Values; len(saved) != 1 || saved["blocked_pause_minutes"] != 8 {
+		t.Fatalf("saved = %v", saved)
+	}
+}
+
+// TestNoErrorWaitExceedsFifteenMinutes holds the limit every default wait after an error was given.
+func TestNoErrorWaitExceedsFifteenMinutes(t *testing.T) {
+	for _, source := range []model.Source{model.SourceFacebook, model.SourceThreads, model.SourceTikTok, model.SourceYouTube} {
+		cfg := defaults(source)
+		for name, wait := range map[string]time.Duration{"error": cfg.ErrorPause, "blocked": cfg.BlockedPause, "failed": cfg.FailedRetry, "lost": cfg.LostRetry, "cancelled": cfg.CancelDelay} {
+			if wait <= 0 || wait > 15*time.Minute {
+				t.Errorf("%s waits %v after %s", source, wait, name)
+			}
+		}
+	}
+}
+
 // TestBrokenSavedSettingsFallBack keeps crawling with the defaults when stored values no longer pass the checks.
 func TestBrokenSavedSettingsFallBack(t *testing.T) {
 	queue, store := newQueue(t)

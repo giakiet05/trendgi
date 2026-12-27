@@ -169,7 +169,7 @@ class PollPaceTests(unittest.TestCase):
     """Check how long a poll waits after 429s, with recorded instead of real pauses."""
 
     def setUp(self) -> None:
-        """Use a 100-second full rest, so a slowdown is 10 seconds."""
+        """Use a 100-second full rest, so a slowdown is 50 seconds."""
 
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -211,10 +211,10 @@ class PollPaceTests(unittest.TestCase):
             return service.run_poll()
 
     def test_single_absorbed_limit_only_slows_down(self) -> None:
-        """Wait a tenth of a rest, keep the page and the target, and tell the server about it."""
+        """Wait half a rest, keep the page and the target, and tell the server about it."""
 
         result = self.poll(["absorbed", "ok", "ok"])
-        self.assertAlmostEqual(sum(self.waits), 10)
+        self.assertAlmostEqual(sum(self.waits), 50)
         self.assertEqual((result.status, result.targets_failed, result.items_published), ("HEALTHY", 0, 3))
         self.assertEqual((result.rate_limit_pauses, self.runtime.replaced), (1, []))
         self.assertEqual(self.attempts, ["one", "two", "three"])
@@ -223,13 +223,13 @@ class PollPaceTests(unittest.TestCase):
         """Reset the count when a target in between met no 429."""
 
         self.poll(["absorbed", "ok", "absorbed"])
-        self.assertAlmostEqual(sum(self.waits), 20)
+        self.assertAlmostEqual(sum(self.waits), 100)
 
     def test_consecutive_absorbed_limits_rest(self) -> None:
         """Take the full rest on the second in a row, without collecting the completed target again."""
 
         result = self.poll(["absorbed", "absorbed", "ok"])
-        self.assertAlmostEqual(sum(self.waits), 10 + 100)
+        self.assertAlmostEqual(sum(self.waits), 50 + 100)
         self.assertEqual((result.targets_failed, result.rate_limit_pauses, len(self.runtime.replaced)), (0, 2, 1))
         self.assertEqual(self.attempts, ["one", "two", "three"])
 
@@ -245,14 +245,14 @@ class PollPaceTests(unittest.TestCase):
 
         with self.assertRaises(RateLimitedError) as raised:
             self.poll(["absorbed", "absorbed", "absorbed"], rate_limit_max_pauses=1)
-        self.assertAlmostEqual(sum(self.waits), 10 + 100)
+        self.assertAlmostEqual(sum(self.waits), 50 + 100)
         self.assertEqual((raised.exception.outcome.items_published, raised.exception.outcome.targets_failed), (3, 0))
 
     def test_server_wait_is_honored(self) -> None:
         """Wait as long as Retry-After asks when that is longer than the slowdown."""
 
-        self.poll(["absorbed", "ok", "ok"], retry_after=45)
-        self.assertAlmostEqual(sum(self.waits), 45)
+        self.poll(["absorbed", "ok", "ok"], retry_after=75)
+        self.assertAlmostEqual(sum(self.waits), 75)
 
     def test_pause_beyond_the_poll_deadline(self) -> None:
         """Skip our own slowdown when it no longer fits, but never ignore a wait the server asked for."""

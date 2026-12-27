@@ -55,8 +55,8 @@ from tiktok_scraper.timeouts import Deadline
 
 # Pause after one 429 that still left its target complete, as a share of `rate_limit_pause_seconds` (60 s by
 # default). The page's own retry often succeeds within seconds, so the limit is short and a full rest costs
-# far more than it saves; 60 s is still about three normal pauses between targets.
-RATE_LIMIT_SLOWDOWN_SHARE = 0.1
+# more than it saves; 60 s is still about three normal pauses between targets.
+RATE_LIMIT_SLOWDOWN_SHARE = 0.5
 
 
 class EventPublisher(Protocol):
@@ -84,7 +84,7 @@ class BrowserRuntime(Protocol):
     def close(self) -> None:
         """Release the retained browser resources."""
 
-    def replace_page(self, page: Page, budget: Deadline) -> Page:
+    def replace_page(self, page: Page, budget: Deadline, *, discard_challenge: bool = False) -> Page:
         """Replace the owned page on its thread while retaining the browser context."""
 
 
@@ -112,7 +112,7 @@ class PollScopedBrowserRuntime:
     def close(self) -> None:
         """Release no resources because each injected operation owns its context."""
 
-    def replace_page(self, page: Page, budget: Deadline) -> Page:
+    def replace_page(self, page: Page, budget: Deadline, *, discard_challenge: bool = False) -> Page:
         """Replace a test-factory page within its context without closing unrelated pages."""
 
         budget.remaining()
@@ -306,7 +306,7 @@ class TikTokScraperService:
                 return True
 
             def rest_after_limit(error: RateLimitedError) -> None:
-                """Rest after a rate limit, longer each time, then replace the page.
+                """Rest after a rate limit, always for the same time, then replace the page.
 
                 Raises:
                     RateLimitedError: The pause budget is used up, or the pause does not fit the poll deadline.
@@ -317,7 +317,7 @@ class TikTokScraperService:
                     raise error
                 delay = error.retry_after_seconds
                 if delay is None:
-                    step = settings.rate_limit_pause_seconds * (rate_limit_pauses + 1)
+                    step = settings.rate_limit_pause_seconds
                     delay = sample_between(step * 0.9, step * 1.1, self._sampler)
                 if delay >= deadline.remaining():
                     raise error
@@ -350,7 +350,7 @@ class TikTokScraperService:
             def attempt(name: str, *, retry: bool = False) -> tuple[bool, bool | None]:
                 """Run one target, preserving partial items; return its success and `is_suspicious`.
 
-                A rate limit pauses the poll, longer each time, and retries the target once. Only an exhausted
+                A rate limit pauses the poll and retries the target once. Only an exhausted
                 pause budget, or a pause that does not fit the poll deadline, stops the poll. A 429 that left
                 the target complete only slows the poll down, unless the attempt before met one too.
                 """

@@ -97,3 +97,16 @@ def log_unidentified_challenge(page: Page, identifiers: tuple[str, ...], frames:
     logging.getLogger("scraper.tiktok").warning(
         event, extra={"source": Source.TIKTOK, "error_code": code, "browser_diagnostic": diagnostic},
     )
+
+
+def log_expired_challenge(text_matched: bool, rounds: int) -> None:
+    """Log a challenge panel that ran out of time, apart from layouts the solver does not know.
+
+    Args:
+        text_matched: The panel said that it expired; False when it was only empty.
+        rounds: Times this challenge was already opened again.
+    """
+
+    logging.getLogger("scraper.tiktok").warning("captcha_expired", extra={
+        "source": Source.TIKTOK, "error_code": "CAPTCHA_EXPIRED", "attempt": rounds,
+        "browser_diagnostic": {"operation": "observe_expired_challenge", "text_matched": text_matched}})
