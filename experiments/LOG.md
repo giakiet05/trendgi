@@ -356,7 +356,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 ## Xếp hạng trend có tính tương tác (27/12/2026)
 
-[trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. Giữ cách xếp theo số bài 24 giờ.
+[trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. **Công thức thứ hai, đang dùng:** bài 24 giờ 50%, tương tác 25%, tổng bài 25%: 3/700 và 2/729 lượt đổi quá 2 hạng, đổi trọng số giữ khoảng 9/10 top 10; trúng topic nhiều bài của ngày sau 6,8 và 5,9/10, kém hơn chỉ dùng bài 24 giờ (7,2 và 6,7).
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 

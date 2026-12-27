@@ -1,8 +1,12 @@
-# Xếp hạng trend có tính tương tác: không đạt, giữ cách xếp cũ
+# Xếp hạng trend có tính tương tác
 
 > 27/12/2026. Cách đo và tiêu chí ở [README.md](README.md), commit trước khi tính ra bảng nào. Không gọi LLM, không chạy backtest, chỉ đọc Mongo lab.
 
-**Tóm tắt.** Công thức độ mới 50%, tương tác 25%, độ phủ 25% trượt tiêu chí 2: bỏ đi **một** bài nhiều tương tác nhất thì khoảng 6% số lượt đổi quá 2 hạng. Trang public vẫn xếp theo số bài 24 giờ như cũ. Không chỉnh trọng số để cứu.
+**Tóm tắt.** Thử hai công thức. Công thức thứ hai (bài 24 giờ, tương tác, tổng bài) ổn định và **đang dùng**, xem [phần cuối](#công-thức-thứ-hai-đang-dùng). Phần ngay dưới là công thức thứ nhất, **không đạt**.
+
+## Công thức thứ nhất: không đạt
+
+Công thức độ mới 50%, tương tác 25%, độ phủ 25% trượt tiêu chí 2: bỏ đi **một** bài nhiều tương tác nhất thì khoảng 6% số lượt đổi quá 2 hạng. Không chỉnh trọng số để cứu.
 
 | Tiêu chí | `v0924-prod` | `overhaul3-prod` | Kết quả |
 |---|---|---|---|
@@ -61,6 +65,27 @@ Các số này hiện trên trang topic. Với bảng xếp hạng, chúng chỉ
 
 Phải là thử nghiệm mới: công thức mới, tiêu chí viết trước, và **tuần dữ liệu khác**, vì tuần này đã xem kết quả. Bản cài đặt đầy đủ (processor, server, test) nằm ở commit `db4021f`; hàm Go của commit đó khớp bản Python ở đây trên 56/56 run.
 
+## Công thức thứ hai: đang dùng
+
+`điểm = 100 × (0,50 × P(bài 24h) + 0,25 × P(tương tác) + 0,25 × P(tổng bài))`, với `P(x) = log(1 + x) / log(1 + giá trị lớn nhất)`. Quyết định ở [ADR-0058](../../docs/adr/0058-three-part-trend-ranking.md).
+
+| | `v0924-prod` | `overhaul3-prod` |
+|---|---:|---:|
+| Bỏ bài nhiều tương tác nhất, nhảy quá 2 hạng | **3/700** (bảng cũ 1, công thức thứ nhất 46) | **2/729** (bảng cũ 5, công thức thứ nhất 43) |
+| Tên mới trong top 10 mỗi run | 2,07 (bảng cũ 1,89) | 2,78 (bảng cũ 2,37) |
+| Trend đang hạ nhiệt trong top 10 | 37% (bảng cũ 31%) | 36% (bảng cũ 27%) |
+| Trúng 10 topic nhiều bài nhất của 24 giờ sau | 6,8/10 (chỉ bài 24h: 7,2) | 5,9/10 (chỉ bài 24h: 6,7) |
+| Top 10 giữ lại khi đổi sang 40/30/30 | 9,2/10 | 9,1/10 |
+| Top 10 giữ lại khi đổi sang 60/20/20 | 9,2/10 | 9,3/10 |
+
+- **Được:** một bài khó kéo cả topic, và đổi trọng số một chút không làm bảng khác đi nhiều.
+- **Mất:** đoán ngày mai kém hơn chỉ dùng số bài 24 giờ, và nhiều trend đang hạ nhiệt hơn trong top 10. Đây là chủ ý: trend cũ còn to thì vẫn nằm trên.
+- **Đây không phải phép kiểm độc lập.** Công thức do Kiệt chọn sau khi xem kết quả lần đầu, đo trên cùng tuần dữ liệu, không có ngưỡng đạt viết trước. `v0924-prod` đo trước khi code, `overhaul3-prod` đo sau khi code.
+- **Theo ngưỡng "không trường hợp nào" của lần đầu thì vẫn chưa đạt**, nhưng bảng cũ cũng không đạt.
+- **Chưa có người chấm** thứ hạng nào hợp lý hơn.
+
+Số đầy đủ: [v0924-prod](results/three-parts-v0924-prod.json), [overhaul3-prod](results/three-parts-overhaul3-prod.json).
+
 ## Chạy lại
 
 ```bash
@@ -68,4 +93,9 @@ cd experiments/trend-ranking
 python3 bundle.py export_activity.py | docker exec -i overhaul-processor-1 python - > /tmp/activity.json
 python3 compare.py /tmp/activity.json
 python3 -m unittest
+
+for s in v0924-prod overhaul3-prod; do
+  docker exec -i overhaul-processor-1 python - $s < export_totals.py > /tmp/totals-$s.json
+  python3 three_parts.py /tmp/activity.json /tmp/totals-$s.json $s
+done
 ```

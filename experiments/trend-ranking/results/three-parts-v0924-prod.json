@@ -1,0 +1,49 @@
+{
+  "series": "v0924-prod",
+  "runs": 28,
+  "stability": {
+    "cases": 700,
+    "moved_over_2": {
+      "three parts": 3,
+      "old": 1,
+      "first try": 46
+    },
+    "moved_over_2_in_top10": {
+      "three parts": 2,
+      "old": 1,
+      "first try": 8
+    },
+    "new_in_top10_per_run": {
+      "three parts": 2.07,
+      "old": 1.89,
+      "first try": 2.7
+    },
+    "falling_share_of_top10": {
+      "three parts": 0.37,
+      "old": 0.31,
+      "first try": 0.29
+    }
+  },
+  "weights": {
+    "50/25/25": {
+      "top10_shared": 10,
+      "top10_hit_next_day": 6.8
+    },
+    "40/30/30": {
+      "top10_shared": 9.2,
+      "top10_hit_next_day": 6.4
+    },
+    "60/20/20": {
+      "top10_shared": 9.2,
+      "top10_hit_next_day": 7.1
+    },
+    "24h only": {
+      "top10_shared": 8.3,
+      "top10_hit_next_day": 7.2
+    },
+    "with growth 40/20/20/20": {
+      "top10_shared": 8.2,
+      "top10_hit_next_day": 7.0
+    }
+  }
+}
