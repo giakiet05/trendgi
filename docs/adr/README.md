@@ -56,8 +56,9 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0050](0050-spark-distributed-valley-carve-clustering.md) | ADR-0050: Spark-Distributed Two-Scale Density-Valley Graph Clustering (Milestone 3A) | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0051](0051-redis-api-cache-aside.md) | ADR-0051: Redis cache-aside for backend API reads | Accepted |
 | [0052](0052-trend-lifecycle-anti-greedy-and-cross-platform-gate.md) | ADR-0052: Anti-Greedy Trend Lifecycle, Wave Hysteresis, and Cross-Platform Soft Gate | Superseded by [ADR-0056](0056-topic-centred-pipeline.md) |
-| [0053](0053-remove-trendscore-and-tiered-ranking.md) | ADR-0053: Remove TrendScore and Adopt Transparent Tiered Ranking | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md) |
+| [0053](0053-remove-trendscore-and-tiered-ranking.md) | ADR-0053: Remove TrendScore and Adopt Transparent Tiered Ranking | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md), ranking superseded by [ADR-0058](0058-three-part-trend-ranking.md) |
 | [0054](0054-documentation-site-starlight.md) | ADR-0054: Documentation site with Astro Starlight | Accepted |
 | [0055](0055-news-syndication-dampening-and-keyword-review-v3.md) | ADR-0055: News Syndication Dampening (Social Resonance Gate) and Keyword Review v3 | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md) |
 | [0056](0056-topic-centred-pipeline.md) | ADR-0056: Topic-centred pipeline | Accepted |
 | [0057](0057-per-target-crawl-queue.md) | ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách | Proposed |
+| [0058](0058-three-part-trend-ranking.md) | ADR-0058: Rank Trends by Recent Posts, Interactions and Size | Accepted |

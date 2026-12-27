@@ -616,6 +616,7 @@ The numbers of one topic in one run; also the history of its trends.
 | `channels_24h` | `int32/int64` | R | — | — | — | Different channels in the last 24 hours. |
 | `sources_24h` | `document<string, int32/int64>` | R | — | — | — | Posts per platform in the last 24 hours. |
 | `posts` | `int32/int64` | R | — | — | — | Posts of the 7-day window. |
+| `interactions` | `int32/int64/double` | O; null allowed | — | — | — | Total interactions of the topic as known at T; null when no source reports any, missing in runs before v0.9.25. Used for the previous rank. |
 | `loose_posts` | `int32/int64` | O | — | — | — | Posts attached one by one, without a cluster; only in runs before v0.9.24. |
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Posts of the window per platform. |
 | `down_sources` | `document` | R | — | — | — | Platforms that collected far less than usual, with their share of the topic; they lower the opening threshold. |

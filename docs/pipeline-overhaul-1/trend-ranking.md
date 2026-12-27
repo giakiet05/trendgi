@@ -3,6 +3,8 @@
 > 25/12/2026: đã chốt thử đưa tương tác vào xếp hạng.
 >
 > **27/12/2026: đã code và đo, không đạt.** Trượt tiêu chí 2 ở mục 6, nên trang public vẫn xếp theo số bài 24 giờ. Chỉ giữ mục 5.1 và 5.2 (sửa `latest_metrics`). Kết quả: [báo cáo](../../experiments/trend-ranking/REPORT.md). Phần dưới là plan gốc.
+>
+> **Cùng ngày, đã thay bằng cách khác:** điểm ba phần gồm bài 24 giờ, tương tác và tổng bài. Xem [ADR-0058](../adr/0058-three-part-trend-ranking.md).
 
 **Tóm tắt.** Thứ hạng trend tính từ ba phần đúng như đề cương: tương tác, độ mới, độ phủ. Tương tác **chỉ dùng để xếp hạng**, không dùng để mở, theo dõi hay đóng trend, nên pipeline đã khóa giữ nguyên. Không gọi LLM.
 
