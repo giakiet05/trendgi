@@ -13,5 +13,7 @@ func RegisterQueueRoutes(sourceRoutes *gin.RouterGroup, h *handler.QueueHandler)
 		return errors.New("source route group and queue handler are required")
 	}
 	sourceRoutes.POST("/queue/resume", h.Resume)
+	sourceRoutes.GET("/queue/settings", h.GetSettings)
+	sourceRoutes.PUT("/queue/settings", h.SaveSettings)
 	return nil
 }

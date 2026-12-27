@@ -1,7 +1,7 @@
 import { v7 as uuid } from 'uuid';
 import { ApiError, queryString, request, requestPage } from './client';
 import { demoSnapshot, updateDemo } from './demo-store';
-import { isActiveRun, type QueueStatus, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type RunDay, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
+import { isActiveRun, type QueueSettings, type QueueStatus, type RunControlAction, sources, type DataMode, type Keyword, type KeywordInput, type Page, type RunDay, type ScraperConfig, type ScraperRun, type ScraperSummary, type Seed, type SeedInput, type Source } from './contracts';
 import { invalid, normalizeKeyword, validateSeed } from '../lib/validation';
 import { configFingerprint } from '../lib/scraper-config';
 import type { RuntimeConfig, RunTargetScope, Schedule, Topic } from './contracts';
@@ -17,6 +17,10 @@ export interface ScraperApi {
   saveSchedule(source: Source, revision: number, schedule: Schedule): Promise<ScraperConfig>;
   /** Let the crawl queue start batches of a stopped source again. */
   resumeQueue(source: Source): Promise<void>;
+  /** The numbers the crawl queue works with for one source. */
+  queueSettings(source: Source, signal?: AbortSignal): Promise<QueueSettings>;
+  /** Replace the changed numbers at `revision`; keys left out return to their defaults. */
+  saveQueueSettings(source: Source, revision: number, values: Record<string, number>): Promise<QueueSettings>;
   seeds(source: Source, query: ListQuery, signal?: AbortSignal): Promise<Page<Seed>>;
   saveSeed(source: Source, input: SeedInput, id?: string): Promise<Seed>;
   /** Permanently delete a seed; later runs stop collecting it. */
@@ -47,6 +51,8 @@ const live: ScraperApi = {
   saveConfig: config => resource(`${root}/${config.source}/config`, { method: 'PUT', body: JSON.stringify({ expected_revision: config.revision, is_enabled: config.is_enabled, schedule: config.schedule, runtime_overrides: config.runtime_overrides }) }),
   saveSchedule: (source, revision, schedule) => resource(`${root}/${source}/schedule`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, schedule }) }),
   resumeQueue: async source => { await request(`${root}/${source}/queue/resume`, { method: 'POST' }); },
+  queueSettings: (source, signal) => resource(`${root}/${source}/queue/settings`, { signal }),
+  saveQueueSettings: (source, revision, values) => resource(`${root}/${source}/queue/settings`, { method: 'PUT', body: JSON.stringify({ expected_revision: revision, values }) }),
   seeds: (source, query, signal) => requestPage(`${root}/${source}/seed-channels?${queryString(query)}`, signal),
   saveSeed: (source, input, id) => resource(`${root}/${source}/seed-channels${id ? '/'+id : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
   deleteSeed: async (source, id) => { await request(`${root}/${source}/seed-channels/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
@@ -133,6 +139,20 @@ function demoQueue(source: Source): QueueStatus | null {
   return { state: config.is_enabled && config.schedule.is_enabled ? 'IDLE' : 'OFF', waiting_for: null, paused_until: null, stopped_at: null, stop_reason: null, next_batch_at: null, seeds: count(state.seeds), keywords: count(state.keywords), target_delay_seconds: null };
 }
 
+/** A few queue numbers of a demo source; the live server sends the full list. */
+function demoQueueDefaults(source: Source): QueueSettings['settings'] {
+  const caps = source === 'facebook' ? 600 : 0;
+  return [
+    { key: 'batch_size', group: 'BATCH', unit: 'COUNT', min: 1, max: 100, default: 25, value: 25 },
+    { key: 'targets_per_day', group: 'BATCH', unit: 'COUNT', min: 0, max: 20000, default: caps, value: caps },
+    { key: 'normal_interval_hours', group: 'SEEDS', unit: 'HOURS', min: 1, max: 720, default: 24, value: 24 },
+    { key: 'keyword_interval_hours', group: 'KEYWORDS', unit: 'HOURS', min: 1, max: 720, default: 6, value: 6 },
+    { key: 'blocked_pause_minutes', group: 'FAILURES', unit: 'MINUTES', min: 1, max: 10080, default: 45, value: 45 },
+  ];
+}
+/** Queue settings saved in demo mode; they last until the page reloads. */
+const demoQueueSettings = new Map<Source, QueueSettings>();
+
 const demo: ScraperApi = {
   runtimeConfig: async source => {
     const defaults:Record<string,number|boolean>=source==='news'?{request_timeout_seconds:20,worker_count:8,item_limit_per_feed:0}:{seed_item_limit:100,keyword_item_limit:100,seed_timeout_seconds:180,keyword_timeout_seconds:300,poll_timeout_seconds:3600,download_images:true};
@@ -148,6 +168,13 @@ const demo: ScraperApi = {
   }),
   // The demo queue never stops, so there is nothing to resume.
   resumeQueue: async () => {},
+  queueSettings: async source => structuredClone(demoQueueSettings.get(source) ?? { source, revision: 0, updated_at: null, settings: demoQueueDefaults(source) }),
+  saveQueueSettings: async (source, revision, values) => {
+    if ((demoQueueSettings.get(source)?.revision ?? 0) !== revision) throw new ApiError('CONFIG_REVISION_CONFLICT', 'The configuration changed. Load the latest revision to compare.');
+    const next: QueueSettings = { source, revision: revision + 1, updated_at: new Date().toISOString(), settings: demoQueueDefaults(source).map(setting => ({ ...setting, value: values[setting.key] ?? setting.default })) };
+    demoQueueSettings.set(source, next);
+    return structuredClone(next);
+  },
   config: async source => found(demoSnapshot().configs.find(c => c.source === source), 'SCRAPER_NOT_FOUND'),
   saveConfig: async input => {
     const current=found(demoSnapshot().configs.find(c=>c.source===input.source),'SCRAPER_NOT_FOUND');

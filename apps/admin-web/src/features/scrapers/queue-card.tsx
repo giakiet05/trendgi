@@ -14,7 +14,7 @@ export const queueTones: Record<QueueStatus['state'], Tone> = { OFF: 'neutral', 
 
 /** Reasons only the queue itself reports; scraper codes are explained by `explainCode`. */
 const stopReasons: Record<string, string> = {
-  BLOCKED_REPEATEDLY: 'The platform blocked three batches in a row.',
+  BLOCKED_REPEATEDLY: 'The platform blocked several batches in a row.',
   SESSION_MISSING: 'The scraper has no saved sign-in session.',
   SESSION_EXPIRED: 'The saved sign-in session has expired.',
   ACCOUNT_RESTRICTED: 'The platform restricted the account.',
@@ -65,7 +65,7 @@ export function QueueCard({ queue, enabled, busy, error, onToggle, onResume, chi
   return <section className={`panel schedule-card ${enabled ? 'on' : ''}`} aria-label={t('Continuous crawling')}>
     <div className="panel-heading">
       <div><h2 className="with-icon"><ListOrdered size={16}/>{t('Continuous crawling')}</h2>
-        <p>{t('Every seed and keyword has its own due time. Due targets run in batches of up to 25, all day long.')}</p></div>
+        <p>{t('Every seed and keyword has its own due time. Due targets run in small batches, all day long.')}</p></div>
       <label className="switch"><input type="checkbox" role="switch" aria-label={t('Continuous crawling on')} checked={enabled} disabled={busy} onChange={event => onToggle(event.target.checked)}/><span aria-hidden="true"/>{t(enabled ? 'On' : 'Off')}</label>
     </div>
     <div className="schedule-summary">

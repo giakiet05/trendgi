@@ -31,7 +31,7 @@ func TestFacebookSeedInterval(t *testing.T) {
 			latest := queueNow.Add(-test.lastPost)
 			state := model.CrawlState{Source: test.source, Kind: model.TargetKindSeed, CreatedAt: queueNow.Add(-90 * 24 * time.Hour),
 				VisiblePosts: test.visible, PostsPerDay: &test.rate, LatestPublishedAt: &latest}
-			if got := seedInterval(state, queueNow); got != time.Duration(test.wantHours*float64(time.Hour)).Truncate(time.Minute) {
+			if got := seedInterval(defaults(model.SourceFacebook), state, queueNow); got != time.Duration(test.wantHours*float64(time.Hour)).Truncate(time.Minute) {
 				t.Fatalf("interval = %s, want %.2f hours", got, test.wantHours)
 			}
 		})
@@ -40,12 +40,12 @@ func TestFacebookSeedInterval(t *testing.T) {
 
 // TestSettlementStoresVisiblePosts reschedules a Facebook seed from the posts its visit saw.
 func TestSettlementStoresVisiblePosts(t *testing.T) {
-	state := newCrawlState(model.SourceFacebook, model.TargetKindSeed, "page", queueNow)
+	state := newCrawlState(defaults(model.SourceFacebook), model.SourceFacebook, model.TargetKindSeed, "page", queueNow)
 	latest := queueNow.Add(-time.Hour)
 	run := model.ScraperRun{ID: "batch", Source: model.SourceFacebook, Status: model.RunCompleted, FinishedAt: &queueNow,
 		Input: model.PollInput{Targets: []model.PollTarget{{Kind: model.TargetKindSeed, TargetKey: "page"}}}, TargetResults: []model.TargetResult{
 			{Kind: model.TargetKindSeed, Key: "page", State: model.TargetCompleted, ItemCount: 9, PostsPerDay: 40, LatestPublishedAt: &latest}}}
-	changed := settleTargets(run, map[string]model.CrawlState{state.ID: state}, nil, queueNow)
+	changed := settleTargets(defaults(model.SourceFacebook), run, map[string]model.CrawlState{state.ID: state}, nil, queueNow)
 	if len(changed) != 1 || changed[0].VisiblePosts != 9 {
 		t.Fatalf("changed = %+v", changed)
 	}
@@ -59,12 +59,12 @@ func TestPartialFacebookVisitKeepsThePace(t *testing.T) {
 	latest, rate := queueNow.Add(-time.Hour), 10.0
 	partial := model.TargetResult{Kind: model.TargetKindSeed, State: model.TargetFailed, ItemCount: 2, PostsPerDay: 90, LatestPublishedAt: &latest}
 	state := model.CrawlState{Source: model.SourceFacebook, Kind: model.TargetKindSeed, CreatedAt: queueNow, PostsPerDay: &rate, VisiblePosts: 9}
-	settleSuccess(&state, partial, model.ScraperRun{Queued: true}, false, queueNow)
-	if *state.PostsPerDay != 10 || state.VisiblePosts != 9 || !state.NextDueAt.Equal(queueNow.Add(visibleInterval(9, 10))) {
+	settleSuccess(defaults(model.SourceFacebook), &state, partial, model.ScraperRun{Queued: true}, false, queueNow)
+	if *state.PostsPerDay != 10 || state.VisiblePosts != 9 || !state.NextDueAt.Equal(queueNow.Add(visibleInterval(defaults(model.SourceFacebook), 9, 10))) {
 		t.Fatalf("known seed = %+v", state)
 	}
 	unknown := model.CrawlState{Source: model.SourceFacebook, Kind: model.TargetKindSeed, CreatedAt: queueNow}
-	settleSuccess(&unknown, partial, model.ScraperRun{Queued: true}, false, queueNow)
+	settleSuccess(defaults(model.SourceFacebook), &unknown, partial, model.ScraperRun{Queued: true}, false, queueNow)
 	if unknown.VisiblePosts != 0 || !unknown.NextDueAt.Equal(queueNow.Add(6*time.Hour)) {
 		t.Fatalf("new seed = %+v", unknown)
 	}
@@ -88,7 +88,7 @@ func TestFacebookBatchesArePaced(t *testing.T) {
 	if crawled > facebookTargetsPerDay || crawled < facebookTargetsPerDay*9/10 {
 		t.Fatalf("crawled %d targets in a day, cap %d", crawled, facebookTargetsPerDay)
 	}
-	if state := payForTargets(model.SourceQueueState{Source: model.SourceThreads}, 25, queueNow); state.NextBatchAt != nil {
+	if state := payForTargets(defaults(model.SourceThreads), model.SourceQueueState{Source: model.SourceThreads}, 25, queueNow); state.NextBatchAt != nil {
 		t.Fatalf("threads was capped: %+v", state)
 	}
 	wait := *store.sources[model.SourceFacebook].NextBatchAt
@@ -107,7 +107,7 @@ func TestManualFacebookRunCountsTowardsTheCap(t *testing.T) {
 		want           time.Duration
 	}{
 		"completed":       {facebookTargetsPerDay / 2, 0, 12 * time.Hour},
-		"cancelled early": {facebookTargetsPerDay / 24, 360, time.Hour},
+		"cancelled early": {facebookTargetsPerDay / 12, 360, 2 * time.Hour},
 		"larger than cap": {facebookTargetsPerDay + 500, 0, 24 * time.Hour},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -146,8 +146,8 @@ func TestLateSeedsGoByTheirOwnPace(t *testing.T) {
 	busy := model.CrawlState{IntervalHours: 3, NextDueAt: queueNow.Add(-2 * time.Hour)}
 	quiet := model.CrawlState{IntervalHours: 48, NextDueAt: queueNow.Add(-10 * time.Hour)}
 	starved := model.CrawlState{IntervalHours: 48, NextDueAt: queueNow.Add(-40 * time.Hour)}
-	if late := lateness(busy, queueNow); late <= lateness(quiet, queueNow) || late >= lateness(starved, queueNow) {
-		t.Fatalf("lateness = %.2f, %.2f, %.2f", late, lateness(quiet, queueNow), lateness(starved, queueNow))
+	if late := lateness(defaults(model.SourceFacebook), busy, queueNow); late <= lateness(defaults(model.SourceFacebook), quiet, queueNow) || late >= lateness(defaults(model.SourceFacebook), starved, queueNow) {
+		t.Fatalf("lateness = %.2f, %.2f, %.2f", late, lateness(defaults(model.SourceFacebook), quiet, queueNow), lateness(defaults(model.SourceFacebook), starved, queueNow))
 	}
 }
 
@@ -160,18 +160,19 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 		if code != "" {
 			run.TargetResults = []model.TargetResult{{Kind: model.TargetKindSeed, State: model.TargetFailed, ErrorCode: &code}}
 		}
-		state = settleSource(state, run, time.Time{}, queueNow)
+		state = settleSource(defaults(model.SourceFacebook), state, run, time.Time{}, queueNow)
 	}
 	gap := func() time.Duration {
 		paid := state
 		paid.NextBatchAt = nil
-		return payForTargets(paid, 25, queueNow).NextBatchAt.Sub(queueNow)
+		return payForTargets(defaults(model.SourceFacebook), paid, 25, queueNow).NextBatchAt.Sub(queueNow)
 	}
-	if gap() != time.Hour {
+	normal := 25 * 24 * time.Hour / time.Duration(facebookTargetsPerDay)
+	if gap() != normal {
 		t.Fatalf("normal gap = %v", gap())
 	}
 	for index, want := range []struct{ pause, gap time.Duration }{
-		{45 * time.Minute, 2 * time.Hour}, {90 * time.Minute, 4 * time.Hour}, {3 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour}, {6 * time.Hour, 4 * time.Hour},
+		{45 * time.Minute, 2 * normal}, {90 * time.Minute, 4 * normal}, {3 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal},
 	} {
 		settle(index, model.RunFailed, "FACEBOOK_THROTTLED")
 		if state.StoppedAt != nil || state.PausedUntil.Sub(queueNow) != want.pause || gap() != want.gap {
@@ -179,16 +180,16 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 		}
 	}
 	settle(10, model.RunCompleted, "PAGE_NOT_SERVED")
-	if state.PausedUntil != nil || gap() >= 4*time.Hour || gap() <= 3*time.Hour {
+	if state.PausedUntil != nil || gap() >= 4*normal || gap() <= 3*normal {
 		t.Fatalf("after one clean batch: state = %+v, gap = %v", state, gap())
 	}
 	for id := range 20 {
 		settle(20+id, model.RunCompleted, "")
 	}
-	if gap() != time.Hour {
+	if gap() != normal {
 		t.Fatalf("after recovery: gap = %v", gap())
 	}
-	if full := payForTargets(model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
+	if full := payForTargets(defaults(model.SourceFacebook), model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
 		t.Fatalf("a large manual run blocks the queue for %v", full.NextBatchAt.Sub(queueNow))
 	}
 }

@@ -15,6 +15,8 @@ import (
 const (
 	crawlStatesCollection  = "scraper_crawl_states"
 	queueSourcesCollection = "scraper_queue_sources"
+	// queueSettingsCollection is apart from the queue state, which the queue replaces while it runs.
+	queueSettingsCollection = "scraper_queue_settings"
 	// crawlStateRetention drops states of targets that left the queue. Live targets are updated at least
 	// every few days, so only removed seeds and expired keywords reach it.
 	crawlStateRetention = 30 * 24 * time.Hour
@@ -22,9 +24,10 @@ const (
 
 // QueueRepository persists the crawl queue's per-target and per-source state.
 type QueueRepository struct {
-	states  *mongo.Collection
-	sources *mongo.Collection
-	runs    *mongo.Collection
+	states   *mongo.Collection
+	sources  *mongo.Collection
+	settings *mongo.Collection
+	runs     *mongo.Collection
 }
 
 // NewQueueRepository binds the collections without performing database operations.
@@ -33,7 +36,7 @@ func NewQueueRepository(database *mongo.Database) (*QueueRepository, error) {
 		return nil, errors.New("MongoDB database is required")
 	}
 	return &QueueRepository{states: database.Collection(crawlStatesCollection), sources: database.Collection(queueSourcesCollection),
-		runs: database.Collection(runsCollection)}, nil
+		settings: database.Collection(queueSettingsCollection), runs: database.Collection(runsCollection)}, nil
 }
 
 // EnsureQueueIndexes creates the source lookup and retention indexes of the crawl states.
@@ -110,6 +113,41 @@ func (r *QueueRepository) ResumeSource(ctx context.Context, source model.Source)
 		return classifyMongoError(ctx, "resume queue source", err)
 	}
 	return nil
+}
+
+// Settings returns the queue settings an admin saved for a source; without any, the revision is zero.
+func (r *QueueRepository) Settings(ctx context.Context, source model.Source) (model.StoredQueueSettings, error) {
+	settings := model.StoredQueueSettings{Source: source}
+	err := r.settings.FindOne(ctx, bson.M{"_id": source}).Decode(&settings)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return settings, classifyMongoError(ctx, "find queue settings", err)
+	}
+	return settings, nil
+}
+
+// SaveSettings replaces the saved values of a source when its stored revision still equals settings.Revision,
+// and returns them with the next revision. A newer revision returns model.ErrConfigRevisionConflict.
+func (r *QueueRepository) SaveSettings(ctx context.Context, settings model.StoredQueueSettings) (model.StoredQueueSettings, error) {
+	expected := settings.Revision
+	settings.Revision++
+	if expected == 0 {
+		_, err := r.settings.InsertOne(ctx, settings)
+		if mongo.IsDuplicateKeyError(err) {
+			return settings, model.ErrConfigRevisionConflict
+		}
+		if err != nil {
+			return settings, classifyMongoError(ctx, "create queue settings", err)
+		}
+		return settings, nil
+	}
+	result, err := r.settings.ReplaceOne(ctx, bson.M{"_id": settings.Source, "revision": expected}, settings)
+	if err != nil {
+		return settings, classifyMongoError(ctx, "save queue settings", err)
+	}
+	if result.MatchedCount == 0 {
+		return settings, model.ErrConfigRevisionConflict
+	}
+	return settings, nil
 }
 
 // Unsettled returns terminal runs of a source finished since the given time whose targets the queue has

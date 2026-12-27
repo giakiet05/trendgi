@@ -11,6 +11,7 @@ import { ScheduleCard } from '../../components/schedule-card';
 import { useSummaries } from './hooks';
 import { ModePicker } from './mode-picker';
 import { QueueCard } from './queue-card';
+import { QueueSettingsForm } from './queue-settings-form';
 import { fieldLabels, overrideFields, parseOverrides, validateSchedule } from '../../lib/validation';
 import { number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -131,6 +132,7 @@ export function ConfigForm({ config }: { config: ScraperConfig }) {
       {scraperSwitch}
     </ScheduleCard>}
     {notice && <Notice success>{notice}</Notice>}
+    {crawlMode === 'QUEUE' && <QueueSettingsForm source={config.source}/>}
     <ParametersForm source={config.source} saved={saved} revision={paramsRevision}
       onSaved={next => { setSaved(structuredClone(next)); setParamsRevision(next.revision); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }}
       onAdoptLatest={latest => { setSaved(structuredClone(latest)); setParamsRevision(latest.revision); }}/>

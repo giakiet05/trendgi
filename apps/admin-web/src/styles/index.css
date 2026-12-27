@@ -3439,6 +3439,12 @@ td.strong {
   margin-top:0.875rem;
 }
 
+/* Queue settings: collapsible groups of numbers. */
+.queue-settings-group summary { cursor:pointer; margin-bottom:0.5rem; list-style:none; }
+.queue-settings-group summary::-webkit-details-marker { display:none; }
+.queue-settings-group summary>.chevron { transition:transform 120ms ease; }
+.queue-settings-group[open] summary>.chevron { transform:rotate(90deg); }
+
 .icon-button {
   padding:0.4375rem;
 }

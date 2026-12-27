@@ -33,6 +33,10 @@ export interface QueueTargetCounts { active: number; due: number; crawled_last_d
 /** What the crawl queue is doing with one source (ADR-0057). */
 export interface QueueStatus { state: 'OFF' | 'STOPPED' | 'PAUSED' | 'RUNNING' | 'WAITING' | 'IDLE'; waiting_for: Source | null; paused_until: string | null; stopped_at: string | null; stop_reason: string | null; next_batch_at: string | null; seeds: QueueTargetCounts; keywords: QueueTargetCounts; target_delay_seconds: number | null; keywords_paused_until?: string | null; search_budget?: { used: number; limit: number; reset_at: string | null } | null }
 /** `queue` is null for sources that run on their schedule; for queued sources `next_run_at` is the next batch. */
+/** One number of the crawl queue in its unit, with its default and limits. */
+export interface QueueSetting { key: string; group: 'BATCH' | 'SEEDS' | 'KEYWORDS' | 'FAILURES' | 'PACE'; unit: 'SECONDS' | 'MINUTES' | 'HOURS' | 'DAYS' | 'COUNT' | 'NUMBER'; min: number; max: number; default: number; value: number }
+/** The queue settings of one source; `revision` is 0 until the first save. */
+export interface QueueSettings { source: Source; revision: number; updated_at: string | null; settings: QueueSetting[] }
 export interface ScraperSummary { source: Source; is_configured: boolean; is_enabled: boolean | null; schedule: Schedule | null; revision: number | null; service_status: 'READY' | 'NOT_READY' | 'UNREACHABLE'; last_run: ScraperRun | null; next_run_at?: string | null; queue?: QueueStatus | null }
 export interface ChannelConfig { group?: string; publisher_id?: string; rss_index_url?: string | null; feed_urls?: string[]; default_timezone?: string | null; feed_path_prefixes?: string[] }
 /** What the crawl queue remembers about one seed. */

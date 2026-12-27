@@ -22,7 +22,11 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if !s.Queued(cfg) {
 		return nil, nil
 	}
-	targets, hot, err := s.activeTargets(ctx, source)
+	settings, _, err := s.settings(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	targets, hot, err := s.activeTargets(ctx, settings, source)
 	if err != nil {
 		return nil, fmt.Errorf("read crawl queue targets: %w", err)
 	}
@@ -34,7 +38,7 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	if err != nil {
 		return nil, fmt.Errorf("read queue source state: %w", err)
 	}
-	limits, err := s.searchLimits(ctx, queue)
+	limits, err := s.searchLimits(ctx, settings, queue)
 	if err != nil {
 		return nil, fmt.Errorf("count keyword searches: %w", err)
 	}
@@ -44,7 +48,7 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	}
 	now := s.now().UTC()
 	states := maps.Clone(stored)
-	pullHotKeywords(states, hot)
+	pullHotKeywords(settings, states, hot)
 	status := &model.QueueStatus{SearchesUsed: limits.used, SearchBudget: limits.budget}
 	if !limits.resetAt.IsZero() {
 		status.SearchResetAt = &limits.resetAt
@@ -55,7 +59,7 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	for id, target := range targets {
 		state, known := states[id]
 		if !known {
-			state = newCrawlState(source, target.Kind, target.Key(), now)
+			state = newCrawlState(settings, source, target.Kind, target.Key(), now)
 			states[id] = state
 		}
 		counts := &status.Seeds
@@ -65,9 +69,9 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 		countTarget(counts, state, now)
 	}
 	if source == model.SourceTikTok {
-		status.TargetDelaySeconds = s.tiktokTargetDelay(queue)
+		status.TargetDelaySeconds = tiktokDelay(settings, queue)
 	}
-	next := nextBatchAt(source, targets, states, hot, limits, s.batchRule(source), now)
+	next := nextBatchAt(settings, targets, states, hot, limits, now)
 	if next != nil && isAfter(queue.NextBatchAt, *next) {
 		next = queue.NextBatchAt
 	}
@@ -97,11 +101,8 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 //
 // Returns a validation error for News, which the queue never crawls, or the store's error.
 func (s *QueueService) Resume(ctx context.Context, source model.Source) error {
-	if !source.IsValid() {
-		return model.ErrScraperNotFound
-	}
-	if source == model.SourceNews {
-		return model.NewValidationError("source", "News is not crawled by the queue")
+	if err := checkQueueSource(source); err != nil {
+		return err
 	}
 	if err := s.deps.States.ResumeSource(ctx, source); err != nil {
 		return fmt.Errorf("resume crawl queue source %q: %w", source, err)
@@ -142,7 +143,7 @@ func laneOccupant(source model.Source, active []model.ScraperRun) model.Source {
 // nextBatchAt returns the earliest time selectBatch would pick a batch, now when one is ready, or nil
 // without targets. A batch only becomes possible when a target falls due, has waited long enough, or
 // keyword searches are allowed again; once possible it stays so, which allows a binary search over those times.
-func nextBatchAt(source model.Source, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, rule batchRule, now time.Time) *time.Time {
+func nextBatchAt(cfg model.QueueSettings, targets map[string]model.PollTarget, states map[string]model.CrawlState, hot map[string]bool, limits searchLimits, now time.Time) *time.Time {
 	times := []time.Time{now}
 	add := func(at time.Time) {
 		if at.After(now) {
@@ -151,19 +152,14 @@ func nextBatchAt(source model.Source, targets map[string]model.PollTarget, state
 	}
 	for id := range targets {
 		add(states[id].NextDueAt)
-		add(states[id].NextDueAt.Add(rule.wait))
-	}
-	for _, state := range states {
-		if source == model.SourceTikTok && state.Kind == model.TargetKindKeyword && state.LastAttemptAt != nil {
-			add(state.LastAttemptAt.Add(queueDailyInterval))
-		}
+		add(states[id].NextDueAt.Add(cfg.BatchWait))
 	}
 	if limits.pausedUntil != nil {
 		add(*limits.pausedUntil)
 	}
 	add(limits.resetAt)
 	slices.SortFunc(times, time.Time.Compare)
-	index := sort.Search(len(times), func(i int) bool { return selectBatch(source, targets, states, hot, limits, rule, times[i]) != nil })
+	index := sort.Search(len(times), func(i int) bool { return selectBatch(cfg, targets, states, hot, limits, times[i]) != nil })
 	if index == len(times) {
 		return nil
 	}

@@ -2,6 +2,7 @@ package scrapermongo
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -86,5 +87,36 @@ func TestQueueRepositoryRoundTrip(t *testing.T) {
 	}
 	if counted, err := repo.FinishedSince(ctx, run.Source, now); err != nil || len(counted) != 1 {
 		t.Fatalf("settled run not counted: %v, %v", counted, err)
+	}
+}
+
+// TestQueueSettingsRevisions stores settings per source and refuses a save based on an older revision.
+func TestQueueSettingsRevisions(t *testing.T) {
+	ctx := context.Background()
+	repo, err := NewQueueRepository(newRunIntegrationRepository(t).collection.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := repo.Settings(ctx, model.SourceFacebook); err != nil || fresh.Revision != 0 || len(fresh.Values) != 0 {
+		t.Fatalf("fresh = %+v, %v", fresh, err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	settings := model.StoredQueueSettings{Source: model.SourceFacebook, Values: map[string]float64{"targets_per_day": 900}, UpdatedAt: &now}
+	first, err := repo.SaveSettings(ctx, settings)
+	if err != nil || first.Revision != 1 {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	if _, err := repo.SaveSettings(ctx, settings); !errors.Is(err, model.ErrConfigRevisionConflict) {
+		t.Fatalf("second creation = %v", err)
+	}
+	first.Values = map[string]float64{"rate_weight": 0.5}
+	if second, err := repo.SaveSettings(ctx, first); err != nil || second.Revision != 2 {
+		t.Fatalf("second = %+v, %v", second, err)
+	}
+	if _, err := repo.SaveSettings(ctx, first); !errors.Is(err, model.ErrConfigRevisionConflict) {
+		t.Fatalf("stale save = %v", err)
+	}
+	if stored, err := repo.Settings(ctx, model.SourceFacebook); err != nil || stored.Revision != 2 || len(stored.Values) != 1 || stored.Values["rate_weight"] != 0.5 || !stored.UpdatedAt.Equal(now) {
+		t.Fatalf("stored = %+v, %v", stored, err)
 	}
 }
