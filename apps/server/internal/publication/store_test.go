@@ -49,7 +49,7 @@ func TestMongoStore(t *testing.T) {
 	insert("topics",
 		bson.M{"_id": "live-active", "namespace": nil, "name": "Giá vàng", "subject": "vàng", "matter": "giá vàng trong nước", "domain": "ECONOMY", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE",
 			"sources": bson.M{"news": int32(3)}, "representative_document_ids": bson.A{"doc-1"}, "anchor_document_ids": bson.A{"doc-2"},
-			"analysis": bson.M{"summary": "Tóm tắt", "development": "Diễn biến", "entities": bson.A{"SJC"}, "risk": "HIGH", "sentiment": "NEUTRAL",
+			"analysis": bson.M{"summary": "Tóm tắt", "development": "Diễn biến", "entities": bson.A{"SJC"}, "risk": "HIGH", "risk_reason": "Tin chưa kiểm chứng", "sentiment": "NEUTRAL",
 				"marketing": bson.M{"stance": "RIDE", "rationale": "Vì", "actions": bson.A{"Làm"}}, "social_management": bson.M{"stance": "WATCH", "actions": nil},
 				"selected_posts": bson.A{bson.M{"document_id": "doc-2", "source": "tiktok", "display_title": "Tiêu đề"}}},
 			"events":          bson.A{bson.M{"date": "2026-12-05", "text": "Lập đỉnh", "major": true, "first_seen_at": t1}, bson.M{"text": " "}},
@@ -127,7 +127,7 @@ func TestMongoStore(t *testing.T) {
 	}
 	active := byID["live-active"]
 	if active.DisplayName() != "Giá vàng" || active.Domain == nil || *active.Domain != "DRAMA" || !active.Hidden || !active.Written() ||
-		*active.Risk != "HIGH" || *active.Subject != "vàng" || !slices.Equal(active.DocumentIDs, []string{"doc-1", "doc-2"}) || len(active.Events) != 1 ||
+		*active.Risk != "HIGH" || *active.RiskReason != "Tin chưa kiểm chứng" || *active.Subject != "vàng" || !slices.Equal(active.DocumentIDs, []string{"doc-1", "doc-2"}) || len(active.Events) != 1 ||
 		len(active.SelectedPosts) != 1 || *active.Guidance.Marketing.Stance != "RIDE" || active.Guidance.SocialManagement.Actions == nil || active.Dynamics.Posts != 9 {
 		t.Fatalf("active topic = %+v", active)
 	}

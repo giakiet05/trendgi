@@ -192,7 +192,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
           <div class="card kpi">
             <p class="kpi-label">Rủi ro truyền thông</p>
             <p class:list={['kpi-value', 'kpi-value-text', 'tone-text', risk?.tone ?? 'neutral']}>{risk?.label ?? '—'}</p>
-            {risk && <span class="kpi-note">{risk.meaning}</span>}
+            {risk && <span class="kpi-note">{topic.risk_reason || risk.meaning}</span>}
           </div>
         </div>
       </div>

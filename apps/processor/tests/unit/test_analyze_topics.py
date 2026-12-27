@@ -6,14 +6,17 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from trend_processor.processing.sampling import pick
-from trend_processor.processing.topic_writer import clean_name
+from trend_processor.processing.topic_writer import BACKGROUND, clean_name
 from trend_processor.steps.analyze_topics import (
     MAX_EVENTS,
+    MAX_NEW_POSTS,
     MAX_POSTS,
     choose_posts,
+    choose_reading,
     display,
     latest_development,
     merge_events,
+    reading_order,
     writing_reason,
 )
 from trend_processor.steps.match_topics import provisional_name
@@ -77,10 +80,35 @@ class EventTests(unittest.TestCase):
         self.assertEqual([e["text"] for e in merged], ["A", "C"])
 
     def test_oldest_are_dropped_first(self) -> None:
-        """The timeline holds at most 40 events."""
+        """The timeline holds at most 60 events."""
 
-        merged = merge_events([event(str(n)) for n in range(MAX_EVENTS)], [{"date": None, "text": "mới", "major": False}], run_id="n", evaluated_at=T)
+        merged = merge_events([event(str(n), f"2026-{1 + n // 28:02}-{1 + n % 28:02}") for n in range(MAX_EVENTS)], [{"date": None, "text": "mới", "major": False}], run_id="n", evaluated_at=T)
         self.assertEqual((len(merged), merged[0]["text"], merged[-1]["text"]), (MAX_EVENTS, "1", "mới"))
+
+    def test_a_day_holds_five_events_over_all_runs(self) -> None:
+        """A full day takes nothing minor; a turning point replaces the oldest minor event. A retry ends the same."""
+
+        day = "2026-12-12"
+        held = [event("lớn", day) | {"major": True}, *(event(f"cũ {n}", day) for n in range(4))]
+        new = [{"date": day, "text": "phụ", "major": False}, {"date": day, "text": "bước ngoặt", "major": True}, {"date": "2026-12-13", "text": "hôm sau", "major": False}]
+        merged = merge_events(held, new, run_id="new", evaluated_at=T)
+        self.assertEqual([e["text"] for e in merged], ["lớn", "cũ 1", "cũ 2", "cũ 3", "bước ngoặt", "hôm sau"])
+        self.assertEqual(merge_events(merged, new, run_id="new", evaluated_at=T), merged)
+
+    def test_a_full_day_of_turning_points_stays(self) -> None:
+        """Nothing major is ever pushed out, and an old day over the limit keeps what it has."""
+
+        major = [event(f"lớn {n}", "2026-12-12") | {"major": True} for n in range(5)]
+        extra = [{"date": "2026-12-12", "text": "nữa", "major": True}]
+        self.assertEqual(merge_events(major, extra, run_id="new", evaluated_at=T), major)
+        old = [event(f"cũ {n}", "2026-12-12") for n in range(9)]
+        self.assertEqual([e["text"] for e in merge_events(old, extra, run_id="new", evaluated_at=T)], [*(f"cũ {n}" for n in range(1, 9)), "nữa"])
+
+    def test_undated_events_count_for_the_day_they_were_recorded(self) -> None:
+        """Without a date the limit still holds."""
+
+        new = [{"date": None, "text": str(n), "major": False} for n in range(8)]
+        self.assertEqual(len(merge_events([], new, run_id="new", evaluated_at=T)), 5)
 
     def test_latest_development(self) -> None:
         """The latest date wins over the recording order; undated events only count among themselves."""
@@ -114,6 +142,60 @@ class ChoosePostsTests(unittest.TestCase):
         chosen = dict(choose_posts(["blank", "missing"], [], members, texts))
         self.assertEqual(list(chosen)[:2], ["long", "short"])
         self.assertNotIn("blank", chosen)
+
+
+class ChooseReadingTests(unittest.TestCase):
+    """Three central posts, then only posts the writer never read."""
+
+    SOURCES = ("facebook", "news", "threads", "tiktok", "youtube")
+
+    def read_topic(self, size: int, read: set[str], since: datetime | None = None, seed: int = 42) -> list[tuple[str, str]]:
+        """Choose from a topic with `size` posts per platform, one an hour; the first three posts are the central ones."""
+
+        members = [{"document_id": f"{source}-{n:03}", "source": source, "published_at": T - timedelta(hours=n)} for source in self.SOURCES for n in range(size)]
+        central, recent, sample = reading_order([row["document_id"] for row in members[:5]], members[::-1], read, since, seed)
+        return choose_reading(central, recent, sample, read, {row["document_id"]: "nội dung " * 10 for row in members})
+
+    def test_first_writing(self) -> None:
+        """Everything is new: 3 central posts, the newest of the platforms they leave out and a sample, 18 in total."""
+
+        roles = [role for _id, role in self.read_topic(40, set())]
+        self.assertEqual((roles.count("representative"), roles.count("recent"), roles.count("sample")), (3, 4, 11))
+
+    def test_nothing_is_read_twice_but_the_central_posts(self) -> None:
+        """Over many runs no post comes back as new, and the same run chooses the same posts."""
+
+        read: set[str] = set()
+        for _run in range(12):
+            chosen = self.read_topic(40, read)
+            self.assertEqual(chosen, self.read_topic(40, read))
+            fresh = {key for key, role in chosen if role != BACKGROUND}
+            self.assertFalse(fresh & read)
+            self.assertLessEqual(len(chosen), MAX_POSTS)
+            self.assertEqual([key for key, role in chosen if role == BACKGROUND], ["facebook-000", "facebook-001", "facebook-002"] if read else [])
+            read |= {key for key, _role in chosen}
+
+    def test_reads_little_when_little_is_new(self) -> None:
+        """Two unread posts give two new posts; none gives only the background."""
+
+        everything = {f"{source}-{n:03}" for source in self.SOURCES for n in range(4)}
+        chosen = self.read_topic(4, everything - {"news-003", "tiktok-001"})
+        self.assertEqual({key for key, role in chosen if role != BACKGROUND}, {"news-003", "tiktok-001"})
+        self.assertEqual({role for _id, role in self.read_topic(4, everything)}, {BACKGROUND})
+
+    def test_posts_since_the_last_writing_come_first(self) -> None:
+        """Unread posts of the last hours are read before the older ones nobody read either."""
+
+        chosen = self.read_topic(40, {"facebook-000"}, since=T - timedelta(hours=6))
+        hours = [int(key.split("-")[1]) for key, role in chosen if role in ("recent", "sample")]
+        self.assertEqual((len(hours), max(hours) < 6), (MAX_NEW_POSTS, True))
+
+    def test_blank_and_short_posts(self) -> None:
+        """A post without text is never read; a short one only when nothing better is left."""
+
+        texts = {"blank": " ", "short": "ngắn", "long": "dài " * 30, "other": "dài " * 30}
+        chosen = choose_reading(["blank"], [("news", "short"), ("news", "long")], ["other"], set(), texts)
+        self.assertEqual(chosen, [("long", "recent"), ("other", "sample"), ("short", "sample")])
 
 
 class NameTests(unittest.TestCase):

@@ -100,7 +100,7 @@ export interface SelectedPost { item_id: string; source: Source; display_title: 
 export interface TopicAnalysis {
   summary: string | null; entities: string[]; selected_posts: SelectedPost[]; development: string | null;
   marketing: AudienceGuidance<MarketingStance> | null; social_management: AudienceGuidance<SocialManagementStance> | null;
-  sentiment: Sentiment | null; risk: RiskLevel | null; review_status: 'PENDING' | 'OK' | 'FAILED' | 'REFUSED' | null; model: string; analyzed_at: string;
+  sentiment: Sentiment | null; risk: RiskLevel | null; risk_reason: string | null; review_status: 'PENDING' | 'OK' | 'FAILED' | 'REFUSED' | null; model: string; analyzed_at: string;
 }
 /** One development of a topic's story, recorded once by the analysis that first saw it; `date` is YYYY-MM-DD or null. */
 export interface StoryEvent { date: string | null; text: string; major: boolean; first_seen_run_id: string; first_seen_at: string }

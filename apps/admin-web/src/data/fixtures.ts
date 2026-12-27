@@ -52,7 +52,7 @@ function demoAnalysis(name: string, index: number, analyzedAt: string): TopicAna
     entities: [name.split(' ').slice(0, 2).join(' '), 'Cộng đồng mạng Việt Nam'], selected_posts: [], development: `Thảo luận về ${lower} tiếp tục lan rộng.`,
     marketing: { stance: index === 5 ? 'AVOID' : index % 3 === 0 ? 'CAUTIOUS' : 'RIDE', rationale: 'Nội dung minh họa cho bản demo.', actions: ['Đọc bài gốc trước khi làm nội dung ăn theo.'] },
     social_management: { stance: index === 5 ? 'WATCH' : 'MONITOR', rationale: 'Nội dung minh họa cho bản demo.', actions: ['Theo dõi các lần chạy tiếp theo.'] },
-    sentiment: graded ? index === 5 ? 'NEGATIVE' : index % 3 === 0 ? 'NEUTRAL' : 'POSITIVE' : null, risk: graded ? risk : null, review_status: graded ? 'OK' : 'PENDING', model: 'Demo analysis · synthetic', analyzed_at: analyzedAt };
+    sentiment: graded ? index === 5 ? 'NEGATIVE' : index % 3 === 0 ? 'NEUTRAL' : 'POSITIVE' : null, risk: graded ? risk : null, risk_reason: 'Nội dung minh họa, không có tranh cãi thật.', review_status: graded ? 'OK' : 'PENDING', model: 'Demo analysis · synthetic', analyzed_at: analyzedAt };
 }
 
 /** Create relationally consistent synthetic observations, never live source claims. */

@@ -174,6 +174,14 @@ class MergeEventsTests(unittest.TestCase):
         self.assertNotIn("moved_by", kept[0])
 
 
+    def test_a_day_takes_five_and_nothing_is_pushed_out(self) -> None:
+        """Turning points go first, and the surviving topic keeps all of its own events so the merge can be undone."""
+
+        added = [{"date": "2026-12-01", "text": str(n), "major": n == 7} for n in range(8)]
+        merged = merge_events([{"date": "2026-12-02", "text": "A"}], added, from_topic="young", check_id="c1")
+        self.assertEqual([event["text"] for event in merged], ["0", "1", "2", "3", "7", "A"])
+
+
 class InspectorTests(unittest.TestCase):
     """One call per topic or pair, answered with probabilities only."""
 

@@ -131,6 +131,8 @@ type TopicAnalysis struct {
 	// Sentiment is POSITIVE, NEUTRAL or NEGATIVE; Risk is LOW, MEDIUM or HIGH. Both are null until judged.
 	Sentiment *string `json:"sentiment"`
 	Risk      *string `json:"risk"`
+	// RiskReason is one sentence on what could turn into a media risk; null for content written before it existed.
+	RiskReason *string `json:"risk_reason"`
 	// ReviewStatus is OK, PENDING, FAILED or REFUSED: whether the labels belong to the current content.
 	ReviewStatus *string `json:"review_status"`
 	Model        string  `json:"model"`

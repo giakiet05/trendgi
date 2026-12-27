@@ -75,7 +75,7 @@ export function TrendDetailPage() {
       <Stat label="Posts (24h)" value={number(trend.posts_24h)} note={t('{count} posts in the 24 hours before', { count: number(trend.previous_posts_24h) })}/>
       <Stat label="Peak" value={number(trend.peak_posts)} note={trend.peak_at ? t('Posts in 24 hours, at {time}', { time: date(trend.peak_at) }) : undefined}/>
       <Stat label="Channels (24h)" value={number(trend.channels_24h)} note={t('{count} of {total} sources', { count: Object.values(trend.sources_24h).filter(count => count > 0).length, total: sources.length })}/>
-      <Stat label="Media risk" value={<LevelText value={topic?.analysis?.risk ?? trend.risk}/>} detail="From the topic's analysis"/>
+      <Stat label="Media risk" value={<LevelText value={topic?.analysis?.risk ?? trend.risk}/>} detail="From the topic's analysis" note={topic?.analysis?.risk ? topic.analysis.risk_reason ?? undefined : undefined}/>
     </div>
     <ActivityTimeline observations={trend.observations}/>
     <div className="two-col">

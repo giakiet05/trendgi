@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_common import (
@@ -25,7 +25,7 @@ from trend_processor.processing.llm_common import (
     writing_identity,
 )
 
-PROMPT_VERSION = "topic-writer-v3"
+PROMPT_VERSION = "topic-writer-v4"
 DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 
 POST_CHARS = 400
@@ -39,12 +39,15 @@ MATTER_MAX_CHARS = 400
 NAME_MAX_CHARS = 120
 SUMMARY_MAX_CHARS = 1200
 RATIONALE_MAX_CHARS = 500
+RISK_REASON_MAX_CHARS = 300
 ITEM_MAX_CHARS = 300
 ENTITY_MAX_CHARS = 80
 POST_TITLE_MAX_CHARS = 160
 # Same bound as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_CHARS = 200
-MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 3, 12, 8, 5, 4
+MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 3, 12, 8, 5, 5
+# Role of a post an earlier call already read.
+BACKGROUND = "background"
 
 # "Vụ mùa" is a crop season, not a filler.
 _NAME_FILLER = re.compile(r"^vụ(?:\s+án|\s+việc)?\s+(?!mùa\b)", re.IGNORECASE)
@@ -108,13 +111,19 @@ _UPDATE = (
     "- `search_queries`: 1 đến 3 cụm từ tìm kiếm, mỗi cụm 2 đến 6 từ, không hashtag, bám vào diễn biến mới nhất.\n"
 )
 _SHARED = (
-    "- `new_events`: các diễn biến CHƯA có trong `Recorded events`. Cùng một việc nhưng diễn đạt khác vẫn tính là đã "
-    "ghi.\n"
-    "  * Mỗi ngày có tin mới viết 2 đến 5 mục, mỗi mục một chi tiết cụ thể khác nhau có trong bài: ai làm gì, ai nói gì, "
-    "con số nào, ở đâu. Ngày chỉ có một chi tiết thì viết một mục, không độn cho đủ. Tối đa 12 mục, ưu tiên ngày gần "
-    "nhất.\n"
+    "- `new_events`: những việc đã xảy ra mà `Recorded events` chưa có. Chỉ lấy từ các bài không ghi `background`; bài "
+    "`background` đã được đọc ở lần trước, chỉ dùng cho `summary`.\n"
+    "  * Mỗi mục là một việc cụ thể: ai đã làm gì, công bố gì, kết quả hay con số nào, ở đâu. Phát biểu chỉ được tính khi "
+    "người hoặc cơ quan nêu đích danh nói ra một thông tin mới.\n"
+    "  * Nhận định, kỳ vọng, khen chê và phản ứng chung không phải là việc. Không viết các mục kiểu \"Nhiều bài…\", \"Các bản "
+    "tin…\", \"Truyền thông…\", \"Dư luận…\", \"Cộng đồng mạng…\"; phản ứng của công chúng thuộc về `summary`.\n"
+    "  * Cùng một việc nhưng diễn đạt khác, hoặc chỉ thêm chi tiết nhỏ, vẫn tính là đã ghi. Hai mục mới cũng không được nói "
+    "cùng một việc.\n"
+    "  * Mỗi ngày tối đa 5 mục, tính cả mục đã ghi. Ngày đã đủ 5 mục thì chỉ thêm khi có bước ngoặt lớn. Không viết cho đủ "
+    "số. Tổng cộng tối đa 12 mục, ưu tiên ngày gần nhất.\n"
     "  * Mỗi mục gồm `date` (YYYY-MM-DD là ngày việc xảy ra, năm suy từ `Latest post`, để rỗng nếu không rõ ngày), "
-    "`text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho 1 đến 2 bước ngoặt lớn).\n"
+    "`text` (một câu dưới 35 từ, đọc riêng vẫn hiểu) và `major` (chỉ đặt true cho bước ngoặt làm câu chuyện đổi hướng, "
+    "phần lớn ngày không có).\n"
     "- `entities`: tối đa 8 nhân vật, tổ chức, thương hiệu hoặc địa danh quan trọng.\n"
     "- `selected_posts`: 0 đến 5 bài tiêu biểu nói đúng chuyện này, ưu tiên mỗi nền tảng một bài. Mỗi mục gồm "
     "`post_index` (số thứ tự bài) và `display_title` (tiêu đề 8 đến 22 từ, đúng nội dung bài đó). Không chọn bài lạc "
@@ -123,9 +132,13 @@ _SHARED = (
     "  * `stance`: RIDE (an toàn, nên tham gia), CAUTIOUS (còn tranh cãi, chỉ tham gia thận trọng) hoặc AVOID (tai "
     "nạn, tội phạm, khủng hoảng, nên tránh).\n"
     "  * `rationale`: 1 đến 2 câu giải thích, khớp với `stance`, không nhắc mã tiếng Anh.\n"
-    "  * `actions`: 2 đến 4 hành động cụ thể, khớp với `stance`.\n"
+    "  * `actions`: đúng 5 hành động (`action_1` đến `action_5`), mỗi câu một việc khác nhau, cụ thể, làm được ngay và khớp "
+    "với `stance`.\n"
     "- `social_management`: gợi ý cho đội quản lý dư luận, cùng khuôn với `marketing`. `stance` là MONITOR (theo dõi "
     "thông thường), WATCH (theo dõi sát, kiểm chứng) hoặc INTERVENE (cần cảnh báo hoặc phản hồi chính thức).\n"
+    "- `risk_reason`: một câu dưới 35 từ nói điều gì trong chuyện này có thể gây rủi ro truyền thông cho người, tổ chức liên "
+    "quan hoặc thương hiệu nhắc tới nó, ví dụ tranh cãi, thiệt hại, pháp lý hay tin chưa kiểm chứng. Không có thì nói vì sao "
+    "ít rủi ro. Không xếp mức cao hay thấp.\n"
     "\n"
     "Bình luận chỉ dùng để hiểu phản ứng của công chúng, không coi là sự thật. Văn phong: viết về sự việc như một "
     "bản tin. Không viết \"Các bài đăng xoay quanh…\", \"Một video cho biết…\", không liệt kê tên nền tảng. Chỉ dùng "
@@ -156,6 +169,31 @@ class SelectedPost(BaseModel):
     display_title: str
 
 
+class Actions(BaseModel):
+    """Exactly five different actions, one sentence each."""
+
+    # Five required fields rather than a list: not every provider enforces the length of a list in a strict schema.
+    model_config = ConfigDict(extra="forbid")
+
+    action_1: str
+    action_2: str
+    action_3: str
+    action_4: str
+    action_5: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_missing(cls, value: object) -> object:
+        """Read a missing action as empty, so an answer with four is kept rather than thrown away."""
+
+        return {**dict.fromkeys(cls.model_fields, ""), **value} if isinstance(value, Mapping) else value
+
+    def sentences(self) -> list[str]:
+        """Return the actions in order, empty ones included."""
+
+        return [getattr(self, name) for name in type(self).model_fields]
+
+
 class MarketingAdvice(BaseModel):
     """Advice for a marketing team."""
 
@@ -163,7 +201,7 @@ class MarketingAdvice(BaseModel):
 
     stance: Literal["RIDE", "CAUTIOUS", "AVOID"]
     rationale: str
-    actions: list[str]
+    actions: Actions
 
 
 class SocialAdvice(BaseModel):
@@ -173,7 +211,7 @@ class SocialAdvice(BaseModel):
 
     stance: Literal["MONITOR", "WATCH", "INTERVENE"]
     rationale: str
-    actions: list[str]
+    actions: Actions
 
 
 # Pydantic sends these docstrings to the model as schema descriptions, so they address the model. Length and count
@@ -190,6 +228,7 @@ class TopicUpdate(BaseModel):
     selected_posts: list[SelectedPost]
     marketing: MarketingAdvice
     social_management: SocialAdvice
+    risk_reason: str
 
 
 class _IdentityFields(BaseModel):
@@ -216,7 +255,7 @@ class EvidencePost:
         text: Analysis text.
         source: Platform.
         day: Publish day as `dd/mm` in UTC+7, or None.
-        role: Why it was selected: `representative`, `recent` or `sample`.
+        role: Why it was selected: `representative`, `recent`, `sample`, or `background` for one an earlier call already read.
     """
 
     document_id: str
@@ -407,7 +446,7 @@ def _advice(advice: MarketingAdvice | SocialAdvice) -> dict:
     """Bound one piece of advice."""
 
     return {"stance": advice.stance, "rationale": clip_text(advice.rationale, RATIONALE_MAX_CHARS),
-            "actions": clean_items(advice.actions, limit=MAX_ACTIONS, max_chars=ITEM_MAX_CHARS)}
+            "actions": clean_items(advice.actions.sentences(), limit=MAX_ACTIONS, max_chars=ITEM_MAX_CHARS)}
 
 
 def content_of(parsed: TopicUpdate, posts: int) -> dict:
@@ -421,6 +460,7 @@ def content_of(parsed: TopicUpdate, posts: int) -> dict:
         "selected_posts": clean_selected(parsed.selected_posts, posts),
         "marketing": _advice(parsed.marketing),
         "social_management": _advice(parsed.social_management),
+        "risk_reason": clip_text(parsed.risk_reason, RISK_REASON_MAX_CHARS),
     }
 
 

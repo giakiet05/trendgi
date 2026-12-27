@@ -179,7 +179,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		"analysis": bson.M{"summary": "Bài viết về giá vàng.", "entities": bson.A{"SJC"},
 			"selected_posts": bson.A{bson.M{"document_id": "doc-2", "source": "news", "display_title": "Vàng lên"}, bson.M{"document_id": "doc-missing", "source": "news", "display_title": "x"}},
 			"development":    "SJC vượt mốc mới", "marketing": bson.M{"stance": "CAUTIOUS", "rationale": "Giá biến động.", "actions": bson.A{"Theo dõi giá."}},
-			"social_management": bson.M{"stance": "WATCH", "rationale": nil, "actions": nil}, "sentiment": "NEUTRAL", "risk": "MEDIUM",
+			"social_management": bson.M{"stance": "WATCH", "rationale": nil, "actions": nil}, "sentiment": "NEUTRAL", "risk": "MEDIUM", "risk_reason": "Tin giá chưa kiểm chứng.",
 			"review_status": "OK", "model": "gpt-6-luna", "analyzed_at": t2}},
 		bson.M{"_id": "topic-b", "namespace": nil, "name": "Bài đầu tiên", "created_at": t1, "last_seen_at": t1, "size": int32(5), "confirmed": false},
 		bson.M{"_id": "topic-series", "namespace": "series-a", "name": "series topic", "created_at": t1, "last_seen_at": t2, "size": int32(9)})
@@ -240,7 +240,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	analysis := topic.Analysis
 	if analysis == nil || *analysis.Summary != "Bài viết về giá vàng." ||
 		!slices.Equal(analysis.Entities, []string{"SJC"}) || *analysis.Development != "SJC vượt mốc mới" || *analysis.Sentiment != "NEUTRAL" ||
-		*analysis.Risk != "MEDIUM" || *analysis.ReviewStatus != "OK" || *analysis.Marketing.Stance != "CAUTIOUS" ||
+		*analysis.Risk != "MEDIUM" || *analysis.RiskReason != "Tin giá chưa kiểm chứng." || *analysis.ReviewStatus != "OK" || *analysis.Marketing.Stance != "CAUTIOUS" ||
 		analysis.SocialManagement.Actions == nil || analysis.AnalyzedAt != format(t2) {
 		t.Fatalf("analysis = %+v", analysis)
 	}

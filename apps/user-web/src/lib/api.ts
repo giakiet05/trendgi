@@ -111,6 +111,8 @@ export interface TopicPage extends TopicCard {
   entities: string[];
   sentiment: string | null;
   risk?: string | null;
+  /** What could turn into a media risk; missing on topics written before it existed. */
+  risk_reason?: string | null;
   guidance?: PublicGuidance | null;
   dynamics?: PublicDynamics | null;
   trends: TrendPeriod[];

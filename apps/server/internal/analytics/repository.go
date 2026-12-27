@@ -188,6 +188,7 @@ type storedAnalysis struct {
 	SocialManagement *AudienceGuidance `bson:"social_management"`
 	Sentiment        *string           `bson:"sentiment"`
 	Risk             *string           `bson:"risk"`
+	RiskReason       *string           `bson:"risk_reason"`
 	ReviewStatus     *string           `bson:"review_status"`
 	Model            string            `bson:"model"`
 	AnalyzedAt       time.Time         `bson:"analyzed_at"`
@@ -765,7 +766,7 @@ func topicAnalysis(stored *storedAnalysis, itemOf map[string]string) *TopicAnaly
 	}
 	return &TopicAnalysis{Summary: stored.Summary, Entities: orEmpty(stored.Entities), SelectedPosts: selected,
 		Development: stored.Development, Marketing: audienceGuidance(stored.Marketing), SocialManagement: audienceGuidance(stored.SocialManagement),
-		Sentiment: stored.Sentiment, Risk: stored.Risk, ReviewStatus: stored.ReviewStatus, Model: stored.Model, AnalyzedAt: format(stored.AnalyzedAt)}
+		Sentiment: stored.Sentiment, Risk: stored.Risk, RiskReason: stored.RiskReason, ReviewStatus: stored.ReviewStatus, Model: stored.Model, AnalyzedAt: format(stored.AnalyzedAt)}
 }
 
 // audienceGuidance ensures an empty action list serializes as [] instead of null.

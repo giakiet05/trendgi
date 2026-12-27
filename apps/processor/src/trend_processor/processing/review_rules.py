@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from trend_processor.processing.timeline import event_day, free_places
 from trend_processor.worker.schemas import ReviewParameters
 
 # Kinds of check stored in `topic_checks`.
@@ -203,7 +204,8 @@ def merge_events(kept: Sequence[Mapping], added: Sequence[Mapping], *, from_topi
     """Bring the developments of a merged topic into the surviving one.
 
     Only days the surviving topic has nothing on are taken: both topics usually described the same facts in other
-    words, and showing both would tell every development twice.
+    words, and showing both would tell every development twice. A day takes no more than the timeline allows, and nothing of
+    the surviving topic is pushed out, so undoing the merge only has to take the moved events away.
 
     Args:
         kept: Events of the surviving topic.
@@ -217,11 +219,4 @@ def merge_events(kept: Sequence[Mapping], added: Sequence[Mapping], *, from_topi
 
     days = {event.get("date") for event in kept}
     moved = [{**event, "moved_from": from_topic, "moved_by": check_id} for event in added if event.get("date") and event["date"] not in days]
-
-    def day(event: Mapping) -> str:
-        """Return the day of an event, or the day it was recorded when it has none."""
-
-        seen = event.get("first_seen_at")
-        return event.get("date") or (seen.date().isoformat() if seen else "")
-
-    return sorted((*(dict(event) for event in kept), *moved), key=day)
+    return sorted((*(dict(event) for event in kept), *free_places(kept, moved, replace=False)[1]), key=event_day)

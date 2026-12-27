@@ -432,9 +432,9 @@ Content-addressed cache of complete LLM results.
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | SHA-256 of kind, identity_key and exact rendered evidence joined with U+001F. |
-| `kind` | `string` | R | — | — | — | `cluster`, `topic_writing` or `topic_review`. |
+| `kind` | `string` | R | — | — | — | `cluster`, `topic_writing`, `topic_review`, `topic_matter`, `topic_pair` or `topic_events`. |
 | `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, or its sentiment, risk and keyword scores. |
+| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, its sentiment, risk and keyword scores, or the probabilities that each new development is a repeat or only opinion. |
 | `usage` | [Usage](#usage) | R | — | — | — | Usage of the original model call; cache reads report zero new token usage. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
 
@@ -567,7 +567,7 @@ One story: its permanent identity, its current posts and its current text.
 | `identity_run_id` | `string` | O | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote the identity. |
 | `confirmed` | `bool` | R | — | — | — | The language model judged a cluster of the topic to be one story. Only confirmed topics get text and open a trend without growth. |
 | `analysis` | [TopicAnalysis](#topicanalysis) | R; null allowed | — | — | — | Current text and labels. |
-| `events` | `array<document>` | R | — | — | — | Developments found so far: date, text, posts and run. |
+| `events` | `array<document>` | R | — | — | — | Developments found so far: date, text, posts and run. A day takes at most 5, over all runs. |
 | `size` | `int32/int64` | R | — | — | — | Posts held through clusters in the last run that had one. |
 | `sources` | `document<string, int32/int64>` | R | — | — | — | Those posts per platform. |
 | `clusters` | `int32/int64` | R | — | — | — | Clusters joined in that run. |
@@ -646,10 +646,12 @@ Append-only history of the text ANALYZE_TOPICS wrote.
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
 | `reason` | `string` | R | — | — | — | Why the text was written again. |
 | `member_count` | `int32/int64` | R | — | — | — | Posts of the topic then. |
+| `read_document_ids` | `array<string>` | O | — | — | — | Posts the writer read, at most 18. Later runs never read them again as new; missing before `topic-writer-v4`. |
 | `name` | `string` | R | — | — | — | Name of the topic. |
 | `domain` | `string` | R | — | — | — | Domain of the topic. |
 | `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
-| `summary, development, entities, search_queries, selected_posts, marketing, social_management, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
+| `dropped_events` | `array<document>` | O | — | — | — | Developments the writer gave that the event check called repeated or only opinion. |
+| `summary, development, entities, search_queries, selected_posts, marketing, social_management, risk_reason, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
 
 <a id="topic_checks"></a>
 #### `topic_checks`
@@ -2198,9 +2200,10 @@ Current text and labels of a topic.
 | `search_queries` | `array<string>` | R | — | — | — | Phrases proposed as crawl keywords. |
 | `selected_posts` | `array<document>` | R | — | — | — | Posts picked as evidence. |
 | `marketing` | `document` | R | — | — | App: stance RIDE, CAUTIOUS, AVOID | Stance, rationale and actions. |
-| `social_management` | `document` | R | — | — | App: stance MONITOR, WATCH, INTERVENE | Stance, rationale and actions. |
+| `social_management` | `document` | R | — | — | App: stance MONITOR, WATCH, INTERVENE | Stance, rationale and 5 actions, like `marketing`. |
 | `sentiment` | `string` | R; null allowed | — | — | App: POSITIVE, NEUTRAL, NEGATIVE | Label of the review call. |
 | `risk` | `string` | R; null allowed | — | — | App: LOW, MEDIUM, HIGH | Label of the review call. |
+| `risk_reason` | `string` | O | — | — | — | One sentence on what could turn into a media risk, from the writer; missing on text written before `topic-writer-v4`. |
 | `review_status` | `string` | R | — | — | — | PENDING, OK, REFUSED or FAILED; a failed review is asked again in the next run. |
 | `identity_key` | `string` | R | — | — | — | Fingerprint of the writer. |
 | `review_identity_key` | `string` | R | — | — | — | Fingerprint of the reviewer. |

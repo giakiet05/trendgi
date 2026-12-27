@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Protocol, TypeVar
 
 from trend_processor.processing.cluster_judge import JudgeResult
+from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_common import OK
 from trend_processor.processing.matching import ClusterVerdict
 from trend_processor.processing.topic_inspector import Inspection
@@ -21,10 +22,10 @@ from trend_processor.processing.topic_review import KeywordVerdict, ReviewResult
 from trend_processor.processing.topic_writer import Identity, Writing
 
 CLUSTER_KIND, WRITING_KIND, REVIEW_KIND = "cluster", "topic_writing", "topic_review"
-MATTER_KIND, PAIR_KIND = "topic_matter", "topic_pair"
+MATTER_KIND, PAIR_KIND, EVENT_KIND = "topic_matter", "topic_pair", "topic_events"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
-ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection)
+ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts)
 
 
 class CacheStore(Protocol):
@@ -113,6 +114,18 @@ def decode_inspection(data: Mapping[str, object]) -> Inspection:
     """Rebuild an answer; usage is zero because no tokens were spent."""
 
     return Inspection(dict(data["probabilities"]), dict(ZERO_USAGE))
+
+
+def encode_events(result: EventVerdicts) -> dict | None:
+    """Encode the verdicts on new events, in order; None when the model refused."""
+
+    return {"verdicts": [asdict(verdict) for verdict in result.verdicts]} if result.verdicts else None
+
+
+def decode_events(data: Mapping[str, object]) -> EventVerdicts:
+    """Rebuild the verdicts; usage is zero because no tokens were spent."""
+
+    return EventVerdicts(tuple(EventVerdict(**verdict) for verdict in data["verdicts"]), dict(ZERO_USAGE))
 
 
 class AnalysisCache:
