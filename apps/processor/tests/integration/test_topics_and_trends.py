@@ -71,6 +71,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.run()
         topic = world.topic("vang")
         self.assertEqual((topic["engagement"]["interactions_total"], topic["engagement"]["views_total"]), (sum(range(45)), 4500))
+        self.assertEqual(self.db["topic_observations"].find_one({"topic_id": topic["_id"]})["interactions"], sum(range(45)))
         self.assertEqual([(trend["status"], trend["posts_24h"]) for trend in world.trends(topic["_id"])], [("EMERGING", 45)])
 
     def test_identity_is_written_once(self) -> None:
