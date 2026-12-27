@@ -119,13 +119,13 @@ def decode_inspection(data: Mapping[str, object]) -> Inspection:
 def encode_events(result: EventVerdicts) -> dict | None:
     """Encode the verdicts on new events, in order; None when the model refused."""
 
-    return {"verdicts": [asdict(verdict) for verdict in result.verdicts]} if result.verdicts else None
+    return {"verdicts": [asdict(verdict) for verdict in result.verdicts], "missing": result.missing} if result.verdicts else None
 
 
 def decode_events(data: Mapping[str, object]) -> EventVerdicts:
     """Rebuild the verdicts; usage is zero because no tokens were spent."""
 
-    return EventVerdicts(tuple(EventVerdict(**verdict) for verdict in data["verdicts"]), dict(ZERO_USAGE))
+    return EventVerdicts(tuple(EventVerdict(**verdict) for verdict in data["verdicts"]), data["missing"], dict(ZERO_USAGE))
 
 
 class AnalysisCache:

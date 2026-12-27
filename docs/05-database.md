@@ -431,10 +431,10 @@ Content-addressed cache of complete LLM results.
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | SHA-256 of kind, identity_key and exact rendered evidence joined with U+001F. |
+| `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | SHA-256 of kind, identity_key and exact rendered evidence joined with U+001F; the attempt number is added to the evidence when a topic is written again. |
 | `kind` | `string` | R | — | — | — | `cluster`, `topic_writing`, `topic_review`, `topic_matter`, `topic_pair` or `topic_events`. |
 | `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, its sentiment, risk and keyword scores, or the probabilities that each new development is a repeat or only opinion. |
+| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, its sentiment, risk and keyword scores, or the probabilities that each new development is a repeat or only opinion and that a major one is missing. |
 | `usage` | [Usage](#usage) | R | — | — | — | Usage of the original model call; cache reads report zero new token usage. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
 
@@ -651,6 +651,8 @@ Append-only history of the text ANALYZE_TOPICS wrote.
 | `domain` | `string` | R | — | — | — | Domain of the topic. |
 | `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
 | `dropped_events` | `array<document>` | O | — | — | — | Developments the writer gave that the event check called repeated or only opinion. |
+| `rewrites` | `integer` | O | — | — | App: 0–2 | Times the topic was written again in this run because the answer had flaws. |
+| `flaws` | `array<string>` | O | — | — | App: `MISSING_EVENT`, `FEW_ACTIONS` | What was still wrong with the kept answer; empty when nothing was. |
 | `summary, development, entities, search_queries, selected_posts, marketing, social_management, risk_reason, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
 
 <a id="topic_checks"></a>

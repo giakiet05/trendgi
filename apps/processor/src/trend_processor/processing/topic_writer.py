@@ -46,6 +46,8 @@ POST_TITLE_MAX_CHARS = 160
 # Same bound as the server's keyword normalization, so a proposed query can become a scraper keyword unchanged.
 QUERY_MAX_CHARS = 200
 MAX_QUERIES, MAX_NEW_EVENTS, MAX_ENTITIES, MAX_SELECTED_POSTS, MAX_ACTIONS = 3, 12, 8, 5, 5
+# A model once filled an action with one stray word; real ones have more than ten.
+ACTION_MIN_WORDS = 3
 # Role of a post an earlier call already read.
 BACKGROUND = "background"
 
@@ -443,10 +445,11 @@ def clean_selected(items: Sequence[SelectedPost], posts: int) -> list[dict]:
 
 
 def _advice(advice: MarketingAdvice | SocialAdvice) -> dict:
-    """Bound one piece of advice."""
+    """Bound one piece of advice and drop actions too short to say anything."""
 
     return {"stance": advice.stance, "rationale": clip_text(advice.rationale, RATIONALE_MAX_CHARS),
-            "actions": clean_items(advice.actions.sentences(), limit=MAX_ACTIONS, max_chars=ITEM_MAX_CHARS)}
+            "actions": clean_items([text for text in advice.actions.sentences() if len(text.split()) >= ACTION_MIN_WORDS],
+                                   limit=MAX_ACTIONS, max_chars=ITEM_MAX_CHARS)}
 
 
 def content_of(parsed: TopicUpdate, posts: int) -> dict:

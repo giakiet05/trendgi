@@ -26,6 +26,10 @@
 - 83 lần gọi, không lần nào lỗi, 116.571 token vào.
 - Topic lặp nặng nhất (`46b83db9`): quyết định ngày 10/12 còn một mục, trước đó là bốn.
 
+## Đo lại khi hỏi thêm câu về ý thiếu (`event-filter-v2`)
+
+Lần gọi này về sau có thêm tóm tắt và một câu hỏi ([missing-main-event](../missing-main-event/REPORT.md)). Đo lại trên cùng hai bộ, vẫn đạt: nhận định 4,3% và 1,1%, nhiều nhất 1 mục lặp mỗi topic, mất 1/156 và 0/81 việc, không mất bước ngoặt nào.
+
 ## Giới hạn
 
 - **Nhãn do AI gán, chưa có người kiểm lại.** 69 mục khó phân được ghi là "không rõ" và không tính vào kết quả. Bộ lọc bỏ 16 mục trong số đó (4 và 12). Nếu coi tất cả mục "không rõ" là việc thật thì tỷ lệ mất là 4/189 (2,1%) và 12/117 (10,3%).

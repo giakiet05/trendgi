@@ -26,21 +26,23 @@ def replay(topic: dict, judge: LLMEventFilter) -> dict:
     recorded: list[dict] = []
     passed: list[int] = []
     verdicts: list[dict] = []
+    missing: list[float] = []
     calls = failed = tokens = number = 0
     for run, writing in enumerate(topic["writings"]):
         new = [{**event, "number": number + offset} for offset, event in enumerate(writing)]
         number += len(new)
         if not new:
             continue
-        answer = judge.check(topic["subject"], topic["matter"], recorded, new)
+        answer = judge.check(topic["subject"], topic["matter"], recorded, new, topic["summaries"][run])
         calls, failed, tokens = calls + 1, failed + (not answer.verdicts), tokens + answer.usage.get("input_tokens", 0)
         verdicts += [{"number": event["number"], "repeat": round(verdict.repeat, 3), "view": round(verdict.view, 3)}
                      for event, verdict in zip(new, answer.verdicts, strict=False)]
+        missing.append(round(answer.missing, 3))
         kept = worth_recording(new, answer.verdicts, MIN_PROBABILITY)
         passed += [event["number"] for event in kept]
         recorded = merge_events(recorded, kept, run_id=str(run), evaluated_at=START + timedelta(hours=6 * run))
     return {"topic_id": topic["topic_id"], "events": number, "passed": passed, "stored": [event["number"] for event in recorded],
-            "verdicts": verdicts, "calls": calls, "failed": failed, "input_tokens": tokens}
+            "verdicts": verdicts, "missing": missing, "calls": calls, "failed": failed, "input_tokens": tokens}
 
 
 def score(topic: dict, result: dict, labels: dict) -> dict:
@@ -77,6 +79,8 @@ def main() -> None:
     print(total, "| views", f"{total['views_stored'] / total['stored']:.1%}", "| facts lost", f"{total['lost'] / total['facts']:.1%}",
           "| calls", sum(row["calls"] for row in results), "failed", sum(row["failed"] for row in results),
           "input tokens", sum(row["input_tokens"] for row in results))
+    print("missing event", [(row["topic_id"][:8], value) for row in results for value in row["missing"] if value >= MIN_PROBABILITY],
+          "of", sum(len(row["missing"]) for row in results), "| highest other", max(value for row in results for value in row["missing"] if value < MIN_PROBABILITY))
     with open(out, "w", encoding="utf-8") as file:
         json.dump({"total": total, "topics": rows, "runs": results}, file, indent=1)
 

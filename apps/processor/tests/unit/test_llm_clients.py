@@ -51,7 +51,7 @@ def _question(name: str, *values: str) -> dict:
 
 QUESTIONS = [_question("coherence", "COHERENT", "MIXED", "INCOHERENT"), _question("scope", "EVENT", "GENERAL", "NOISE"),
              _question("domain", "NEWS", "OTHER")]
-ADVICE = {"rationale": "Lý do.", "actions": {f"action_{n}": f"Việc {n}" for n in range(1, 6)}}
+ADVICE = {"rationale": "Lý do.", "actions": {f"action_{n}": f"Làm việc {n}" for n in range(1, 6)}}
 TOPIC = {
     "subject": "VTV Cup", "matter": "Giải Pickleball VTV Cup 2026", "name": "Giải Pickleball VTV Cup 2026", "domain": "SPORTS",
     "summary": "Giải đấu thu hút nhiều tay vợt.", "search_queries": ["pickleball vtv cup 2026"], "new_events": [],

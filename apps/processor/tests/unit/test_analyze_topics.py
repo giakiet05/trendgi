@@ -3,17 +3,31 @@
 from __future__ import annotations
 
 import unittest
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
+from trend_processor.processing.llm_cache import AnalysisCache
+from trend_processor.processing.llm_common import OK, REFUSED, CallIdentity
 from trend_processor.processing.sampling import pick
-from trend_processor.processing.topic_writer import BACKGROUND, clean_name
+from trend_processor.processing.topic_writer import (
+    BACKGROUND,
+    EvidencePost,
+    Identity,
+    TopicEvidence,
+    Writing,
+    clean_name,
+)
 from trend_processor.steps.analyze_topics import (
     MAX_EVENTS,
     MAX_NEW_POSTS,
     MAX_POSTS,
+    AnalyzeTopicsStep,
+    Draft,
     choose_posts,
     choose_reading,
     display,
+    flaws_of,
     latest_development,
     merge_events,
     reading_order,
@@ -196,6 +210,130 @@ class ChooseReadingTests(unittest.TestCase):
         texts = {"blank": " ", "short": "ngắn", "long": "dài " * 30, "other": "dài " * 30}
         chosen = choose_reading(["blank"], [("news", "short"), ("news", "long")], ["other"], set(), texts)
         self.assertEqual(chosen, [("long", "recent"), ("other", "sample"), ("short", "sample")])
+
+
+USAGE = {"input_tokens": 1, "cached_tokens": 0, "output_tokens": 1, "reasoning_tokens": 0}
+
+
+class MemoryStore:
+    """In-memory stand-in for the cache collection."""
+
+    def __init__(self) -> None:
+        """Start empty."""
+
+        self.rows: dict[str, dict] = {}
+
+    def find_one(self, query: dict) -> dict | None:
+        """Return a stored row."""
+
+        return self.rows.get(query["_id"])
+
+    def replace_one(self, query: dict, row: dict, *, upsert: bool) -> None:
+        """Store a row."""
+
+        self.rows[query["_id"]] = row
+
+
+class ScriptedModel:
+    """Writer and event check that play back prepared answers.
+
+    Attributes:
+        answers: One entry per writing: an error to raise, a status, or `(missing, actions, events)`.
+        calls: Writings and checks made.
+        summaries: What each check was given as the summary.
+    """
+
+    identity = CallIdentity("fake", "fake", "", "v1")
+
+    def __init__(self, *answers: Exception | str | tuple[float, int, int]) -> None:
+        """Set the answers."""
+
+        self.answers, self.calls, self.summaries = list(answers), Counter(), []
+
+    def write(self, _evidence: TopicEvidence) -> Writing:
+        """Play the next answer; the summary carries its number and what the check will say."""
+
+        answer = self.answers[self.calls["write"]]
+        self.calls["write"] += 1
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, str):
+            return Writing(answer, usage=USAGE)
+        missing, actions, events = answer
+        advice = {"actions": [f"Làm việc {n}" for n in range(actions)]}
+        return Writing(OK, identity=Identity("s", "m", "n", "NEWS"), usage=USAGE, content={
+            "summary": f"{self.calls['write']} {missing}", "new_events": [{"date": None, "text": f"Việc {n}", "major": False} for n in range(events)],
+            "marketing": advice, "social_management": {"actions": [f"Làm việc {n}" for n in range(5)]}})
+
+    def check(self, _subject: str, _matter: str, _recorded: list, new: list, summary: str) -> EventVerdicts:
+        """Return the probability the newest summary names."""
+
+        self.calls["check"] += 1
+        self.summaries.append(summary)
+        return EventVerdicts(tuple(EventVerdict(0.0, 0.0) for _event in new), float(summary.split()[-1]), USAGE)
+
+
+class DraftTests(unittest.TestCase):
+    """A flawed writing is written again, at most twice."""
+
+    def draft(self, model: ScriptedModel, cache: AnalysisCache | None = None) -> Draft:
+        """Write one new topic with the prepared answers."""
+
+        step = AnalyzeTopicsStep(None)
+        step._writer = step._filter = model
+        evidence = TopicEvidence(1, {"news": 1}, [EvidencePost("d1", "bài", "news", "01/12", "recent")])
+        return step._draft(evidence, cache or AnalysisCache(None, enabled=False), 0.7, "r1", "t1", fresh=False)
+
+    def test_attempts(self) -> None:
+        """Writing stops at the first clean answer; otherwise the first answer with the fewest flaws is kept."""
+
+        good, missing, few = (0.69, 5, 1), (0.7, 5, 1), (0.0, 4, 1)
+        for name, answers, kept, rewrites, flaws in (
+            ("clean", [good], 1, 0, ()),
+            ("missing event", [missing, good], 2, 1, ()),
+            ("few suggestions", [few, good], 2, 1, ()),
+            ("no opening event", [(0.0, 5, 0), good], 2, 1, ()),
+            ("a missing event is worse", [missing, few, missing], 2, 2, ("FEW_ACTIONS",)),
+            ("equal flaws keep the first", [missing, missing, missing], 1, 2, ("MISSING_EVENT",)),
+            ("a rewrite without events repairs nothing", [missing, (0.0, 5, 0), good], 3, 2, ()),
+            ("failed rewrite", [missing, RuntimeError("down")], 1, 1, ("MISSING_EVENT",)),
+            ("refused rewrite", [missing, REFUSED], 1, 1, ("MISSING_EVENT",)),
+        ):
+            with self.subTest(name):
+                draft = self.draft(ScriptedModel(*answers))
+                self.assertEqual((draft.result.content["summary"].split()[0], draft.rewrites, draft.flaws), (str(kept), rewrites, flaws))
+
+    def test_a_rewrite_answers_for_what_was_left_out(self) -> None:
+        """Later attempts are checked against the summary that told the missing event, so dropping it there does not count."""
+
+        model = ScriptedModel((0.9, 5, 1), (0.8, 5, 1), (0.0, 5, 1))
+        self.draft(model)
+        self.assertEqual(model.summaries, ["1 0.9", "1 0.9 2 0.8", "1 0.9 3 0.0"])
+
+    def test_an_update_after_a_flagged_answer_needs_an_event(self) -> None:
+        """The same holds for a topic that already has its identity, where an empty list is normally fine."""
+
+        evidence = TopicEvidence(1, {"news": 1}, [EvidencePost("d1", "bài", "news", "01/12", "recent")], identity=Identity("s", "m", "n", "NEWS"))
+        empty = ScriptedModel((0.0, 5, 0)).write(evidence)
+        self.assertEqual((flaws_of(evidence, empty, None, 0.7), flaws_of(evidence, empty, None, 0.7, needs_event=True)), ((), ("MISSING_EVENT",)))
+
+    def test_first_writing_failed(self) -> None:
+        """Without any answer the error goes up; a refusal is not asked again."""
+
+        with self.assertRaises(RuntimeError):
+            self.draft(ScriptedModel(RuntimeError("down")))
+        self.assertEqual((self.draft(ScriptedModel(REFUSED)).result.status, self.draft(ScriptedModel(REFUSED)).rewrites), (REFUSED, 0))
+
+    def test_every_attempt_is_paid_for_and_replayed_for_free(self) -> None:
+        """Dropped attempts count as usage; running the same evidence again answers from the cache with the same result."""
+
+        store = MemoryStore()
+        model = ScriptedModel((0.9, 5, 1), (0.0, 5, 1))
+        first = self.draft(model, AnalysisCache(store, enabled=True))
+        self.assertEqual([hit for _usage, hit in first.calls], [False] * 4)
+        again = self.draft(model, AnalysisCache(store, enabled=True))
+        self.assertEqual((again.result.content, again.rewrites, model.calls["write"], model.calls["check"]), (first.result.content, 1, 2, 2))
+        self.assertEqual([hit for _usage, hit in again.calls], [True] * 4)
 
 
 class NameTests(unittest.TestCase):

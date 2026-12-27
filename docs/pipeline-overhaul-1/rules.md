@@ -107,6 +107,7 @@ Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 | Nguồn 12 giờ ⚙ không cào được, hoặc còn dưới 30% ⚙ lượng thường ngày | Coi là sập: không đếm run nguội, ngưỡng 40 bài giảm 5 ⚙ mỗi nguồn, thấp nhất 30 ⚙ |
 | Nguồn im quá 7 ngày ⚙ | Coi như đã bỏ, không chờ nữa |
 | Một lời gọi LLM lỗi | Giữ nguyên hiện trạng, run sau hỏi lại. Topic chưa được soát thì chưa mở trend |
+| Bài viết thiếu việc lớn hoặc thiếu đề xuất | Viết lại tối đa 2 lần, vẫn thiếu thì lấy bản ít lỗi nhất |
 | Tắt hẳn LLM | Nối bằng bài trùng, không gỡ, không gộp. Mở trend phải thêm điều kiện tăng 1,5 lần ⚙ so với 3 ngày trước |
 
 ## 9. Quyền của người dùng

@@ -131,7 +131,7 @@ def client(decisions: FakeDecisions | None = None, responses: FakeResponses | No
     return SimpleNamespace(decisions=decisions, responses=responses)
 
 
-ACTIONS = {f"action_{n}": f"Việc {n}" for n in range(1, 6)}
+ACTIONS = {f"action_{n}": f"Làm việc {n}" for n in range(1, 6)}
 
 
 def content(**changes: object) -> dict:
@@ -235,11 +235,11 @@ class TopicWriterTests(unittest.TestCase):
                 self.assertEqual((result.status, result.incomplete_reason, encode_writing(result)), (INCOMPLETE, "empty_field", None))
 
     def test_five_actions(self) -> None:
-        """The schema asks for five; an answer with fewer keeps what it has instead of failing."""
+        """The schema asks for five; an answer with fewer or with a stray word keeps the real ones instead of failing."""
 
         schema = TopicUpdate.model_json_schema()["$defs"]["Actions"]
         self.assertEqual(schema["required"], list(ACTIONS))
-        for actions, expected in ((ACTIONS, list(ACTIONS.values())), ({"action_1": "- Một", "action_2": " ", "action_3": "một"}, ["Một"])):
+        for actions, expected in ((ACTIONS, list(ACTIONS.values())), ({"action_1": "- Đăng bài mới", "action_2": " ", "action_3": "đăng bài mới", "action_4": "GHI"}, ["Đăng bài mới"])):
             with self.subTest(actions=actions):
                 parsed = TopicUpdate(**content(marketing=MarketingAdvice(stance="RIDE", rationale="r", actions=actions)))
                 written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
@@ -344,7 +344,7 @@ class MemoryStore:
 
 
 class EventFilterTests(unittest.TestCase):
-    """One call per writing with two questions per new event."""
+    """One call per writing with two questions per new event and one about the summary."""
 
     RECORDED = [{"date": "2026-12-10", "text": "Fed tăng lãi suất\n0,25 điểm"}]
     NEW = [{"date": "2026-12-10", "text": "Fed nâng lãi suất"}, {"date": None, "text": "Dư luận chờ đợi"}, {"date": "2026-12-11", "text": "Vàng giảm"}]
@@ -353,36 +353,39 @@ class EventFilterTests(unittest.TestCase):
         """Check the new events with prepared answers, 0.1 for the rest."""
 
         fake = FakeDecisions(answers, default=0.1)
-        return LLMEventFilter(SETTINGS, client(fake)).check("Fed", "Lãi suất tháng 12", self.RECORDED, self.NEW), fake
+        return LLMEventFilter(SETTINGS, client(fake)).check("Fed", "Lãi suất tháng 12", self.RECORDED, self.NEW, "Fed tăng lãi suất."), fake
 
     def test_repeats_and_views_are_dropped(self) -> None:
         """Either answer at the threshold drops an event; an unsure one keeps it."""
 
         result, fake = self.check({"repeat_1": 0.9, "view_2": 0.7, "repeat_3": 0.69})
         self.assertEqual([event["text"] for event in worth_recording(self.NEW, result.verdicts, 0.7)], ["Vàng giảm"])
-        self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], [f"{kind}_{n}" for n in (1, 2, 3) for kind in ("repeat", "view")])
+        self.assertEqual([question["name"] for question in fake.calls[0]["questions"]], [f"{kind}_{n}" for n in (1, 2, 3) for kind in ("repeat", "view")] + ["missing"])
         self.assertEqual(len(fake.calls), 1)
 
     def test_rendering(self) -> None:
         """Recorded and new events are flattened, dated and listed apart."""
 
-        text = render_events("Fed", "m", self.RECORDED, self.NEW)
+        text = render_events("Fed", "m", self.RECORDED, self.NEW, "Fed tăng lãi suất.")
         self.assertIn("Recorded events:\n- [2026-12-10] Fed tăng lãi suất 0,25 điểm\nNew events:\n1. [2026-12-10] Fed nâng lãi suất\n2. [undated]", text)
-        self.assertIn("Recorded events:\n(none yet)", render_events("Fed", "m", [], self.NEW))
+        self.assertIn("Recorded events:\n(none yet)", render_events("Fed", "m", [], self.NEW, "s"))
+        self.assertTrue(text.endswith("\nWritten summary: Fed tăng lãi suất."))
 
     def test_any_refusal_keeps_everything(self) -> None:
         """A half-answered call is a failed one: nothing is dropped and nothing is cached."""
 
-        result, _fake = self.check({"repeat_1": 0.9, "view_3": None})
-        self.assertEqual((result.verdicts, encode_events(result)), ((), None))
-        self.assertEqual(worth_recording(self.NEW, result.verdicts, 0.7), self.NEW)
+        for refused in ("view_3", "missing"):
+            with self.subTest(refused=refused):
+                result, _fake = self.check({"repeat_1": 0.9, refused: None})
+                self.assertEqual((result.verdicts, result.missing, encode_events(result)), ((), 0.0, None))
+                self.assertEqual(worth_recording(self.NEW, result.verdicts, 0.7), self.NEW)
 
     def test_cached_answer(self) -> None:
         """A stored answer gives the same verdicts and costs nothing."""
 
-        result, _fake = self.check({"repeat_1": 0.9})
+        result, _fake = self.check({"repeat_1": 0.9, "missing": 0.8})
         again = decode_events(encode_events(result))
-        self.assertEqual((again.verdicts, again.usage["input_tokens"]), (result.verdicts, 0))
+        self.assertEqual((again.verdicts, again.missing, again.usage["input_tokens"]), (result.verdicts, 0.8, 0))
 
 
 class CacheTests(unittest.TestCase):

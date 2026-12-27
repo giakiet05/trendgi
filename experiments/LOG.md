@@ -360,11 +360,15 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 ## Prompt viết topic-writer-v4 (27/12/2026)
 
-[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn.
+[writer-v4](writer-v4/REPORT.md): chỉ đọc bài chưa đọc, tối đa 5 diễn biến mỗi ngày, đúng 5 đề xuất, thêm lý do rủi ro; viết lại 10 topic, 58 lần gọi DeepSeek V4.1 Flash. **Chưa đạt:** ngày nhiều nhất từ 28 xuống 5 mục và không bài nào đọc lại, nhưng 8,4% mục chỉ là nhận định (ngưỡng 5%), 4/10 topic còn lặp ý, sót 1 việc lớn. Viết lại topic bị sót 10 lượt thì không lượt nào sót nữa.
 
 ## Lọc diễn biến lặp và nhận định (27/12/2026)
 
 [event-filter](event-filter/REPORT.md): Jev 1.16 chấm từng diễn biến mới trước khi lưu, 83 lần gọi, phát lại các lần viết đã lưu. **Đạt** ở cả bộ viết câu hỏi và 8 topic chưa từng dùng: nhận định 3,1% và 1,1%, nhiều nhất 1 mục lặp mỗi topic, không mất việc nào. Nhãn do AI gán.
+
+## Nhận ra bài thiếu ý chính (27/12/2026)
+
+[missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58; các bài thiếu đều thuộc một topic. Đã đưa vào pipeline kèm viết lại tối đa 2 lần. Chạy thật 58 lần viết: đạt 6/7 tiêu chí, phải viết lại 3 lần, còn sót 1 việc lớn mà viết lại không cứu được.
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
