@@ -17,7 +17,7 @@ from pymongo import MongoClient
 from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_clients import build_llm_client
 from trend_processor.processing.topic_writer import BACKGROUND, OK, LLMTopicWriter
-from trend_processor.steps.analyze_topics import AnalyzeTopicsStep, load_reading, read_before
+from trend_processor.steps.analyze_topics import AnalyzeTopicsStep, load_reading, new_events, read_before
 
 MAX_CALLS = 60
 SEED = 42
@@ -79,7 +79,7 @@ def main() -> None:
                 row["written_events"] = list(result.content["new_events"])
                 row["actions"] = {audience: result.content[audience]["actions"] for audience in ("marketing", "social_management")}
                 row["risk_reason"], row["summary"] = result.content["risk_reason"], result.content["summary"]
-                step._save(db, topic, evidence, result, past["reason"], past["evaluated_at"], past["run_id"], None)
+                step._save(db, topic, evidence, result, new_events(evidence, result), past["reason"], past["evaluated_at"], past["run_id"], None)
             results.append(row)
             print(old["order"], past["run_id"][:13], result.status, len(fresh), result.usage["output_tokens"], flush=True)
         return results

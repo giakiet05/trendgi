@@ -650,6 +650,7 @@ Append-only history of the text ANALYZE_TOPICS wrote.
 | `name` | `string` | R | — | — | — | Name of the topic. |
 | `domain` | `string` | R | — | — | — | Domain of the topic. |
 | `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
+| `dropped_events` | `array<document>` | O | — | — | — | Developments the writer gave that the event check called repeated or only opinion. |
 | `summary, development, entities, search_queries, selected_posts, marketing, social_management, risk_reason, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
 
 <a id="topic_checks"></a>

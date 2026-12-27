@@ -59,7 +59,7 @@ Riêng **dòng thời gian diễn biến** chỉ nối thêm, không sửa cái 
 |---|---|
 | Tóm tắt | 3 câu, khoảng 70 từ, giữ con số quan trọng nhất. Không kể lại từng ngày |
 | Ý chính | **Bỏ**, vì lặp lại tóm tắt và diễn biến |
-| Diễn biến | Chỉ ghi việc đã xảy ra, không ghi nhận định chung. Tối đa 5 ý mỗi ngày, tính gộp mọi lần viết, chặn bằng code; đủ 5 thì chỉ bước ngoặt mới được thay ý phụ cũ nhất. Lần viết đầu phải có ít nhất một ý |
+| Diễn biến | Chỉ ghi việc đã xảy ra, không ghi nhận định chung. Tối đa 5 ý mỗi ngày, tính gộp mọi lần viết, chặn bằng code; đủ 5 thì chỉ bước ngoặt mới được thay ý phụ cũ nhất. Trước khi lưu, model chấm bỏ ý đã được ghi bằng câu khác và ý chỉ là nhận định (xác suất ≥ 0,70); lời gọi này lỗi thì giữ nguyên các ý. Lần viết đầu phải có ít nhất một ý |
 
 Khuôn đầu ra của lần cập nhật **không có** các trường cố định, nên LLM không sửa được chúng. Người dùng vẫn đổi tên và lĩnh vực bằng tay.
 
