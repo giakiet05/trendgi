@@ -160,7 +160,7 @@ export function Stat({ label, value, detail, note, change, icon }: { label: stri
 /** Paginate against the reported total, including an empty out-of-range page. */
 export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) {
   const t = useT();
-  return <div className="pagination"><span>{t('{count} records · Page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
+  return <div className="pagination"><span>{t('{count} records, page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
 }
 
 /** Rows per page of the client-side analytical lists. */

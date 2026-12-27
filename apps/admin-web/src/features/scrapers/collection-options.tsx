@@ -10,12 +10,12 @@ function flagLabel(value: number | boolean | undefined): string {
 }
 
 /**
- * Hint of an override field: only when an override is saved, as "Default X · saved Y".
+ * Hint of an override field: only when an override is saved, as "Default X, saved Y".
  * Without a saved override the input's placeholder already shows the default, so no hint is rendered.
  * @param format Renders a value for display (numbers, On/Off, sentinels).
  */
 export function overrideHint(saved: number | boolean | undefined, fallback: number | boolean | undefined, format: (value: number | boolean | undefined) => string): string | undefined {
-  return saved === undefined ? undefined : `Default ${format(fallback)} · saved ${format(saved)}`;
+  return saved === undefined ? undefined : `Default ${format(fallback)}, saved ${format(saved)}`;
 }
 
 /** Edit per-source image/transcript flags while preserving explicit false and inherited defaults. */

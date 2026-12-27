@@ -51,7 +51,7 @@ export function DomainModal({ topic, onClose }: { topic: Topic; onClose: () => v
   const [selected, setSelected] = useState<TopicDomain>(current ?? llm ?? 'NEWS');
   const save = (domain: TopicDomain | null) => update.mutate({ topicId: topic.id, domain }, { onSuccess: onClose });
   return <Modal open onOpenChange={open => { if (!open) onClose(); }} title="Change domain"
-    description={`${topicName(topic)} · ${llm ? t('LLM chose {domain}', { domain: t(domainLabel(llm)) }) : t('No LLM domain yet')}`}>
+    description={`${topicName(topic)}: ${llm ? t('LLM chose {domain}', { domain: t(domainLabel(llm)) }) : t('No LLM domain yet')}`}>
     <div className="category-options" role="radiogroup" aria-label={t('Choose topic domain')}>
       {topicDomains.map(choice => (
         <label key={choice.value} className={`category-option ${selected === choice.value ? 'selected' : ''}`}>
@@ -84,7 +84,7 @@ export function DomainReview({ topic }: { topic: Topic }) {
       <DomainName domain={topicDomain(topic)}/>
       <Button variant="ghost" className="review-btn" onClick={() => setEditing(true)} title={t('Change the domain of this topic')}><Pencil size={13}/>{t('Change domain')}</Button>
       {topic.domain_override && <span className="reviewed-tag">{t('Edited')}</span>}
-      <small className="muted">{topic.domain_override ? t('Human override · LLM: {domain}', { domain: t(domainLabel(topic.domain)) }) : t(topic.domain ? 'Classified by LLM' : 'Not classified yet')}</small>
+      <small className="muted">{topic.domain_override ? t('Human override, LLM: {domain}', { domain: t(domainLabel(topic.domain)) }) : t(topic.domain ? 'Classified by LLM' : 'Not classified yet')}</small>
     </div>
     {editing && <DomainModal topic={topic} onClose={() => setEditing(false)}/>}
   </div>;

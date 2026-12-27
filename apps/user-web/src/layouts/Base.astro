@@ -103,7 +103,7 @@ const nav = [
   {devMode && activeNamespace && (
     <div class="dev-banner" role="status">
       <div class="wrap">
-        <span>Chế độ Dev · Đang xem nguồn dữ liệu <strong>{activeNamespace}</strong> (không phải dữ liệu thật).</span>
+        <span>Chế độ Dev: đang xem nguồn dữ liệu <strong>{activeNamespace}</strong> (không phải dữ liệu thật).</span>
         <button type="button" class="dev-reset" id="dev-namespace-reset" data-cookie={devNamespaceCookie}>Về dữ liệu thật</button>
       </div>
     </div>
@@ -146,13 +146,11 @@ const nav = [
         <span>Dữ liệu tổng hợp tự động, chỉ hiển thị số liệu thống kê và liên kết về bài gốc.</span>
         <div class="footer-meta-right">
           <span class="traffic-strip" id="traffic-strip" aria-live="polite">
-            <strong id="stat-online">—</strong> đang online
-            <span aria-hidden="true">·</span>
-            Hôm nay: <strong id="stat-today">—</strong>
-            <span aria-hidden="true">·</span>
-            Tháng này: <strong id="stat-month">—</strong>
+            <strong id="stat-online">—</strong> đang online,
+            hôm nay: <strong id="stat-today">—</strong>,
+            tháng này: <strong id="stat-month">—</strong>
           </span>
-          <span>© {new Date().getFullYear()} {siteName}{appVersion ? ` · ${appVersion}` : ''}</span>
+          <span>© {new Date().getFullYear()} {siteName}{appVersion ? ` ${appVersion}` : ''}</span>
         </div>
       </div>
     </div>

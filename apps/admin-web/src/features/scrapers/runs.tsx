@@ -33,7 +33,7 @@ export function RunTable({ runs }: { runs: ScraperRun[] }) {
   if (!runs.length) return <Empty title="No matching scraper runs" description="No run matches the filters, or no run has been started yet."/>;
   return <div className="table-wrap"><table><thead><tr><th>{t('Run')}</th><th>{t('Status')}</th><th>{t('Health')}</th><th className="numeric">{t('Posts')}</th><th>{t('Duration')}</th><th>{t('Requested')}</th></tr></thead><tbody>
     {runs.map(run => <RecordRow key={run.id} to={`/admin/scrapers/runs/${run.id}`}>
-      <td><Link className="record-title run-title" to={`/admin/scrapers/runs/${run.id}`}><SourceBadge source={run.source}/></Link><small>{t(scopeLabel(run))} · {t(runTriggerNames[run.trigger])} · <code>{run.id.slice(-8)}</code></small></td>
+      <td><Link className="record-title run-title" to={`/admin/scrapers/runs/${run.id}`}><SourceBadge source={run.source}/></Link><small>{t(scopeLabel(run))}, {t(runTriggerNames[run.trigger])}, <code>{run.id.slice(-8)}</code></small></td>
       <td><Badge value={run.status}/></td>
       <td>{run.health_status ? <Badge value={run.health_status}/> : <span className="muted">—</span>}</td>
       <td className="numeric strong">{number(run.counts.items_published)}</td>
@@ -57,13 +57,13 @@ function DayRuns({ sum, filter }: { sum: RunDay; filter: Record<string, string |
 /** Run outcomes of a day as short text, leaving out the ones that did not happen. */
 function dayOutcomes(t: ReturnType<typeof useT>, sum: RunDay): string {
   const parts: [string, number][] = [['{count} running', sum.active], ['{count} completed', sum.completed], ['{count} failed', sum.failed], ['{count} cancelled', sum.cancelled], ['{count} unconfirmed', sum.unknown]];
-  return parts.filter(([, count]) => count > 0).map(([label, count]) => t(label, { count: number(count) })).join(' · ');
+  return parts.filter(([, count]) => count > 0).map(([label, count]) => t(label, { count: number(count) })).join(', ');
 }
 
 /** What started the runs of a day; empty when they all started the same way. */
 function dayTriggers(t: ReturnType<typeof useT>, sum: RunDay): string {
   const parts = ([['MANUAL', sum.manual], ['SCHEDULED', sum.scheduled], ['QUEUE', sum.queued]] as [RunTrigger, number][]).filter(([, count]) => count > 0);
-  return parts.length > 1 ? parts.map(([trigger, count]) => `${number(count)} ${t(runTriggerNames[trigger]).toLowerCase()}`).join(' · ') : '';
+  return parts.length > 1 ? parts.map(([trigger, count]) => `${number(count)} ${t(runTriggerNames[trigger]).toLowerCase()}`).join(', ') : '';
 }
 
 /**
@@ -86,7 +86,7 @@ export function RunDayTable({ days, filter }: { days: RunDay[]; filter: Record<s
           <td><SourceBadge source={sum.source}/></td>
           <td><strong>{number(sum.runs)}</strong><small className="block">{dayOutcomes(t, sum)}</small>{dayTriggers(t, sum) && <small className="block">{dayTriggers(t, sum)}</small>}</td>
           <td className="numeric strong">{number(sum.items_published)}</td>
-          <td className="numeric">{number(sum.targets_requested)}<small className="block">{[sum.targets_failed > 0 && t('{count} failed', { count: number(sum.targets_failed) }), sum.targets_not_attempted > 0 && t('{count} not run', { count: number(sum.targets_not_attempted) })].filter(Boolean).join(' · ')}</small></td>
+          <td className="numeric">{number(sum.targets_requested)}<small className="block">{[sum.targets_failed > 0 && t('{count} failed', { count: number(sum.targets_failed) }), sum.targets_not_attempted > 0 && t('{count} not run', { count: number(sum.targets_not_attempted) })].filter(Boolean).join(', ')}</small></td>
           <td className="muted nowrap">{sum.duration_ms > 0 ? elapsed(new Date(0).toISOString(), new Date(sum.duration_ms).toISOString()) : '—'}</td>
         </tr>
         {expanded && <tr className="day-runs"><td colSpan={6}><DayRuns sum={sum} filter={filter}/></td></tr>}
@@ -158,7 +158,7 @@ function RunStepper({ run }: { run: ScraperRun }) {
 function TargetBar({ requested, failed, skipped = 0, active = false }: { requested: number; failed: number; skipped?: number; active?: boolean }) {
   const t = useT();
   const ok = active ? 0 : Math.max(0, requested - failed - skipped);
-  const label = [t('{requested} targets · {failed} failed', { requested: number(requested), failed: number(failed) }), skipped > 0 && t('{count} not run', { count: number(skipped) })].filter(Boolean).join(' · ');
+  const label = [t('{requested} targets, {failed} failed', { requested: number(requested), failed: number(failed) }), skipped > 0 && t('{count} not run', { count: number(skipped) })].filter(Boolean).join(', ');
   return <div className="target-bar"><div className="bar-track" role="img" aria-label={label}>{requested > 0 && <><span className="ok" style={{ width: `${(ok / requested) * 100}%` }}/><span className="failed" style={{ width: `${(failed / requested) * 100}%` }}/></>}</div><span className="muted">{label}</span></div>;
 }
 
@@ -184,7 +184,7 @@ export function RunDetailPage() {
   useNow(isActiveRun(run?.status) && run?.status !== 'PAUSED');
   return <>
     <BackLink to="/admin/scrapers">Scrapers</BackLink>
-    <PageHeading title={run ? t('{source} run', { source: sourceNames[run.source] }) : 'Run details'} description={run ? `${t('Run')} ${run.id.slice(-8)} · ${t(scopeLabel(run))}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
+    <PageHeading title={run ? t('{source} run', { source: sourceNames[run.source] }) : 'Run details'} description={run ? `${t('Run')} ${run.id.slice(-8)}, ${t(scopeLabel(run))}` : 'Loading run details.'} action={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
     <QueryState query={query}>{run && media && <>
       <RunControls run={run}/>
       <section className="panel run-hero">
@@ -211,7 +211,7 @@ export function RunDetailPage() {
           <dt>{t('Trigger')}</dt><dd>{t(runTriggerNames[run.trigger])}</dd>
           <dt>{t('Target scope')}</dt><dd>{t(scopeLabel(run))}</dd>
           <dt>{t('Config revision')}</dt><dd>{run.config_revision}</dd>
-          {run.targets && <><dt>{t('Targets')}</dt><dd>{t('{seeds} seed channels · {keywords} keywords', { seeds: number(run.targets.seeds), keywords: number(run.targets.keywords) })}</dd></>}
+          {run.targets && <><dt>{t('Targets')}</dt><dd>{t('{seeds} seed channels, {keywords} keywords', { seeds: number(run.targets.seeds), keywords: number(run.targets.keywords) })}</dd></>}
         </dl>
         <RunSettings options={run.options}/>
         <details className="tech-details"><summary>{t('Technical identifiers')}</summary><dl className="definition-list">
@@ -253,12 +253,12 @@ function RunLogSection({ run }: { run: ScraperRun }) {
       <ul className="target-progress">
         <li><button type="button" className={target === null ? 'selected' : ''} aria-pressed={target === null} onClick={() => setTarget(null)}>{t('All lines')}<small>{number(log.lines.length)}</small></button></li>
         {targets.map(tg => <li key={tg.target}><button type="button" className={`${tg.status.toLowerCase()} ${target === tg.target ? 'selected' : ''}`} aria-pressed={target === tg.target} onClick={() => setTarget(tg.target)}>
-          <span className="target-name" title={tg.code ? `${tg.target} · ${tg.code}` : tg.target}><span>{tg.target}</span>{tg.code && <small>{tg.code}</small>}</span><Badge value={tg.status === 'DONE' ? 'COMPLETED' : tg.status}>{t(tg.status === 'DONE' ? 'Done' : tg.status === 'FAILED' ? 'Failed' : 'Running')}</Badge>
+          <span className="target-name" title={tg.code ? `${tg.target}: ${tg.code}` : tg.target}><span>{tg.target}</span>{tg.code && <small>{tg.code}</small>}</span><Badge value={tg.status === 'DONE' ? 'COMPLETED' : tg.status}>{t(tg.status === 'DONE' ? 'Done' : tg.status === 'FAILED' ? 'Failed' : 'Running')}</Badge>
         </button></li>)}
       </ul>
       {selectedCode && explainCode(selectedCode) && <p className="muted target-explain">{explainCode(selectedCode)}</p>}
     </Panel>
-    <RunLogPanel title={target ? `${target} · log` : 'Run log'} lines={lines} error={log.error} loading={log.loading} active={active} showScope={!target}/>
+    <RunLogPanel title={target ? `${target}: log` : 'Run log'} lines={lines} error={log.error} loading={log.loading} active={active} showScope={!target}/>
   </div>;
 }
 

@@ -67,7 +67,7 @@ describe('PublicSitePage', () => {
     renderWithProviders(<PublicSitePage/>);
     expect(await screen.findByRole('button', { name: 'Tai nạn liên hoàn trên cao tốc' })).toBeInTheDocument();
     expect(screen.getByText('HIGH risk trend')).toBeInTheDocument();
-    expect(await screen.findByText('1 auto · 1 approved · 1 pinned')).toBeInTheDocument();
+    expect(await screen.findByText('1 auto, 1 approved, 1 pinned')).toBeInTheDocument();
     const preview = screen.getByText('Preview on the public site').closest('section')!;
     expect(within(preview).getByText('Giao thông ùn tắc nhiều giờ')).toBeInTheDocument();
     expect(within(preview).getByRole('link', { name: /Open page/ })).toHaveAttribute('href', 'https://trendgi.io.vn/chu-de/tai-nan-lien-hoan-cccc3333');

@@ -109,8 +109,8 @@ describe('run history', () => {
     const toggle = await screen.findByRole('button', { name: 'YouTube 25/12' });
     expect(screen.getByRole('button', { name: 'YouTube 24/12' })).toBeInTheDocument();
     const row = within(toggle.closest('tr')!);
-    expect(row.getByText('1 completed · 1 failed')).toBeInTheDocument();
-    expect(row.getByText('1 manual · 1 continuous crawling')).toBeInTheDocument();
+    expect(row.getByText('1 completed, 1 failed')).toBeInTheDocument();
+    expect(row.getByText('1 manual, 1 continuous crawling')).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: 'YouTube 24/12' }).closest('tr')!).queryByText(/manual/)).not.toBeInTheDocument();
     expect(row.getByText('200')).toBeInTheDocument();
     expect(row.getByText('20 min 0 s')).toBeInTheDocument();

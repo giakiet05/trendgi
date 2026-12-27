@@ -69,5 +69,5 @@ function BacklogPanel({ backlog }: { backlog: KafkaBacklog }) {
 export function backlogSummary(backlog: KafkaBacklog): string {
   if (!backlog.available) return 'Kafka backlog unavailable';
   const waiting = `${number(backlog.pending)} event${backlog.pending === 1 ? '' : 's'} waiting in Kafka`;
-  return backlog.expired > 0 ? `${waiting} · ${number(backlog.expired)} expired before ingest` : waiting;
+  return backlog.expired > 0 ? `${waiting}, ${number(backlog.expired)} expired before ingest` : waiting;
 }

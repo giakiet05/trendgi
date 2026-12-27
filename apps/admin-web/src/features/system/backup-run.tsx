@@ -58,7 +58,7 @@ function RunBody({ run }: { run: BackupRun }) {
   const progress = useMemo(() => latestProgress(log.lines), [log.lines]);
   const shown = step ? log.lines.filter(line => line.step === step) : log.lines;
   return <>
-    <PageHeading title={`${t(triggerNames[run.trigger])} ${t('run')} · ${run.id.slice(-8)}`} description={`${t('Created')} ${date(run.created_at)}${run.restore?.backup ? ` · ${t('backup')} ${run.restore.backup}` : ''}`}
+    <PageHeading title={`${t(triggerNames[run.trigger])} ${t('run')}, ${run.id.slice(-8)}`} description={`${t('Created')} ${date(run.created_at)}${run.restore?.backup ? `, ${t('backup')} ${run.restore.backup}` : ''}`}
       action={active && isAdmin && <Button variant="danger" busy={cancel.isPending} disabled={run.cancel_requested} onClick={() => cancel.mutate()}><Square size={14}/>{t(run.cancel_requested ? 'Stopping after this step…' : 'Cancel')}</Button>}/>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
     <ErrorBox error={cancel.error}/>
@@ -71,7 +71,7 @@ function RunBody({ run }: { run: BackupRun }) {
           <td className="text-sm">{state.error ?? (state.status === 'RUNNING' ? <span className="progress">{progress[state.type] ?? t('Working…')}</span> : resultText(state.result))}</td>
         </tr>)}</tbody></table></div>
     </Panel>
-    <Panel title={step ? `${t('Log')} · ${t(stepNames[step])}` : 'Log'} action={step && <Button variant="secondary" onClick={() => setStep(null)}>{t('All steps')}</Button>}>
+    <Panel title={step ? `${t('Log')}: ${t(stepNames[step])}` : 'Log'} action={step && <Button variant="secondary" onClick={() => setStep(null)}>{t('All steps')}</Button>}>
       <LogViewer lines={shown} error={log.error} loading={log.loading} active={active} fileName={`backup-${run.id}${step ? `-${step.toLowerCase()}` : ''}`} emptyText={step ? 'No log line for this step yet.' : 'No log line yet.'}/>
     </Panel>
   </>;

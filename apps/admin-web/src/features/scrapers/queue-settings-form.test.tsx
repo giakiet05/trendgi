@@ -35,7 +35,7 @@ describe('queue settings form', () => {
     expect(form.getByLabelText('Targets per day')).toHaveAttribute('placeholder', '600');
     expect(form.getByLabelText('First rest after a failed batch (minutes)')).toHaveValue(8);
     expect(form.getByLabelText('something_new')).toBeInTheDocument();
-    expect(form.getByText('· 1 changed')).toBeInTheDocument();
+    expect(form.getByText('(1 changed)')).toBeInTheDocument();
     expect(form.getByRole('button', { name: 'Save queue settings' })).toBeDisabled();
   });
 

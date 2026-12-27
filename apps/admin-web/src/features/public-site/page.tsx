@@ -383,7 +383,7 @@ export function PublicSitePage() {
     {heading}
     {namespace && <Notice>{t('Dev mode: managing public site preview for data source "{ns}".', { ns: namespace })}</Notice>}
     <div className="stats-grid">
-      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto · {approved} approved · {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
+      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto, {approved} approved, {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
       <Stat label="Pending review" value={counts ? number(counts.pending) : null} note={counts?.oldest_pending_since ? <>{t('Oldest since')} <Time value={counts.oldest_pending_since}/></> : undefined}/>
       <Stat label="Hidden by admin" value={counts ? number(counts.hidden_by_admin) : null}/>
       <Stat label="In public archive" value={counts ? number(counts.archive) : null} note={counts?.evaluated_at ? <>{t('Ranked at')} <Time value={counts.evaluated_at}/></> : undefined}/>

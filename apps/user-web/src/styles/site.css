@@ -1116,9 +1116,9 @@ a.domain-pill:hover {
 }
 
 .timeline-day-events {
-  list-style: none;
+  list-style: disc;
   margin: 6px 0 0;
-  padding: 0;
+  padding-left: 18px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1131,10 +1131,11 @@ a.domain-pill:hover {
   margin: 0;
 }
 
-.timeline-more summary {
-  margin-top: 8px;
-  font-size: 13px;
+.timeline-day-events li::marker {
+  color: var(--muted);
+}
+
+.timeline-day-events li.is-major {
   font-weight: 600;
-  color: var(--primary);
-  cursor: pointer;
+  color: var(--text);
 }

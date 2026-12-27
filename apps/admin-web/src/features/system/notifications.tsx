@@ -366,8 +366,8 @@ export function NotificationsPage() {
                 <span>{item.channel === 'email' ? 'Email (SMTP)' : 'Telegram'}</span>
                 <span>
                   <Badge value={resultBadgeValue(item.status)}>{t(item.status)}</Badge>
-                  {item.recipients > 0 && ` · ${t(item.recipients === 1 ? '{count} recipient' : '{count} recipients', { count: item.recipients })}`}
-                  {item.error && ` · ${item.error}`}
+                  {item.recipients > 0 && `, ${t(item.recipients === 1 ? '{count} recipient' : '{count} recipients', { count: item.recipients })}`}
+                  {item.error && `, ${item.error}`}
                 </span>
               </div>
             ))}

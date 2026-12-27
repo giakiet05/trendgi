@@ -40,7 +40,7 @@ export function CheckRows({ checks }: { checks: TopicCheck[] }) {
         <td>{best ? `${t(answerText[best.answer] ?? best.answer)} (${percent(best.probability)})` : <span className="muted">—</span>}</td>
         <td className="muted">{check.kind === 'MATTER' ? check.signals.map(signal => t(signalText[signal] ?? signal)).join(', ') || '—'
           : [check.similarity == null ? null : t('{share} alike', { share: percent(check.similarity) }), check.shared == null ? null : t('{share} of posts in common', { share: percent(check.shared) })].filter(Boolean).join(', ') || '—'}
-          {check.sampled != null && check.posts != null && ` · ${t('{sampled} of {posts} posts read', { sampled: number(check.sampled), posts: number(check.posts) })}`}</td>
+          {check.sampled != null && check.posts != null && `, ${t('{sampled} of {posts} posts read', { sampled: number(check.sampled), posts: number(check.posts) })}`}</td>
       </tr>;
     })}
   </tbody></table></div>;

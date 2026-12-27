@@ -13,9 +13,9 @@ export function UserOverview() {
   if (!data) return <><PageHeading title="Insights" description="What is being discussed across the monitored sources, and which topics are trending."/><QueryState query={query}>{null}</QueryState></>;
   const top = data.highlight;
   return <>
-    <PageHeading title="Insights" description="What is being discussed across the monitored sources, and which topics are trending." action={<span className="updated">{t('Last evaluation')} · {data.updated_at ? date(data.updated_at) : t('not evaluated yet')}</span>}/>
+    <PageHeading title="Insights" description="What is being discussed across the monitored sources, and which topics are trending." action={<span className="updated">{t('Last evaluation')}: {data.updated_at ? date(data.updated_at) : t('not evaluated yet')}</span>}/>
     <div className="stats-grid">
-      <Stat label="Active topics" value={number(data.counts.ACTIVE)} note={t('{dormant} dormant · {archived} archived', { dormant: number(data.counts.DORMANT), archived: number(data.counts.ARCHIVED) })}/>
+      <Stat label="Active topics" value={number(data.counts.ACTIVE)} note={t('{dormant} dormant, {archived} archived', { dormant: number(data.counts.DORMANT), archived: number(data.counts.ARCHIVED) })}/>
       <Stat label="Posts in topics" value={number(data.posts)} detail="Posts that belong to a topic"/>
       <Stat label="Trends so far" value={number(data.trends)} detail="Open and ended"/>
       <Stat label="Rising trends" value={number(data.rising)} detail="More posts than the day before" note={data.emerging ? t('{count} more emerging', { count: number(data.emerging) }) : undefined}/>

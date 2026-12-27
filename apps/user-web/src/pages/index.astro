@@ -59,7 +59,7 @@ const clientMetrics = allEntries.map(e => ({
 ---
 <Base path="/" current="home" jsonLd={homeJsonLd(siteOrigin)}>
   <section class="wrap hero">
-    <p class="eyebrow">{updated ? `${formatLongDate(updated)} · cập nhật ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
+    <p class="eyebrow">{updated ? `${formatLongDate(updated)}, cập nhật lúc ${formatDateTime(updated).split(',')[0]}` : 'Xu hướng mạng xã hội Việt Nam'}</p>
     <h1>Hôm nay Việt Nam có trend gì?</h1>
     <p class="lead">Cập nhật liên tục các chủ đề nổi bật, diễn biến mới nhất và góc nhìn phân tích từ mạng xã hội & báo chí Việt Nam.</p>
     {domainsEnabled && (
@@ -132,7 +132,7 @@ const clientMetrics = allEntries.map(e => ({
                   const activePlatforms = Object.values(item.sources ?? {}).filter(v => v > 0).length;
                   return <tr data-domain={item.domain ?? ''} hidden={!firstPage.has(item)}>
                     <td class="muted num lb-rank">{item.rank ?? '—'}</td>
-                    <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a>{item.pinned && <span class="card-label"> · Được ghim</span>}</td>
+                    <td class="lb-topic-cell"><a class="lb-title" href={topicPath(item)}>{item.name}</a>{item.pinned && <span class="card-label"> (được ghim)</span>}</td>
                     <td class="lb-badge-cell lb-domain">{dom ?? '—'}</td>
                     <td class="lb-badge-cell">{item.trend ? <TrendBadge badge={trendBadge(item)}/> : <span class="muted">—</span>}</td>
                     <td class="num lb-stat-cell" data-label="Điểm">{item.score != null ? <strong>{formatScore(item.score)}</strong> : <span class="muted">—</span>}</td>
@@ -154,7 +154,7 @@ const clientMetrics = allEntries.map(e => ({
           </div>
           <nav class="pager lb-pager" id="leaderboard-pager" aria-label="Phân trang bảng xếp hạng" hidden={pages === 1}>
             <button type="button" class="button" id="lb-prev" disabled>Trang trước</button>
-            <span class="muted" id="lb-page" aria-live="polite">Trang 1/{pages} · {visibleEntries.length} xu hướng</span>
+            <span class="muted" id="lb-page" aria-live="polite">Trang 1/{pages}, tổng {visibleEntries.length} xu hướng</span>
             <button type="button" class="button" id="lb-next">Trang sau</button>
           </nav>
         </section>
@@ -216,7 +216,7 @@ const clientMetrics = allEntries.map(e => ({
           pager.hidden = pages === 1;
           prev.disabled = page === 1;
           next.disabled = page === pages;
-          label.textContent = 'Trang ' + page + '/' + pages + ' · ' + matched.length + ' xu hướng';
+          label.textContent = 'Trang ' + page + '/' + pages + ', tổng ' + matched.length + ' xu hướng';
         }
 
         prev.addEventListener('click', function () { page -= 1; show(); });

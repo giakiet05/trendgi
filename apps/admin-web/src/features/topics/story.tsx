@@ -3,7 +3,7 @@ import { ArrowDownUp } from 'lucide-react';
 import type { StoryEvent, Topic, Trend } from '../../data/contracts';
 import { Badge, Button, Empty, Panel, statusNames, toneOf } from '../../components/ui';
 import { TrendStatusBadge } from '../analytics/list';
-import { date, number } from '../../lib/format';
+import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 /** UTC+7 offset in milliseconds; event dates are Vietnamese calendar days. */
@@ -38,32 +38,6 @@ export function buildStory(events: StoryEvent[], trends: Pick<Trend, 'id' | 'sta
   return entries.sort((a, b) => a.at - b.at);
 }
 
-/** Developments of a day shown at once when none of them is a major one. */
-const MINOR_SHOWN = 2;
-
-/** A story row, or the button that opens the rest of a day; `day` is empty for developments without one. */
-export type StoryLine = StoryEntry | { kind: 'more'; key: string; day: string; count: number };
-
-/**
- * Keep the major developments of each day, or its first two when it has none, and fold the others behind one button.
- * @param entries Story in display order.
- * @param open Days the reader has unfolded.
- * @returns Lines in the same order; the button follows the last development shown of its day.
- */
-export function foldStory(entries: readonly StoryEntry[], open: ReadonlySet<string>): StoryLine[] {
-  const days = new Map<string, Extract<StoryEntry, { kind: 'event' }>[]>();
-  for (const entry of entries) if (entry.kind === 'event') days.set(entry.event.date ?? '', [...(days.get(entry.event.date ?? '') ?? []), entry]);
-  const hidden = new Set<string>(), buttonAfter = new Map<string, StoryLine>();
-  for (const [day, events] of days) {
-    if (open.has(day)) continue;
-    const major = events.filter(entry => entry.event.major), shown = major.length ? major : events.slice(0, MINOR_SHOWN);
-    if (shown.length === events.length) continue;
-    for (const entry of events) if (!shown.includes(entry)) hidden.add(entry.key);
-    buttonAfter.set(shown[shown.length - 1].key, { kind: 'more', key: `more-${day}`, day, count: events.length - shown.length });
-  }
-  return entries.flatMap((entry): StoryLine[] => hidden.has(entry.key) ? [] : buttonAfter.has(entry.key) ? [entry, buttonAfter.get(entry.key)!] : [entry]);
-}
-
 /** One row of the story timeline. */
 function StoryRow({ entry }: { entry: StoryEntry }) {
   const t = useT();
@@ -72,7 +46,7 @@ function StoryRow({ entry }: { entry: StoryEntry }) {
     <span className={`development-dot ${entry.event.major ? 'milestone' : ''}`} aria-hidden="true"/>
     <div className="development-body">
       <p>{entry.event.major ? <strong>{entry.event.text}</strong> : entry.event.text}</p>
-      <small className="muted">{entry.isNew && <strong className="development-new">{t('New')} · </strong>}{t('Recorded {time}', { time: date(entry.event.first_seen_at) })}</small>
+      <small className="muted">{entry.isNew && <strong className="development-new">{t('New')}</strong>}{entry.isNew && ' '}{t('Recorded {time}', { time: date(entry.event.first_seen_at) })}</small>
     </div>
   </li>;
   return <li className="development-row status">
@@ -84,13 +58,11 @@ function StoryRow({ entry }: { entry: StoryEntry }) {
 
 /** Panel with the topic's story: what happened and when it was trending, newest first by default. */
 export function StoryPanel({ topic, trends }: { topic: Pick<Topic, 'events'>; trends: Trend[] }) {
-  const t = useT(), [newest, setNewest] = useState(true), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), story = buildStory(topic.events, trends);
+  const t = useT(), [newest, setNewest] = useState(true), story = buildStory(topic.events, trends);
   const entries = newest ? [...story].reverse() : story;
   return <Panel title="Development" description="What happened in this story, each development once, with the times its trends opened and ended. Bold: major developments."
     action={entries.length > 1 ? <Button variant="secondary" onClick={() => setNewest(!newest)}><ArrowDownUp size={13}/>{t(newest ? 'Newest first' : 'Oldest first')}</Button> : undefined}>
-    {topic.events.length || entries.length ? <ol className="development-list">{foldStory(entries, open).map(line => line.kind !== 'more' ? <StoryRow key={line.key} entry={line}/>
-      : <li key={line.key} className="development-row"><span/><span/><div><button type="button" className="development-more" onClick={() => setOpen(new Set(open).add(line.day))}>
-        {line.day ? t('Show {count} more of {day}', { count: number(line.count), day: dayText(line.day) }) : t('Show {count} more without a day', { count: number(line.count) })}</button></div></li>)}</ol>
+    {topic.events.length || entries.length ? <ol className="development-list">{entries.map(entry => <StoryRow key={entry.key} entry={entry}/>)}</ol>
       : <Empty title="No development yet" description="Developments appear after the LLM analyzes this topic."/>}
   </Panel>;
 }

@@ -26,7 +26,7 @@ export function sourceHealth(item: ScraperSummary): SourceHealth {
   if (run?.health_status === 'DOWN') return { tone: 'red', label: 'Last run collected nothing' };
   if (run?.status === 'UNKNOWN') return { tone: 'amber', label: 'Last run outcome unknown' };
   if (run?.health_status === 'DEGRADED') return { tone: 'amber', label: 'Last run degraded' };
-  return { tone: 'green', label: run ? 'Ready' : 'Ready · no runs yet' };
+  return { tone: 'green', label: run ? 'Ready' : 'Ready: no runs yet' };
 }
 
 /** Readable service readiness of a source. */
@@ -38,7 +38,7 @@ function configLabel(item: ScraperSummary): string { return !item.is_configured 
 /** Failed targets, plus the ones a stopped run never reached when there are any. */
 function failedLabel(t: ReturnType<typeof useT>, counts: ScraperRun['counts']): string {
   const failed = t('{count} failed', { count: number(counts.targets_failed) });
-  return counts.targets_not_attempted ? `${failed} · ${t('{count} not run', { count: number(counts.targets_not_attempted) })}` : failed;
+  return counts.targets_not_attempted ? `${failed}, ${t('{count} not run', { count: number(counts.targets_not_attempted) })}` : failed;
 }
 
 /** Targets of the latest run: succeeded ones, or only the total while the outcome is not known. */
@@ -80,7 +80,7 @@ export function ScraperTable({ items }: { items: ScraperSummary[] }) {
         <td className="nowrap">{run ? <>
           <span className={`health-dot ${active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}`} aria-hidden="true"/>
           <Link className="inline-link" to={`/admin/scrapers/runs/${run.id}`}>{t(active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase())}</Link>
-          <small className="block muted"><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</small>
+          <small className="block muted"><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <>, {elapsed(run.started_at, run.finished_at)}</>}</small>
         </> : <span className="muted">{t('No run yet')}</span>}</td>
         <td className="numeric">{run ? <><strong>{number(run.counts.items_published)}</strong>{active && <small className="block muted">{t('so far')}</small>}</> : '—'}</td>
         <td className="nowrap">{run ? <>{targetsLabel(t, run)}<small className="block muted">{failedLabel(t, run.counts)}</small></> : '—'}</td>
@@ -93,7 +93,7 @@ export function ScraperTable({ items }: { items: ScraperSummary[] }) {
 /** One labelled line of a source tile: a coloured dot, the value and a muted detail. */
 function TileRow({ label, tone, value, detail }: { label: string; tone?: Tone; value: ReactNode; detail?: ReactNode }) {
   const t = useT();
-  return <><dt>{t(label)}</dt><dd>{tone && <span className={`health-dot ${tone}`} aria-hidden="true"/>}{typeof value === 'string' ? t(value) : value}{detail && <small> · {typeof detail === 'string' ? t(detail) : detail}</small>}</dd></>;
+  return <><dt>{t(label)}</dt><dd>{tone && <span className={`health-dot ${tone}`} aria-hidden="true"/>}{typeof value === 'string' ? t(value) : value}{detail && <small>, {typeof detail === 'string' ? t(detail) : detail}</small>}</dd></>;
 }
 
 /**
@@ -117,7 +117,7 @@ export function ScraperCards({ items }: { items: ScraperSummary[] }) {
         <TileRow label="Configuration" tone={!item.is_configured ? 'amber' : item.is_enabled ? 'green' : 'neutral'} value={config} detail={item.revision != null ? `rev ${item.revision}` : undefined}/>
         {run && <TileRow label={active ? 'Current run' : 'Last run'} tone={active ? 'blue' : run.health_status ? toneOf(run.health_status) : toneOf(run.status)}
           value={<Link to={`/admin/scrapers/runs/${run.id}`}>{t(active ? 'Running' : (run.health_status ?? run.status).replace('_', ' ').toLowerCase())}</Link>}
-          detail={<><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <> · {elapsed(run.started_at, run.finished_at)}</>}</>}/>}
+          detail={<><Time value={run.started_at ?? run.requested_at}/>{run.started_at && <>, {elapsed(run.started_at, run.finished_at)}</>}</>}/>}
         {run && <TileRow label="Targets" value={targetsLabel(t, run)} detail={failedLabel(t, run.counts)}/>}
         {item.queue ? <TileRow label="Next run" tone={queueTones[item.queue.state]} value={item.queue.state === 'IDLE' && item.next_run_at ? <Time value={item.next_run_at}/> : queueLabel(t, item.queue)}
           detail={t('{count} due now', { count: number(item.queue.seeds.due + item.queue.keywords.due) })}/>
@@ -134,7 +134,7 @@ export function RunFeed({ runs }: { runs: ScraperRun[] }) {
   return <ul className="run-feed">{runs.map(run => <li key={run.id}>
     <Link to={`/admin/scrapers/runs/${run.id}`} aria-label={`${sourceNames[run.source]} run ${run.id.slice(-8)}`}>
       <span className="run-feed-main"><SourceBadge source={run.source}/><Badge value={run.status}/></span>
-      <span className="run-feed-meta"><strong>{number(run.counts.items_published)}</strong> {t('posts')} · {run.started_at ? elapsed(run.started_at, run.finished_at) : t('not started')} · <Time value={run.requested_at}/></span>
+      <span className="run-feed-meta"><strong>{number(run.counts.items_published)}</strong> {t('posts')}, {run.started_at ? elapsed(run.started_at, run.finished_at) : t('not started')}, <Time value={run.requested_at}/></span>
     </Link>
   </li>)}</ul>;
 }

@@ -70,7 +70,7 @@ const VI_CORE: Record<string, string> = {
   'Previous': 'Trước',
   'Next': 'Sau',
   'Close': 'Đóng',
-  '{count} records · Page {page}/{total}': '{count} bản ghi · Trang {page}/{total}',
+  '{count} records, page {page}/{total}': '{count} bản ghi, trang {page}/{total}',
 
   // Status & badge labels
   'Confirmed': 'Đã xác nhận',

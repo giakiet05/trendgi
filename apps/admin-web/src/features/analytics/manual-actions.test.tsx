@@ -110,7 +110,7 @@ describe('trend review', () => {
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'NOT_AN_EVENT' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss trend' }));
     await waitFor(() => expect(calls.find(call => call.url === `/api/v1/admin/analytics/trends/${trend.id}/dismiss`)).toMatchObject({ method: 'POST', body: { reason: 'NOT_AN_EVENT' } }));
-    expect(await screen.findByText(/Dismissed by user · Not an event/)).toBeInTheDocument();
+    expect(await screen.findByText(/Dismissed by user: Not an event/)).toBeInTheDocument();
     expect(calls.filter(call => call.url.startsWith('/api/v1/admin/analytics/actions')).length).toBeGreaterThan(1);
 
     fireEvent.click(screen.getByRole('button', { name: /Restore/ }));

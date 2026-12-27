@@ -27,9 +27,9 @@ describe('run parameters', () => {
       overrides: [{ key: 'min_cluster_size', before: 100, after: 150 }] } as unknown as PipelineRun;
     render(<AppProviders><RunParameters run={run}/></AppProviders>);
     expect(await screen.findByText('Minimum cluster size')).toBeTruthy();
-    expect(screen.getByText('override · config 100')).toBeTruthy();
+    expect(screen.getByText('override, config 100')).toBeTruthy();
     expect(screen.getByText('0.25')).toBeTruthy();
-    expect(screen.getByText(/Snapshot of configuration revision 3 · 1 overridden for this run/)).toBeTruthy();
+    expect(screen.getByText(/Snapshot of configuration revision 3, 1 overridden for this run/)).toBeTruthy();
     expect(screen.getByText('z threshold').closest('div')!.className).toBe('');
   });
 });

@@ -248,7 +248,7 @@ function Targets({ source, kind, policy }: { source: Source; kind: 'seeds' | 'ke
     </>}</QueryState>
     <ConfirmDelete labels={deleting.map(labelOf)} busy={bulk.isPending} error={bulk.error ?? bulk.data?.error}
       onCancel={() => setDeleting([])} onConfirm={() => bulk.mutate({ action: 'delete', targets: deleting })}/>
-    <Modal open={editing !== null} onOpenChange={open => { if (!open) setEditing(null); }} title={kind === 'seeds' ? editing === 'new' ? 'Add seed channel' : 'Edit seed channel' : editing === 'new' ? 'Add keyword' : 'Edit keyword'} description={`${sourceNames[source]} · ${t(mode === 'demo' ? 'Changes are stored in this browser’s demo data' : 'Saved through the live backend API')}`}>
+    <Modal open={editing !== null} onOpenChange={open => { if (!open) setEditing(null); }} title={kind === 'seeds' ? editing === 'new' ? 'Add seed channel' : 'Edit seed channel' : editing === 'new' ? 'Add keyword' : 'Edit keyword'} description={`${sourceNames[source]}, ${t(mode === 'demo' ? 'Changes are stored in this browser’s demo data' : 'Saved through the live backend API')}`}>
       {editing && (kind === 'seeds' ? <SeedForm source={source} seed={editing === 'new' ? undefined : editing as Seed} done={saved => { setEditing(null); if (saved) setNotice(t('Seed channel saved.')); }}/> : <KeywordForm source={source} keyword={editing === 'new' ? undefined : editing as Keyword} done={saved => { setEditing(null); if (saved) setNotice(t('Keyword saved.')); }}/>)}
     </Modal>
   </Panel>;

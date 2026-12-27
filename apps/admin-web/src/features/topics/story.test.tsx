@@ -6,7 +6,7 @@ import type { StoryEvent, Trend } from '../../data/contracts';
 import { createDemoState } from '../../data/fixtures';
 import { trendStatusText } from '../analytics/list';
 import { trendBands } from './activity';
-import { buildStory, dayText, foldStory, StoryPanel, SuggestedActions } from './story';
+import { buildStory, dayText, StoryPanel, SuggestedActions } from './story';
 
 const event = (text: string, date: string | null, run: string, seen: string): StoryEvent => ({ text, date, major: false, first_seen_run_id: run, first_seen_at: seen });
 const trend = (id: string, started_at: string, ended_at: string | null): Pick<Trend, 'id' | 'status' | 'started_at' | 'ended_at'> => ({ id, status: ended_at ? 'ENDED' : 'RISING', started_at, ended_at });
@@ -26,14 +26,6 @@ describe('story of a topic', () => {
     expect(fresh([event('a', '2026-11-01', 'r1', '2026-11-01T06:00:00Z')])).toEqual([false]);
   });
 
-  it('folds a busy day to its major developments, or to two', () => {
-    const at = '2026-11-05T00:00:00Z', major = (text: string, day: string) => ({ ...event(text, day, 'r1', at), major: true });
-    const story = buildStory([event('a', '2026-11-03', 'r1', at), major('b', '2026-11-03'), event('c', '2026-11-04', 'r1', at), event('d', '2026-11-04', 'r1', at), event('e', '2026-11-04', 'r1', at)], [trend('x', at, null)]);
-    const lines = (open: string[]) => foldStory(story, new Set(open)).map(line => line.kind === 'event' ? line.event.text : line.kind === 'more' ? `${line.count} more ${line.day}` : line.kind);
-    expect(lines([])).toEqual(['b', '1 more 2026-11-03', 'c', 'd', '1 more 2026-11-04', 'opened']);
-    expect(lines(['2026-11-03', '2026-11-04'])).toEqual(['a', 'b', 'c', 'd', 'e', 'opened']);
-  });
-
   it('shows the newest first and can be reversed', async () => {
     const state = createDemoState(), topic = state.topics[0];
     render(<MemoryRouter><StoryPanel topic={topic} trends={state.trends.filter(entry => entry.topic_id === topic.id)}/></MemoryRouter>);
@@ -42,6 +34,13 @@ describe('story of a topic', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     expect(texts()).toEqual([...newest].reverse());
     expect(dayText('2026-11-03')).toBe('03/11/2026');
+  });
+
+  it('shows every development of a busy day at once, major ones in bold', () => {
+    const at = '2026-11-05T00:00:00Z', texts = ['a', 'b', 'c', 'd'];
+    const events = texts.map(text => ({ ...event(text, '2026-11-03', 'r1', at), major: text === 'b' }));
+    render(<MemoryRouter><StoryPanel topic={{ events }} trends={[]}/></MemoryRouter>);
+    for (const text of texts) expect(screen.getByText(text).tagName).toBe(text === 'b' ? 'STRONG' : 'P');
   });
 });
 

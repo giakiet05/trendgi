@@ -45,7 +45,7 @@ const ticks = [0, Math.round(maxTotal / 2), maxTotal];
             const h = Math.max(2, (count / maxTotal) * plotH);
             yCursor -= h;
             return <rect x={x} y={yCursor} width={barW} height={h} rx="1.5" fill={sourcePalette[src]}>
-              <title>{`${dayLabel(entry.date)} · ${sourceLabelsVi[src]}: ${formatNumber(count)} bài`}</title>
+              <title>{`${dayLabel(entry.date)}, ${sourceLabelsVi[src]}: ${formatNumber(count)} bài`}</title>
             </rect>;
           })}
           {showLabel && <text x={x + barW / 2} y={H - 6} text-anchor="middle" class="chart-tick">{dayLabel(entry.date)}</text>}

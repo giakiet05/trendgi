@@ -10,7 +10,7 @@ export const VI_PUBLIC_SITE: Record<string, string> = {
   'Pending review': 'Chờ duyệt',
   'Hidden by admin': 'Admin đã ẩn',
   'In public archive': 'Trong lưu trữ công khai',
-  '{auto} auto · {approved} approved · {pinned} pinned': '{auto} tự động · {approved} đã duyệt · {pinned} đã ghim',
+  '{auto} auto, {approved} approved, {pinned} pinned': '{auto} tự động, {approved} đã duyệt, {pinned} đã ghim',
   'Oldest since': 'Lâu nhất từ',
   'Ranked at': 'Xếp hạng lúc',
   'Public site views': 'Các bảng của trang công khai',

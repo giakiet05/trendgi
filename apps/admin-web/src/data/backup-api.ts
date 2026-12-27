@@ -146,7 +146,7 @@ export function backupApi(mode: DataMode): BackupApi { return mode === 'demo' ? 
 export function progressText(fields: Record<string, unknown> | undefined): string {
   if (!fields) return '';
   const value = (key: string) => typeof fields[key] === 'number' ? fields[key] as number : null;
-  if (typeof fields.percent === 'string') return `${fields.percent}% · ${String(fields.amount ?? '')} · ${String(fields.namespace ?? '')}`;
+  if (typeof fields.percent === 'string') return `${fields.percent}%, ${String(fields.amount ?? '')}, ${String(fields.namespace ?? '')}`;
   const total = value('total_bytes'), done = value('bytes');
   if (total === null || done === null) return '';
   const parts = [`${formatBytes(done)} / ${formatBytes(total)}${total > 0 ? ` (${Math.floor(done * 100 / total)}%)` : ''}`];
@@ -156,7 +156,7 @@ export function progressText(fields: Record<string, unknown> | undefined): strin
   if (speed) parts.push(`${formatBytes(speed)}/s`);
   const eta = value('eta_seconds');
   if (eta !== null) parts.push(`about ${eta >= 3600 ? `${Math.round(eta / 360) / 10} h` : eta >= 60 ? `${Math.round(eta / 60)} min` : `${eta} s`} left`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** Whether a run can still change. */

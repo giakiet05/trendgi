@@ -117,20 +117,6 @@ export function trendBadge(topic: { trend: { status: string } | null; ended_at?:
   return { status, text: recent ? 'Vừa kết thúc' : statusLabels[status] ?? status, tone: statusTones[status] ?? 'neutral' };
 }
 
-/** Developments of a day shown before "Xem thêm" when none of them is a major one. */
-const minorShown = 2;
-
-/**
- * Split the developments of one day into those shown at once and those behind "Xem thêm".
- * @param items Developments of the day.
- * @returns The major ones, or the first two when the day has none, and the rest.
- */
-export function splitDayEvents<T extends { major: boolean }>(items: readonly T[]): { shown: T[]; more: T[] } {
-  const major = items.filter(item => item.major);
-  if (major.length === 0) return { shown: items.slice(0, minorShown), more: items.slice(minorShown) };
-  return { shown: major, more: items.filter(item => !item.major) };
-}
-
 /**
  * Rank movement since the previous evaluation.
  * @returns Text and tone: "▲ 2" up, "▼ 1" down, "Mới" new, "=" unchanged; null when the topic is not ranked.

@@ -14,6 +14,8 @@ const badge = topic.trend || topic.ended_at ? trendBadge(topic) : null;
 const platforms = sourceKeys.filter(source => (topic.sources[source] ?? 0) > 0).length;
 /** Labels next to the badge: plain words, so the state of the trend stays the only thing that stands out. */
 const labels = [topic.pinned ? 'Được ghim' : null, topic.trend && topic.trend.number > 1 ? `Đợt ${topic.trend.number}` : null, domain].filter(Boolean);
+const interactions = topic.engagement?.interactions_total ?? 0;
+const hasInteractions = (topic.engagement?.posts_with_metrics ?? 0) > 0 && topic.engagement?.interactions_total != null;
 const Heading = featured ? 'h2' : 'h3';
 ---
 <a class:list={['card', 'topic-card', { featured }]} href={topicPath(topic)}>
@@ -21,16 +23,16 @@ const Heading = featured ? 'h2' : 'h3';
     {showRank && topic.rank !== null && <span class="rank">#{topic.rank}</span>}
     {move && <span class:list={['move', move.tone]}>{move.text}</span>}
     {badge && <TrendBadge badge={badge}/>}
-    {labels.length > 0 && <span class="card-label">{labels.join(' · ')}</span>}
+    {labels.length > 0 && <span class="card-label">{labels.join(', ')}</span>}
   </div>
   <Heading>{topic.name}</Heading>
   {topic.development && <p class="development">{topic.development}</p>}
   {topic.summary && <p class="summary">{topic.summary}</p>}
   <div class="card-foot">
     <span class="sources">
-      <span>{formatCompact(topic.items)} bài · {platforms} nền tảng</span>
-      {topic.engagement && topic.engagement.posts_with_metrics > 0 && topic.engagement.interactions_total !== null && (
-        <span title={`${topic.engagement.interactions_total.toLocaleString('vi-VN')} lượt tương tác`}>· {formatCompact(topic.engagement.interactions_total)} tương tác</span>
+      <span>{formatCompact(topic.items)} bài trên {platforms} nền tảng{hasInteractions && ','}</span>
+      {hasInteractions && (
+        <span title={`${interactions.toLocaleString('vi-VN')} lượt tương tác`}>{formatCompact(interactions)} tương tác</span>
       )}
     </span>
     <span>cập nhật {formatShort(topic.last_seen_at)}</span>

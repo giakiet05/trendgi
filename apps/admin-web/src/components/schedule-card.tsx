@@ -114,7 +114,7 @@ export function ScheduleCard({ title, description, schedule, switchLabel, offTex
           {slots.length > SHOWN_SLOTS && <span className="muted"> {t('and {count} more', { count: slots.length - SHOWN_SLOTS })}</span>} <span className="muted">({schedule.timezone})</span></div>
         <div><span className="muted">{t('Next run')}</span> {schedule.enabled
           ? <strong>{schedule.next_run_at ? date(schedule.next_run_at) : '—'}</strong>
-          : <span>{t(offText)}</span>}{dirty && <span className="muted"> · {t('from the saved times until you save')}</span>}</div>
+          : <span>{t(offText)}</span>}{dirty && <span className="muted">, {t('from the saved times until you save')}</span>}</div>
       </div>
       {dirty && !readOnly && <div className="form-actions">
         <Button variant="secondary" disabled={busy} onClick={() => setEdits(null)}><RotateCcw size={15}/>{t('Cancel')}</Button>

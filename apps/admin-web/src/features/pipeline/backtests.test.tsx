@@ -118,8 +118,8 @@ describe('backtest series settings', () => {
       config_revision: 8, parameters: { analysis_mode: 'none', data_sources: ['news'], discovery_scope: 'seed_only', embedding_profile: 'bge-m3' } };
     backend([listed]);
     mount();
-    expect(await screen.findByText('every 6h · No LLM · bge-m3')).toBeTruthy();
-    expect(screen.getByText('News · Seed only')).toBeTruthy();
+    expect(await screen.findByText('every 6h, No LLM, bge-m3')).toBeTruthy();
+    expect(screen.getByText('News, Seed only')).toBeTruthy();
     expect(screen.getByText('Config revision 8 fixed for this series')).toBeTruthy();
   });
 });

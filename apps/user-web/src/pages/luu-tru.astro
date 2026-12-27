@@ -117,7 +117,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
 
     {page && (
       <div class="explore-meta" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <span class="muted">Tìm thấy <strong>{page.total}</strong> chủ đề{page.pages > 1 ? ` · trang ${page.page}/${page.pages}` : ''}</span>
+        <span class="muted">Tìm thấy <strong>{page.total}</strong> chủ đề{page.pages > 1 ? `, trang ${page.page}/${page.pages}` : ''}</span>
         {page.total > 0 && (
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="button" href={archiveExportHref('csv')} download>Xuất CSV</a>
@@ -185,7 +185,7 @@ const archiveExportHref = (format: 'csv' | 'json') => {
         </section>
         {page.pages > 1 && <nav class="pager" aria-label="Phân trang">
           {page.page > 1 ? <a class="button" href={pageHref(page.page - 1)} rel="prev">Trang trước</a> : <span></span>}
-          <span class="muted">Trang {page.page}/{page.pages} · {page.total} chủ đề</span>
+          <span class="muted">Trang {page.page}/{page.pages}, tổng {page.total} chủ đề</span>
           {page.page < page.pages ? <a class="button" href={pageHref(page.page + 1)} rel="next">Trang sau</a> : <span></span>}
         </nav>}
       </>

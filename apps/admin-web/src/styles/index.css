@@ -5177,8 +5177,6 @@ tr.selected td { background:var(--surface-muted, rgba(99, 102, 241, 0.06)); }
 .development-body p { margin:0; font-size:0.875rem; line-height:1.55; }
 .development-card { padding:0.625rem 0.875rem; border:1px solid var(--border-subtle, var(--border)); border-radius:var(--radius); background:var(--surface-alt, var(--surface)); display:flex; flex-direction:column; gap:0.375rem; }
 .development-headline { font-weight:600; }
-.development-more { font:inherit; font-size:0.8125rem; font-weight:600; color:var(--primary); background:none; border:0; padding:0; cursor:pointer; }
-.development-more:hover { text-decoration:underline; }
 .development-new { color:var(--primary); }
 @media (max-width: 640px) {
   .development-row { grid-template-columns:0.875rem minmax(0, 1fr); }

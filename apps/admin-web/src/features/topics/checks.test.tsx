@@ -22,7 +22,7 @@ describe('topic checks', () => {
     const [matter, pair] = screen.getAllByRole('row').slice(1);
     expect(matter).toHaveTextContent('Taken down');
     expect(matter).toHaveTextContent('under a third on topic (93%)');
-    expect(matter).toHaveTextContent('Its main cluster was dropped · 30 of 657 posts read');
+    expect(matter).toHaveTextContent('Its main cluster was dropped, 30 of 657 posts read');
     expect(pair).toHaveTextContent('same story (88%)');
     expect(pair).toHaveTextContent('91% alike, 40% of posts in common');
     expect(pair).toHaveTextContent('Undone');

@@ -122,7 +122,7 @@ export function ReviewNote({ review }: { review: ProposalReview }) {
   const t = useT();
   const failed = (Object.entries(review.flags) as [string, boolean][]).filter(([, ok]) => !ok).map(([name]) => name);
   return <span className="review-note block">
-    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>{t(review.decision === 'APPROVE' ? 'LLM suggests approve' : 'LLM suggests reject')}{review.score !== null ? ` · ${review.score}` : ''}</Badge>
+    <Badge value={review.decision === 'APPROVE' ? 'READY' : 'INACTIVE'}>{t(review.decision === 'APPROVE' ? 'LLM suggests approve' : 'LLM suggests reject')}{review.score !== null ? ` (${review.score})` : ''}</Badge>
     <small className="block muted">{review.reason}{failed.length ? ` (${t('not')} ${failed.join(', ')})` : ''}</small>
   </span>;
 }
@@ -216,7 +216,7 @@ function ReplaceKeywordsModal({ proposal, active, cap, busy, error, onConfirm, o
       {active.map(entry => <label className="check-field" key={entry.query}>
         <input type="checkbox" checked={picked.includes(entry.query)} disabled={busy}
           onChange={event => setPicked(previous => event.target.checked ? [...previous, entry.query] : previous.filter(query => query !== entry.query))}/>
-        <span><strong>{entry.query}</strong><small className="block muted">{entry.sources.map(source => sourceNames[source]).join(', ')} · {t('active since')} <Time value={entry.since}/></small></span>
+        <span><strong>{entry.query}</strong><small className="block muted">{entry.sources.map(source => sourceNames[source]).join(', ')}, {t('active since')} <Time value={entry.since}/></small></span>
       </label>)}
     </fieldset>
     {picked.length < needed && <Notice>{t('Choose at least {needed} keywords to replace.', { needed })}</Notice>}

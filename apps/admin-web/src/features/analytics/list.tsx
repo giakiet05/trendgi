@@ -78,7 +78,7 @@ export function HideControl({ topic, variant = 'ghost' }: { topic: { id: string;
   </>;
   return <>
     <Button variant={variant} className="review-btn" aria-label={`${t('Hide')} ${topic.name}`} title={t('Hide this topic from every list')} onClick={() => { action.reset(); setHiding(true); }}><EyeOff size={13}/>{t('Hide')}</Button>
-    {hiding && <ReasonModal title="Hide topic" description={`${topic.name} · ${t('moves to the Hidden tab, its open trend ends at the next run, and it can be unhidden later.')}`} reasons={hideReasons} confirmLabel="Hide topic"
+    {hiding && <ReasonModal title="Hide topic" description={`${topic.name}: ${t('moves to the Hidden tab, its open trend ends at the next run, and it can be unhidden later.')}`} reasons={hideReasons} confirmLabel="Hide topic"
       busy={action.isPending} error={action.error} onClose={() => setHiding(false)} onConfirm={(reason, note) => action.mutate(hideTopicAction(topic.id, { reason, note }), { onSuccess: () => setHiding(false) })}/>}
   </>;
 }
