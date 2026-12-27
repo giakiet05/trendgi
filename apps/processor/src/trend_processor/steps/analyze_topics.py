@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from pymongo.database import Database
 
@@ -28,6 +28,8 @@ from trend_processor.processing.manual import (
 )
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
+from trend_processor.processing.sampling import pick
+from trend_processor.processing.timeline import DISPLAY_TZ, free_places
 from trend_processor.processing.topic_inspector import (
     LLMTopicInspector,
     TopicInspector,
@@ -42,6 +44,8 @@ from trend_processor.processing.topic_review import (
     review_document,
 )
 from trend_processor.processing.topic_writer import (
+    BACKGROUND,
+    MAX_ACTIONS,
     MAX_COMMENTS,
     MAX_QUERIES,
     Comment,
@@ -76,8 +80,10 @@ from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.analyze_topics")
 
-DISPLAY_TZ = timezone(timedelta(hours=7))
 MAX_POSTS = 18
+# What the writer reads: central posts that carry the story, and posts it never read, which the developments come from.
+MAX_BASE_POSTS = 3
+MAX_NEW_POSTS = 15
 MAX_CENTRAL_POSTS = 5
 MAX_RECENT_POSTS = 5
 RECENT_CANDIDATES_PER_SOURCE = 3
@@ -131,14 +137,15 @@ def merge_events(existing: Sequence[Mapping], new: Sequence[Mapping], *, run_id:
         evaluated_at: Evaluation time T.
 
     Returns:
-        At most `MAX_EVENTS` events; the oldest are dropped first.
+        At most `MAX_EVENTS` events; the oldest are dropped first. A day holds at most `MAX_EVENTS_PER_DAY`, whatever run
+        wrote them; on a full day only a turning point gets in, in place of the oldest minor event.
     """
 
     kept = [dict(event) for event in existing if event.get("first_seen_run_id") != run_id]
     known = {str(event.get("text", "")).casefold() for event in kept}
-    kept += [{**event, "first_seen_run_id": run_id, "first_seen_at": evaluated_at} for event in new
-             if event["text"].casefold() not in known]
-    return kept[-MAX_EVENTS:]
+    added = [{**event, "first_seen_run_id": run_id, "first_seen_at": evaluated_at} for event in new if event["text"].casefold() not in known]
+    stay, fitted = free_places(kept, added, replace=True)
+    return [*stay, *fitted][-MAX_EVENTS:]
 
 
 def latest_development(events: Sequence[Mapping]) -> str | None:
@@ -150,7 +157,7 @@ def latest_development(events: Sequence[Mapping]) -> str | None:
 
 
 def choose_posts(central: Sequence[str], sample: Sequence[str], members: Sequence[Mapping], texts: Mapping[str, str]) -> list[tuple[str, str]]:
-    """Choose the posts the writer reads: central ones, the latest per platform, then a random sample.
+    """Choose the posts the reviewer reads: central ones, the latest per platform, then a random sample.
 
     Args:
         central: Representative document IDs, most central first.
@@ -189,6 +196,69 @@ def choose_posts(central: Sequence[str], sample: Sequence[str], members: Sequenc
     for _source, document_id in recent:
         add(document_id, "recent")
     return list(chosen.items())
+
+
+def reading_order(central: Sequence[str], members: Sequence[Mapping], read: Set[str], since: datetime | None,
+                  seed: int) -> tuple[list[str], list[tuple[str, str]], list[str]]:
+    """List the posts the writer may read, before their texts are known.
+
+    Args:
+        central: Representative document IDs, most central first.
+        members: Cluster members (`document_id`, `source`, `published_at`).
+        read: Posts an earlier run already gave to the writer.
+        since: Evaluation time of the last writing; None when there was none.
+        seed: Seed of the sample.
+
+    Returns:
+        Central posts still in the topic; the newest unread `(source, document_id)` pairs per platform; a sample of the
+        other unread posts, those published since the last writing first.
+    """
+
+    held = {row["document_id"] for row in members}
+    unread = sorted((row for row in members if row["document_id"] not in read), key=lambda row: row["document_id"])
+    later = [row["document_id"] for row in unread if since is not None and row["published_at"] > since]
+    earlier = [row["document_id"] for row in unread if since is None or row["published_at"] <= since]
+    # Twice as many as needed, because some have no text worth reading.
+    sample = [*pick(later, 2 * MAX_NEW_POSTS, seed), *pick(earlier, 2 * MAX_NEW_POSTS, seed)]
+    return [document_id for document_id in central if document_id in held], recent_candidates(unread), sample
+
+
+def choose_reading(central: Sequence[str], recent: Sequence[tuple[str, str]], sample: Sequence[str], read: Set[str],
+                   texts: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Choose what the writer reads: a few central posts, then only posts it never read.
+
+    A central post read before is marked `background`: it keeps the summary on the story, but gives no new development.
+
+    Args:
+        central: Central posts, most central first.
+        recent: Newest unread `(source, document_id)` pairs per platform.
+        sample: Other unread posts, in order of preference.
+        read: Posts an earlier run already gave to the writer.
+        texts: Text per document ID; documents without text are skipped.
+
+    Returns:
+        `(document_id, role)` pairs: up to `MAX_BASE_POSTS` central posts and `MAX_NEW_POSTS` others, fewer when little is unread.
+    """
+
+    def length(document_id: str) -> int:
+        """Return the length of a post's text."""
+
+        return len(texts.get(document_id, "").strip())
+
+    base = [document_id for document_id in central if length(document_id)][:MAX_BASE_POSTS]
+    chosen = {document_id: BACKGROUND if document_id in read else "representative" for document_id in base}
+    new: dict[str, str] = {}
+    served: set[str] = set()
+    # Posts with substance first: the newest of every platform, then the sample. Short ones only fill what is left.
+    for minimum in (SUBSTANTIVE_CHARS, 1):
+        for source, document_id in recent:
+            if source not in served and document_id not in chosen and length(document_id) >= minimum:
+                new[document_id] = "recent"
+                served.add(source)
+        for document_id in (*sample, *(document_id for _source, document_id in recent)):
+            if len(new) < MAX_NEW_POSTS and document_id not in chosen and length(document_id) >= minimum:
+                new.setdefault(document_id, "sample")
+    return [*chosen.items(), *list(new.items())[:MAX_NEW_POSTS]]
 
 
 def recent_candidates(members: Sequence[Mapping]) -> list[tuple[str, str]]:
@@ -308,7 +378,7 @@ class AnalyzeTopicsStep:
 
             topic, reason = entry
             try:
-                evidence = load_evidence(db, topic, run_id)
+                evidence = load_reading(db, topic, run_id, job_input.evaluated_at, params.seed)
                 result, hit = cache.analyze(WRITING_KIND, writer.identity.key, render_evidence(evidence), lambda: writer.write(evidence),
                                             encode_writing, decode_writing, fresh=reason == "requested")
                 return evidence, result, hit
@@ -367,6 +437,13 @@ class AnalyzeTopicsStep:
         """
 
         content = dict(result.content)
+        if all(post.role == BACKGROUND for post in evidence.posts):
+            # Nothing new was read, so whatever the model calls new was told before.
+            content["new_events"] = []
+        for audience in ("marketing", "social_management"):
+            if len(content[audience]["actions"]) != MAX_ACTIONS:
+                logger.warning("advice has fewer actions than asked", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
+                                                                             "audience": audience, "actions": len(content[audience]["actions"])})
         events = merge_events(topic.get("events") or [], content.pop("new_events"), run_id=run_id, evaluated_at=evaluated_at)
         content["selected_posts"] = [{"document_id": evidence.posts[entry["post_index"] - 1].document_id,
                                       "source": evidence.posts[entry["post_index"] - 1].source, "display_title": entry["display_title"]}
@@ -388,7 +465,7 @@ class AnalyzeTopicsStep:
         topic.update(saved)
         db[TOPIC_ANALYSES].replace_one({"_id": f"{topic['_id']}:{run_id}"}, {
             "topic_id": topic["_id"], "run_id": run_id, "evaluated_at": evaluated_at, "namespace": namespace, "reason": reason,
-            "member_count": evidence.size, "name": saved["name"], "domain": saved["domain"],
+            "member_count": evidence.size, "read_document_ids": [post.document_id for post in evidence.posts], "name": saved["name"], "domain": saved["domain"],
             "new_events": [event for event in events if event["first_seen_run_id"] == run_id], **stored}, upsert=True)
         clear_reanalysis(db[TOPICS], topic)
         return stored
@@ -491,10 +568,52 @@ def cluster_members(db: Database, run_id: str | None, topic_id: str) -> list[dic
                                        projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1, "channel": 1}))
 
 
-def load_evidence(db: Database, topic: Mapping, run_id: str) -> TopicEvidence:
-    """Load everything the writer and the reviewer read about one topic.
+def read_before(db: Database, topic_id: str, evaluated_at: datetime) -> tuple[set[str], datetime | None]:
+    """Return the posts the writer read about a topic before T and when it last wrote it.
 
-    Events this same run recorded are left out, so a retry sends the same evidence and hits the cache.
+    Topics merged into this one count too: their developments moved here. Only earlier runs count, so a retry reads the same posts.
+
+    Args:
+        db: Processor database.
+        topic_id: Topic.
+        evaluated_at: Evaluation time T.
+
+    Returns:
+        Document IDs, and the evaluation time of the last writing or None.
+    """
+
+    ids, frontier = {topic_id}, [topic_id]
+    while frontier:
+        frontier = [row["_id"] for row in db[TOPICS].find({"removed.into": {"$in": frontier}}, projection={"_id": 1}) if row["_id"] not in ids]
+        ids.update(frontier)
+    rows = list(db[TOPIC_ANALYSES].find({"topic_id": {"$in": sorted(ids)}, "evaluated_at": {"$lt": evaluated_at}},
+                                        projection={"evaluated_at": 1, "read_document_ids": 1}))
+    return {document_id for row in rows for document_id in row.get("read_document_ids") or []}, max((row["evaluated_at"] for row in rows), default=None)
+
+
+def load_reading(db: Database, topic: Mapping, run_id: str, evaluated_at: datetime, seed: int) -> TopicEvidence:
+    """Load what the writer reads about one topic: a few central posts and posts it never read.
+
+    Args:
+        db: Processor database.
+        topic: Topic document as MATCH_TOPICS left it.
+        run_id: Run whose cluster members describe the topic.
+        evaluated_at: Evaluation time T.
+        seed: Seed of the sample.
+
+    Returns:
+        The evidence; `identity` is None until the topic has one.
+    """
+
+    members = cluster_members(db, run_id, topic["_id"])
+    read, since = read_before(db, topic["_id"], evaluated_at)
+    central, recent, sample = reading_order(topic.get("representative_document_ids") or [], members, read, since, seed)
+    texts = load_texts(db, [*central, *(document_id for _source, document_id in recent), *sample])
+    return build_evidence(db, topic, run_id, members, choose_reading(central, recent, sample, read, texts), texts)
+
+
+def load_evidence(db: Database, topic: Mapping, run_id: str) -> TopicEvidence:
+    """Load what the reviewer reads about one topic: a view of the whole topic, read before or not.
 
     Args:
         db: Processor database.
@@ -502,15 +621,42 @@ def load_evidence(db: Database, topic: Mapping, run_id: str) -> TopicEvidence:
         run_id: Run whose cluster members describe the topic.
 
     Returns:
-        The evidence; `identity` is None until the topic has one.
+        The evidence.
     """
 
     members = cluster_members(db, run_id, topic["_id"])
     central, sample = topic.get("representative_document_ids") or [], topic.get("sample_document_ids") or []
-    wanted = list(dict.fromkeys([*central, *sample, *(document_id for _source, document_id in recent_candidates(members))]))
-    texts = {row["_id"]: row.get("analysis_text") or "" for row in db[DOCUMENTS].find({"_id": {"$in": wanted}}, projection={"analysis_text": 1})}
+    texts = load_texts(db, [*central, *sample, *(document_id for _source, document_id in recent_candidates(members))])
+    held = {row["document_id"] for row in members}
+    return build_evidence(db, topic, run_id, members, [entry for entry in choose_posts(central, sample, members, texts) if entry[0] in held], texts)
+
+
+def load_texts(db: Database, document_ids: Sequence[str]) -> dict[str, str]:
+    """Return the analysis text of documents; those without a record are left out."""
+
+    rows = db[DOCUMENTS].find({"_id": {"$in": list(dict.fromkeys(document_ids))}}, projection={"analysis_text": 1})
+    return {row["_id"]: row.get("analysis_text") or "" for row in rows}
+
+
+def build_evidence(db: Database, topic: Mapping, run_id: str, members: Sequence[Mapping], chosen: Sequence[tuple[str, str]],
+                   texts: Mapping[str, str]) -> TopicEvidence:
+    """Add the counts, comments and recorded developments of a topic to the posts chosen for a call.
+
+    Events this same run recorded are left out, so a retry sends the same evidence and hits the cache.
+
+    Args:
+        db: Processor database.
+        topic: Topic document.
+        run_id: Current run.
+        members: Cluster members of the topic.
+        chosen: `(document_id, role)` pairs, all of them members.
+        texts: Text per document ID.
+
+    Returns:
+        The evidence.
+    """
+
     by_id = {row["document_id"]: row for row in members}
-    chosen = [(document_id, role) for document_id, role in choose_posts(central, sample, members, texts) if document_id in by_id]
     channels = Counter(row["channel"] for row in members if row.get("channel"))
     days = Counter(row["published_at"].astimezone(DISPLAY_TZ).date() for row in members)
     comments = [entry for found in comments_for_items(db[COMMENTS], [by_id[document_id]["content_item_id"] for document_id, _ in chosen]).values()

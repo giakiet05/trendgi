@@ -123,12 +123,15 @@ def client(decisions: FakeDecisions | None = None, responses: FakeResponses | No
     return SimpleNamespace(decisions=decisions, responses=responses)
 
 
+ACTIONS = {f"action_{n}": f"Việc {n}" for n in range(1, 6)}
+
+
 def content(**changes: object) -> dict:
     """Return valid fields of one written answer."""
 
     return {"summary": "Việt Nam vào chung kết.", "search_queries": ["asean cup 2026"], "new_events": [],
-            "entities": ["Việt Nam"], "selected_posts": [], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=["a"]),
-            "social_management": SocialAdvice(stance="MONITOR", rationale="r", actions=["a"]), **changes}
+            "entities": ["Việt Nam"], "selected_posts": [], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=ACTIONS),
+            "social_management": SocialAdvice(stance="MONITOR", rationale="r", actions=ACTIONS), "risk_reason": "Không có tranh cãi.", **changes}
 
 
 def evidence(**changes: object) -> TopicEvidence:
@@ -194,7 +197,7 @@ class TopicWriterTests(unittest.TestCase):
         self.assertEqual(list(TopicBirth.model_fields)[:4], ["subject", "matter", "name", "domain"])
         self.assertFalse({"subject", "matter", "name", "domain"} & set(TopicUpdate.model_fields))
         with self.assertRaises(ValidationError):
-            MarketingAdvice(stance="MONITOR", rationale="", actions=[])
+            MarketingAdvice(stance="MONITOR", rationale="", actions=ACTIONS)
 
     def test_first_call_returns_identity(self) -> None:
         """Without an identity the birth schema is used and the four fields come back."""
@@ -222,6 +225,18 @@ class TopicWriterTests(unittest.TestCase):
                 parsed = TopicBirth(**{"subject": "s", "matter": "m", "name": "n", "domain": "OTHER", **content(), **changes})
                 result = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence())
                 self.assertEqual((result.status, result.incomplete_reason, encode_writing(result)), (INCOMPLETE, "empty_field", None))
+
+    def test_five_actions(self) -> None:
+        """The schema asks for five; an answer with fewer keeps what it has instead of failing."""
+
+        schema = TopicUpdate.model_json_schema()["$defs"]["Actions"]
+        self.assertEqual(schema["required"], list(ACTIONS))
+        for actions, expected in ((ACTIONS, list(ACTIONS.values())), ({"action_1": "- Một", "action_2": " ", "action_3": "một"}, ["Một"])):
+            with self.subTest(actions=actions):
+                parsed = TopicUpdate(**content(marketing=MarketingAdvice(stance="RIDE", rationale="r", actions=actions)))
+                written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
+                self.assertEqual(written["marketing"]["actions"], expected)
+        self.assertEqual(written["risk_reason"], "Không có tranh cãi.")
 
     def test_refused_and_cut_answers(self) -> None:
         """Both keep their usage, because the tokens were paid for."""

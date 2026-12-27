@@ -150,11 +150,11 @@ class FakeModel:
         if self.fail_writer:
             raise RuntimeError("provider down")
         story = story_of(evidence.posts[0].text)
-        advice = {"rationale": "Lý do", "actions": ["Việc"]}
+        advice = {"rationale": "Lý do", "actions": [f"Việc {n}" for n in range(1, 6)]}
         content = {"summary": f"Tóm tắt {story}, {evidence.size} bài", "search_queries": [f"tìm {story}"],
                    "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
                    "selected_posts": [{"post_index": 1, "display_title": "Tiêu đề"}], "marketing": {"stance": "RIDE", **advice},
-                   "social_management": {"stance": "MONITOR", **advice}}
+                   "social_management": {"stance": "MONITOR", **advice}, "risk_reason": "Ít tranh cãi."}
         identity = None if evidence.identity else Identity(story, f"Chuyện {story}", f"Tên {story} ({evidence.size})", "NEWS")
         return Writing("OK", identity=identity, content=content, usage=USAGE)
 
