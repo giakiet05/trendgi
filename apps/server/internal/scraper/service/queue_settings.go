@@ -36,7 +36,8 @@ func (s *QueueService) settings(ctx context.Context, source model.Source) (model
 	if err != nil {
 		return defaults, stored, fmt.Errorf("read crawl queue settings: %w", err)
 	}
-	cfg, err := defaults.With(source, stored.Values)
+	stored.Source = source
+	cfg, err := defaults.With(source, stored.Known())
 	if err != nil {
 		s.deps.Logger.ErrorContext(ctx, "saved crawl queue settings ignored", "source", source, "revision", stored.Revision, "error", err)
 		return defaults, stored, nil

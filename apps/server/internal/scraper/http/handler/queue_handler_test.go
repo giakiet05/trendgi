@@ -81,10 +81,10 @@ func TestQueueSettingsHTTP(t *testing.T) {
 		t.Fatalf("targets_per_day missing in %s", response.Body)
 		return 0, 0, 0
 	}
-	if revision, standard, current := value(send(http.MethodGet, "")); revision != 0 || standard != 600 || current != 600 {
+	if revision, standard, current := value(send(http.MethodGet, "")); revision != 0 || standard != 0 || current != 0 {
 		t.Fatalf("fresh = %d, %v, %v", revision, standard, current)
 	}
-	if revision, standard, current := value(send(http.MethodPut, `{"expected_revision":0,"values":{"targets_per_day":900}}`)); revision != 1 || standard != 600 || current != 900 {
+	if revision, standard, current := value(send(http.MethodPut, `{"expected_revision":0,"values":{"targets_per_day":900}}`)); revision != 1 || standard != 0 || current != 900 {
 		t.Fatalf("saved = %d, %v, %v", revision, standard, current)
 	}
 	for body, status := range map[string]int{

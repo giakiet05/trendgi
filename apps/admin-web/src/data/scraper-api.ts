@@ -141,13 +141,13 @@ function demoQueue(source: Source): QueueStatus | null {
 
 /** A few queue numbers of a demo source; the live server sends the full list. */
 function demoQueueDefaults(source: Source): QueueSettings['settings'] {
-  const caps = source === 'facebook' ? 600 : 0;
+  const rest = source === 'facebook' || source === 'youtube' ? 15 : 5;
   return [
     { key: 'batch_size', group: 'BATCH', unit: 'COUNT', min: 1, max: 100, default: 25, value: 25 },
-    { key: 'targets_per_day', group: 'BATCH', unit: 'COUNT', min: 0, max: 20000, default: caps, value: caps },
+    { key: 'targets_per_day', group: 'BATCH', unit: 'COUNT', min: 0, max: 20000, default: 0, value: 0 },
     { key: 'normal_interval_hours', group: 'SEEDS', unit: 'HOURS', min: 1, max: 720, default: 24, value: 24 },
     { key: 'keyword_interval_hours', group: 'KEYWORDS', unit: 'HOURS', min: 1, max: 720, default: 6, value: 6 },
-    { key: 'blocked_pause_minutes', group: 'FAILURES', unit: 'MINUTES', min: 1, max: 10080, default: 45, value: 45 },
+    { key: 'blocked_pause_minutes', group: 'FAILURES', unit: 'MINUTES', min: 1, max: 10080, default: rest, value: rest },
   ];
 }
 /** Queue settings saved in demo mode; they last until the page reloads. */

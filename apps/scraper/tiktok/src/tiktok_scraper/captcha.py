@@ -27,7 +27,10 @@ from typing import Callable, Protocol
 from playwright.sync_api import Frame, Page
 from trend_contracts import Source
 
-from tiktok_scraper.challenge_observation import log_unidentified_challenge
+from tiktok_scraper.challenge_observation import (
+    log_expired_challenge,
+    log_unidentified_challenge,
+)
 from tiktok_scraper.config import DEFAULT_CAPTCHA_API_URLS, ScraperSettings
 from tiktok_scraper.engine import PlaywrightError
 from tiktok_scraper.errors import BrowserError
@@ -584,7 +587,7 @@ def settle_captcha(page: Page, budget: Deadline, settle_seconds: float,
     @param budget: Collection deadline; every wait is bounded by it.
     @param settle_seconds: Longest time to keep looking for a known layout.
     @param challenge_present: Probe telling whether verification is still required.
-    @returns: The located layout, or None when none appeared in time or the challenge went away.
+    @returns: The located layout, or None when none appeared in time, the challenge went away or it expired.
     @raises CrawlTimeoutError: When the collection budget expires while waiting.
     """
 
@@ -601,7 +604,91 @@ def settle_captcha(page: Page, budget: Deadline, settle_seconds: float,
         remaining = settle_seconds - (time.monotonic() - started)
         if remaining <= 0 or not challenge_present():
             return None
+        panel = find_empty_panel(page)
+        if panel is not None and panel[1]:
+            return None  # An expired panel never renders a layout.
         budget.wait(page, min(LAYOUT_SETTLE_POLL_SECONDS, remaining))
+
+
+# TikTok's challenge panel after its time ran out: a message and the refresh and close buttons, but nothing
+# to answer. The Vietnamese wording has not been observed yet, so an empty panel is also recognised without
+# its text, only later: a panel that is still loading looks the same until its images arrive.
+EXPIRED_PHRASES = ("verification timed out", "please close this window", "hết thời gian", "hết hạn", "quá thời gian")
+EXPIRED_PANEL_JS = """(root, phrases) => {
+  const panels = [...root.querySelectorAll('.captcha-verify-container, [id^="captcha-verify-container"]')]
+    .filter(node => node.checkVisibility() && !node.querySelector('img, canvas, iframe'));
+  if (!panels.length) return null;
+  const text = panels.map(node => node.innerText).join(' ').toLowerCase();
+  return phrases.some(phrase => text.includes(phrase)) ? 'expired' : 'empty';
+}"""
+PANEL_REFRESH_BUTTON = "#captcha_refresh_button"
+PANEL_CLOSE_BUTTON = "#captcha_close_button"
+# Rounds of refreshing, then closing and reloading, before an expired panel is given up.
+EXPIRED_MAX_ROUNDS = 2
+# How long a refreshed panel or reloaded page may take to show a new challenge.
+REOPEN_SETTLE_SECONDS = 8.0
+
+
+def find_empty_panel(page: Page) -> tuple[Scope, bool] | None:
+    """Find a visible challenge panel that holds nothing to answer.
+
+    @param page: Page that shows a challenge.
+    @returns: The page or frame holding the panel and whether its text says that it expired, or None.
+    """
+
+    for scope in challenge_scopes(page):
+        try:
+            state = scope.locator("html").evaluate(EXPIRED_PANEL_JS, list(EXPIRED_PHRASES), timeout=1000)
+        except PlaywrightError:
+            # A frame that went away or a page still navigating shows no panel that could be handled.
+            continue
+        if state in ("expired", "empty"):
+            return scope, state == "expired"
+    return None
+
+
+def click_panel_button(scope: Scope, selector: str) -> None:
+    """Click a button of the challenge panel when it is there; a button that cannot be clicked is skipped."""
+
+    if not visible(scope, selector):
+        return
+    try:
+        scope.locator(selector).first.click(timeout=3000)
+    except PlaywrightError as error:
+        LOGGER.info("captcha_panel_button_failed", extra={"source": Source.TIKTOK, "error_code": type(error).__name__[:80]})
+
+
+def reopen_expired(page: Page, budget: Deadline, challenge_present: Callable[[], bool],
+                   reload: Callable[[], None], sampler: DelaySampler) -> bool:
+    """Get a fresh challenge in place of an expired panel, in the order that worked by hand (27/12/2026).
+
+    The panel's refresh button comes first. When the panel stays expired it is closed and the page reloaded.
+    Closing alone proves nothing: the page still waits for a verification that no longer shows.
+
+    @param page: Page that shows the expired panel.
+    @param budget: Collection deadline; every wait is bounded by it.
+    @param challenge_present: Probe telling whether verification is still required.
+    @param reload: Loads the page again; its navigation errors propagate.
+    @param sampler: Bounded random source for the pauses.
+    @returns: True when a challenge can be answered again or the reloaded page asks for none.
+    @raises CrawlTimeoutError: When the collection budget expires.
+    """
+
+    panel = find_empty_panel(page)
+    if panel is not None:
+        click_panel_button(panel[0], PANEL_REFRESH_BUTTON)
+        budget.wait(page, sampler(1.5, 3))
+        if settle_captcha(page, budget, REOPEN_SETTLE_SECONDS, challenge_present) is not None:
+            return True
+        panel = find_empty_panel(page)
+    if panel is not None:
+        click_panel_button(panel[0], PANEL_CLOSE_BUTTON)
+        budget.wait(page, sampler(0.8, 1.6))
+    reload()
+    # The challenge script runs after the document, so a page without a challenge is not proven clear at once.
+    budget.wait(page, sampler(2.5, 4))
+    return not challenge_present() or settle_captcha(page, budget, REOPEN_SETTLE_SECONDS, challenge_present) is not None \
+        or not challenge_present()
 
 
 def element_box(page: Scope, selector: str) -> dict[str, float]:
@@ -779,8 +866,10 @@ def answer_challenge(page: Page, kind: CaptchaKind, api: CaptchaApi, sampler: De
 
 def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int,
                     challenge_present: Callable[[], bool], sampler: DelaySampler = random_between,
-                    settle_seconds: float | None = None) -> bool:
+                    settle_seconds: float | None = None, reload: Callable[[], None] | None = None) -> bool:
     """Try to clear the visible challenge, refreshing it between failed attempts.
+
+    A panel that expired is opened again up to ``EXPIRED_MAX_ROUNDS`` times, without using up attempts.
 
     @param page: Page that currently shows a challenge.
     @param api: Solver API answering each challenge.
@@ -790,17 +879,31 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
     @param sampler: Bounded random source for pointer jitter and pauses.
     @param settle_seconds: Longest wait for a detected challenge to render a known layout, per attempt;
         None uses ``LAYOUT_SETTLE_SECONDS``.
+    @param reload: Loads the page again to replace an expired panel; None leaves such a panel alone.
     @returns: True once the challenge is gone, False when every attempt failed or the layout is unknown.
     @raises CrawlTimeoutError: When the collection budget expires while solving.
     """
 
     settle = LAYOUT_SETTLE_SECONDS if settle_seconds is None else settle_seconds
-    for attempt in range(1, attempts + 1):
+    attempt = 1
+    expired_rounds = 0
+    while attempt <= attempts:
         budget.remaining()
         found = settle_captcha(page, budget, settle, challenge_present)
         if found is None:
             if not challenge_present():
                 return True
+            panel = find_empty_panel(page)
+            if panel is not None:
+                log_expired_challenge(panel[1], expired_rounds)
+                reopened = False
+                while reload is not None and not reopened and expired_rounds < EXPIRED_MAX_ROUNDS:
+                    expired_rounds += 1
+                    reopened = reopen_expired(page, budget, challenge_present, reload, sampler)
+                if not reopened:
+                    return False
+                LOGGER.info("captcha_reopened", extra={"source": Source.TIKTOK, "attempt": expired_rounds})
+                continue
             log_unidentified_challenge(page, tuple(layout.identifier for layout in LAYOUTS.values()),
                                        challenge_scopes(page)[1:])
             return False
@@ -828,6 +931,7 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
         if layout.refresh and visible(scope, layout.refresh):
             scope.locator(layout.refresh).first.click()
         budget.wait(page, sampler(1.5, 3))
+        attempt += 1
     return not challenge_present()
 
 

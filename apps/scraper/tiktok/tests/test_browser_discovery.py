@@ -333,7 +333,11 @@ class PersistentBrowserRuntimeTests(unittest.TestCase):
                     runtime.replace_page(old, Deadline.after(5))
                 self.assertEqual(raised.exception.code, "BROWSER_OWNER_THREAD_REQUIRED")
                 def check_replace(page):
-                    replaced = runtime.replace_page(page, Deadline.after(5))
+                    with patch("tiktok_scraper.browser.page_has_challenge", return_value=True):
+                        with self.assertRaises(ChallengeRequiredError):
+                            runtime.replace_page(page, Deadline.after(5))
+                        old.close.assert_not_called()
+                        replaced = runtime.replace_page(page, Deadline.after(5), discard_challenge=True)
                     self.assertIs(replaced, replacement)
                     old.close.assert_called_once()
                     unrelated.close.assert_not_called()

@@ -74,6 +74,7 @@ func TestPartialFacebookVisitKeepsThePace(t *testing.T) {
 // keeps using the lane and other sources are not held back.
 func TestFacebookBatchesArePaced(t *testing.T) {
 	queue, store := newQueue(t)
+	store.capFacebook()
 	store.addDue(model.SourceFacebook, 2000, 48*time.Hour)
 	crawled := 0
 	for now := queueNow; now.Before(queueNow.Add(24 * time.Hour)); now = now.Add(time.Minute) {
@@ -100,6 +101,18 @@ func TestFacebookBatchesArePaced(t *testing.T) {
 	}
 }
 
+// TestFacebookHasNoCapByDefault starts the next batch as soon as the lane is free.
+func TestFacebookHasNoCapByDefault(t *testing.T) {
+	queue, store := newQueue(t)
+	store.addDue(model.SourceFacebook, 60, time.Hour)
+	tick(t, queue)
+	store.finish(queueNow, model.RunCompleted, func(model.PollTarget) (string, string) { return model.TargetCompleted, "" })
+	tick(t, queue)
+	if len(store.batches) != 2 || store.sources[model.SourceFacebook].NextBatchAt != nil {
+		t.Fatalf("%d batches, state = %+v", len(store.batches), store.sources[model.SourceFacebook])
+	}
+}
+
 // TestManualFacebookRunCountsTowardsTheCap charges the targets a manual run tried, at most one day of them.
 func TestManualFacebookRunCountsTowardsTheCap(t *testing.T) {
 	for name, test := range map[string]struct {
@@ -121,6 +134,7 @@ func TestManualFacebookRunCountsTowardsTheCap(t *testing.T) {
 				run.TargetResults = append(run.TargetResults, model.TargetResult{Kind: model.TargetKindSeed, Key: "gone", State: state})
 			}
 			store.finished = append(store.finished, run)
+			store.capFacebook()
 			store.addDue(model.SourceFacebook, 30, time.Hour)
 			tick(t, queue)
 			if len(store.batches) != 0 {
@@ -151,8 +165,8 @@ func TestLateSeedsGoByTheirOwnPace(t *testing.T) {
 	}
 }
 
-// TestFacebookBlocksSlowDownWithoutStopping rests longer after each block, stretches the gap between batches
-// and returns to the normal pace after clean batches, without waiting for an admin.
+// TestFacebookBlocksSlowDownWithoutStopping rests for the same time after each block, stretches the gap between
+// the batches of a capped source and returns to the normal pace after clean batches, without waiting for an admin.
 func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 	state := model.SourceQueueState{Source: model.SourceFacebook}
 	settle := func(id int, status model.RunStatus, code string) {
@@ -160,22 +174,20 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 		if code != "" {
 			run.TargetResults = []model.TargetResult{{Kind: model.TargetKindSeed, State: model.TargetFailed, ErrorCode: &code}}
 		}
-		state = settleSource(defaults(model.SourceFacebook), state, run, time.Time{}, queueNow)
+		state = settleSource(cappedFacebook(), state, run, time.Time{}, queueNow)
 	}
 	gap := func() time.Duration {
 		paid := state
 		paid.NextBatchAt = nil
-		return payForTargets(defaults(model.SourceFacebook), paid, 25, queueNow).NextBatchAt.Sub(queueNow)
+		return payForTargets(cappedFacebook(), paid, 25, queueNow).NextBatchAt.Sub(queueNow)
 	}
 	normal := 25 * 24 * time.Hour / time.Duration(facebookTargetsPerDay)
 	if gap() != normal {
 		t.Fatalf("normal gap = %v", gap())
 	}
-	for index, want := range []struct{ pause, gap time.Duration }{
-		{45 * time.Minute, 2 * normal}, {90 * time.Minute, 4 * normal}, {3 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal}, {6 * time.Hour, 4 * normal},
-	} {
+	for index, want := range []time.Duration{2 * normal, 4 * normal, 4 * normal} {
 		settle(index, model.RunFailed, "FACEBOOK_THROTTLED")
-		if state.StoppedAt != nil || state.PausedUntil.Sub(queueNow) != want.pause || gap() != want.gap {
+		if state.StoppedAt != nil || state.PausedUntil.Sub(queueNow) != 15*time.Minute || gap() != want {
 			t.Fatalf("block %d: state = %+v, gap = %v", index+1, state, gap())
 		}
 	}
@@ -189,7 +201,7 @@ func TestFacebookBlocksSlowDownWithoutStopping(t *testing.T) {
 	if gap() != normal {
 		t.Fatalf("after recovery: gap = %v", gap())
 	}
-	if full := payForTargets(defaults(model.SourceFacebook), model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
+	if full := payForTargets(cappedFacebook(), model.SourceQueueState{Source: model.SourceFacebook, PaceFactor: 4}, facebookTargetsPerDay, queueNow); full.NextBatchAt.Sub(queueNow) != 24*time.Hour {
 		t.Fatalf("a large manual run blocks the queue for %v", full.NextBatchAt.Sub(queueNow))
 	}
 }

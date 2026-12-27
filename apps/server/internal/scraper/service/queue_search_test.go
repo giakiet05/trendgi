@@ -96,7 +96,7 @@ func TestBlockedSearchesLeaveSeedsRunning(t *testing.T) {
 	}
 }
 
-// TestKeywordOnlyBatchBlocked covers the batch that used to pause the whole source for 45 minutes.
+// TestKeywordOnlyBatchBlocked covers the batch that used to pause the whole source.
 func TestKeywordOnlyBatchBlocked(t *testing.T) {
 	queue, store := newQueue(t)
 	store.addKeywords(model.SourceYouTube, 5, 30*24*time.Hour)
@@ -156,17 +156,17 @@ func TestOnlySearchBlocked(t *testing.T) {
 	}
 }
 
-// TestSettleSearches backs off, never rests past the quota reset and recovers with a successful search.
+// TestSettleSearches rests equally long after every block, never past the quota reset and recovers with a successful search.
 func TestSettleSearches(t *testing.T) {
 	code := "RATE_LIMITED"
 	blocked := model.ScraperRun{Status: model.RunFailed, TargetResults: []model.TargetResult{{Kind: model.TargetKindKeyword, State: model.TargetFailed, ErrorCode: &code}}}
 	var state model.SourceQueueState
-	for _, want := range []time.Duration{45 * time.Minute, 90 * time.Minute, 3 * time.Hour, 6 * time.Hour, 6 * time.Hour} {
-		if state = settleSearches(defaults(model.SourceYouTube), state, blocked, time.Time{}, queueNow); state.KeywordsPausedUntil.Sub(queueNow) != want {
-			t.Fatalf("pause = %v, want %v", state.KeywordsPausedUntil.Sub(queueNow), want)
+	for range 5 {
+		if state = settleSearches(defaults(model.SourceYouTube), state, blocked, time.Time{}, queueNow); state.KeywordsPausedUntil.Sub(queueNow) != 15*time.Minute {
+			t.Fatalf("pause = %v", state.KeywordsPausedUntil.Sub(queueNow))
 		}
 	}
-	reset := queueNow.Add(time.Hour)
+	reset := queueNow.Add(10 * time.Minute)
 	if capped := settleSearches(defaults(model.SourceYouTube), state, blocked, reset, queueNow); !capped.KeywordsPausedUntil.Equal(reset) {
 		t.Fatalf("pause ends %v, quota resets %v", capped.KeywordsPausedUntil, reset)
 	}
