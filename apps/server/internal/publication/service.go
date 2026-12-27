@@ -364,7 +364,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		return PublicTopic{}, ErrTopicNotFound
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), StoryEvents: []PublicStoryEvent{},
-		Timeline: []PublicTimelineStep{}, Guidance: e.topic.Guidance, Dynamics: e.topic.Dynamics, Trends: trendPeriods(e), Daily: []PublicDailyCount{},
+		Timeline: []PublicTimelineStep{}, RiskReason: e.topic.RiskReason, Guidance: e.topic.Guidance, Dynamics: e.topic.Dynamics, Trends: trendPeriods(e), Daily: []PublicDailyCount{},
 		Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: related(snap, e)}
 	texts := make([]string, 0, len(e.topic.Events))
 	for _, event := range e.topic.Events {

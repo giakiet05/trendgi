@@ -136,6 +136,7 @@ type TopicRecord struct {
 	Events       []StoryEventRecord
 	Sentiment    *string
 	Risk         *string
+	RiskReason   *string
 	Guidance     *PublicGuidance
 	Dynamics     *PublicDynamics
 	// SelectedPosts are the representative posts the LLM picked, best first.

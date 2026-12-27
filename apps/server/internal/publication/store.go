@@ -164,6 +164,7 @@ type storedTopic struct {
 		Entities         []string                `bson:"entities"`
 		Sentiment        *string                 `bson:"sentiment"`
 		Risk             *string                 `bson:"risk"`
+		RiskReason       *string                 `bson:"risk_reason"`
 		Marketing        *PublicAudienceGuidance `bson:"marketing"`
 		SocialManagement *PublicAudienceGuidance `bson:"social_management"`
 		SelectedPosts    []struct {
@@ -208,7 +209,7 @@ func (t storedTopic) record() TopicRecord {
 	}
 	if a := t.Analysis; a != nil {
 		record.Summary, record.Development, record.Entities = a.Summary, a.Development, a.Entities
-		record.Sentiment, record.Risk = a.Sentiment, a.Risk
+		record.Sentiment, record.Risk, record.RiskReason = a.Sentiment, a.Risk, a.RiskReason
 		for _, audience := range []*PublicAudienceGuidance{a.Marketing, a.SocialManagement} {
 			if audience != nil && audience.Actions == nil {
 				audience.Actions = []string{}
@@ -247,7 +248,7 @@ func (t storedTopic) record() TopicRecord {
 // topicProjection limits topic reads to the fields storedTopic decodes.
 var topicProjection = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "created_at": 1, "last_seen_at": 1, "sources": 1,
 	"representative_document_ids": 1, "anchor_document_ids": 1, "analysis.summary": 1, "analysis.development": 1,
-	"analysis.entities": 1, "analysis.sentiment": 1, "analysis.risk": 1, "analysis.marketing": 1, "analysis.social_management": 1,
+	"analysis.entities": 1, "analysis.sentiment": 1, "analysis.risk": 1, "analysis.risk_reason": 1, "analysis.marketing": 1, "analysis.social_management": 1,
 	"analysis.selected_posts": 1, "events": 1, "dynamics": 1, "hidden": 1, "absorbed_into.topic_id": 1, "removed.into": 1, "domain_override.value": 1,
 	"publication": 1, "engagement": 1}
 

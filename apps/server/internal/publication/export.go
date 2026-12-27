@@ -486,6 +486,9 @@ func encodePublicTopicMarkdown(topic PublicTopic) []byte {
 	}
 	if topic.Risk != nil && *topic.Risk != "" {
 		fmt.Fprintf(&b, "- **Rủi ro truyền thông**: `%s`\n", *topic.Risk)
+		if topic.RiskReason != nil && *topic.RiskReason != "" {
+			fmt.Fprintf(&b, "- **Lý do rủi ro**: %s\n", *topic.RiskReason)
+		}
 	}
 	fmt.Fprintf(&b, "- **Bài viết**: %d tổng", topic.Items)
 	if topic.Items24h != nil {

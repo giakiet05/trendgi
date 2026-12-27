@@ -35,6 +35,7 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
     <DomainReview topic={topic}/>
     <div className="detail-pair"><span>{t('Sentiment')}</span>{graded(analysis?.sentiment)}</div>
     <div className="detail-pair"><span>{t('Media risk')}</span>{graded(analysis?.risk)}</div>
+    {analysis?.risk && analysis.risk_reason && <p className="muted body-copy">{analysis.risk_reason}</p>}
     {analysis && analysis.entities.length > 0 && <><h3 className="section-label">{t('Entities')}</h3><div className="keyword-chips">{analysis.entities.map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
     {analysis && <SuggestedActions analysis={analysis}/>}
     {selected.length > 0 && <><h3 className="section-label">{t('Posts picked by the LLM')}</h3><EvidenceCards items={itemsOf(items, selected.map(post => post.item_id))} titles={titles}/></>}

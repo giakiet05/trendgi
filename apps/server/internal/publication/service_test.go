@@ -406,7 +406,7 @@ var allowedKeys = map[string]bool{
 	"peak_at": true, "peak_posts": true, "ended_at": true, "at": true, "evidence": true, "title": true, "source": true, "channel": true,
 	"url": true, "published_at": true, "interactions": true, "comments": true, "text": true, "likes": true, "related": true, "redirect_to": true, "kind": true, "evaluated_at": true,
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
-	"risk": true, "guidance": true, "marketing": true, "social_management": true, "stance": true, "rationale": true, "actions": true,
+	"risk": true, "risk_reason": true, "guidance": true, "marketing": true, "social_management": true, "stance": true, "rationale": true, "actions": true,
 	"dynamics": true, "window_hours": true, "first_post_at": true, "first_source": true, "channels": true, "outside_seed_share": true, "top_channels_share": true, "source_shares": true, "windows": true, "start": true, "new_channels": true,
 	"daily": true, "counts": true, "lifecycle": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,

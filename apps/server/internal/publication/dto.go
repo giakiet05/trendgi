@@ -167,19 +167,21 @@ type PublicComment struct {
 // PublicTopic is the topic page.
 type PublicTopic struct {
 	PublicTopicCard
-	CreatedAt   string                 `json:"created_at"`
-	Timeline    []PublicTimelineStep   `json:"timeline"`
-	StoryEvents []PublicStoryEvent     `json:"story_events"`
-	Entities    []string               `json:"entities"`
-	Guidance    *PublicGuidance        `json:"guidance"`
-	Dynamics    *PublicDynamics        `json:"dynamics"`
-	Trends      []PublicTrendPeriod    `json:"trends"`
-	Daily       []PublicDailyCount     `json:"daily"`
-	Lifecycle   []PublicLifecyclePoint `json:"lifecycle"`
-	Evidence    []PublicEvidence       `json:"evidence"`
-	Comments    []PublicComment        `json:"comments"`
-	Related     []PublicTopicLink      `json:"related"`
-	RedirectTo  *PublicTopicLink       `json:"redirect_to"`
+	CreatedAt   string               `json:"created_at"`
+	Timeline    []PublicTimelineStep `json:"timeline"`
+	StoryEvents []PublicStoryEvent   `json:"story_events"`
+	Entities    []string             `json:"entities"`
+	// RiskReason is one sentence on what could turn into a media risk; null on topics written before it existed.
+	RiskReason *string                `json:"risk_reason"`
+	Guidance   *PublicGuidance        `json:"guidance"`
+	Dynamics   *PublicDynamics        `json:"dynamics"`
+	Trends     []PublicTrendPeriod    `json:"trends"`
+	Daily      []PublicDailyCount     `json:"daily"`
+	Lifecycle  []PublicLifecyclePoint `json:"lifecycle"`
+	Evidence   []PublicEvidence       `json:"evidence"`
+	Comments   []PublicComment        `json:"comments"`
+	Related    []PublicTopicLink      `json:"related"`
+	RedirectTo *PublicTopicLink       `json:"redirect_to"`
 }
 
 // ArchiveFilter filters and sorts the public Explore / Archive listing.
