@@ -50,7 +50,7 @@ Không thấy lặp lại. `repeat_first.py` viết lại đúng lần viết c�
 
 - Model **có thấy** các diễn biến đã ghi (prompt gửi tối đa 60 mục) và được dặn không ghi lại, nhưng ở topic `46b83db9` vẫn ghi quyết định của ngày 10/12 ở bốn lần viết liên tiếp, mỗi lần một câu khác.
 - Code chỉ chặn được câu trùng nguyên văn. Mục lặp lại được đánh dấu bước ngoặt nên còn đẩy mục phụ khác ý ra khỏi ngày đã đủ 5.
-- Vậy thêm lời dặn vào prompt khó giải quyết. Hướng hợp lý hơn: trước khi lưu, hỏi model chấm từng mục mới "đã có trong danh sách chưa" và "có phải việc đã xảy ra không", một lần gọi cho mỗi lần viết. **Chưa làm, chưa đo.**
+- Vậy thêm lời dặn vào prompt khó giải quyết. Hướng hợp lý hơn: trước khi lưu, hỏi model chấm từng mục mới "đã có trong danh sách chưa" và "có phải việc đã xảy ra không", một lần gọi cho mỗi lần viết. Đã làm sau đó: [event-filter](../event-filter/REPORT.md).
 
 ## Giới hạn
 

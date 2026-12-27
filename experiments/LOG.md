@@ -368,7 +368,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 ## Nhận ra bài thiếu ý chính (27/12/2026)
 
-[missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58. Các bài thiếu đều thuộc một topic. Chưa đưa vào pipeline.
+[missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58; các bài thiếu đều thuộc một topic. Đã đưa vào pipeline kèm viết lại tối đa 2 lần. Chạy thật 58 lần viết: đạt 6/7 tiêu chí, phải viết lại 3 lần, còn sót 1 việc lớn mà viết lại không cứu được.
 
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
