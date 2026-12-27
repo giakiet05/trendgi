@@ -587,6 +587,7 @@ One story: its permanent identity, its current posts and its current text.
 | `last_seen_at` | `date` | R | — | — | — | Evaluation time of `last_run_id`. |
 | `updated_at` | `date` | R | — | — | — | Last write. |
 | `name_override` | `string` | O | — | — | — | Operator name; wins over `name`. |
+| `event_edits` | array<[EventEdit](#eventedit)> | O | — | — | — | Developments an operator corrected or deleted; readers apply them on top of `events`. Only the server writes it; absent when nothing is edited ([ADR-0059](adr/0059-timeline-edits-apart-from-runs.md)). |
 | `domain_override` | `string` | O | — | — | — | Operator domain. |
 | `hidden` | [HiddenDecision](#hiddendecision) | O | — | — | — | Operator hid the topic; its open trend ends in the next run. |
 | `removed` | `document` | O | — | — | App: reason OFF_MATTER or DUPLICATE | REVIEW_TOPICS took the topic down or merged it: reason, `into` (the topic that stays), `check_id`, `run_id`, `at`. Unset by a restore. |
@@ -1474,6 +1475,23 @@ What MATCH_TOPICS decided about a cluster.
 | `result_rank` | `int32/int64` | R; null allowed | — | — | — | Rank in page/search discovery. |
 | `discovered_via` | `string` | O | — | — | — | facebook_search or duckduckgo when expanded search discovered the post. |
 | `group` | [FacebookGroup](#facebookgroup) | O | — | — | — | Public group attached to the story. |
+
+<a id="eventedit"></a>
+### `EventEdit`
+
+One element of `topics.event_edits`.
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `first_seen_run_id` | `string` | R | — | — | With `original_text`: names the event. | Run that recorded the event. |
+| `original_text` | `string` | R | — | — | — | Recorded text. |
+| `original_date` | `string` | R; null allowed | — | — | `YYYY-MM-DD` | Recorded day. |
+| `original_major` | `bool` | R | — | — | — | Recorded weight. |
+| `date` | `string` | R; null allowed | — | — | App: `YYYY-MM-DD` | Day readers see. |
+| `text` | `string` | R | — | — | App: 1 to 300 characters. | Text readers see. |
+| `major` | `bool` | R | — | — | — | Whether readers see a turning point. |
+| `deleted` | `bool` | R | — | — | — | No reader sees the event. |
+| `at` | `date` | R | — | — | — | Time of the last change. |
 
 <a id="hiddendecision"></a>
 ### `HiddenDecision`
