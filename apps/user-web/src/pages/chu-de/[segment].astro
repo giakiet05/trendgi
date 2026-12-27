@@ -294,7 +294,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
                       </div>}
                       {g.rationale && <p class="prose" style="margin:6px 0 0">{g.rationale}</p>}
                     </div>}
-                    {g.actions.length > 0 && <ol class="action-list">{g.actions.map(act => <li>{act}</li>)}</ol>}
+                    {g.actions.length > 0 && <ul class="action-list">{g.actions.map(act => <li>{act}</li>)}</ul>}
                   </> : <p class="muted">Chưa có khuyến nghị cho nhóm này.</p>}
                 </div>;
               })}
