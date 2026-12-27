@@ -10,18 +10,14 @@ import json
 import os
 import sys
 
+from engagement import EngagedPost, post_scores, topic_engagement
 from pymongo import MongoClient
-from trend_processor.processing.engagement import (
-    EngagedPost,
-    post_scores,
-    topic_engagement,
-)
 from trend_processor.processing.trend_rules import (
     OPEN_STATUSES,
+    Post,
     count_window,
     day_window,
 )
-from trend_processor.steps.trend_inputs import load_posts
 from trend_processor.storage.observations import latest_metrics
 
 DATABASE = "trend_overhaul"
@@ -40,13 +36,18 @@ def export_run(db, run_id: str) -> dict:
     """
 
     at = db["pipeline_runs"].find_one({"_id": run_id}, {"evaluated_at": 1})["evaluated_at"]
-    posts = load_posts(db, run_id)
-    metrics = latest_metrics(db["item_observations"], sorted({row["content_item_id"] for row in posts.items}), at)
+    posts = list(db["run_documents"].find({"run_id": run_id}, projection={
+        "content_item_id": 1, "source": 1, "channel": 1, "published_at": 1, "topic_id": 1}).sort("_id", 1))
+    by_topic: dict[str, list[dict]] = {}
+    for row in posts:
+        if row.get("topic_id"):
+            by_topic.setdefault(row["topic_id"], []).append(row)
+    metrics = latest_metrics(db["item_observations"], sorted({row["content_item_id"] for row in posts}), at)
     scores = post_scores(EngagedPost(row["content_item_id"], row["source"], row["published_at"], found.read_at, found.interactions)
-                         for row in posts.items if (found := metrics.get(row["content_item_id"])) and found.read_at is not None)
+                         for row in posts if (found := metrics.get(row["content_item_id"])) and found.read_at is not None)
     start, end = day_window(at)
     coverage: dict[str, list[int]] = {}
-    for row in posts.items:
+    for row in posts:
         counted = coverage.setdefault(row["source"], [0, 0])
         counted[0] += 1
         counted[1] += row["content_item_id"] in scores
@@ -55,12 +56,12 @@ def export_run(db, run_id: str) -> dict:
     differing, topics = [], []
     for row in rows:
         topic_id = row["topic_id"]
-        counts = count_window(posts.topics.get(topic_id, []), at)
+        own = by_topic.get(topic_id, [])
+        counts = count_window([Post(post["source"], post.get("channel"), post["published_at"]) for post in own], at)
         if (counts.posts, counts.channels, dict(counts.sources)) != (row["posts_24h"], row["channels_24h"], row["sources_24h"]):
             differing.append(topic_id)
         if row["trend_status"] not in OPEN_STATUSES:
             continue
-        own = posts.rows.get(topic_id, [])
         today = [post for post in own if start < post["published_at"] <= end]
         known = [metrics[post["content_item_id"]].interactions for post in own
                  if post["content_item_id"] in metrics and metrics[post["content_item_id"]].interactions is not None]

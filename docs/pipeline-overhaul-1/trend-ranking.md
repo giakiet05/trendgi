@@ -1,10 +1,12 @@
 # Xếp hạng trend có tính tương tác
 
-> 25/12/2026. **Đã chốt** đưa tương tác vào xếp hạng. Công thức và trọng số ở mục 4 là **đề xuất, chưa thử**. Chưa code.
+> 25/12/2026: đã chốt thử đưa tương tác vào xếp hạng.
+>
+> **27/12/2026: đã code và đo, không đạt.** Trượt tiêu chí 2 ở mục 6, nên trang public vẫn xếp theo số bài 24 giờ. Chỉ giữ mục 5.1 và 5.2 (sửa `latest_metrics`). Kết quả: [báo cáo](../../experiments/trend-ranking/REPORT.md). Phần dưới là plan gốc.
 
 **Tóm tắt.** Thứ hạng trend tính từ ba phần đúng như đề cương: tương tác, độ mới, độ phủ. Tương tác **chỉ dùng để xếp hạng**, không dùng để mở, theo dõi hay đóng trend, nên pipeline đã khóa giữ nguyên. Không gọi LLM.
 
-Mục này thay quyết định số 4 trong [goal.md](goal.md) ("Bỏ điểm trend, xếp hạng theo số bài trong 24 giờ").
+Mục này định thay quyết định số 4 trong [goal.md](goal.md) ("Bỏ điểm trend, xếp hạng theo số bài trong 24 giờ").
 
 ## 1. Đang chạy thế nào
 

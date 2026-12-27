@@ -1,8 +1,4 @@
-"""The old and the new ranking in Python, for the offline measurement only.
-
-The product ranks in Go (`apps/server/internal/publication/ranking.go`). `compare.py --go` writes both inputs and ranks so
-the two implementations can be checked against each other.
-"""
+"""The ranking of the public site (by posts) and the tried one (freshness, engagement, coverage), for the measurement only."""
 
 from __future__ import annotations
 

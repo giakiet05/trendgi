@@ -1,6 +1,6 @@
 """Check the four criteria of README.md on the output of export_activity.py and write results/.
 
-Usage: python3 compare.py /tmp/activity.json [--go /tmp/go-input.json]
+Usage: python3 compare.py /tmp/activity.json
 """
 
 from __future__ import annotations
@@ -8,14 +8,23 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from statistics import mean, median
 
-from ranking import Topic, new_order, old_order, without_engagement
+from ranking import (
+    MIN_ENGAGEMENT_POSTS,
+    Topic,
+    new_order,
+    old_order,
+    without_engagement,
+)
 
 RESULTS = Path(__file__).with_name("results")
 SHOWN_RUNS = (7, 14, 21, 28)
 MAX_SHIFT = 2
+TOP = 10
 
 
 def topic_of(row: dict) -> Topic:
@@ -37,6 +46,42 @@ def without_best_post(row: dict) -> Topic | None:
     scores = [post[4] for post in rest if post[4] is not None]
     return Topic(row["id"], len(rest), len({post[2] for post in rest if post[2]}), len({post[1] for post in rest}),
                  sum(scores) / len(scores) if scores else None, len(scores), row["interactions_total"] - best[3])
+
+
+def causes(runs: list[dict]) -> dict:
+    """Split the failures of criterion 2, to explain them; written after the result and no criterion.
+
+    Returns:
+        Failures when only the engagement or only the posts, channels and sources change, those of topics with exactly the
+        minimum of scored posts, and cases and failures inside the first ten ranks of the new and the old order.
+    """
+
+    counted: Counter[str] = Counter()
+    for run in runs:
+        topics = [topic_of(row) for row in run["topics"]]
+        new, old = new_order(topics), old_order(topics)
+        for position, row in enumerate(run["topics"]):
+            changed, topic = without_best_post(row), topics[position]
+            if not changed:
+                continue
+
+            def fails(replacement: Topic, before: list[str], order: Callable[[list[Topic]], list[str]]) -> bool:
+                """Tell whether swapping the topic for `replacement` moves it more than allowed."""
+
+                after = order([*topics[:position], replacement, *topics[position + 1:]])  # noqa: B023 (called in this iteration only)
+                return abs(after.index(replacement.id) - before.index(replacement.id)) > MAX_SHIFT
+
+            failed = fails(changed, new, new_order)
+            counted["engagement_only"] += fails(replace(topic, score=changed.score, scored_posts=changed.scored_posts), new, new_order)
+            counted["counts_only"] += fails(replace(changed, score=topic.score, scored_posts=topic.scored_posts), new, new_order)
+            counted["exactly_five_scored_posts"] += failed and topic.scored_posts == MIN_ENGAGEMENT_POSTS
+            if new.index(topic.id) < TOP:
+                counted["top_ten_cases"] += 1
+                counted["top_ten"] += failed
+            if old.index(topic.id) < TOP:
+                counted["old_top_ten_cases"] += 1
+                counted["old_top_ten"] += fails(changed, old, old_order)
+    return dict(counted)
 
 
 def measure(series: str, runs: list[dict]) -> dict:
@@ -79,6 +124,7 @@ def measure(series: str, runs: list[dict]) -> dict:
         "metrics_read": {source: round(read / posts, 4) for source, (posts, read) in sorted(coverage.items())},
         "criterion_1": {"rows": sum(run["rows"] for run in runs), "differing": sum(len(run["differing"]) for run in runs)},
         "criterion_2": summary,
+        "criterion_2_causes": causes(runs),
         "criterion_3": {"cases": len(press), "topics": len({case["topic"] for case in press}), "without_score": sum(case["scored_posts"] < 5 for case in press),
                         "mean_shift": round(mean(press_shifts), 3) if press else None, "worst_shift": max(press_shifts, default=None),
                         "dropped": [case for case in press if case["dropped"]],
@@ -97,7 +143,7 @@ def tables(series: str, runs: list[dict]) -> str:
         rows, new, old = {row["id"]: row for row in run["topics"]}, new_order(topics), old_order(topics)
         lines += [f"## `{series}`, run {index} ({run['at'][:16].replace('T', ' ')} UTC), {len(topics)} trend đang mở", "",
                   "| Hạng | Bảng cũ | Bài | Bảng mới | Bài | Nguồn | Kênh | Tương tác | Hạng cũ |", "|---:|---|---:|---|---:|---:|---:|---:|---:|"]
-        for rank, (before, after) in enumerate(zip(old[:10], new[:10], strict=True), 1):
+        for rank, (before, after) in enumerate(zip(old[:TOP], new[:TOP], strict=True), 1):
             row = rows[after]
             score = f"{row['score']:.2f}".replace(".", ",") if row["scored_posts"] >= 5 else "không tính"
             lines.append(f"| {rank} | {rows[before]['name']} | {rows[before]['posts']} | {row['name']} | {row['posts']} | {len(row['sources'])} | "
@@ -111,7 +157,6 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("activity", type=Path)
-    parser.add_argument("--go", type=Path, help="also write every run's input and new order here, to check the Go implementation")
     arguments = parser.parse_args()
     exported = json.loads(arguments.activity.read_text(encoding="utf-8"))
     RESULTS.mkdir(exist_ok=True)
@@ -120,12 +165,7 @@ def main() -> None:
     (RESULTS / "tables.md").write_text("# Mười hạng đầu, bảng cũ và bảng mới\n\nCột từ \"Bảng mới\" trở đi nói về topic của bảng mới. "
                                        "Tương tác là điểm trung bình 0 tới 1 so với bài cùng nguồn, cùng tuổi.\n\n"
                                        + "\n".join(tables(series, runs) for series, runs in exported.items()), encoding="utf-8")
-    if arguments.go:
-        arguments.go.write_text(json.dumps([
-            {"topics": {topic.id: {"Posts": topic.posts, "Channels": topic.channels, "Sources": topic.sources, "EngagementScore": topic.score,
-                                   "EngagementPosts": topic.scored_posts} for topic in topics}, "order": new_order(topics)}
-            for runs in exported.values() for run in runs for topics in [[topic_of(row) for row in run["topics"]]]]), encoding="utf-8")
-    print(json.dumps(summary, ensure_ascii=False, indent=1)[:12000])
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

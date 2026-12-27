@@ -578,7 +578,7 @@ One story: its permanent identity, its current posts and its current text.
 | `sample_document_ids` | `array<string>` | R | — | — | — | Random posts. |
 | `dropped_cluster` | `document` | R; null allowed | — | — | — | Last cluster that shared posts with the topic but was dropped or skipped, with the reason. |
 | `dynamics` | [TrendDynamics](#trenddynamics) | O | — | — | — | Posts, channels and platforms per 6-hour window. |
-| `engagement` | `document` | O | — | — | — | Views and interactions of the current posts. |
+| `engagement` | `document` | O | — | — | — | Views and interactions of the current posts, as read up to the evaluation time of the run. |
 | `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Creating run. |
 | `last_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Last run in which a cluster joined the topic. |
 | `changed_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Last run that changed the member fields. |
