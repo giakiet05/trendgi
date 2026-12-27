@@ -4,7 +4,7 @@ import { request } from './client';
 import { useAnalyticsNamespace } from './namespace';
 import { useBacktestEnabled } from './system-api';
 import { updateDemo } from './demo-store';
-import type { DataMode, DismissReason, HideReason, Item, ManualAction, Topic, TopicAnalysisRecord, TopicCheck, TopicDomain, TopicDomainOverride, Trend, TrendLabelValue } from './contracts';
+import type { DataMode, DismissReason, HideReason, Item, ManualAction, StoryEvent, StoryEventValue, Topic, TopicAnalysisRecord, TopicCheck, TopicDomain, TopicDomainOverride, Trend, TrendLabelValue } from './contracts';
 
 /** Topics, their trends and the posts shown for them. */
 export interface AnalyticsData { topics: Topic[]; trends: Trend[]; items: Item[]; updated_at: string | null }
@@ -89,7 +89,7 @@ export function analyticsExportUrl(
  * One manual action on a topic or trend: the backend request to send in live mode, and the same change applied locally
  * to the cached snapshot (live) or the demo store (demo) so the UI updates without waiting for the next poll.
  */
-export type ActionPlan = { id: string; path: string; method: 'POST' | 'PUT'; body?: unknown }
+export type ActionPlan = { id: string; path: string; method: 'POST' | 'PUT' | 'DELETE'; body?: unknown }
   & ({ collection: 'topics'; patch: (topic: Topic) => Topic } | { collection: 'trends'; patch: (trend: Trend) => Trend });
 
 /**
@@ -169,6 +169,44 @@ export function renameTopicAction(id: string, value: string | null): ActionPlan 
 export function reanalyzeTopicAction(id: string): ActionPlan {
   const at = new Date().toISOString();
   return { collection: 'topics', id, path: analyticsPath('topics', id, 'reanalyze'), method: 'POST', patch: topic => ({ ...topic, reanalyze_requested_at: at }) };
+}
+
+/** Values of a development alone, without where it came from. */
+function eventValue({ date, text, major }: StoryEventValue): StoryEventValue { return { date, text, major }; }
+
+/** Whether two developments read the same. */
+function sameEvent(a: StoryEventValue, b: StoryEventValue): boolean { return a.date === b.date && a.text === b.text && a.major === b.major; }
+
+const eventPath = (topicId: string, eventId: string, action = '') => analyticsPath('topics', topicId, `events/${encodeURIComponent(eventId)}${action}`);
+
+/**
+ * Replace what readers see of one development; the recorded version is kept and runs cannot undo the change.
+ * @param topicId Topic identifier.
+ * @param event Development as shown now.
+ * @param value New day, text and weight.
+ */
+export function editEventAction(topicId: string, event: StoryEvent, value: StoryEventValue): ActionPlan {
+  const next = { ...value, text: value.text.trim() }, original = event.original ?? eventValue(event);
+  return { collection: 'topics', id: topicId, path: eventPath(topicId, event.id), method: 'PUT', body: next,
+    patch: topic => ({ ...topic, events: topic.events.map(entry => entry.id === event.id ? { ...entry, ...next, original: sameEvent(next, original) ? null : original } : entry) }) };
+}
+
+/** Take one development off the topic everywhere; it can be brought back. @param topicId Topic identifier. @param event Development to delete. */
+export function deleteEventAction(topicId: string, event: StoryEvent): ActionPlan {
+  return { collection: 'topics', id: topicId, path: eventPath(topicId, event.id), method: 'DELETE',
+    patch: topic => ({ ...topic, events: topic.events.filter(entry => entry.id !== event.id), deleted_events: [...topic.deleted_events, event] }) };
+}
+
+/**
+ * Take back the last change: a deleted development returns as it was, an edited one gets its recorded values again.
+ * @param topicId Topic identifier.
+ * @param event Development as listed now.
+ */
+export function restoreEventAction(topicId: string, event: StoryEvent): ActionPlan {
+  return { collection: 'topics', id: topicId, path: eventPath(topicId, event.id, '/restore'), method: 'POST',
+    patch: topic => topic.deleted_events.some(entry => entry.id === event.id)
+      ? { ...topic, events: [...topic.events, event], deleted_events: topic.deleted_events.filter(entry => entry.id !== event.id) }
+      : { ...topic, events: topic.events.map(entry => entry.id === event.id ? { ...entry, ...entry.original, original: null } : entry) } };
 }
 
 /**

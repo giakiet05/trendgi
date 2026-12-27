@@ -106,8 +106,10 @@ export interface TopicAnalysis {
   marketing: AudienceGuidance<MarketingStance> | null; social_management: AudienceGuidance<SocialManagementStance> | null;
   sentiment: Sentiment | null; risk: RiskLevel | null; risk_reason: string | null; review_status: 'PENDING' | 'OK' | 'FAILED' | 'REFUSED' | null; model: string; analyzed_at: string;
 }
-/** One development of a topic's story, recorded once by the analysis that first saw it; `date` is YYYY-MM-DD or null. */
-export interface StoryEvent { date: string | null; text: string; major: boolean; first_seen_run_id: string; first_seen_at: string }
+/** What a reader sees of one development and a user may change; `date` is YYYY-MM-DD or null. */
+export interface StoryEventValue { date: string | null; text: string; major: boolean }
+/** One development of a topic's story, recorded once by the analysis that first saw it; `original` holds the recorded values once a user changed them. */
+export interface StoryEvent extends StoryEventValue { id: string; first_seen_run_id: string; first_seen_at: string; original: StoryEventValue | null }
 /** Why a human hid a topic from the topic lists. */
 export type HideReason = 'SPAM' | 'DUPLICATE' | 'OUT_OF_SCOPE' | 'OTHER';
 /** A manual hide of a topic; reversible with unhide, recorded in the action history. */
@@ -143,7 +145,7 @@ export interface Topic {
   id: string; name: string; name_override: string | null; subject: string | null; matter: string | null; domain: TopicDomain | null; domain_override: TopicDomainOverride | null;
   confirmed: boolean; archived: boolean; created_at: string; last_seen_at: string; lifecycle_status: TopicLifecycle | null;
   size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
-  observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
+  observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; deleted_events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
   embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
 }
 /** Why a trend ended: the topic cooled down, a user hid it, the review step removed or merged it, or the migration to ADR-0056 closed it. */

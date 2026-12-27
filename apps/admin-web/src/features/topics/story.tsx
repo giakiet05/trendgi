@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { ArrowDownUp } from 'lucide-react';
-import type { StoryEvent, Topic, Trend } from '../../data/contracts';
-import { Badge, Button, Empty, Facts, Panel, statusNames, toneOf } from '../../components/ui';
+import { ArrowDownUp, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { deleteEventAction, editEventAction, restoreEventAction, useAnalyticsAction } from '../../data/analytics-api';
+import type { StoryEvent, StoryEventValue, Topic, Trend } from '../../data/contracts';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, Panel, statusNames, toneOf } from '../../components/ui';
 import { TrendStatusBadge } from '../analytics/list';
+import { ReanalyzeTopic } from '../analytics/manual-actions';
 import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
@@ -27,9 +29,9 @@ export function dayText(day: string): string { return day.split('-').reverse().j
 export function buildStory(events: StoryEvent[], trends: Pick<Trend, 'id' | 'status' | 'started_at' | 'ended_at'>[]): StoryEntry[] {
   const latest = events.reduce((max, event) => event.first_seen_at > max ? event.first_seen_at : max, '');
   const several = new Set(events.map(event => event.first_seen_run_id)).size > 1;
-  const entries: StoryEntry[] = events.map((event, index) => {
+  const entries: StoryEntry[] = events.map(event => {
     const start = event.date ? Date.parse(`${event.date}T00:00:00Z`) - VN_OFFSET_MS : Number.NaN;
-    return { kind: 'event', key: `event-${index}`, at: Number.isNaN(start) ? Date.parse(event.first_seen_at) : start, event, isNew: several && event.first_seen_at === latest };
+    return { kind: 'event', key: `event-${event.id}`, at: Number.isNaN(start) ? Date.parse(event.first_seen_at) : start, event, isNew: several && event.first_seen_at === latest };
   });
   for (const trend of trends) {
     entries.push({ kind: 'opened', key: `opened-${trend.id}`, at: Date.parse(trend.started_at), time: trend.started_at, trend });
@@ -38,15 +40,23 @@ export function buildStory(events: StoryEvent[], trends: Pick<Trend, 'id' | 'sta
   return entries.sort((a, b) => a.at - b.at);
 }
 
-/** One row of the story timeline. */
-function StoryRow({ entry }: { entry: StoryEntry }) {
+/** What the buttons of a development do; without them the timeline is read-only. */
+type EventActions = { busy: boolean; onEdit: (event: StoryEvent) => void; onDelete: (event: StoryEvent) => void; onRestore: (event: StoryEvent) => void };
+
+/** One row of the story timeline. @param entry Development or trend change. @param actions Buttons shown on a development. */
+function StoryRow({ entry, actions }: { entry: StoryEntry; actions: EventActions }) {
   const t = useT();
   if (entry.kind === 'event') return <li className="development-row event">
     <span className="development-when">{entry.event.date ? dayText(entry.event.date) : t('Undated')}</span>
     <span className={`development-dot ${entry.event.major ? 'milestone' : ''}`} aria-hidden="true"/>
     <div className="development-body">
       <p>{entry.event.major ? <strong>{entry.event.text}</strong> : entry.event.text}</p>
-      <small className="muted"><Facts items={[entry.isNew && <strong className="development-new">{t('New')}</strong>, t('Recorded {time}', { time: date(entry.event.first_seen_at) })]}/></small>
+      <small className="muted"><Facts items={[entry.isNew && <strong className="development-new">{t('New')}</strong>, entry.event.original && <strong>{t('Edited')}</strong>, t('Recorded {time}', { time: date(entry.event.first_seen_at) })]}/></small>
+    </div>
+    <div className="development-actions">
+      {entry.event.original && <Button variant="ghost" className="icon-button" title={t('Use the recorded version')} aria-label={t('Use the recorded version')} disabled={actions.busy} onClick={() => actions.onRestore(entry.event)}><RotateCcw size={14}/></Button>}
+      <Button variant="ghost" className="icon-button" title={t('Edit')} aria-label={t('Edit development')} disabled={actions.busy} onClick={() => actions.onEdit(entry.event)}><Pencil size={14}/></Button>
+      <Button variant="ghost" className="icon-button danger-icon" title={t('Delete')} aria-label={t('Delete development')} disabled={actions.busy} onClick={() => actions.onDelete(entry.event)}><Trash2 size={14}/></Button>
     </div>
   </li>;
   return <li className="development-row status">
@@ -56,14 +66,57 @@ function StoryRow({ entry }: { entry: StoryEntry }) {
   </li>;
 }
 
-/** Panel with the topic's story: what happened and when it was trending, newest first by default. */
-export function StoryPanel({ topic, trends }: { topic: Pick<Topic, 'events'>; trends: Trend[] }) {
+/**
+ * Dialog changing the text, day and weight of one development.
+ * @param event Development as shown now.
+ * @param busy Whether the change is being sent.
+ * @param error Error of the last attempt.
+ * @param onSave Called with the new values.
+ * @param onClose Called when the dialog is dismissed.
+ */
+function EventDialog({ event, busy, error, onSave, onClose }: { event: StoryEvent; busy: boolean; error: unknown; onSave: (value: StoryEventValue) => void; onClose: () => void }) {
+  const t = useT(), [text, setText] = useState(event.text), [day, setDay] = useState(event.date ?? ''), [major, setMajor] = useState(event.major);
+  return <Modal open onOpenChange={open => { if (!open) onClose(); }} title="Edit this development" description="Your version replaces the recorded one everywhere, also on the public site. Runs cannot change it back.">
+    <Field label="What happened"><textarea rows={4} maxLength={300} value={text} onChange={change => setText(change.target.value)}/></Field>
+    <div className="form-grid">
+      <Field label="Day" hint="Leave empty when the day is unknown."><input type="date" value={day} onChange={change => setDay(change.target.value)}/></Field>
+      <CheckField label="Major development" value={major} onChange={setMajor}/>
+    </div>
+    {event.original && <div className="field"><small>{t('Recorded version')}</small><p className="body-copy">{event.original.text}</p></div>}
+    <ErrorBox error={error}/>
+    <div className="form-actions">
+      <Button variant="secondary" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+      <Button busy={busy} disabled={!text.trim() || (text.trim() === event.text && (day || null) === event.date && major === event.major)} onClick={() => onSave({ date: day || null, text, major })}>{t('Save')}</Button>
+    </div>
+  </Modal>;
+}
+
+/**
+ * Panel with the topic's story: what happened and when it was trending, newest first by default. A user can correct,
+ * delete and bring back single developments.
+ * @param topic Topic with its developments.
+ * @param trends Trends of the topic.
+ */
+export function StoryPanel({ topic, trends }: { topic: Pick<Topic, 'id' | 'events' | 'deleted_events' | 'archived' | 'removed' | 'reanalyze_requested_at'>; trends: Trend[] }) {
   const t = useT(), [newest, setNewest] = useState(true), story = buildStory(topic.events, trends);
+  const change = useAnalyticsAction(), [editing, setEditing] = useState<StoryEvent | null>(null), [changed, setChanged] = useState(false);
+  const done = { onSuccess: () => { setChanged(true); setEditing(null); } };
+  const actions: EventActions = { busy: change.isPending, onEdit: event => { change.reset(); setEditing(event); },
+    onDelete: event => change.mutate(deleteEventAction(topic.id, event), done), onRestore: event => change.mutate(restoreEventAction(topic.id, event), done) };
   const entries = newest ? [...story].reverse() : story;
   return <Panel title="Development" description="What happened in this story, each development once, with the times its trends opened and ended. Bold: major developments."
     action={entries.length > 1 ? <Button variant="secondary" onClick={() => setNewest(!newest)}><ArrowDownUp size={13}/>{t(newest ? 'Newest first' : 'Oldest first')}</Button> : undefined}>
-    {topic.events.length || entries.length ? <ol className="development-list">{entries.map(entry => <StoryRow key={entry.key} entry={entry}/>)}</ol>
+    {changed && !topic.archived && !topic.removed && <Notice><p>{t('The summary was written before this change and may still tell the old version.')}</p><ReanalyzeTopic topic={topic}/></Notice>}
+    {!editing && <ErrorBox error={change.error}/>}
+    {entries.length ? <ol className="development-list">{entries.map(entry => <StoryRow key={entry.key} entry={entry} actions={actions}/>)}</ol>
       : <Empty title="No development yet" description="Developments appear after the LLM analyzes this topic."/>}
+    {topic.deleted_events.length > 0 && <details className="tech-details"><summary>{t('Deleted developments ({count})', { count: topic.deleted_events.length })}</summary>
+      <ul className="clean-list deleted-developments">{topic.deleted_events.map(event => <li key={event.id}>
+        <span className="development-when">{event.date ? dayText(event.date) : t('Undated')}</span><span>{event.text}</span>
+        <Button variant="secondary" disabled={change.isPending} onClick={() => actions.onRestore(event)}><RotateCcw size={13}/>{t('Restore')}</Button>
+      </li>)}</ul></details>}
+    {editing && <EventDialog key={editing.id} event={editing} busy={change.isPending} error={change.error} onClose={() => setEditing(null)}
+      onSave={value => change.mutate(editEventAction(topic.id, editing, value), done)}/>}
   </Panel>;
 }
 
