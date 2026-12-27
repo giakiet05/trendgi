@@ -7,7 +7,7 @@ import { useActiveNamespace } from '../../data/analytics-api';
 import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, publicationExportUrl, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
   usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
-import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
 import { number } from '../../lib/format';
 import { domainLabel } from '../analytics/domains';
 import { useT } from '../../lib/i18n';
@@ -173,7 +173,7 @@ function RulesForm() {
         <option value="PUBLISH">{t('Publish automatically')}</option><option value="QUEUE">{t('Queue for review')}</option><option value="HIDE">{t('Hide automatically')}</option>
       </select>
     </Field>
-    <Field label="Show channel names from" hint="Social channels below this follower count read as a public account. Press outlets always show their site.">
+    <Field label="Show channel names from" hint="0 shows every channel name. Above 0, channels with fewer or unknown followers read as a public account.">
       <input type="number" min={0} disabled={!isAdmin} value={rules.channel_name_min_followers} onChange={event => change({ channel_name_min_followers: Number(event.target.value) })}/>
     </Field>
     <CheckField label="Keep ended topics in the public archive" value={rules.archive_enabled} disabled={!isAdmin} onChange={value => change({ archive_enabled: value })}/>
@@ -383,7 +383,7 @@ export function PublicSitePage() {
     {heading}
     {namespace && <Notice>{t('Dev mode: managing public site preview for data source "{ns}".', { ns: namespace })}</Notice>}
     <div className="stats-grid">
-      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto · {approved} approved · {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
+      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? <Facts items={[t('{count} auto', { count: counts.auto }), t('{count} approved', { count: counts.approved }), t('{count} pinned', { count: counts.pinned })]}/> : undefined}/>
       <Stat label="Pending review" value={counts ? number(counts.pending) : null} note={counts?.oldest_pending_since ? <>{t('Oldest since')} <Time value={counts.oldest_pending_since}/></> : undefined}/>
       <Stat label="Hidden by admin" value={counts ? number(counts.hidden_by_admin) : null}/>
       <Stat label="In public archive" value={counts ? number(counts.archive) : null} note={counts?.evaluated_at ? <>{t('Ranked at')} <Time value={counts.evaluated_at}/></> : undefined}/>

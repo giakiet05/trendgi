@@ -15,7 +15,7 @@ function summary(overrides: Partial<ScraperSummary> = {}, run: Partial<ScraperRu
 describe('source health verdict', () => {
   it('is ready when the service is ready and the latest run completed healthily', () => {
     expect(sourceHealth(summary())).toEqual({ tone: 'green', label: 'Ready' });
-    expect(sourceHealth(summary({}, null)).label).toBe('Ready · no runs yet');
+    expect(sourceHealth(summary({}, null)).label).toBe('Ready: no runs yet');
   });
   it('puts configuration and reachability before anything else', () => {
     expect(sourceHealth(summary({ is_configured: false, service_status: 'UNREACHABLE' })).label).toBe('Not configured');

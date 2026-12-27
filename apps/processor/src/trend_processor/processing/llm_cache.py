@@ -17,15 +17,16 @@ from trend_processor.processing.cluster_judge import JudgeResult
 from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_common import OK
 from trend_processor.processing.matching import ClusterVerdict
+from trend_processor.processing.post_picker import PostPicks
 from trend_processor.processing.topic_inspector import Inspection
 from trend_processor.processing.topic_review import KeywordVerdict, ReviewResult
 from trend_processor.processing.topic_writer import Identity, Writing
 
 CLUSTER_KIND, WRITING_KIND, REVIEW_KIND = "cluster", "topic_writing", "topic_review"
-MATTER_KIND, PAIR_KIND, EVENT_KIND = "topic_matter", "topic_pair", "topic_events"
+MATTER_KIND, PAIR_KIND, EVENT_KIND, PICK_KIND = "topic_matter", "topic_pair", "topic_events", "topic_posts"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
-ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts)
+ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts, PostPicks)
 
 
 class CacheStore(Protocol):
@@ -126,6 +127,18 @@ def decode_events(data: Mapping[str, object]) -> EventVerdicts:
     """Rebuild the verdicts; usage is zero because no tokens were spent."""
 
     return EventVerdicts(tuple(EventVerdict(**verdict) for verdict in data["verdicts"]), data["missing"], dict(ZERO_USAGE))
+
+
+def encode_picks(result: PostPicks) -> dict | None:
+    """Encode the picked posts by position; None when the answer is refused or incomplete."""
+
+    return {"picks": [list(pick) for pick in result.picks]} if result.status == OK else None
+
+
+def decode_picks(data: Mapping[str, object]) -> PostPicks:
+    """Rebuild the picked posts; usage is zero because no tokens were spent."""
+
+    return PostPicks(OK, tuple((position, title) for position, title in data["picks"]), dict(ZERO_USAGE))
 
 
 class AnalysisCache:

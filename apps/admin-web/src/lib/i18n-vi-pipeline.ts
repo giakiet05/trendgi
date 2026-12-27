@@ -21,12 +21,12 @@ export const VI_PIPELINE: Record<string, string> = {
   // Manual actions
   'Renamed': 'Đã đổi tên', 'Rename this topic': 'Đổi tên chủ đề này',
   'Your name is shown everywhere, also on its trends, instead of the generated one. The change is kept in the history.': 'Tên của bạn thay tên tự sinh ở mọi nơi, kể cả trên các xu hướng của chủ đề. Thay đổi được lưu trong lịch sử.',
-  'New name': 'Tên mới', 'Use the generated name': 'Dùng tên tự sinh', 'Save name': 'Lưu tên', 'generated name': 'tên tự sinh',
+  'New name': 'Tên mới', 'Use the generated name': 'Dùng tên tự sinh', 'Save name': 'Lưu tên',
   'Engagement totals appear after the next pipeline run.': 'Tổng tương tác xuất hiện sau lượt chạy kế tiếp.',
   "Representative public reactions sampled from this topic's posts. Commenter identities are anonymized.": 'Phản ứng tiêu biểu lấy từ các bài của chủ đề. Danh tính người bình luận đã được ẩn.',
 
   // Overview and insights
-  'ready to analyze': 'sẵn sàng phân tích', '{dormant} dormant · {archived} archived': '{dormant} ngủ đông · {archived} lưu trữ', '{count} rising': '{count} đang tăng',
+  'ready to analyze': 'sẵn sàng phân tích', '{count} rising': '{count} đang tăng',
   'Trends so far': 'Xu hướng đã có', 'Open and ended': 'Đang mở và đã kết thúc', 'More posts than the day before': 'Nhiều bài hơn ngày trước đó',
   'Hottest rising trend': 'Xu hướng tăng nóng nhất', 'No open trend is rising right now.': 'Hiện không có xu hướng nào đang tăng.',
   'Public reaction': 'Phản ứng của công chúng', 'Active topics by the reaction the LLM read in their posts.': 'Chủ đề đang hoạt động, chia theo phản ứng LLM đọc được trong bài viết.',
@@ -39,8 +39,7 @@ export const VI_PIPELINE: Record<string, string> = {
   'Topic or post text': 'Tên chủ đề hoặc nội dung bài', 'Most posts are not in Vietnamese.': 'Phần lớn bài không phải tiếng Việt.', 'The LLM judged it advertising.': 'LLM xác định đây là quảng cáo.',
   'The LLM found more than one story in it.': 'LLM thấy cụm chứa hơn một câu chuyện.',
   'The LLM did not answer and the code rules were not met; the posts are judged again in the next run.': 'LLM không trả lời và cụm chưa đạt luật bằng code; các bài sẽ được xét lại ở lượt sau.',
-  'Decision': 'Quyết định', 'One story (LLM)': 'Một câu chuyện (LLM)', 'Advertising (LLM)': 'Quảng cáo (LLM)', 'Compared topics': 'Chủ đề đã so sánh',
-  'similarity {similarity} · shared posts: {cluster} of the cluster, {topic} of the topic': 'độ giống {similarity} · bài chung: {cluster} của cụm, {topic} của chủ đề', 'same story (LLM) {same}': 'cùng câu chuyện (LLM) {same}',
+  'Decision': 'Quyết định', 'One story (LLM)': 'Một câu chuyện (LLM)', 'Advertising (LLM)': 'Quảng cáo (LLM)', 'Compared topics': 'Chủ đề đã so sánh', 'same story (LLM) {same}': 'cùng câu chuyện (LLM) {same}',
 
   // Backtests and configuration
   'No LLM': 'Không LLM', 'With LLM': 'Có LLM',
@@ -99,13 +98,13 @@ export const VI_PIPELINE: Record<string, string> = {
 
   // Step counters
   'Documents unchanged': 'Tài liệu không đổi', 'Junk posts left out': 'Bài rác đã bỏ', 'Documents removed': 'Tài liệu đã xoá', 'Bot authors': 'Tác giả là bot', 'Hashtags removed': 'Hashtag đã bỏ', 'Image text lines removed': 'Dòng chữ trong ảnh đã bỏ',
-  'Known topics compared': 'Chủ đề có sẵn đã so', 'Clusters joined to a topic': 'Cụm nối vào chủ đề', 'Clusters dropped': 'Cụm bị loại', 'Clusters skipped (LLM failed)': 'Cụm bỏ qua (LLM lỗi)', 'Dropped · not Vietnamese': 'Loại · không phải tiếng Việt',
-  'Dropped · advertising': 'Loại · quảng cáo', 'Dropped · not one story': 'Loại · lẫn nhiều chuyện', 'Clusters holding two known topics': 'Cụm chứa hai chủ đề có sẵn', 'Clusters the LLM could not judge': 'Cụm LLM không xét được',
+  'Known topics compared': 'Chủ đề có sẵn đã so', 'Clusters joined to a topic': 'Cụm nối vào chủ đề', 'Clusters dropped': 'Cụm bị loại', 'Clusters skipped (LLM failed)': 'Cụm bỏ qua (LLM lỗi)', 'Dropped: not Vietnamese': 'Loại: không phải tiếng Việt',
+  'Dropped: advertising': 'Loại: quảng cáo', 'Dropped: not one story': 'Loại: lẫn nhiều chuyện', 'Clusters holding two known topics': 'Cụm chứa hai chủ đề có sẵn', 'Clusters the LLM could not judge': 'Cụm LLM không xét được',
   'Loose posts': 'Bài lẻ', 'Loose posts placed in a topic': 'Bài lẻ xếp được vào chủ đề', 'Topics graded': 'Chủ đề đã chấm', 'Topics named': 'Chủ đề đã đặt tên', 'New topics not written yet': 'Chủ đề mới chưa viết', 'Topics the LLM failed on': 'Chủ đề LLM bị lỗi',
-  'Topics the LLM refused': 'Chủ đề LLM từ chối', 'Incomplete LLM answers': 'Câu trả lời LLM thiếu', 'Hidden topics skipped': 'Chủ đề ẩn đã bỏ qua', 'Grades that failed': 'Lượt chấm bị lỗi', 'Developments dropped · repeated or only opinion': 'Diễn biến bị bỏ · lặp hoặc chỉ là nhận định', 'Development checks that failed': 'Lượt lọc diễn biến bị lỗi', 'Topics written again · incomplete': 'Chủ đề phải viết lại · thiếu ý', 'Topics still incomplete after rewriting': 'Chủ đề viết lại vẫn thiếu ý', 'Keyword proposals created': 'Đề xuất từ khoá đã tạo',
-  'Topics counted': 'Chủ đề đã đếm', 'Topics already trending': 'Chủ đề đang có xu hướng', 'Not opened · too few posts': 'Không mở · ít bài', 'Not opened · too few channels': 'Không mở · ít kênh', 'Not opened · too few sources': 'Không mở · ít nguồn',
-  'Not opened · not growing': 'Không mở · không tăng', 'Not opened · did not pass its check': 'Không mở · chưa qua kiểm tra', 'Topics restored': 'Chủ đề được khôi phục để kiểm tra lại', 'Not opened · dismissed by a user': 'Không mở · đã bị người dùng bỏ', 'Sources down': 'Nguồn gián đoạn', 'Trends opened': 'Xu hướng mới mở', 'Trends updated': 'Xu hướng đã cập nhật',
-  'Trends rising': 'Xu hướng tăng', 'Trends falling': 'Xu hướng giảm', 'Trends ended': 'Xu hướng kết thúc', 'Ended · cooled down': 'Kết thúc · đã nguội', 'Ended · topic hidden': 'Kết thúc · chủ đề bị ẩn',
+  'Topics the LLM refused': 'Chủ đề LLM từ chối', 'Incomplete LLM answers': 'Câu trả lời LLM thiếu', 'Hidden topics skipped': 'Chủ đề ẩn đã bỏ qua', 'Grades that failed': 'Lượt chấm bị lỗi', 'Developments dropped: repeated or only opinion': 'Diễn biến bị bỏ: lặp hoặc chỉ là nhận định', 'Development checks that failed': 'Lượt lọc diễn biến bị lỗi', 'Picks of representative posts that failed': 'Lượt chọn bài tiêu biểu bị lỗi', 'Topics written again: incomplete': 'Chủ đề phải viết lại: thiếu ý', 'Topics still incomplete after rewriting': 'Chủ đề viết lại vẫn thiếu ý', 'Keyword proposals created': 'Đề xuất từ khoá đã tạo',
+  'Topics counted': 'Chủ đề đã đếm', 'Topics already trending': 'Chủ đề đang có xu hướng', 'Not opened: too few posts': 'Không mở: ít bài', 'Not opened: too few channels': 'Không mở: ít kênh', 'Not opened: too few sources': 'Không mở: ít nguồn',
+  'Not opened: not growing': 'Không mở: không tăng', 'Not opened: did not pass its check': 'Không mở: chưa qua kiểm tra', 'Topics restored': 'Chủ đề được khôi phục để kiểm tra lại', 'Not opened: dismissed by a user': 'Không mở: đã bị người dùng bỏ', 'Sources down': 'Nguồn gián đoạn', 'Trends opened': 'Xu hướng mới mở', 'Trends updated': 'Xu hướng đã cập nhật',
+  'Trends rising': 'Xu hướng tăng', 'Trends falling': 'Xu hướng giảm', 'Trends ended': 'Xu hướng kết thúc', 'Ended: cooled down': 'Kết thúc: đã nguội', 'Ended: topic hidden': 'Kết thúc: chủ đề bị ẩn',
 
   // Topic review
   'Review topics': 'Kiểm tra chủ đề', 'Take down topics whose posts are no longer about their story and merge topics that tell the same story': 'Gỡ chủ đề có bài không còn nói về câu chuyện của nó và gộp các chủ đề cùng một câu chuyện',
@@ -119,7 +118,7 @@ export const VI_PIPELINE: Record<string, string> = {
   'Compare from similarity': 'So từ độ giống', 'Two topics are compared when their posts are this alike.': 'Hai chủ đề được đem so khi bài của chúng giống nhau từ mức này.',
   'Compare from shared posts': 'So từ tỷ lệ bài chung', 'Two topics are also compared when they held this share of posts in common.': 'Hai chủ đề cũng được đem so khi từng có chung tỷ lệ bài này.',
   'Emerging (runs)': 'Mới nổi (lượt)', 'A new trend is Emerging for this many runs before it is called rising. It is falling at once when it loses posts.': 'Xu hướng mới mang nhãn Mới nổi trong chừng này lượt rồi mới được gọi là đang tăng. Đang mất bài thì ghi Hạ nhiệt ngay.',
-  'Emerging': 'Mới nổi', '{count} more emerging': 'thêm {count} mới nổi', 'Trend: Emerging': 'Xu hướng: Mới nổi', 'Trends emerging': 'Xu hướng mới nổi', 'Ended · topic taken down': 'Kết thúc · chủ đề bị gỡ',
+  'Emerging': 'Mới nổi', '{count} more emerging': 'thêm {count} mới nổi', 'Trend: Emerging': 'Xu hướng: Mới nổi', 'Trends emerging': 'Xu hướng mới nổi', 'Ended: topic taken down': 'Kết thúc: chủ đề bị gỡ',
   'Kept': 'Giữ', 'Taken down': 'Đã gỡ', 'Merged': 'Đã gộp', 'Merged into another topic': 'Đã gộp vào chủ đề khác', 'Different stories': 'Khác chuyện', 'Not sure': 'Chưa chắc', 'Brought back': 'Khôi phục',
   'Topics checked': 'Chủ đề đã kiểm tra', 'Topics kept': 'Chủ đề được giữ', 'Topics taken down': 'Chủ đề bị gỡ', 'Topics to check again next run': 'Chủ đề cần kiểm lại lượt sau', 'Topic checks the LLM failed on': 'Lượt kiểm tra LLM bị lỗi',
   'Topic pairs compared': 'Cặp chủ đề đã so', 'Topics merged': 'Chủ đề đã gộp', 'Pairs that are different stories': 'Cặp khác chuyện', 'Pairs left undecided': 'Cặp chưa quyết được', 'Pairs the LLM failed on': 'Cặp LLM bị lỗi',
@@ -160,14 +159,13 @@ export const VI_PIPELINE: Record<string, string> = {
   'What happened in this story, each development once, with the times its trends opened and ended. Bold: major developments.': 'Những gì đã xảy ra, mỗi diễn biến một lần, kèm lúc xu hướng mở và kết thúc. Chữ đậm: diễn biến lớn.', 'Developments appear after the LLM analyzes this topic.': 'Diễn biến xuất hiện sau khi LLM phân tích chủ đề.',
 
   // Trend page
-  'Confirm': 'Xác nhận', 'Too few posts for several runs in a row.': 'Quá ít bài trong nhiều lượt chạy liên tiếp.', 'A reviewer hid the topic.': 'Người duyệt đã ẩn chủ đề.', 'Closed when the pipeline was replaced.': 'Đóng khi thay pipeline.', 'It may belong to another data series.': 'Có thể nó thuộc chuỗi dữ liệu khác.',
-  'Ended {time}': 'Kết thúc {time}', 'Posts in 24 hours, at {time}': 'Số bài trong 24 giờ, lúc {time}', "From the topic's analysis": 'Từ phân tích của chủ đề', 'Why it opened and ended': 'Vì sao mở và kết thúc', 'Not recorded': 'Không ghi nhận', 'Posts needed in 24 hours': 'Số bài cần trong 24 giờ',
+  'Confirm': 'Xác nhận', 'Too few posts for several runs in a row.': 'Quá ít bài trong nhiều lượt chạy liên tiếp.', 'A reviewer hid the topic.': 'Người duyệt đã ẩn chủ đề.', 'Closed when the pipeline was replaced.': 'Đóng khi thay pipeline.', 'It may belong to another data series.': 'Có thể nó thuộc chuỗi dữ liệu khác.', 'Posts in 24 hours, at {time}': 'Số bài trong 24 giờ, lúc {time}', "From the topic's analysis": 'Từ phân tích của chủ đề', 'Why it opened and ended': 'Vì sao mở và kết thúc', 'Not recorded': 'Không ghi nhận', 'Posts needed in 24 hours': 'Số bài cần trong 24 giờ',
   'Still open': 'Vẫn đang mở', 'Sources in 24 hours': 'Nguồn trong 24 giờ', 'Other trends of this topic': 'Các xu hướng khác của chủ đề', 'No other trends': 'Không có xu hướng khác', 'Below the closing level for {count} runs in a row.': 'Dưới ngưỡng đóng {count} lượt chạy liên tiếp.',
 
   // List filters and dialogs
   'Most posts': 'Nhiều bài nhất', 'Most posts in 24h': 'Nhiều bài nhất trong 24 giờ', 'Highest score': 'Điểm cao nhất', 'Score': 'Điểm',
   'From 0 to 100 against the leading open trend: 50% posts in 24 hours, 25% interactions, 25% all posts.': 'Từ 0 đến 100, so với xu hướng dẫn đầu: 50% số bài trong 24 giờ, 25% tương tác, 25% tổng bài.',
-  'Open trends with the highest score.': 'Các xu hướng đang mở có điểm cao nhất.', 'Show {count} more of {day}': 'Xem thêm {count} diễn biến ngày {day}', 'Show {count} more without a day': 'Xem thêm {count} diễn biến không rõ ngày', 'Fastest growing': 'Tăng nhanh nhất', 'Recently opened': 'Mở gần đây',
+  'Open trends with the highest score.': 'Các xu hướng đang mở có điểm cao nhất.', 'Fastest growing': 'Tăng nhanh nhất', 'Recently opened': 'Mở gần đây',
   'Recently seen': 'Thấy gần đây', 'Not trending': 'Không có xu hướng', 'Trend: Rising': 'Xu hướng: Đang tăng', 'Trend: Falling': 'Xu hướng: Hạ nhiệt',
   'Duplicate': 'Trùng lặp', 'Not an event': 'Không phải sự kiện', 'Out of scope': 'Ngoài phạm vi', 'Spam': 'Spam', 'Excluded': 'Đã loại',
   'Some targets failed; the run log names each one and why (CAPTCHA, timeouts, unavailable channels).': 'Một số mục tiêu bị lỗi; nhật ký lượt chạy ghi rõ từng mục và lý do (CAPTCHA, quá thời gian, kênh không truy cập được).',

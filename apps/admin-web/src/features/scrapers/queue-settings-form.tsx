@@ -114,7 +114,7 @@ export function QueueSettingsForm({ source }: { source: Source }) {
       {groups.map(group => {
         const fields = settings.filter(setting => setting.group === group.id), changed = fields.filter(setting => wanted(setting) !== setting.default).length;
         return fields.length > 0 && <details key={group.id} className="field-group queue-settings-group" open={group.id === 'BATCH' || undefined}>
-          <summary className="section-label with-icon"><ChevronRight size={14} className="chevron"/>{group.icon}{t(group.title)}{changed > 0 && <span className="muted">· {t('{count} changed', { count: changed })}</span>}</summary>
+          <summary className="section-label with-icon"><ChevronRight size={14} className="chevron"/>{group.icon}{t(group.title)}{changed > 0 && <span className="muted">({t('{count} changed', { count: changed })})</span>}</summary>
           <div className="form-grid">{fields.map(setting => {
             const label = t(texts[setting.key]?.label ?? setting.key), unit = units[setting.unit];
             return <Field key={setting.key} label={unit ? `${label} (${t(unit)})` : label} hint={settingHint(t, setting)}>

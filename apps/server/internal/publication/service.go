@@ -25,7 +25,8 @@ const (
 	snapshotTTL     = 60 * time.Second
 	rankingLimit    = 200
 	pageSize        = 20
-	evidenceLimit   = 5
+	postsPerSource  = 3
+	evidenceLimit   = 5 * postsPerSource // five platforms
 	relatedLimit    = 3
 	actionApprove   = "publication_approve"
 	actionHide      = "publication_hide"
@@ -398,8 +399,10 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		if e.topic.Subject != nil {
 			terms = append(terms, *e.topic.Subject)
 		}
-		evidence = rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, evidenceLimit)
+		// Nobody checked these posts, so every platform shows only its best match.
+		evidence = groupBySource(rankAndFilterEvidence(candidates, page.Name, page.Entities, terms, texts, len(candidates)), 1)
 	}
+	evidence = groupBySource(evidence, postsPerSource)
 	for _, item := range evidence {
 		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
 			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
@@ -424,6 +427,25 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		}
 	}
 	return page, nil
+}
+
+// groupBySource keeps the first limit posts of every platform and puts the posts of one platform together, platforms
+// in the order they first appear.
+func groupBySource(records []EvidenceRecord, limit int) []EvidenceRecord {
+	order, bySource := []string{}, map[string][]EvidenceRecord{}
+	for _, record := range records {
+		if _, seen := bySource[record.Source]; !seen {
+			order = append(order, record.Source)
+		}
+		if len(bySource[record.Source]) < limit {
+			bySource[record.Source] = append(bySource[record.Source], record)
+		}
+	}
+	grouped := make([]EvidenceRecord, 0, len(records))
+	for _, source := range order {
+		grouped = append(grouped, bySource[source]...)
+	}
+	return grouped
 }
 
 // commentReader is optionally implemented by stores that read anonymized `item_comments` (plan v0.9.8 3.9).

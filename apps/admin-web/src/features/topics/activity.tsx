@@ -48,7 +48,8 @@ function RunTooltip({ active, payload }: { active?: boolean; payload?: { payload
   if (!run) return null;
   return <div className="chart-tooltip">
     <strong>{date(run.at)}</strong>
-    <span>{t('{count} posts in 24h', { count: number(run.posts_24h) })} · {t('{count} channels', { count: number(run.channels_24h) })}</span>
+    <span>{t('{count} posts in 24h', { count: number(run.posts_24h) })}</span>
+    <span>{t('{count} channels', { count: number(run.channels_24h) })}</span>
     {run.trend_status && <span>{t('Trend')}: {t(statusNames[run.trend_status])}</span>}
     {downSources(run).map(([source, reason]) => <span key={source} className="chart-tooltip-warn">{sourceNames[source]}: {t(outageText[reason])}</span>)}
   </div>;

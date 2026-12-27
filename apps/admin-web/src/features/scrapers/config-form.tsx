@@ -41,7 +41,7 @@ function runtimeValue(value: number | boolean | undefined, field: string): strin
   return typeof value === 'boolean' ? (value ? 'On' : 'Off') : value === 0 && field === 'item_limit_per_feed' ? '0 (unlimited)' : number(value);
 }
 
-/** Numeric override inputs: the default is the placeholder; a saved override adds a short "Default · saved" hint. */
+/** Numeric override inputs: the default is the placeholder; a saved override adds a short "Saved (default)" hint. */
 function OverrideFields({ fields, overrides, defaults, saved, onChange }: {
   fields: string[]; overrides: Record<string, string>; defaults?: RuntimeValues; saved: RuntimeValues | null; onChange: (values: Record<string, string>) => void;
 }) {
@@ -172,7 +172,7 @@ function ParametersForm({ source, saved, revision, onSaved, onAdoptLatest }: { s
       </div>)}
       <div className="row-actions">
         <Button variant="ghost" disabled={save.isPending || Object.keys(overrides).length === 0} onClick={() => setOverrides({})}>{t('Clear overrides')}</Button>
-        {runtime.data && <span className="muted text-sm">{t(mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper')} · <Time value={runtime.data.observed_at}/></span>}
+        {runtime.data && <span className="muted text-sm">{t(mode === 'demo' ? 'Simulated defaults' : 'Defaults read from the scraper')} (<Time value={runtime.data.observed_at}/>)</span>}
       </div>
       <p className="muted text-sm">{t('Updated')} <Time value={saved.updated_at}/></p>
     </Panel>
@@ -184,7 +184,7 @@ function ParametersForm({ source, saved, revision, onSaved, onAdoptLatest }: { s
       {latest && <>
         <div className="comparison">
           <div><strong>{t('Your draft')}</strong><p>{t('Revision {rev}', { rev: revision })}</p><p>{t('{count} overrides set', { count: Object.keys(overrides).filter(key => overrides[key].trim()).length })}</p></div>
-          <div><strong>{t('Server version')}</strong><p>{t('Revision {rev}', { rev: latest.revision })} · {t(latest.is_enabled ? 'Enabled' : 'Disabled')}</p><p>{t('{count} overrides saved', { count: Object.keys(latest.runtime_overrides ?? {}).length })}</p></div>
+          <div><strong>{t('Server version')}</strong><p>{t('Revision {rev}', { rev: latest.revision })}, {t(latest.is_enabled ? 'Enabled' : 'Disabled')}</p><p>{t('{count} overrides saved', { count: Object.keys(latest.runtime_overrides ?? {}).length })}</p></div>
         </div>
         <Button onClick={() => { setBaseline(latest.runtime_overrides); onAdoptLatest(latest); save.reset(); setNotice(t('The latest revision has been loaded. Your form values are unchanged. Save to apply your draft.')); }}>{t('Keep draft and use latest revision')}</Button>
       </>}

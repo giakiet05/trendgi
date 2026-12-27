@@ -92,6 +92,13 @@ export function formatNumber(value: number): string {
   return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/** Time between two moments: hours under two days, then days with at most one decimal: "6,5" "ngày". */
+export function formatDuration(from: string, to: string): { value: string; unit: string } {
+  const hours = Math.max(0, (Date.parse(to) - Date.parse(from)) / 3_600_000);
+  if (hours < 48) return { value: String(Math.round(hours)), unit: 'giờ' };
+  return { value: (hours / 24).toFixed(1).replace('.', ',').replace(',0', ''), unit: 'ngày' };
+}
+
 /** Compact counts: 1200000 → "1,2 triệu", 4300 → "4.300". */
 export function formatCompact(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} triệu`;
@@ -115,20 +122,6 @@ export function trendBadge(topic: { trend: { status: string } | null; ended_at?:
   const status = topic.trend?.status ?? 'ENDED';
   const recent = !topic.trend && topic.ended_at && now - Date.parse(topic.ended_at) <= justEndedMs;
   return { status, text: recent ? 'Vừa kết thúc' : statusLabels[status] ?? status, tone: statusTones[status] ?? 'neutral' };
-}
-
-/** Developments of a day shown before "Xem thêm" when none of them is a major one. */
-const minorShown = 2;
-
-/**
- * Split the developments of one day into those shown at once and those behind "Xem thêm".
- * @param items Developments of the day.
- * @returns The major ones, or the first two when the day has none, and the rest.
- */
-export function splitDayEvents<T extends { major: boolean }>(items: readonly T[]): { shown: T[]; more: T[] } {
-  const major = items.filter(item => item.major);
-  if (major.length === 0) return { shown: items.slice(0, minorShown), more: items.slice(minorShown) };
-  return { shown: major, more: items.filter(item => !item.major) };
 }
 
 /**

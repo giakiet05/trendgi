@@ -4,7 +4,7 @@ import { createPublicApi, PublicApiError, type TopicPage } from '../src/lib/api.
 import { sourceShares } from '../src/lib/chart.ts';
 import { dayPath, parseDaySegment, parseMonth, parsePage, parseTopicSegment, topicPath } from '../src/lib/routes.ts';
 import { canonicalUrl, homeJsonLd, pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
-import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
+import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
 
 /** A topic page as the API returns it. */
 function topic(overrides: Partial<TopicPage> = {}): TopicPage {
@@ -50,6 +50,9 @@ describe('text', () => {
     assert.equal(formatCompact(1_200_000), '1,2 triệu');
     assert.equal(formatCompact(2_000_000), '2 triệu');
     assert.equal(formatCompact(4300), '4.300');
+    assert.deepEqual(formatDuration('2026-12-12T05:00:00Z', '2026-12-13T23:00:00Z'), { value: '42', unit: 'giờ' });
+    assert.deepEqual(formatDuration('2026-12-08T11:00:00Z', '2026-12-14T23:00:00Z'), { value: '6,5', unit: 'ngày' });
+    assert.deepEqual(formatDuration('2026-12-08T11:00:00Z', '2026-12-18T11:00:00Z'), { value: '10', unit: 'ngày' });
   });
 
   it('describes rank movement', () => {

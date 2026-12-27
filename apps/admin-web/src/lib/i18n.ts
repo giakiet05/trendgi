@@ -70,7 +70,6 @@ const VI_CORE: Record<string, string> = {
   'Previous': 'Trước',
   'Next': 'Sau',
   'Close': 'Đóng',
-  '{count} records · Page {page}/{total}': '{count} bản ghi · Trang {page}/{total}',
 
   // Status & badge labels
   'Confirmed': 'Đã xác nhận',
@@ -124,7 +123,6 @@ const VI_CORE: Record<string, string> = {
   'All statuses': 'Mọi trạng thái',
   'Dismissed by user': 'Người dùng đã bỏ qua',
   'Trend not found': 'Không tìm thấy xu hướng',
-  'Last observed {time} (UTC+7)': 'Quan sát gần nhất {time} (UTC+7)',
   '{count} channels': '{count} kênh',
   'Not analyzed yet': 'Chưa phân tích',
   'Source distribution': 'Phân bổ nguồn',

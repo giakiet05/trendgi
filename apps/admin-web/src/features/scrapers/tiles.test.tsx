@@ -35,7 +35,7 @@ describe('source tiles', () => {
   it('does not count targets a stopped run never reached as ok', () => {
     renderCards([summary({ last_run: { ...summary({}).last_run!, counts: { targets_requested: 38, targets_failed: 2, targets_not_attempted: 30, items_published: 9 } } })]);
     expect(screen.getByText('6 ok')).toBeTruthy();
-    expect(screen.getByText(/2 failed · 30 not run/)).toBeTruthy();
+    expect(screen.getByText('2 failed').parentElement).toHaveTextContent('2 failed 30 not run');
   });
 
   it('shows the queue instead of the ignored interval', () => {

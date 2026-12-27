@@ -370,6 +370,10 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 [missing-main-event](missing-main-event/REPORT.md): Jev 1.16 so tóm tắt với các diễn biến, bắt 10/11 bài thiếu việc lớn, báo nhầm 0/58; các bài thiếu đều thuộc một topic. Đã đưa vào pipeline kèm viết lại tối đa 2 lần. Chạy thật 58 lần viết: đạt 6/7 tiêu chí, phải viết lại 3 lần, còn sót 1 việc lớn mà viết lại không cứu được.
 
+## Chọn bài viết tiêu biểu (27/12/2026)
+
+[representative-posts](representative-posts/REPORT.md): lời gọi riêng chọn mỗi nền tảng một bài trong 10 bài đầu bảng, DeepSeek V4.1 Flash. Lần 1 (5 bài, lời dặn chặt) không đạt vì bỏ trống sai 14% nền tảng. Lần 2 trên 12 topic khác **đạt**: không lặp nền tảng, 2/50 bài lệch chuyện, 1/59 nền tảng bỏ trống sai. Sau đó đổi thành tối đa 3 bài mỗi nền tảng (lần 3 và 4, topic mới): lần 4 không thấy bài lạc đề, nhưng 5,4% bài nhắc lại tin của bài cùng nền tảng, **hụt nhẹ** mức 5%.
+
 ## LLM nhận ra cùng một chuyện (22/12/2026)
 
 26 cụm prod, nhãn nháp: Decisions API nhận ra 14/15 cặp cùng chuyện, nhận nhầm 4/50; lỗi tập trung ở cụm rộng có một chuyện nổi bật. Với 30 bài ngẫu nhiên và luật loại cụm: 15/15, nhầm 1/50 (luật nghĩ ra sau khi xem dữ liệu). Kiểm trên 32 cụm mới: 12/14, nhầm 2/64; loại cụm đúng 24/29. Hỏi từng bài rồi đếm, trên cả 58 cụm: cụm một chuyện 11/11, nhầm 0/114, một chuyện hay không 46/48. Chỉ dùng code: một chuyện hay không 34–35/48 (bằng luôn trả lời "không"); nối topic cũ bằng bài chung 26/29, nhầm 8/114. Câu hỏi quảng cáo riêng trong cùng lời gọi: loại 15/15 cụm quảng cáo, giữ 6/8 cụm đối chứng ở ngưỡng 0,5 và 13/13 cụm một chuyện cũ, thêm 5% token. Tách thành hai lời gọi: không tốt hơn (loại cụm 46/48 so với 47/48, câu cùng chuyện giống hệt), tốn thêm 66% token. Trùng từ 70% bài vẫn khác chuyện: 5/114 cặp. Xem [REPORT](topic-matching-llm/REPORT.md).

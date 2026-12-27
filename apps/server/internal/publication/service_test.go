@@ -124,6 +124,7 @@ func newFixture() *fakeStore {
 		evidence: []EvidenceRecord{
 			{Source: "news", URL: "https://vnexpress.net/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập"), Likes: ptr(int64(10))},
 			{Source: "facebook", URL: "https://facebook.com/p/1", Title: ptr("Tổng hợp tuyến đường ngập"), DisplayName: ptr("Nguyễn Văn A"), Followers: ptr(int64(300))},
+			{Source: "news", URL: "https://tuoitre.vn/ngap.html", Title: ptr("Hơn 30 tuyến đường ngập nặng")},
 		},
 		daily:    []PublicDailyCount{{Date: "2026-12-05", Counts: map[string]int64{"news": 12}}},
 		activity: []PublicLifecyclePoint{{At: timeText(evaluatedAt), Posts: 300, Status: "RISING"}},
@@ -287,6 +288,18 @@ func TestPinLimit(t *testing.T) {
 	}
 }
 
+func TestGroupBySource(t *testing.T) {
+	records := []EvidenceRecord{{Source: "tiktok", URL: "t1"}, {Source: "news", URL: "n1"}, {Source: "tiktok", URL: "t2"}, {Source: "tiktok", URL: "t3"},
+		{Source: "news", URL: "n2"}, {Source: "tiktok", URL: "t4"}}
+	urls := []string{}
+	for _, record := range groupBySource(records, 3) {
+		urls = append(urls, record.URL)
+	}
+	if !slices.Equal(urls, []string{"t1", "t2", "t3", "n1", "n2"}) {
+		t.Fatalf("grouped = %v", urls)
+	}
+}
+
 func TestTopicPage(t *testing.T) {
 	ctx := context.Background()
 	store := newFixture()
@@ -302,7 +315,7 @@ func TestTopicPage(t *testing.T) {
 	if !slices.Equal(page.Entities, []string{"Bình Thạnh"}) || page.Sentiment == nil || *page.Sentiment != "NEGATIVE" {
 		t.Fatalf("story = %+v / %v", page.Entities, page.Sentiment)
 	}
-	if len(page.Evidence) != 2 || page.Evidence[0].Channel != "vnexpress.net" || page.Evidence[1].Channel != "tài khoản công khai" {
+	if len(page.Evidence) != 2 || page.Evidence[0].Channel != "vnexpress.net" || page.Evidence[1].Channel != "Nguyễn Văn A" {
 		t.Fatalf("evidence = %+v", page.Evidence)
 	}
 	if page.Evidence[0].Interactions == nil || *page.Evidence[0].Interactions != 10 || page.Evidence[1].Interactions != nil {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildLifecycleGeometry, daysBeforeTracking, sharedSpan, phasesOfLatestPeriod } from '../src/lib/chart.ts';
-import { formatScore, splitDayEvents, trendBadge } from '../src/lib/text.ts';
+import { formatScore, trendBadge } from '../src/lib/text.ts';
 
 describe('activity curve geometry', () => {
   it('scales X with time and breaks the line where a run is missing', () => {
@@ -77,13 +77,6 @@ it('the status steps only count what the latest hot period went through', () => 
   ];
   assert.deepEqual([...phasesOfLatestPeriod(points, [{ started_at: '2026-10-20T00:00:00Z' }, { started_at: '2026-10-01T00:00:00Z' }])], ['EMERGING', 'FALLING']);
   assert.equal(phasesOfLatestPeriod(points, []).size, 0);
-});
-
-it('a day shows its major developments first, or two of the others', () => {
-  const item = (text: string, major = false) => ({ text, major });
-  assert.deepEqual(splitDayEvents([item('a'), item('b', true), item('c')]), { shown: [item('b', true)], more: [item('a'), item('c')] });
-  assert.deepEqual(splitDayEvents([item('a'), item('b'), item('c')]), { shown: [item('a'), item('b')], more: [item('c')] });
-  assert.deepEqual(splitDayEvents([]), { shown: [], more: [] });
 });
 
 it('scores keep one decimal with a Vietnamese comma', () => {

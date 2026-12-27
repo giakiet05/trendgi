@@ -126,7 +126,7 @@ export function keywordLifecycleLines(keyword: Keyword): string[] {
   if (!keyword.is_active && keyword.disabled_reason) lines.push(`Stopped: ${stopReasonNames[keyword.disabled_reason]}`);
   if (keyword.is_active && keyword.flagged_reason) lines.push(`Flagged: ${stopReasonNames[keyword.flagged_reason]}`);
   if (keyword.origin.type === 'TOPIC' && (keyword.items_into_topic || keyword.empty_crawls)) {
-    lines.push(`${keyword.items_into_topic ?? 0} items into topic · ${keyword.empty_crawls ?? 0} empty crawls in a row`);
+    lines.push(`${keyword.items_into_topic ?? 0} items into topic, ${keyword.empty_crawls ?? 0} empty crawls in a row`);
   }
   return lines;
 }

@@ -22,7 +22,7 @@ export function EngagementCell({ engagement }: { engagement?: Pick<EngagementSum
   const tooltip = [
     interactions != null ? `${t('Interactions')}: ${number(interactions)}` : null,
     views != null ? `${t('Views')}: ${number(views)}` : null,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
   return <div className="engagement-cell" title={tooltip}>
     <strong>{interactions != null ? compactNumber(interactions) : '—'}</strong>
     {views != null && <small className="muted">{compactNumber(views)} {t('views')}</small>}

@@ -20,14 +20,17 @@ from trend_processor.processing.event_filter import (
 )
 from trend_processor.processing.llm_cache import (
     EVENT_KIND,
+    PICK_KIND,
     REVIEW_KIND,
     WRITING_KIND,
     ZERO_USAGE,
     AnalysisCache,
     decode_events,
+    decode_picks,
     decode_review,
     decode_writing,
     encode_events,
+    encode_picks,
     encode_review,
     encode_writing,
 )
@@ -38,6 +41,15 @@ from trend_processor.processing.manual import (
     reanalysis_requested,
 )
 from trend_processor.processing.parallel import ordered_map
+from trend_processor.processing.post_picker import (
+    CANDIDATES_PER_PLATFORM,
+    LLMPostPicker,
+    PostPicker,
+    arrange_picks,
+    choose_candidates,
+    rank_members,
+    render_candidates,
+)
 from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
 from trend_processor.processing.sampling import pick
 from trend_processor.processing.timeline import DISPLAY_TZ, free_places
@@ -73,7 +85,8 @@ from trend_processor.processing.trend_rules import OPEN_STATUSES
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.matter_check import CHECK_COUNTERS, add_usage, check_matters
 from trend_processor.storage.comments import comments_for_items
-from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, connect
+from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, OBSERVATIONS, connect
+from trend_processor.storage.observations import latest_interactions
 from trend_processor.storage.processing import (
     KEYWORD_PROPOSALS,
     LLM_ANALYSIS_CACHE,
@@ -343,6 +356,19 @@ class Draft:
     rewrites: int = 0
 
 
+@dataclass(frozen=True)
+class Picked:
+    """Representative posts of one topic.
+
+    Attributes:
+        posts: `document_id`, `source` and `display_title` of each, most interactions first; None when the call failed.
+        calls: Usage and cache hit of the call; empty when it raised or there was nothing to pick from.
+    """
+
+    posts: list[dict] | None
+    calls: Sequence[tuple[Mapping[str, int], bool]] = field(default_factory=tuple)
+
+
 class AnalyzeTopicsStep:
     """Write new and changed topics, check the new ones, then score sentiment, risk and proposed keywords.
 
@@ -352,7 +378,8 @@ class AnalyzeTopicsStep:
     def __init__(self, settings: Settings, writer_factory: Callable[[LLMSettings], TopicWriter] = LLMTopicWriter,
                  reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer,
                  inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector,
-                 filter_factory: Callable[[LLMSettings], EventFilter] = LLMEventFilter) -> None:
+                 filter_factory: Callable[[LLMSettings], EventFilter] = LLMEventFilter,
+                 picker_factory: Callable[[LLMSettings], PostPicker] = LLMPostPicker) -> None:
         """Wire dependencies.
 
         Args:
@@ -361,6 +388,7 @@ class AnalyzeTopicsStep:
             reviewer_factory: Builds the reviewer; tests inject a fake.
             inspector_factory: Builds the inspector of new topics; tests inject a fake.
             filter_factory: Builds the filter of new events; tests inject a fake.
+            picker_factory: Builds the picker of representative posts; tests inject a fake.
         """
 
         self._settings = settings
@@ -372,6 +400,8 @@ class AnalyzeTopicsStep:
         self._inspector: TopicInspector | None = None
         self._filter_factory = filter_factory
         self._filter: EventFilter | None = None
+        self._picker_factory = picker_factory
+        self._picker: PostPicker | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics that got a cluster in this run.
@@ -389,7 +419,7 @@ class AnalyzeTopicsStep:
 
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
-            "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed",
+            "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "post_picks_failed",
             "topics_rewritten", "topics_still_flawed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
             "keyword_proposals_reviewed", *CHECK_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
@@ -398,6 +428,7 @@ class AnalyzeTopicsStep:
         self._writer = self._writer or self._writer_factory(llm)
         self._reviewer = self._reviewer or self._reviewer_factory(llm)
         self._filter = self._filter or self._filter_factory(llm)
+        self._picker = self._picker or self._picker_factory(llm)
         run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -446,13 +477,16 @@ class AnalyzeTopicsStep:
             counts["topics_reused"] += 1
             current.append((topic, topic["analysis"], False))
 
-        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Draft] | None:
+        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Draft, Picked | None] | None:
             """Write one topic; a failed call returns None so the other topics still finish."""
 
             topic, reason = entry
             try:
                 evidence = load_reading(db, topic, run_id, job_input.evaluated_at, params.seed)
-                return evidence, self._draft(evidence, cache, params.review.llm_min_probability, run_id, topic["_id"], fresh=reason == "requested")
+                draft = self._draft(evidence, cache, params.review.llm_min_probability, run_id, topic["_id"], fresh=reason == "requested")
+                picked = self._pick_posts(db, topic, evidence.identity or draft.result.identity, job_input.evaluated_at, cache, run_id,
+                                          fresh=reason == "requested") if draft.result.status == OK else None
+                return evidence, draft, picked
             except Exception as error:
                 logger.warning("topic writing failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
@@ -462,9 +496,9 @@ class AnalyzeTopicsStep:
             if outcome is None:
                 counts["topics_failed"] += 1
                 continue
-            evidence, draft = outcome
+            evidence, draft, picked = outcome
             result = draft.result
-            for usage, hit in draft.calls:
+            for usage, hit in (*draft.calls, *(picked.calls if picked else ())):
                 add_usage(counts, usage, hit)
             if result.status != OK:
                 counts["topics_refused" if result.status == REFUSED else "topics_incomplete"] += 1
@@ -475,12 +509,13 @@ class AnalyzeTopicsStep:
             recorded = worth_recording(new, draft.verdicts.verdicts if draft.verdicts else (), params.review.llm_min_probability)
             counts["events_dropped"] += len(new) - len(recorded)
             counts["event_checks_failed"] += draft.verdicts is not None and not draft.verdicts.verdicts
+            counts["post_picks_failed"] += picked is None or picked.posts is None
             counts["topics_rewritten"] += draft.rewrites > 0
             counts["topics_still_flawed"] += bool(draft.flaws)
             if draft.flaws:
                 logger.warning("topic kept with flaws", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                                "flaws": draft.flaws, "rewrites": draft.rewrites})
-            stored = self._save(db, topic, evidence, draft, recorded, reason, job_input.evaluated_at, run_id, params.topic_namespace)
+            stored = self._save(db, topic, evidence, draft, picked.posts if picked else None, recorded, reason, job_input.evaluated_at, run_id, params.topic_namespace)
             counts["topics_analyzed"] += 1
             counts["topics_created_identity"] += result.identity is not None
             current.append((topic, stored, True))
@@ -563,6 +598,43 @@ class AnalyzeTopicsStep:
             logger.warning("event check failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
             return EventVerdicts(usage=dict(ZERO_USAGE)), False
 
+    def _pick_posts(self, db: Database, topic: Mapping, identity: Identity, evaluated_at: datetime, cache: AnalysisCache, run_id: str,
+                    *, fresh: bool) -> Picked:
+        """Pick the posts readers see for one topic, a few per platform; a failure never costs the writing.
+
+        Args:
+            db: Processor database.
+            topic: Topic document.
+            identity: Its identity, just written for a new topic.
+            evaluated_at: Evaluation time T; later interaction counts are ignored.
+            cache: Answer cache.
+            run_id: Current run.
+            fresh: Skip a stored answer because a user asked for a new one.
+
+        Returns:
+            The posts and the call spent on them.
+        """
+
+        try:
+            members = cluster_members(db, run_id, topic["_id"])
+            interactions = latest_interactions(db[OBSERVATIONS], [row["content_item_id"] for row in members], evaluated_at)
+            # Twice as many as needed, because some have no text or repeat another.
+            ranked = {source: rows[:2 * CANDIDATES_PER_PLATFORM] for source, rows in rank_members(members, interactions).items()}
+            candidates = choose_candidates(ranked, load_texts(db, [document_id for rows in ranked.values() for document_id in rows]))
+            if not candidates:
+                return Picked([])
+            result, hit = cache.analyze(PICK_KIND, self._picker.identity.key, render_candidates(identity, candidates),
+                                        lambda: self._picker.choose(identity, candidates), encode_picks, decode_picks, fresh=fresh)
+        except Exception as error:
+            logger.warning("post picking failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
+            return Picked(None)
+        calls = ((result.usage, hit),)
+        if result.status != OK:
+            logger.warning("posts not picked", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"], "status": result.status})
+            return Picked(None, calls)
+        count = {row["document_id"]: interactions.get(row["content_item_id"], -1.0) for row in members}
+        return Picked(arrange_picks(result.picks, candidates, count), calls)
+
     def _check_new(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext,
                    counts: Counter[str]) -> set[str]:
         """Check the topics that got their identity in this run, so a mixed cluster never opens a trend.
@@ -583,9 +655,10 @@ class AnalyzeTopicsStep:
                                  self._inspector, cache, context, counts, step="ANALYZE_TOPICS")
         return {topic_id for topic_id, outcome in outcomes.items() if outcome == REMOVED}
 
-    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, draft: Draft, recorded: Sequence[Mapping], reason: str,
-              evaluated_at: datetime, run_id: str, namespace: str | None) -> dict:
-        """Store one written topic and its history record. `recorded` are the new events that passed the check.
+    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, draft: Draft, posts: list[dict] | None, recorded: Sequence[Mapping],
+              reason: str, evaluated_at: datetime, run_id: str, namespace: str | None) -> dict:
+        """Store one written topic and its history record. `recorded` are the new events that passed the check; `posts` the
+        representative posts, None when picking them failed, which keeps the ones already there.
 
         Returns:
             The stored `topics.analysis` record.
@@ -595,10 +668,8 @@ class AnalyzeTopicsStep:
         content = dict(result.content)
         del content["new_events"]
         events = merge_events(topic.get("events") or [], recorded, run_id=run_id, evaluated_at=evaluated_at)
-        content["selected_posts"] = [{"document_id": evidence.posts[entry["post_index"] - 1].document_id,
-                                      "source": evidence.posts[entry["post_index"] - 1].source, "display_title": entry["display_title"]}
-                                     for entry in content["selected_posts"]]
         identity, previous = self._writer.identity, topic.get("analysis") or {}
+        content["selected_posts"] = posts if posts is not None else previous.get("selected_posts") or []
         stored = {**content, "development": latest_development(events),
                   # The last known labels stay until the review below answers, so readers never see them disappear.
                   "sentiment": previous.get("sentiment"), "risk": previous.get("risk"), "review_status": PENDING, "review_identity_key": None,

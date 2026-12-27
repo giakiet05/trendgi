@@ -47,7 +47,7 @@ describe('release version', () => {
     window.__DASHBOARD_CONFIG__ = { dataMode: 'hybrid', version: 'v0.8.0' };
     backend('production', 'v0.7.2');
     render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
-    expect((await screen.findAllByText('· server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
+    expect((await screen.findAllByText('server v0.7.2'))[0].closest('.sidebar-footer')).toHaveClass('version-mismatch');
     window.__DASHBOARD_CONFIG__ = undefined;
   });
 
@@ -56,7 +56,7 @@ describe('release version', () => {
     backend('production', 'v0.8.0');
     render(<AppProviders><MemoryRouter initialEntries={['/admin']}><Routes><Route element={<AppLayout/>}><Route path="/admin" element={null}/></Route></Routes></MemoryRouter></AppProviders>);
     const footer = screen.getAllByText('Version v0.8.0')[0].closest('.sidebar-footer');
-    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0 · server v0.8.0'));
+    await waitFor(() => expect(footer).toHaveAttribute('title', 'Dashboard v0.8.0, server v0.8.0'));
     expect(footer).not.toHaveClass('version-mismatch');
     window.__DASHBOARD_CONFIG__ = undefined;
   });

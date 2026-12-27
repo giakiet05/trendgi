@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from pydantic import ValidationError
@@ -25,10 +26,12 @@ from trend_processor.processing.llm_cache import (
     AnalysisCache,
     cache_key,
     decode_events,
+    decode_picks,
     decode_review,
     decode_writing,
     encode_events,
     encode_judge,
+    encode_picks,
     encode_review,
     encode_writing,
     judge_decoder,
@@ -48,6 +51,18 @@ from trend_processor.processing.llm_common import (
     scoring_identity,
     writing_identity,
 )
+from trend_processor.processing.post_picker import (
+    CANDIDATES_PER_PLATFORM,
+    PICKS_PER_PLATFORM,
+    Candidate,
+    LLMPostPicker,
+    PickedPost,
+    PlatformPicks,
+    arrange_picks,
+    choose_candidates,
+    rank_members,
+    render_candidates,
+)
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
     PastKeyword,
@@ -63,7 +78,6 @@ from trend_processor.processing.topic_writer import (
     LLMTopicWriter,
     MarketingAdvice,
     NewEvent,
-    SelectedPost,
     SocialAdvice,
     TopicBirth,
     TopicEvidence,
@@ -138,7 +152,7 @@ def content(**changes: object) -> dict:
     """Return valid fields of one written answer."""
 
     return {"summary": "Việt Nam vào chung kết.", "search_queries": ["asean cup 2026"], "new_events": [],
-            "entities": ["Việt Nam"], "selected_posts": [], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=ACTIONS),
+            "entities": ["Việt Nam"], "marketing": MarketingAdvice(stance="RIDE", rationale="r", actions=ACTIONS),
             "social_management": SocialAdvice(stance="MONITOR", rationale="r", actions=ACTIONS), "risk_reason": "Không có tranh cãi.", **changes}
 
 
@@ -260,16 +274,12 @@ class TopicWriterTests(unittest.TestCase):
         parsed = TopicUpdate(**content(
             entities=["- Một", "một", "", *(f"ý {n}" for n in range(9))], search_queries=["  ASEAN  Cup ", "asean cup", "a", "b", "c"],
             new_events=[NewEvent(date="2026-12-10", text="A", major=True), NewEvent(date="hôm qua", text="B", major=False),
-                        NewEvent(date="", text="a", major=False)],
-            selected_posts=[SelectedPost(post_index=0, display_title="x"), SelectedPost(post_index=3, display_title="x"),
-                            SelectedPost(post_index=2, display_title=" "), SelectedPost(post_index=2, display_title="Hai"),
-                            SelectedPost(post_index=2, display_title="Lặp")]))
+                        NewEvent(date="", text="a", major=False)]))
         written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
         self.assertEqual(written["entities"], ["Một", *(f"ý {n}" for n in range(7))])
         self.assertNotIn("key_points", written)
         self.assertEqual(written["search_queries"], ["asean cup", "a", "b"])
         self.assertEqual(written["new_events"], [{"date": "2026-12-10", "text": "A", "major": True}, {"date": None, "text": "B", "major": False}])
-        self.assertEqual(written["selected_posts"], [{"post_index": 2, "display_title": "Hai"}])
 
     def test_rendering(self) -> None:
         """Counts, shares, numbered posts, at most 30 comments and recorded events appear; document IDs do not."""
@@ -386,6 +396,79 @@ class EventFilterTests(unittest.TestCase):
         result, _fake = self.check({"repeat_1": 0.9, "missing": 0.8})
         again = decode_events(encode_events(result))
         self.assertEqual((again.verdicts, again.missing, again.usage["input_tokens"]), (result.verdicts, 0.8, 0))
+
+
+class PostPickerTests(unittest.TestCase):
+    """The code ranks the posts of every platform; the model picks up to three that are about the story."""
+
+    CANDIDATES = [Candidate("n1", "news", "Báo một"), Candidate("t1", "tiktok", "Clip lạc đề"), Candidate("t2", "tiktok", "Clip đúng chuyện")]
+
+    def choose(self, candidates: list[Candidate] = CANDIDATES, **picks: list[tuple[int, str]]):
+        """Return the picks of one prepared answer; platforms left out have no post."""
+
+        parsed = PlatformPicks(**{source: [PickedPost(post_index=index, display_title=title) for index, title in picks.get(source, [])]
+                                  for source in PlatformPicks.model_fields})
+        fake = FakeResponses(parsed)
+        return LLMPostPicker(SETTINGS, client(responses=fake)).choose(IDENTITY, candidates), fake
+
+    def test_ranking(self) -> None:
+        """Most interactions first; the press reports none, so its newest post leads."""
+
+        day = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        rows = [{"document_id": f"d{n}", "content_item_id": f"i{n}", "source": source, "published_at": day + timedelta(hours=hour)}
+                for n, (source, hour) in enumerate([("tiktok", 1), ("tiktok", 2), ("tiktok", 3), ("news", 1), ("news", 2)])]
+        self.assertEqual(rank_members(rows, {"i0": 5.0, "i1": 90.0}), {"news": ["d4", "d3"], "tiktok": ["d1", "d0", "d2"]})
+
+    def test_candidates(self) -> None:
+        """Every platform gives its first posts; blank ones and copies do not use up a place."""
+
+        ids = [f"d{n}" for n in range(14)]
+        texts = {**{document_id: f"Bài {document_id}" for document_id in ids}, "d0": " ", "d2": "bài  D1"}
+        chosen = choose_candidates({"news": ["x"], "tiktok": ids}, texts)
+        self.assertEqual([candidate.document_id for candidate in chosen], ["d1", *ids[3:12]])
+        self.assertEqual(len(chosen), CANDIDATES_PER_PLATFORM)
+
+    def test_rendering(self) -> None:
+        """Posts are numbered through all platforms and grouped by platform; IDs are never sent."""
+
+        text = render_candidates(IDENTITY, self.CANDIDATES)
+        self.assertTrue(text.endswith("Posts on news:\n[1] Báo một\nPosts on tiktok:\n[2] Clip lạc đề\n[3] Clip đúng chuyện"))
+        self.assertIn(f"Topic matter: {IDENTITY.matter}", text)
+        self.assertNotIn("t1", text)
+
+    def test_only_posts_of_their_own_platform_count(self) -> None:
+        """A number of another platform or out of range is dropped; a missing title falls back to the post."""
+
+        result, fake = self.choose(tiktok=[(3, "Tiêu đề"), (1, "Sai nền tảng"), (3, "Lặp")], news=[(1, " "), (0, "Không có")], youtube=[(2, "Sai nền tảng")],
+                                   facebook=[(9, "Không có")])
+        self.assertEqual((result.status, result.picks), (OK, ((0, "Báo một"), (2, "Tiêu đề"))))
+        self.assertIs(fake.calls[0]["text_format"], PlatformPicks)
+        again = decode_picks(encode_picks(result))
+        self.assertEqual((again.picks, again.usage["input_tokens"]), (result.picks, 0))
+
+    def test_a_platform_never_gives_more_than_its_share(self) -> None:
+        """An answer with too many posts keeps the first ones."""
+
+        candidates = [Candidate(f"t{n}", "tiktok", f"Clip {n}") for n in range(6)]
+        result, _fake = self.choose(candidates, tiktok=[(n, f"Tiêu đề {n}") for n in (2, 1, 4, 5, 6)])
+        self.assertEqual([position for position, _title in result.picks], [1, 0, 3])
+        self.assertEqual(len(result.picks), PICKS_PER_PLATFORM)
+
+    def test_posts_of_one_platform_stay_together(self) -> None:
+        """The platform with the most popular post leads; the press, without counts, comes last."""
+
+        candidates = [Candidate("n1", "news", "a"), Candidate("t1", "tiktok", "b"), Candidate("t2", "tiktok", "c"), Candidate("y1", "youtube", "d")]
+        posts = arrange_picks([(0, "A"), (1, "B"), (2, "C"), (3, "D")], candidates, {"n1": -1.0, "t1": 5.0, "t2": 90.0, "y1": 40.0})
+        self.assertEqual([post["document_id"] for post in posts], ["t2", "t1", "y1", "n1"])
+        self.assertEqual(posts[0], {"document_id": "t2", "source": "tiktok", "display_title": "C"})
+
+    def test_no_fitting_post_is_an_answer(self) -> None:
+        """An empty answer is complete and kept; a refused or cut one is not."""
+
+        self.assertEqual(encode_picks(self.choose()[0]), {"picks": []})
+        for fake, status in ((FakeResponses(None, refusal=True), REFUSED), (FakeResponses(None, status="incomplete"), INCOMPLETE)):
+            result = LLMPostPicker(SETTINGS, client(responses=fake)).choose(IDENTITY, self.CANDIDATES)
+            self.assertEqual((result.status, encode_picks(result), result.usage["input_tokens"]), (status, None, 500))
 
 
 class CacheTests(unittest.TestCase):

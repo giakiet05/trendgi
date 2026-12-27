@@ -206,11 +206,11 @@ describe('backup page', () => {
   it('shows live progress on the run page and filters the log by step', async () => {
     backend();
     renderPage('/admin/system/backup/runs/run-9');
-    await screen.findByText(/1\.0 MiB \/ 4\.0 MiB \(25%\) · 10 \/ 40 files · 512\.0 KiB\/s · about 2 min left/);
+    await screen.findByText(/1\.0 MiB \/ 4\.0 MiB \(25%\), 10 \/ 40 files, 512\.0 KiB\/s, about 2 min left/);
     await screen.findByText('dump written');
     fireEvent.click(screen.getByRole('button', { name: 'Back up images' }));
     await waitFor(() => expect(screen.queryByText('dump written')).toBeNull());
-    expect(screen.getByRole('heading', { name: /Log · Back up images/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Log: Back up images/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'All steps' }));
     await screen.findByText('dump written');
   });
@@ -230,11 +230,11 @@ describe('backup helpers', () => {
   });
 
   it('formats byte results', () => {
-    expect(resultText({ media_bytes: 2048, copied: 3 })).toBe('media bytes: 2.0 KiB · copied: 3');
+    expect(resultText({ media_bytes: 2048, copied: 3 })).toBe('media bytes: 2.0 KiB, copied: 3');
   });
 
   it('formats progress lines of rclone and the mongo tools', () => {
-    expect(progressText({ percent: '35.3', amount: '1.2GB/3.4GB', namespace: 'trend_detection.items' })).toBe('35.3% · 1.2GB/3.4GB · trend_detection.items');
+    expect(progressText({ percent: '35.3', amount: '1.2GB/3.4GB', namespace: 'trend_detection.items' })).toBe('35.3%, 1.2GB/3.4GB, trend_detection.items');
     expect(progressText({ bytes: 0, total_bytes: 0 })).toBe('0 B / 0 B');
     expect(progressText({ unrelated: 1 })).toBe('');
     expect(latestProgress(runLines)).toEqual({ BACKUP_MEDIA: progressText(runLines[1].fields) });

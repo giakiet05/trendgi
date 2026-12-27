@@ -194,7 +194,7 @@ function RunsPanel() {
 /** Short summary of a step result. */
 export function resultText(result: Record<string, unknown> | undefined): string {
   if (!result) return '';
-  return Object.entries(result).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${key.endsWith('bytes') && typeof value === 'number' ? bytes(value) : String(value)}`).join(' · ');
+  return Object.entries(result).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${key.endsWith('bytes') && typeof value === 'number' ? bytes(value) : String(value)}`).join(', ');
 }
 
 /** MongoDB backups on the remote, each restorable by admins; images restore without a backup. */

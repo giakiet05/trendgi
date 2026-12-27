@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
-import { Badge, BackLink, Button, Empty, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
+import { Badge, BackLink, Button, Empty, Facts, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
 import { sourceNames, sources, type DocumentDetail, type DocumentParts, type RawObservation } from '../../data/contracts';
 import { date, number, pageNumber, safeLink } from '../../lib/format';
@@ -36,7 +36,7 @@ export function DocumentsPage() {
       <QueryState query={documents}>{documents.data && (documents.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>{t('Analysis text')}</th><th>{t('Source')}</th><th>{t('Characters')}</th><th>{t('Collected')}</th></tr></thead><tbody>
           {documents.data.items.map(doc => <RecordRow key={doc.id} to={`/admin/processing/documents/${doc.id}`}>
-            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || t('(empty text)')}</Link><small>{Object.keys(doc.parts?.sources ?? {}).map(part => t(partNames[part] ?? part)).join(' + ') || t('No usable parts')} · {doc.preprocessing_version}</small></td>
+            <td><Link className="record-title clamp-3" to={`/admin/processing/documents/${doc.id}`}>{doc.analysis_text || t('(empty text)')}</Link><small><Facts items={[Object.keys(doc.parts?.sources ?? {}).map(part => t(partNames[part] ?? part)).join(' + ') || t('No usable parts'), doc.preprocessing_version]}/></small></td>
             <td><SourceBadge source={doc.source}/></td>
             <td>{number(doc.char_length)}</td>
             <td className="nowrap">{date(doc.collected_at)}</td>
@@ -127,7 +127,8 @@ function DocumentDetailView({ detail }: { detail: DocumentDetail }) {
         <dt>{t('Canonical URL')}</dt><dd>{url ? <a className="text-link" href={url} target="_blank" rel="noreferrer">{item.canonical_url}</a> : item.canonical_url}</dd>
         <dt>{t('Author ID')}</dt><dd>{item.author_external_id ?? t('Not observed')}</dd>
         <dt>{t('Published')}</dt><dd>{date(item.published_at)}</dd>
-        <dt>{t('First / last seen')}</dt><dd>{date(item.first_seen_at)} · {date(item.last_seen_at)}</dd>
+        <dt>{t('First seen')}</dt><dd>{date(item.first_seen_at)}</dd>
+        <dt>{t('Last seen')}</dt><dd>{date(item.last_seen_at)}</dd>
       </dl>
     </Panel>}
     <Panel title="Observation history" description="Raw observations of this item, newest first (up to 50). Metrics stay here; they are not copied into the document.">

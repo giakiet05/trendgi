@@ -6,7 +6,7 @@ import { configApi } from '../../data/config-api';
 import { opsApi } from '../../data/ops-api';
 import { useBacktestEnabled } from '../../data/system-api';
 import { sourceNames, sources, type BacktestSeries, type Source } from '../../data/contracts';
-import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, Time } from '../../components/ui';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState, Time } from '../../components/ui';
 import { useVisible } from '../../lib/hooks';
 import { usePreferences } from '../../app/context';
 import { useT } from '../../lib/i18n';
@@ -66,12 +66,12 @@ function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: 
   const analysis = ANALYSIS_MODES.find(mode => mode.value === parameters.analysis_mode)?.label ?? 'With LLM';
   const selected = Array.isArray(parameters.data_sources) ? parameters.data_sources.filter((source): source is Source => sources.includes(source as Source)) : sources;
   return <tr>
-    <td><strong>{series.name}</strong><small className="block muted">{t('every {hours}h', { hours: series.step_hours })} · {t(analysis)}{modelsText(series.models) && <> · <code>{modelsText(series.models)}</code></>}{typeof parameters.embedding_profile === 'string' && parameters.embedding_profile ? ` · ${parameters.embedding_profile}` : ''}</small>
-      <small className="block muted">{selected.length === sources.length ? t('All sources') : selected.map(source => sourceNames[source]).join(', ')} · {t(parameters.discovery_scope === 'seed_only' ? 'Seed only' : 'All discovery paths')}</small>
+    <td><strong>{series.name}</strong><small className="block muted"><Facts items={[t('every {hours}h', { hours: series.step_hours }), t(analysis), modelsText(series.models) && <code>{modelsText(series.models)}</code>, typeof parameters.embedding_profile === 'string' && parameters.embedding_profile]}/></small>
+      <small className="block muted"><Facts items={[selected.length === sources.length ? t('All sources') : selected.map(source => sourceNames[source]).join(', '), t(parameters.discovery_scope === 'seed_only' ? 'Seed only' : 'All discovery paths')]}/></small>
       <small className="block muted">{series.parameters ? `${series.config_revision ? t('Config revision {rev}', { rev: series.config_revision }) : t('Startup configuration')} ${t('fixed for this series')}` : t('Settings will be fixed before the next run')}</small>
       {series.error && <small className="block muted">{series.error}</small>}</td>
     <td><Badge value={series.status}/></td>
-    <td><div className="progress-track" aria-label={`${series.completed} of ${series.total} runs`}><span style={{ width: `${(series.completed / Math.max(1, series.total)) * 100}%` }}/></div><small className="muted">{t('{done}/{total} runs', { done: series.completed, total: series.total })}{series.active_run_id && <> · <Link className="text-link" to={`/admin/processing/runs/${series.active_run_id}`}>{t('current run')}</Link></>}</small></td>
+    <td><div className="progress-track" aria-label={`${series.completed} of ${series.total} runs`}><span style={{ width: `${(series.completed / Math.max(1, series.total)) * 100}%` }}/></div><small className="muted"><Facts items={[t('{done}/{total} runs', { done: series.completed, total: series.total }), series.active_run_id && <Link className="text-link" to={`/admin/processing/runs/${series.active_run_id}`}>{t('current run')}</Link>]}/></small></td>
     <td className="muted nowrap"><Time value={series.from}/> → <Time value={series.to}/></td>
     <td className="muted nowrap"><Time value={series.created_at}/></td>
     <td><div className="row-actions">

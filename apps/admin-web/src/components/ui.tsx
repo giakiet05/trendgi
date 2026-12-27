@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, Sprout, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { cloneElement, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { cloneElement, Fragment, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from '../data/client';
 import { sourceNames, type PageMeta, type Source } from '../data/contracts';
@@ -128,16 +128,26 @@ export function Empty({ title = 'Not available', description = 'Try changing the
   return <div className="empty"><Database size={28}/><h3>{t(title)}</h3><p>{t(description)}</p>{action}</div>;
 }
 
+/**
+ * Lay short facts side by side, told apart by space and weight instead of punctuation; put the figure that matters in <strong>.
+ * @param items Facts in reading order. Empty ones are left out, and so is a bare 0, so `count && text` is safe.
+ */
+export function Facts({ items }: { items: ReactNode[] }) {
+  const shown = items.filter(Boolean);
+  // The space keeps the facts apart for screen readers and when copied; the layout ignores it.
+  return <span className="facts">{shown.map((item, index) => <Fragment key={index}>{index > 0 && ' '}<span>{item}</span></Fragment>)}</span>;
+}
+
 /** Frame section content with a concise heading and optional action. */
-export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, description, action, children, className = '' }: { title?: string; description?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   const t = useT();
-  return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{t(title)}</h2>{description && <p>{t(description)}</p>}</div>{action}</div>}{children}</section>;
+  return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{t(title)}</h2>{description && <p>{typeof description === 'string' ? t(description) : description}</p>}</div>{action}</div>}{children}</section>;
 }
 
 /** Render a page heading; live data is the normal case, so only synthetic demo data is flagged. */
-export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+export function PageHeading({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
   const { mode } = usePreferences(), t = useT();
-  return <div className="page-heading"><div><div className="heading-line"><h1>{t(title)}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{t(description)}</p></div><div className="page-actions">{action}</div></div>;
+  return <div className="page-heading"><div><div className="heading-line"><h1>{t(title)}</h1>{mode === 'demo' && <DataBadge/>}</div><p>{typeof description === 'string' ? t(description) : description}</p></div><div className="page-actions">{action}</div></div>;
 }
 
 /**
@@ -160,7 +170,7 @@ export function Stat({ label, value, detail, note, change, icon }: { label: stri
 /** Paginate against the reported total, including an empty out-of-range page. */
 export function Pagination({ page, onPage }: { page: PageMeta; onPage: (number: number) => void }) {
   const t = useT();
-  return <div className="pagination"><span>{t('{count} records · Page {page}/{total}', { count: number(page.total_items), page: page.number, total: Math.max(1, page.total_pages) })}</span><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
+  return <div className="pagination"><Facts items={[<strong>{t('Page {page}/{total}', { page: page.number, total: Math.max(1, page.total_pages) })}</strong>, t('{count} records', { count: number(page.total_items) })]}/><div><Button variant="secondary" aria-label="Previous page" disabled={page.number <= 1} onClick={() => onPage(page.number - 1)}><ChevronLeft size={16}/>{t('Previous')}</Button><Button variant="secondary" aria-label="Next page" disabled={page.number >= page.total_pages} onClick={() => onPage(page.number + 1)}>{t('Next')}<ChevronRight size={16}/></Button></div></div>;
 }
 
 /** Rows per page of the client-side analytical lists. */

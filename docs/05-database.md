@@ -1231,7 +1231,7 @@ Global public-site publication rules.
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Singleton rules key. |
 | `high_risk` | `string` | R | App seed/read fallback: "PUBLISH" | — | — | HighRisk decides AUTO topics whose open trend is HIGH risk. |
 | `archive_enabled` | `bool` | R | App seed/read fallback: true | — | — | ArchiveEnabled keeps topics whose trend ended on the archive pages. |
-| `channel_name_min_followers` | `int64` | R | App seed/read fallback: 100000 | — | — | ChannelNameMinFollowers is the follower count from which a social channel's name is shown. |
+| `channel_name_min_followers` | `int64` | R | App seed/read fallback: 0 | — | — | ChannelNameMinFollowers is the follower count from which a social channel's name is shown; 0 shows every name. |
 | `updated_at` | `date` | R | — | — | — | UpdatedAt is when an admin last saved the rules; zero for defaults. |
 
 <a id="public_feedback"></a>
@@ -2200,7 +2200,7 @@ Current text and labels of a topic.
 | `development` | `string` | R | — | — | — | How the story moved so far. |
 | `entities` | `array<string>` | R | — | — | — | People, places and organizations. |
 | `search_queries` | `array<string>` | R | — | — | — | Phrases proposed as crawl keywords. |
-| `selected_posts` | `array<document>` | R | — | — | — | Posts picked as evidence. |
+| `selected_posts` | `array<document>` | R | — | — | — | Representative posts, up to three per platform and grouped by platform, picked by their own LLM call from the 10 most popular posts of each platform; a failed call keeps the previous ones. |
 | `marketing` | `document` | R | — | — | App: stance RIDE, CAUTIOUS, AVOID | Stance, rationale and actions. |
 | `social_management` | `document` | R | — | — | App: stance MONITOR, WATCH, INTERVENE | Stance, rationale and 5 actions, like `marketing`. |
 | `sentiment` | `string` | R; null allowed | — | — | App: POSITIVE, NEUTRAL, NEGATIVE | Label of the review call. |

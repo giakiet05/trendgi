@@ -55,7 +55,7 @@ ADVICE = {"rationale": "Lý do.", "actions": {f"action_{n}": f"Làm việc {n}" 
 TOPIC = {
     "subject": "VTV Cup", "matter": "Giải Pickleball VTV Cup 2026", "name": "Giải Pickleball VTV Cup 2026", "domain": "SPORTS",
     "summary": "Giải đấu thu hút nhiều tay vợt.", "search_queries": ["pickleball vtv cup 2026"], "new_events": [],
-    "entities": ["VTV Cup"], "selected_posts": [{"post_index": 1, "display_title": "Bán kết"}],
+    "entities": ["VTV Cup"],
     "marketing": {"stance": "RIDE", **ADVICE}, "social_management": {"stance": "MONITOR", **ADVICE},
     "risk_reason": "Ít tranh cãi.",
 }
@@ -329,7 +329,7 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         evidence = TopicEvidence(50, {"news": 50}, [EvidencePost("doc-1", "Bán kết Pickleball VTV Cup", "news", "14/12", "recent")])
         written = LLMTopicWriter(settings, client=split_client).write(evidence)
         self.assertEqual((written.status, written.identity.name), ("OK", TOPIC["name"]))
-        self.assertEqual(written.content["selected_posts"], TOPIC["selected_posts"])
+        self.assertEqual(written.content["entities"], TOPIC["entities"])
         self.assertEqual(written.usage["input_tokens"], 300)
 
         review = LLMTopicReviewer(settings, client=split_client).review(ReviewInput(["pickleball vtv cup"], TOPIC["name"], None, "bài"))

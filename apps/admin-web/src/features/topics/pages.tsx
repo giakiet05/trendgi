@@ -4,7 +4,7 @@ import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { trendRow } from '../../data/demo-lists';
 import { sources, type Item, type Topic } from '../../data/contracts';
 import { dailyTotals, isOpenTrend, topicName } from '../../data/topics';
-import { Badge, BackLink, Empty, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
+import { Badge, BackLink, Empty, Facts, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
 import { DailySourceBars, SourceChart } from '../../components/charts';
 import { date, day, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -25,7 +25,7 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
   const t = useT(), analysis = topic.analysis, selected = analysis?.selected_posts ?? [];
   const titles = Object.fromEntries(selected.map(post => [post.item_id, post.display_title]));
   const graded = (value: string | null | undefined) => value ? <LevelText value={value}/> : <span className="muted">{t(analysis?.review_status === 'PENDING' ? 'Waiting for the next run' : 'Not analyzed yet')}</span>;
-  return <Panel title="Analysis" description={analysis ? `${analysis.model} · ${date(analysis.analyzed_at)}` : 'Not analyzed by LLM yet'}>
+  return <Panel title="Analysis" description={analysis ? <Facts items={[<>{t('Written by')} <strong>{analysis.model}</strong></>, date(analysis.analyzed_at)]}/> : 'Not analyzed by LLM yet'}>
     {analysis ? <>
       {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
       {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this topic.')}</p>}
@@ -57,12 +57,12 @@ export function TopicDetailPage() {
   const trends = data.trends.filter(trend => trend.topic_id === topic.id).sort((a, b) => b.started_at.localeCompare(a.started_at)), open = trends.find(isOpenTrend);
   return <>
     <BackLink to="/admin/topics">Topics</BackLink>
-    <PageHeading title={name} description={`${t('First discovered {time}', { time: date(topic.created_at) })} · ${t('last seen {time}', { time: date(topic.last_seen_at) })}${topic.name_override ? ` · ${t('generated name')}: ${topic.name}` : ''}`} action={<div className="badge-row">
+    <PageHeading title={name} description={<Facts items={[<>{t('First seen')} <strong>{date(topic.created_at)}</strong></>, <>{t('Last seen')} <strong>{date(topic.last_seen_at)}</strong></>, topic.name_override && <>{t('Generated name')} <strong>{topic.name}</strong></>]}/>} action={<div className="badge-row">
       {topic.archived ? <span title={t('Made by the previous pipeline; kept for reading only.')}><Badge value="ARCHIVED">{t('Previous pipeline')}</Badge></span>
         : topic.removed ? <RemovedBadge reason={topic.removed.reason}/> : topic.lifecycle_status && topic.lifecycle_status !== 'ACTIVE' && <span title={t('No run has continued this topic for over a day (dormant) or eight days (archived).')}><Badge value={topic.lifecycle_status}>{t(topic.lifecycle_status === 'DORMANT' ? 'Dormant' : 'Archived')}</Badge></span>}
       {!topic.archived && !topic.confirmed && <Badge value="UNKNOWN">{t('Not confirmed by the LLM')}</Badge>}
       {open && <Link className="badge-link" to={`/admin/trends/${open.id}`}><TrendStatusBadge trend={open}/></Link>}
-      {topic.hidden && <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">{t('Hidden')} · {t(reasonName(topic.hidden.reason))}</Badge></span>}
+      {topic.hidden && <span title={topic.hidden.note || undefined}><Badge value="HIDDEN">{t('Hidden')}: {t(reasonName(topic.hidden.reason))}</Badge></span>}
       {!topic.removed && <HideControl topic={{ id: topic.id, name, hidden: topic.hidden }} variant="secondary"/>}<RenameTopic topic={topic}/>{!topic.archived && !topic.removed && <ReanalyzeTopic topic={topic}/>}
     </div>}/>
     <RemovedNotice topic={topic}/>
@@ -76,6 +76,7 @@ export function TopicDetailPage() {
     <StoryPanel topic={topic} trends={trends}/>
     <ActivityTimeline observations={topic.observations}/>
     <Panel title="Trends of this topic" description="Each time the topic was hot. A topic that heats up again gets a new trend."><AnalyticsRows collection="trends" rows={trends.map(trend => trendRow(trend, topic))} compact empty={{ title: 'No trends', description: 'This topic has not been hot enough to open a trend.' }}/></Panel>
+    <SpreadPanel dynamics={topic.dynamics}/>
     <RunFigures observations={topic.observations}/>
     <div className="two-col wide-left">
       <Panel title="Posts per day" description="By publication day (UTC+7) and source.">{topic.daily.length ? <DailySourceBars days={topic.daily}/> : <Empty title="No dated posts"/>}</Panel>
@@ -83,7 +84,6 @@ export function TopicDetailPage() {
     </div>
     <EngagementPanel engagement={topic.engagement} items={data.items}/>
     <TopCommentsPanel comments={topic.top_comments}/>
-    <SpreadPanel dynamics={topic.dynamics}/>
     <TopicScraperKeywords topicId={topic.id}/>
     {topic.anchor_ids.length > 0 && <Panel title="Anchor posts" description="Posts the topic's identity was written from. New clusters are compared with them."><EvidenceCards items={itemsOf(data.items, topic.anchor_ids)}/></Panel>}
     <Panel title="Representative posts" description="Posts nearest the centre of the topic."><EvidenceCards items={itemsOf(data.items, topic.representative_ids)}/></Panel>

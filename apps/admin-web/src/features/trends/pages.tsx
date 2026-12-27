@@ -6,7 +6,7 @@ import { useAnalyticsDetail } from '../../data/analytics-queries';
 import { trendRow } from '../../data/demo-lists';
 import { sources, type Trend, type TrendEndReason, type TrendLabelValue } from '../../data/contracts';
 import { topicDomain, topicName } from '../../data/topics';
-import { Badge, BackLink, Button, Empty, ErrorBox, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
+import { Badge, BackLink, Button, Empty, ErrorBox, Facts, LevelText, PageHeading, Panel, QueryState, Stat } from '../../components/ui';
 import { SourceChart } from '../../components/charts';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -45,7 +45,7 @@ export function TrendReview({ trend }: { trend: Trend }) {
     </div></div>
     <div className="detail-pair"><span>{t('Dismissal')}</span><div className="badge-row">
       {trend.status === 'DISMISSED' ? <>
-        <Badge value="DISMISSED">{t('Dismissed by user')} · {t(reasonName(trend.dismissal?.reason))}</Badge>
+        <Badge value="DISMISSED">{t('Dismissed by user')}: {t(reasonName(trend.dismissal?.reason))}</Badge>
         {trend.dismissal?.note && <small className="muted">{trend.dismissal.note}</small>}
         <Button variant="secondary" busy={visibility.isPending} onClick={() => visibility.mutate(restoreTrendAction(trend.id))}><RotateCcw size={14}/>{t('Restore')}</Button>
       </> : <Button variant="danger" onClick={() => setDismissing(true)}><Ban size={14}/>{t('Dismiss')}</Button>}
@@ -67,7 +67,7 @@ export function TrendDetailPage() {
   const others = data.trends.filter(entry => entry.topic_id === trend.topic_id && entry.id !== trend.id).sort((a, b) => b.started_at.localeCompare(a.started_at));
   return <>
     <BackLink to="/admin/trends">Trends</BackLink>
-    <PageHeading title={topic ? topicName(topic) : trend.name} description={[t('Opened {time}', { time: date(trend.started_at) }), trend.ended_at ? t('Ended {time}', { time: date(trend.ended_at) }) : null, trend.observed_at ? t('Last observed {time} (UTC+7)', { time: date(trend.observed_at) }) : null].filter(Boolean).join(' · ')}
+    <PageHeading title={topic ? topicName(topic) : trend.name} description={<Facts items={[<>{t('Opened')} <strong>{date(trend.started_at)}</strong></>, trend.ended_at && <>{t('Ended')} <strong>{date(trend.ended_at)}</strong></>, trend.observed_at && <>{t('Last observed')} <strong>{date(trend.observed_at)}</strong></>]}/>}
       action={<div className="badge-row"><TrendStatusBadge trend={trend}/><DomainName domain={topic ? topicDomain(topic) : trend.domain}/>{trend.label && <Badge value={trend.label.value}/>}</div>}/>
     <TopicBanner topic={topic} topicId={trend.topic_id}/>
     {summary && <Panel title="Summary"><p className="body-copy analysis-summary">{summary}</p></Panel>}
