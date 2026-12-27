@@ -108,6 +108,8 @@ class FakeModel:
         fail_inspector: Raise on every REVIEW_TOPICS question.
         fail_filter: Raise on every check of new events.
         repeats: Texts of new events the check calls already told.
+        flawed_writings: How many next writings miss their main event, by the check.
+        few_actions: How many next writings give four suggestions.
         matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
         calls: Calls made per kind.
     """
@@ -117,6 +119,8 @@ class FakeModel:
     fail_inspector: bool = False
     fail_filter: bool = False
     repeats: set[str] = field(default_factory=set)
+    flawed_writings: int = 0
+    few_actions: int = 0
     matter_share: dict[str, float] = field(default_factory=dict)
     calls: Counter[str] = field(default_factory=Counter)
     identity: CallIdentity = CallIdentity("fake", "fake", "", "v1")
@@ -148,13 +152,14 @@ class FakeModel:
         same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
         return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
 
-    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping]) -> EventVerdicts:
-        """Call the listed events repeats and every other one a new happening."""
+    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> EventVerdicts:
+        """Call the listed events repeats, every other one a new happening, and trust what the newest summary says of itself."""
 
         self.calls["check"] += 1
         if self.fail_filter:
             raise RuntimeError("provider down")
-        return EventVerdicts(tuple(EventVerdict(0.95 if event["text"] in self.repeats else 0.05, 0.05) for event in new), USAGE)
+        return EventVerdicts(tuple(EventVerdict(0.95 if event["text"] in self.repeats else 0.05, 0.05) for event in new),
+                             0.95 if summary.endswith("thiếu việc") else 0.05, USAGE)
 
     def write(self, evidence: TopicEvidence) -> Writing:
         """Name a topic after its story, once."""
@@ -163,8 +168,10 @@ class FakeModel:
         if self.fail_writer:
             raise RuntimeError("provider down")
         story = story_of(evidence.posts[0].text)
-        advice = {"rationale": "Lý do", "actions": [f"Việc {n}" for n in range(1, 6)]}
-        content = {"summary": f"Tóm tắt {story}, {evidence.size} bài", "search_queries": [f"tìm {story}"],
+        flawed, few = self.flawed_writings > 0, self.few_actions > 0
+        self.flawed_writings, self.few_actions = self.flawed_writings - flawed, self.few_actions - few
+        advice = {"rationale": "Lý do", "actions": [f"Việc {n}" for n in range(1, 5 if few else 6)]}
+        content = {"summary": f"Tóm tắt {story}, {evidence.size} bài{', thiếu việc' if flawed else ''}", "search_queries": [f"tìm {story}"],
                    "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
                    "selected_posts": [{"post_index": 1, "display_title": "Tiêu đề"}], "marketing": {"stance": "RIDE", **advice},
                    "social_management": {"stance": "MONITOR", **advice}, "risk_reason": "Ít tranh cãi."}

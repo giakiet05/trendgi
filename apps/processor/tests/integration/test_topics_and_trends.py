@@ -130,6 +130,33 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual((counts["events_dropped"], counts["event_checks_failed"], counts["topics_failed"]), (0, 1, 0))
         self.assertEqual([event["text"] for event in world.topic("vang")["events"]], ["Diễn biến 45", "Diễn biến 195"])
 
+    def test_a_flawed_writing_is_written_again(self) -> None:
+        """One flawed answer costs one more writing; a run that replays its attempts asks nothing again."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.model.flawed_writings = 1
+        run = world.run()
+        counts = run.counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["topics_rewritten"], counts["topics_still_flawed"], world.model.calls["write"], world.model.calls["check"]), (1, 0, 2, 2))
+        topic = world.topic("vang")
+        self.assertNotIn("thiếu việc", topic["analysis"]["summary"])
+        record = world.db["topic_analyses"].find_one({"topic_id": topic["_id"]})
+        self.assertEqual((record["rewrites"], record["flaws"]), (1, []))
+
+    def test_rewriting_stops_after_two(self) -> None:
+        """A topic that stays flawed keeps its least flawed answer and never fails the run."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.model.flawed_writings, world.model.few_actions = 3, 1
+        counts = world.run().counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["topics_rewritten"], counts["topics_still_flawed"], counts["topics_analyzed"], world.model.calls["write"]), (1, 1, 1, 3))
+        topic = world.topic("vang")
+        self.assertEqual(len(topic["analysis"]["marketing"]["actions"]), 5)
+        record = world.db["topic_analyses"].find_one({"topic_id": topic["_id"]})
+        self.assertEqual((record["rewrites"], record["flaws"]), (2, ["MISSING_EVENT"]))
+
     def test_unchanged_topic_costs_nothing(self) -> None:
         """A second run over the same posts reuses the content and the cached judgement."""
 

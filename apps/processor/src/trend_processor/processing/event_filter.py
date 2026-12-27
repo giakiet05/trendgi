@@ -1,7 +1,8 @@
-"""Ask the language model which new developments of a topic are worth recording.
+"""Ask the language model which new developments of a topic are worth recording, and whether the main one is missing.
 
 The writer sees the recorded events and still writes some of them again in other words, or writes down what people
-expect. A second, cheaper look at each event catches both; the code can only match identical text.
+expect. A second, cheaper look at each event catches both; the code can only match identical text. Now and then the writer also tells a major
+happening in the summary only, which the same call notices.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from trend_processor.processing.llm_common import (
     yes_no_question,
 )
 
-PROMPT_VERSION = "event-filter-v1"
+PROMPT_VERSION = "event-filter-v2"
 EVENT_CHARS = 400
 
 # Said once in the evidence, so the two questions about each event can stay short.
@@ -55,10 +56,12 @@ class EventVerdicts:
 
     Attributes:
         verdicts: One verdict per new event, in order; empty when the model refused any question, which counts as a failed call.
+        missing: Probability that the summary tells a major happening no event states.
         usage: Token usage.
     """
 
     verdicts: tuple[EventVerdict, ...] = ()
+    missing: float = 0.0
     usage: dict[str, int] = field(default_factory=dict)
 
 
@@ -67,15 +70,15 @@ class EventFilter(Protocol):
 
     identity: CallIdentity
 
-    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping]) -> EventVerdicts:
-        """Judge the new events of one topic.
+    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> EventVerdicts:
+        """Judge the new events of one topic against its recorded ones and the summary written with them.
 
         Raises:
             Exception: The provider failed after its own retries.
         """
 
 
-def render_events(subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping]) -> str:
+def render_events(subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> str:
     """Render the evidence exactly as it is sent; also the cache key."""
 
     def line(event: Mapping) -> str:
@@ -85,15 +88,17 @@ def render_events(subject: str, matter: str, recorded: Sequence[Mapping], new: S
 
     return "\n".join([f"Topic subject: {subject}", f"Topic matter: {matter}", RULES, "Recorded events:",
                       *([f"- {line(event)}" for event in recorded] or ["(none yet)"]), "New events:",
-                      *(f"{number}. {line(event)}" for number, event in enumerate(new, start=1))])
+                      *(f"{number}. {line(event)}" for number, event in enumerate(new, start=1)),
+                      f"Written summary: {summary}"])
 
 
 def event_questions(count: int) -> list[dict]:
-    """Return the two questions about each new event, numbered as `render_events` lists them."""
+    """Return the two questions about each new event, numbered as `render_events` lists them, and the one about the summary."""
 
     return [question for number in range(1, count + 1) for question in (
         yes_no_question(f"repeat_{number}", f"New event {number} was already told."),
-        yes_no_question(f"view_{number}", f"New event {number} is only a view."))]
+        yes_no_question(f"view_{number}", f"New event {number} is only a view."))] + [
+            yes_no_question("missing", "The written summary reports a major happening of the topic that no recorded or new event states.")]
 
 
 def worth_recording(new: Sequence[Mapping], verdicts: Sequence[EventVerdict], min_probability: float) -> list[Mapping]:
@@ -123,11 +128,12 @@ class LLMEventFilter:
         self._client = LazyClient(settings, client)
         self.identity = scoring_identity(settings, PROMPT_VERSION)
 
-    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping]) -> EventVerdicts:
-        """Ask both questions about every event in one call; see `EventFilter.check`."""
+    def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> EventVerdicts:
+        """Ask every question in one call; see `EventFilter.check`."""
 
-        answers, usage = ask(self._client.get(), self._settings, render_events(subject, matter, recorded, new), event_questions(len(new)))
+        answers, usage = ask(self._client.get(), self._settings, render_events(subject, matter, recorded, new, summary),
+                             event_questions(len(new)))
         if any(answer.status != OK for answer in answers.values()):
-            return EventVerdicts((), usage)
+            return EventVerdicts(usage=usage)
         return EventVerdicts(tuple(EventVerdict(answers[f"repeat_{number}"].of(YES), answers[f"view_{number}"].of(YES))
-                                   for number in range(1, len(new) + 1)), usage)
+                                   for number in range(1, len(new) + 1)), answers["missing"].of(YES), usage)

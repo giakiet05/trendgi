@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence, Set
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 
 from pymongo.database import Database
@@ -103,6 +103,9 @@ MAX_EVENTS = 60
 MAX_ANCHORS = 3
 # `analysis.review_status` before the review answered; FAILED is tried again by the next run, a refusal is final.
 PENDING, FAILED = "PENDING", "FAILED"
+# Flaws worth writing a topic again for, worst first. They come and go between equal calls, so the same call is repeated.
+MISSING_EVENT, FEW_ACTIONS = "MISSING_EVENT", "FEW_ACTIONS"
+MAX_REWRITES = 2
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
@@ -136,6 +139,34 @@ def writing_reason(topic: Mapping, identity_key: str, run_id: str, members: Call
     if analysis.get("analyzed_run_id") == run_id:
         return None
     return "members changed" if jaccard(members(analysis.get("analyzed_run_id")), members(run_id)) < threshold else None
+
+
+def flaws_of(evidence: TopicEvidence, result: Writing, verdicts: EventVerdicts | None, min_probability: float,
+             *, needs_event: bool = False) -> tuple[str, ...]:
+    """Return what is wrong enough with a writing to write it again.
+
+    Args:
+        evidence: What the writer read.
+        result: Complete answer.
+        verdicts: Answer of the event check; None when nothing was asked.
+        min_probability: Probability from which the judge's answer counts.
+        needs_event: An earlier attempt left a happening out, so an answer without events cannot have repaired it.
+
+    Returns:
+        `MISSING_EVENT` when a writing that needs an event, as the first of a topic does, has none, or the summary tells a major happening no event
+        states; `FEW_ACTIONS` when either audience has fewer than five suggestions.
+    """
+
+    empty = (needs_event or evidence.identity is None) and not new_events(evidence, result)
+    missing = empty or (verdicts is not None and verdicts.missing >= min_probability)
+    few = any(len(result.content[audience]["actions"]) < MAX_ACTIONS for audience in ("marketing", "social_management"))
+    return tuple(name for name, found in ((MISSING_EVENT, missing), (FEW_ACTIONS, few)) if found)
+
+
+def flaw_rank(flaws: Sequence[str]) -> tuple[bool, bool]:
+    """Order writings by their flaws: a missing event is worse than any number of missing suggestions."""
+
+    return MISSING_EVENT in flaws, FEW_ACTIONS in flaws
 
 
 def new_events(evidence: TopicEvidence, result: Writing) -> list[dict]:
@@ -293,6 +324,25 @@ def display(topic: Mapping) -> tuple[str, str | None]:
     return topic.get("name_override") or topic.get("name") or topic["_id"], (topic.get("domain_override") or {}).get("value") or topic.get("domain")
 
 
+@dataclass(frozen=True)
+class Draft:
+    """One written topic with its checks.
+
+    Attributes:
+        result: Answer of the writer.
+        verdicts: Answer of the event check; without verdicts when it failed, None when nothing was asked.
+        flaws: What is still wrong with it, see `flaws_of`.
+        calls: Usage and cache hit of every call spent on the topic, dropped attempts included.
+        rewrites: Attempts after the first, a failed one included.
+    """
+
+    result: Writing
+    verdicts: EventVerdicts | None = None
+    flaws: tuple[str, ...] = ()
+    calls: Sequence[tuple[Mapping[str, int], bool]] = field(default_factory=tuple)
+    rewrites: int = 0
+
+
 class AnalyzeTopicsStep:
     """Write new and changed topics, check the new ones, then score sentiment, risk and proposed keywords.
 
@@ -339,7 +389,8 @@ class AnalyzeTopicsStep:
 
         counts: Counter[str] = Counter(dict.fromkeys((
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
-            "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
+            "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed",
+            "topics_rewritten", "topics_still_flawed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
             "keyword_proposals_reviewed", *CHECK_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
@@ -395,15 +446,13 @@ class AnalyzeTopicsStep:
             counts["topics_reused"] += 1
             current.append((topic, topic["analysis"], False))
 
-        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Writing, bool, tuple[EventVerdicts, bool] | None] | None:
+        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Draft] | None:
             """Write one topic; a failed call returns None so the other topics still finish."""
 
             topic, reason = entry
             try:
                 evidence = load_reading(db, topic, run_id, job_input.evaluated_at, params.seed)
-                result, hit = cache.analyze(WRITING_KIND, writer.identity.key, render_evidence(evidence), lambda: writer.write(evidence),
-                                            encode_writing, decode_writing, fresh=reason == "requested")
-                return evidence, result, hit, self._check_events(evidence, result, cache, run_id, topic["_id"])
+                return evidence, self._draft(evidence, cache, params.review.llm_min_probability, run_id, topic["_id"], fresh=reason == "requested")
             except Exception as error:
                 logger.warning("topic writing failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
@@ -413,34 +462,88 @@ class AnalyzeTopicsStep:
             if outcome is None:
                 counts["topics_failed"] += 1
                 continue
-            evidence, result, hit, checked = outcome
-            add_usage(counts, result.usage, hit)
+            evidence, draft = outcome
+            result = draft.result
+            for usage, hit in draft.calls:
+                add_usage(counts, usage, hit)
             if result.status != OK:
                 counts["topics_refused" if result.status == REFUSED else "topics_incomplete"] += 1
                 logger.warning("topic not written", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
                                                            "status": result.status, "reason": result.incomplete_reason})
                 continue
-            verdicts = ()
-            if checked:
-                add_usage(counts, checked[0].usage, checked[1])
-                verdicts = checked[0].verdicts
-                counts["event_checks_failed"] += not verdicts
             new = new_events(evidence, result)
-            recorded = worth_recording(new, verdicts, params.review.llm_min_probability)
+            recorded = worth_recording(new, draft.verdicts.verdicts if draft.verdicts else (), params.review.llm_min_probability)
             counts["events_dropped"] += len(new) - len(recorded)
-            stored = self._save(db, topic, evidence, result, recorded, reason, job_input.evaluated_at, run_id, params.topic_namespace)
+            counts["event_checks_failed"] += draft.verdicts is not None and not draft.verdicts.verdicts
+            counts["topics_rewritten"] += draft.rewrites > 0
+            counts["topics_still_flawed"] += bool(draft.flaws)
+            if draft.flaws:
+                logger.warning("topic kept with flaws", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
+                                                               "flaws": draft.flaws, "rewrites": draft.rewrites})
+            stored = self._save(db, topic, evidence, draft, recorded, reason, job_input.evaluated_at, run_id, params.topic_namespace)
             counts["topics_analyzed"] += 1
             counts["topics_created_identity"] += result.identity is not None
             current.append((topic, stored, True))
             logger.info("topic analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"], "reason": reason,
-                                                 "cache_hit": hit, "input_tokens": result.usage["input_tokens"],
+                                                 "cache_hit": all(hit for _usage, hit in draft.calls), "rewrites": draft.rewrites, "input_tokens": result.usage["input_tokens"],
                                                  "output_tokens": result.usage["output_tokens"]})
             context.report_progress(dict(counts))
         return current
 
-    def _check_events(self, evidence: TopicEvidence, result: Writing, cache: AnalysisCache, run_id: str,
+    def _draft(self, evidence: TopicEvidence, cache: AnalysisCache, min_probability: float, run_id: str, topic_id: str, *, fresh: bool) -> Draft:
+        """Write one topic and check it; write it again, at most `MAX_REWRITES` times, while the answer has flaws.
+
+        Args:
+            evidence: What the writer reads, the same for every attempt.
+            cache: Answer cache.
+            min_probability: Probability from which the judge's answer counts.
+            run_id: Current run, for logs.
+            topic_id: Topic, for logs.
+            fresh: Skip stored answers because a user asked for a new one.
+
+        Returns:
+            The first answer with the fewest flaws and the calls of all attempts.
+
+        Raises:
+            Exception: The first writing failed after the provider's own retries; a failed rewrite keeps what is there.
+        """
+
+        best: Draft | None = None
+        # The first summary that told a happening its events left out. A rewrite must record it, not just stop mentioning it.
+        unrecorded = ""
+        calls: list[tuple[Mapping[str, int], bool]] = []
+        text = render_evidence(evidence)
+        for attempt in range(MAX_REWRITES + 1):
+            # The attempt is part of the cache key only, so a retry of the run replays the same attempts for free.
+            key = f"{text}\n\nRewrite {attempt}" if attempt else text
+            try:
+                result, hit = cache.analyze(WRITING_KIND, self._writer.identity.key, key, lambda: self._writer.write(evidence),
+                                            encode_writing, decode_writing, fresh=fresh)
+            except Exception as error:
+                if best is None:
+                    raise
+                logger.warning("topic rewrite failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
+                break
+            calls.append((result.usage, hit))
+            if result.status != OK:
+                best = best or Draft(result)
+                break
+            verdicts = self._check_events(evidence, result, f"{unrecorded} {result.content['summary']}".strip(), cache, run_id, topic_id)
+            if verdicts:
+                calls.append((verdicts[0].usage, verdicts[1]))
+            draft = Draft(result, verdicts[0] if verdicts else None,
+                          flaws_of(evidence, result, verdicts[0] if verdicts else None, min_probability, needs_event=bool(unrecorded)))
+            if best is None or flaw_rank(draft.flaws) < flaw_rank(best.flaws):
+                best = draft
+            if not draft.flaws:
+                break
+            if verdicts and verdicts[0].missing >= min_probability and not unrecorded:
+                unrecorded = result.content["summary"]
+        return replace(best, calls=calls, rewrites=attempt)
+
+    def _check_events(self, evidence: TopicEvidence, result: Writing, summary: str, cache: AnalysisCache, run_id: str,
                       topic_id: str) -> tuple[EventVerdicts, bool] | None:
-        """Ask which of the new events are repeats or mere views.
+        """Ask which of the new events are repeats or mere views, and whether the summary tells a major happening they leave out.
 
         A failed or refused check never costs the writing: its events are then kept as the writer gave them.
 
@@ -452,13 +555,13 @@ class AnalyzeTopicsStep:
         identity = evidence.identity or result.identity
         if not new or identity is None:
             return None
-        call = (identity.subject, identity.matter, evidence.events, new)
+        call = (identity.subject, identity.matter, evidence.events, new, summary)
         try:
             return cache.analyze(EVENT_KIND, self._filter.identity.key, render_events(*call), lambda: self._filter.check(*call),
                                  encode_events, decode_events)
         except Exception as error:
             logger.warning("event check failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
-            return EventVerdicts((), dict(ZERO_USAGE)), False
+            return EventVerdicts(usage=dict(ZERO_USAGE)), False
 
     def _check_new(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext,
                    counts: Counter[str]) -> set[str]:
@@ -480,7 +583,7 @@ class AnalyzeTopicsStep:
                                  self._inspector, cache, context, counts, step="ANALYZE_TOPICS")
         return {topic_id for topic_id, outcome in outcomes.items() if outcome == REMOVED}
 
-    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, result: Writing, recorded: Sequence[Mapping], reason: str,
+    def _save(self, db: Database, topic: dict, evidence: TopicEvidence, draft: Draft, recorded: Sequence[Mapping], reason: str,
               evaluated_at: datetime, run_id: str, namespace: str | None) -> dict:
         """Store one written topic and its history record. `recorded` are the new events that passed the check.
 
@@ -488,12 +591,9 @@ class AnalyzeTopicsStep:
             The stored `topics.analysis` record.
         """
 
+        result = draft.result
         content = dict(result.content)
         del content["new_events"]
-        for audience in ("marketing", "social_management"):
-            if len(content[audience]["actions"]) != MAX_ACTIONS:
-                logger.warning("advice has fewer actions than asked", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
-                                                                             "audience": audience, "actions": len(content[audience]["actions"])})
         events = merge_events(topic.get("events") or [], recorded, run_id=run_id, evaluated_at=evaluated_at)
         content["selected_posts"] = [{"document_id": evidence.posts[entry["post_index"] - 1].document_id,
                                       "source": evidence.posts[entry["post_index"] - 1].source, "display_title": entry["display_title"]}
@@ -518,7 +618,8 @@ class AnalyzeTopicsStep:
             "member_count": evidence.size, "read_document_ids": [post.document_id for post in evidence.posts], "name": saved["name"],
             "domain": saved["domain"],
             "new_events": [event for event in events if event["first_seen_run_id"] == run_id],
-            "dropped_events": [event for event in new_events(evidence, result) if event not in recorded], **stored}, upsert=True)
+            "dropped_events": [event for event in new_events(evidence, result) if event not in recorded],
+            "rewrites": draft.rewrites, "flaws": list(draft.flaws), **stored}, upsert=True)
         clear_reanalysis(db[TOPICS], topic)
         return stored
 
