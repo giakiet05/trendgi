@@ -19,3 +19,18 @@ vulnerabilities:
       Derby LDAP authentication bypass. Bundled by pyspark for the embedded Hive metastore, which the
       processor never enables (no enableHiveSupport), so Derby never runs.
     expired_at: 2027-02-17
+  - id: CVE-2026-111108
+    paths:
+      - opt/spark-jars/org.apache.kafka_kafka-clients-3.9.2.jar
+    statement: >-
+      Kafka broker out of memory while parsing requests with oversized arrays. The processor only uses this
+      library as a consumer (Spark Kafka connector) and never accepts Kafka requests. Spark 4.2.0 is built
+      against the 3.9 client; the fix needs client 4.2.2, so re-check it with the next Spark upgrade.
+    expired_at: 2027-02-17
+  - id: CVE-2026-111115
+    paths:
+      - opt/spark-jars/org.apache.kafka_kafka-clients-3.9.2.jar
+    statement: >-
+      Kafka broker out of memory while parsing tagged fields of request headers. Not reachable for the same
+      reason as CVE-2026-111108.
+    expired_at: 2027-02-17
