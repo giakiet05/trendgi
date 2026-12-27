@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDownUp } from 'lucide-react';
 import type { StoryEvent, Topic, Trend } from '../../data/contracts';
-import { Badge, Button, Empty, Panel, statusNames, toneOf } from '../../components/ui';
+import { Badge, Button, Empty, Facts, Panel, statusNames, toneOf } from '../../components/ui';
 import { TrendStatusBadge } from '../analytics/list';
 import { date } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -46,7 +46,7 @@ function StoryRow({ entry }: { entry: StoryEntry }) {
     <span className={`development-dot ${entry.event.major ? 'milestone' : ''}`} aria-hidden="true"/>
     <div className="development-body">
       <p>{entry.event.major ? <strong>{entry.event.text}</strong> : entry.event.text}</p>
-      <small className="muted">{entry.isNew && <strong className="development-new">{t('New')}</strong>}{entry.isNew && ' '}{t('Recorded {time}', { time: date(entry.event.first_seen_at) })}</small>
+      <small className="muted"><Facts items={[entry.isNew && <strong className="development-new">{t('New')}</strong>, t('Recorded {time}', { time: date(entry.event.first_seen_at) })]}/></small>
     </div>
   </li>;
   return <li className="development-row status">

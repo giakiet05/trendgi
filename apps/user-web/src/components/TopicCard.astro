@@ -13,7 +13,7 @@ const domain = domainName(topic.domain);
 const badge = topic.trend || topic.ended_at ? trendBadge(topic) : null;
 const platforms = sourceKeys.filter(source => (topic.sources[source] ?? 0) > 0).length;
 /** Labels next to the badge: plain words, so the state of the trend stays the only thing that stands out. */
-const labels = [topic.pinned ? 'Được ghim' : null, topic.trend && topic.trend.number > 1 ? `Đợt ${topic.trend.number}` : null, domain].filter(Boolean);
+const labels = [topic.pinned ? 'Được ghim' : null, topic.trend && topic.trend.number > 1 ? `Đợt ${topic.trend.number}` : null].filter(Boolean);
 const interactions = topic.engagement?.interactions_total ?? 0;
 const hasInteractions = (topic.engagement?.posts_with_metrics ?? 0) > 0 && topic.engagement?.interactions_total != null;
 const Heading = featured ? 'h2' : 'h3';
@@ -23,18 +23,16 @@ const Heading = featured ? 'h2' : 'h3';
     {showRank && topic.rank !== null && <span class="rank">#{topic.rank}</span>}
     {move && <span class:list={['move', move.tone]}>{move.text}</span>}
     {badge && <TrendBadge badge={badge}/>}
-    {labels.length > 0 && <span class="card-label">{labels.join(', ')}</span>}
+    {labels.map(label => <span class="card-label">{label}</span>)}
+    {domain && <span class="card-label card-domain">{domain}</span>}
   </div>
   <Heading>{topic.name}</Heading>
   {topic.development && <p class="development">{topic.development}</p>}
   {topic.summary && <p class="summary">{topic.summary}</p>}
-  <div class="card-foot">
-    <span class="sources">
-      <span>{formatCompact(topic.items)} bài trên {platforms} nền tảng{hasInteractions && ','}</span>
-      {hasInteractions && (
-        <span title={`${interactions.toLocaleString('vi-VN')} lượt tương tác`}>{formatCompact(interactions)} tương tác</span>
-      )}
-    </span>
-    <span>cập nhật {formatShort(topic.last_seen_at)}</span>
+  <div class="card-foot stats">
+    <span class="stat"><strong>{formatCompact(topic.items)}</strong><span>Bài viết</span></span>
+    <span class="stat"><strong>{platforms}/5</strong><span>Nền tảng</span></span>
+    {hasInteractions && <span class="stat" title={`${interactions.toLocaleString('vi-VN')} lượt tương tác`}><strong>{formatCompact(interactions)}</strong><span>Tương tác</span></span>}
+    <span class="stat stat-time"><strong>{formatShort(topic.last_seen_at)}</strong><span>Cập nhật</span></span>
   </div>
 </a>

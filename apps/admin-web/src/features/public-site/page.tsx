@@ -7,7 +7,7 @@ import { useActiveNamespace } from '../../data/analytics-api';
 import { fetchPublicationFeedback, fetchPublicationRules, fetchPublicationTopic, fetchPublicationTopics, fetchPublicationTraffic, publicationExportUrl, savePublicationRules, updatePublicationFeedbackStatus, usePublicationAction, usePublicationLive,
   usePublicationSummary, type FeedbackCategory, type FeedbackStatus, type PublicationAction, type PublicationRow, type PublicationRules, type PublicationView } from '../../data/publication-api';
 import { sources, type Source } from '../../data/contracts';
-import { Badge, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState, SourceBadge, Stat, Time } from '../../components/ui';
 import { number } from '../../lib/format';
 import { domainLabel } from '../analytics/domains';
 import { useT } from '../../lib/i18n';
@@ -383,7 +383,7 @@ export function PublicSitePage() {
     {heading}
     {namespace && <Notice>{t('Dev mode: managing public site preview for data source "{ns}".', { ns: namespace })}</Notice>}
     <div className="stats-grid">
-      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? t('{auto} auto, {approved} approved, {pinned} pinned', { auto: counts.auto, approved: counts.approved, pinned: counts.pinned }) : undefined}/>
+      <Stat label="Live on site" value={counts ? number(counts.live) : null} note={counts ? <Facts items={[t('{count} auto', { count: counts.auto }), t('{count} approved', { count: counts.approved }), t('{count} pinned', { count: counts.pinned })]}/> : undefined}/>
       <Stat label="Pending review" value={counts ? number(counts.pending) : null} note={counts?.oldest_pending_since ? <>{t('Oldest since')} <Time value={counts.oldest_pending_since}/></> : undefined}/>
       <Stat label="Hidden by admin" value={counts ? number(counts.hidden_by_admin) : null}/>
       <Stat label="In public archive" value={counts ? number(counts.archive) : null} note={counts?.evaluated_at ? <>{t('Ranked at')} <Time value={counts.evaluated_at}/></> : undefined}/>

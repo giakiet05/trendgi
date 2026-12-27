@@ -8,7 +8,7 @@ import { ApiError } from '../../data/client';
 import { keywordSources, sourceNames, type KeywordPolicy, type KeywordProposal, type KeywordSource, type ProposalReview, type ProposalStatus } from '../../data/contracts';
 import { useActiveNamespace } from '../../data/analytics-api';
 import { proposalApi } from '../../data/proposal-api';
-import { Badge, Button, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
+import { Badge, Button, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, Time } from '../../components/ui';
 import { pageNumber } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
@@ -216,7 +216,7 @@ function ReplaceKeywordsModal({ proposal, active, cap, busy, error, onConfirm, o
       {active.map(entry => <label className="check-field" key={entry.query}>
         <input type="checkbox" checked={picked.includes(entry.query)} disabled={busy}
           onChange={event => setPicked(previous => event.target.checked ? [...previous, entry.query] : previous.filter(query => query !== entry.query))}/>
-        <span><strong>{entry.query}</strong><small className="block muted">{entry.sources.map(source => sourceNames[source]).join(', ')}, {t('active since')} <Time value={entry.since}/></small></span>
+        <span><strong>{entry.query}</strong><small className="block muted"><Facts items={[entry.sources.map(source => sourceNames[source]).join(', '), <>{t('active since')} <Time value={entry.since}/></>]}/></small></span>
       </label>)}
     </fieldset>
     {picked.length < needed && <Notice>{t('Choose at least {needed} keywords to replace.', { needed })}</Notice>}

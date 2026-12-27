@@ -21,12 +21,12 @@ export const VI_PIPELINE: Record<string, string> = {
   // Manual actions
   'Renamed': 'Đã đổi tên', 'Rename this topic': 'Đổi tên chủ đề này',
   'Your name is shown everywhere, also on its trends, instead of the generated one. The change is kept in the history.': 'Tên của bạn thay tên tự sinh ở mọi nơi, kể cả trên các xu hướng của chủ đề. Thay đổi được lưu trong lịch sử.',
-  'New name': 'Tên mới', 'Use the generated name': 'Dùng tên tự sinh', 'Save name': 'Lưu tên', 'generated name': 'tên tự sinh',
+  'New name': 'Tên mới', 'Use the generated name': 'Dùng tên tự sinh', 'Save name': 'Lưu tên',
   'Engagement totals appear after the next pipeline run.': 'Tổng tương tác xuất hiện sau lượt chạy kế tiếp.',
   "Representative public reactions sampled from this topic's posts. Commenter identities are anonymized.": 'Phản ứng tiêu biểu lấy từ các bài của chủ đề. Danh tính người bình luận đã được ẩn.',
 
   // Overview and insights
-  'ready to analyze': 'sẵn sàng phân tích', '{dormant} dormant, {archived} archived': '{dormant} ngủ đông, {archived} lưu trữ', '{count} rising': '{count} đang tăng',
+  'ready to analyze': 'sẵn sàng phân tích', '{count} rising': '{count} đang tăng',
   'Trends so far': 'Xu hướng đã có', 'Open and ended': 'Đang mở và đã kết thúc', 'More posts than the day before': 'Nhiều bài hơn ngày trước đó',
   'Hottest rising trend': 'Xu hướng tăng nóng nhất', 'No open trend is rising right now.': 'Hiện không có xu hướng nào đang tăng.',
   'Public reaction': 'Phản ứng của công chúng', 'Active topics by the reaction the LLM read in their posts.': 'Chủ đề đang hoạt động, chia theo phản ứng LLM đọc được trong bài viết.',
@@ -39,8 +39,7 @@ export const VI_PIPELINE: Record<string, string> = {
   'Topic or post text': 'Tên chủ đề hoặc nội dung bài', 'Most posts are not in Vietnamese.': 'Phần lớn bài không phải tiếng Việt.', 'The LLM judged it advertising.': 'LLM xác định đây là quảng cáo.',
   'The LLM found more than one story in it.': 'LLM thấy cụm chứa hơn một câu chuyện.',
   'The LLM did not answer and the code rules were not met; the posts are judged again in the next run.': 'LLM không trả lời và cụm chưa đạt luật bằng code; các bài sẽ được xét lại ở lượt sau.',
-  'Decision': 'Quyết định', 'One story (LLM)': 'Một câu chuyện (LLM)', 'Advertising (LLM)': 'Quảng cáo (LLM)', 'Compared topics': 'Chủ đề đã so sánh',
-  'similarity {similarity}, shared posts: {cluster} of the cluster, {topic} of the topic': 'độ giống {similarity}, bài chung: {cluster} của cụm, {topic} của chủ đề', 'same story (LLM) {same}': 'cùng câu chuyện (LLM) {same}',
+  'Decision': 'Quyết định', 'One story (LLM)': 'Một câu chuyện (LLM)', 'Advertising (LLM)': 'Quảng cáo (LLM)', 'Compared topics': 'Chủ đề đã so sánh', 'same story (LLM) {same}': 'cùng câu chuyện (LLM) {same}',
 
   // Backtests and configuration
   'No LLM': 'Không LLM', 'With LLM': 'Có LLM',
@@ -160,8 +159,7 @@ export const VI_PIPELINE: Record<string, string> = {
   'What happened in this story, each development once, with the times its trends opened and ended. Bold: major developments.': 'Những gì đã xảy ra, mỗi diễn biến một lần, kèm lúc xu hướng mở và kết thúc. Chữ đậm: diễn biến lớn.', 'Developments appear after the LLM analyzes this topic.': 'Diễn biến xuất hiện sau khi LLM phân tích chủ đề.',
 
   // Trend page
-  'Confirm': 'Xác nhận', 'Too few posts for several runs in a row.': 'Quá ít bài trong nhiều lượt chạy liên tiếp.', 'A reviewer hid the topic.': 'Người duyệt đã ẩn chủ đề.', 'Closed when the pipeline was replaced.': 'Đóng khi thay pipeline.', 'It may belong to another data series.': 'Có thể nó thuộc chuỗi dữ liệu khác.',
-  'Ended {time}': 'Kết thúc {time}', 'Posts in 24 hours, at {time}': 'Số bài trong 24 giờ, lúc {time}', "From the topic's analysis": 'Từ phân tích của chủ đề', 'Why it opened and ended': 'Vì sao mở và kết thúc', 'Not recorded': 'Không ghi nhận', 'Posts needed in 24 hours': 'Số bài cần trong 24 giờ',
+  'Confirm': 'Xác nhận', 'Too few posts for several runs in a row.': 'Quá ít bài trong nhiều lượt chạy liên tiếp.', 'A reviewer hid the topic.': 'Người duyệt đã ẩn chủ đề.', 'Closed when the pipeline was replaced.': 'Đóng khi thay pipeline.', 'It may belong to another data series.': 'Có thể nó thuộc chuỗi dữ liệu khác.', 'Posts in 24 hours, at {time}': 'Số bài trong 24 giờ, lúc {time}', "From the topic's analysis": 'Từ phân tích của chủ đề', 'Why it opened and ended': 'Vì sao mở và kết thúc', 'Not recorded': 'Không ghi nhận', 'Posts needed in 24 hours': 'Số bài cần trong 24 giờ',
   'Still open': 'Vẫn đang mở', 'Sources in 24 hours': 'Nguồn trong 24 giờ', 'Other trends of this topic': 'Các xu hướng khác của chủ đề', 'No other trends': 'Không có xu hướng khác', 'Below the closing level for {count} runs in a row.': 'Dưới ngưỡng đóng {count} lượt chạy liên tiếp.',
 
   // List filters and dialogs

@@ -8,7 +8,7 @@ import { mapPosition, mapProjections } from './cluster-map-layout';
 import { isActiveRun, sourceNames, type PipelineRun, type Source } from '../../data/contracts';
 import { runSteps } from '../../data/demo-pipeline';
 import { useT } from '../../lib/i18n';
-import { Badge, ErrorBox, Panel, statusNames } from '../../components/ui';
+import { Badge, ErrorBox, Facts, Panel, statusNames } from '../../components/ui';
 import './cluster-map.css';
 
 /** Pan offset in CSS pixels and a bounded multiplier over the fixed display coordinates. */
@@ -168,7 +168,7 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
         <div className="cluster-map-list" role="group" aria-label={t('Clusters')} tabIndex={0}>
           {summaries.map(cluster => <button type="button" key={cluster.label} title={clusterTitle(cluster)} aria-pressed={cluster.label === selection} onClick={() => selectLabel(cluster.label)}>
             {clusterTitle(cluster) ? <strong>{clusterTitle(cluster)}</strong> : null}{' '}
-            <span>{clusterLabel(cluster.label)}, {postCount(cluster.size)}{cluster.decision && `, ${t(statusNames[cluster.decision.action])}`}</span>
+            <Facts items={[clusterLabel(cluster.label), postCount(cluster.size), cluster.decision && t(statusNames[cluster.decision.action])]}/>
           </button>)}
         </div>
         {term && !summaries.length && <p className="cluster-map-notice">{t('No clusters match this search.')}</p>}
@@ -182,7 +182,7 @@ export function ClusterMap({ data, run }: { data: RunClusterMap; run?: PipelineR
           drag.current = null; event.currentTarget.releasePointerCapture(event.pointerId);
         }} onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => setHover(null)}/>
 
-        {hover && <div role="tooltip" className="cluster-map-tooltip"><strong>{hover.preview}</strong><p>{sourceNames[hover.source as Source] ?? hover.source}, {clusterLabel(hover.label)}</p><p>{clusterTitle(data.clusters.find(c => c.label === hover.label))}</p></div>}
+        {hover && <div role="tooltip" className="cluster-map-tooltip"><strong>{hover.preview}</strong><p><Facts items={[sourceNames[hover.source as Source] ?? hover.source, clusterLabel(hover.label)]}/></p><p>{clusterTitle(data.clusters.find(c => c.label === hover.label))}</p></div>}
         </div>
         <p className="cluster-map-hint">{t('Scroll to zoom. Drag to pan. Select a point or a cluster from the sidebar.')}</p>
       </div>
@@ -222,7 +222,7 @@ function DecisionSection({ cluster, decision }: { cluster: ClusterMapCluster; de
     {decision.advertising !== null && <div className="detail-pair"><span>{t('Advertising (LLM)')}</span><span>{percent(decision.advertising)}</span></div>}
     {(decision.compared?.length ?? 0) > 0 && <><h4>{t('Compared topics')}</h4><ul className="cluster-map-compared">{decision.compared!.map(topic => <li key={topic.topic_id}>
       <Link className="text-link" to={`/admin/topics/${topic.topic_id}`}>{topic.topic_name || topic.topic_id}</Link>
-      <small className="muted block">{t('similarity {similarity}, shared posts: {cluster} of the cluster, {topic} of the topic', { similarity: topic.similarity.toFixed(2), cluster: percent(topic.cluster_share), topic: percent(topic.topic_share) })}{topic.same !== null && `, ${t('same story (LLM) {same}', { same: percent(topic.same) })}`}</small>
+      <small className="muted block"><Facts items={[t('similarity {similarity}', { similarity: topic.similarity.toFixed(2) }), t('shared posts: {cluster} of the cluster and {topic} of the topic', { cluster: percent(topic.cluster_share), topic: percent(topic.topic_share) }), topic.same !== null && t('same story (LLM) {same}', { same: percent(topic.same) })]}/></small>
     </li>)}</ul></>}
   </section>;
 }

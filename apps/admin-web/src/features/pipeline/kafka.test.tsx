@@ -21,7 +21,7 @@ describe('backlog summary line', () => {
   });
 
   it('mentions expired events and an unreadable backlog', () => {
-    expect(backlogSummary(backlog(3, 2))).toBe('3 events waiting in Kafka, 2 expired before ingest');
+    expect(backlogSummary(backlog(3, 2))).toBe('3 events waiting in Kafka (2 expired before ingest)');
     expect(backlogSummary(backlog(0, 0, false))).toBe('Kafka backlog unavailable');
   });
 });

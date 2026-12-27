@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { v7 as uuid } from 'uuid';
 import { ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, Database, FileText, House, Minus, Pause, Pin, PinOff, Play, RefreshCw, RotateCcw, ScrollText, Square, X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
-import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
+import { Badge, BackLink, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Pagination, Panel, QueryState, SourceBadge, Time } from '../../components/ui';
 import { kindIcons, stepIcons } from './icons';
 import { backlogSummary } from './kafka';
 import { configGroups, overrideValues, RunOverrides } from './config';
@@ -87,17 +87,17 @@ function counterName(key: string): string {
   return key;
 }
 
-/** What a run produced, in one short phrase for the run table. */
-function runOutput(run: PipelineRun): string {
+/** What a run produced, as short facts for the run table. */
+function runOutput(run: PipelineRun): ReactNode {
   if (run.kind === 'EVALUATE') return `T = ${date(run.sealed?.evaluated_at ?? run.evaluated_at)}`;
   const documents = stepCounts(run, 'BUILD_DOCUMENTS')?.documents_written;
   const accepted = run.kind === 'INGEST' ? stepCounts(run, 'STORE_OBSERVATIONS')?.accepted : undefined;
   const parts = [accepted != null ? `${number(accepted)} events` : null, documents != null ? `${number(documents)} documents` : null].filter(Boolean);
-  return parts.length ? parts.join(', ') : '—';
+  return parts.length ? <Facts items={parts}/> : '—';
 }
 
 /** Short, stable label for a run in tables and headings. */
-export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${pipelineKindNames[run.kind]}, ${run.id.slice(-8)}`; }
+export function runLabel(run: Pick<PipelineRun, 'kind' | 'id'>): string { return `${pipelineKindNames[run.kind]} #${run.id.slice(-8)}`; }
 
 /** Counters of the latest completed attempt of a step. */
 function stepCounts(run: PipelineRun, name: PipelineStepName): Record<string, number> | null {
@@ -120,7 +120,7 @@ export function PipelinePage() {
     <IngestScheduleCard/>
     <QueryState query={summary}>{data && <>
       {active && <Notice>{t('Run')} <Link className="text-link" to={`/admin/processing/runs/${active.id}`}>{runLabel(active)}</Link> {t('is')} {t(active.status.toLowerCase().replaceAll('_', ' '))}. {t('Only one pipeline runs at a time.')}</Notice>}
-      <p className="backlog-line muted"><Database size={15}/>{backlogSummary(data.backlog)}, <Link className="text-link" to="/admin/processing/kafka">{t('Kafka input')} <ArrowRight size={13}/></Link></p>
+      <p className="backlog-line muted"><Database size={15}/><Facts items={[backlogSummary(data.backlog), <Link className="text-link" to="/admin/processing/kafka">{t('Kafka input')} <ArrowRight size={13}/></Link>]}/></p>
     </>}</QueryState>
     <Panel title="Run history" action={<Link className="button secondary" to="/admin/processing/documents"><FileText size={15}/>{t('Browse documents')}</Link>}>
       <div className="filters">
@@ -130,9 +130,9 @@ export function PipelinePage() {
       <QueryState query={runs}>{runs.data && (runs.data.items.length ? <>
         <div className="table-wrap"><table><thead><tr><th>{t('Kind')}</th><th>{t('Run')}</th><th>{t('Status')}</th><th>{t('Steps')}</th><th>{t('Output')}</th><th>{t('Duration')}</th><th>{t('Requested')}</th></tr></thead><tbody>
           {withResets(runs.data.items, resets.data ?? [], runs.data.page.number === 1).map(row => { if ('reset' in row) return <tr key={`reset-${row.reset.id}`} className="reset-row">
-            <td colSpan={7}><RotateCcw size={14}/>{t('Analytics reset')} <Time value={row.reset.at}/>, {t(row.reset.include_backtests ? 'live data and every backtest series' : 'live data')}, {t('earlier evaluations no longer bound the evaluation time')}</td>
+            <td colSpan={7}><RotateCcw size={14}/><Facts items={[<><strong>{t('Analytics reset')}</strong> <Time value={row.reset.at}/></>, t(row.reset.include_backtests ? 'live data and every backtest series' : 'live data'), t('earlier evaluations no longer bound the evaluation time')]}/></td>
           </tr>; const run = row.run; const steps = runSteps(run); return <RecordRow key={run.id} to={`/admin/processing/runs/${run.id}`}>
-            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{t(pipelineKindNames[run.kind])}</strong><small>{t(run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual')}{typeof run.parameters?.topic_namespace === 'string' && <>, <span className="dev-tag">{run.parameters.topic_namespace}</span></>}{run.overrides?.length ? <>, <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{t(run.overrides.length > 1 ? '{count} overrides' : '{count} override', { count: run.overrides.length })}</span></> : null}</small></div></div></td>
+            <td><div className="run-kind"><span className="kind-icon small">{kindIcons[run.kind]}</span><div><strong>{t(pipelineKindNames[run.kind])}</strong><small><Facts items={[t(run.trigger === 'SCHEDULED' ? 'Scheduled' : run.trigger === 'BACKTEST' ? 'Backtest' : 'Manual'), typeof run.parameters?.topic_namespace === 'string' && <span className="dev-tag">{run.parameters.topic_namespace}</span>, run.overrides?.length && <span className="override-tag" title={run.overrides.map(change => change.key).join(', ')}>{t(run.overrides.length > 1 ? '{count} overrides' : '{count} override', { count: run.overrides.length })}</span>]}/></small></div></div></td>
             <td><Link className="record-title mono" to={`/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link>{run.pinned && <Pin size={12} aria-label={t('Pinned')}/>}<small>{run.preprocessing_version ? `${t('Preprocessing')} ${run.preprocessing_version}` : t('Version pending')}</small></td>
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
@@ -242,7 +242,7 @@ export function PipelineRunPage() {
   const run = query.data;
   return <>
     <BackLink to="/admin/processing">Processing runs</BackLink>
-    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? `${t('Requested')} ${date(run.requested_at)}${run.preprocessing_version ? `, ${t('preprocessing')} ${run.preprocessing_version}` : ''}${run.sealed?.evaluated_at ? `, ${t('evaluated at')} ${date(run.sealed.evaluated_at)}` : ''}` : 'Loading run details.'} action={<div className="row-actions">{run && <PinButton run={run}/>}<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button></div>}/>
+    <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? <Facts items={[<>{t('Requested')} <strong>{date(run.requested_at)}</strong></>, run.sealed?.evaluated_at && <>{t('Evaluated at')} <strong>{date(run.sealed.evaluated_at)}</strong></>, run.preprocessing_version && <>{t('Preprocessing')} <strong>{run.preprocessing_version}</strong></>]}/> : 'Loading run details.'} action={<div className="row-actions">{run && <PinButton run={run}/>}<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button></div>}/>
     {run?.details_expired_at && <Notice>{t('The documents, clusters and map of this run were removed on {time}: details are kept for seven days unless the run is pinned. Its counters, topics and trends stay.', { time: date(run.details_expired_at) })}</Notice>}
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
   </>;
@@ -421,12 +421,12 @@ export function RunParameters({ run }: { run: PipelineRun }) {
   const fields = config.data?.fields ?? [];
   const groups = [...new Set(fields.map(field => field.group))];
   const source = run.config_revision ? `Snapshot of configuration revision ${run.config_revision}` : 'Snapshot of the environment values (no stored revision)';
-  return <Panel title="Parameters" description={`${source}${overrides.size ? `, ${overrides.size} overridden for this run` : ''}. Retries reuse exactly these values.`}>
+  return <Panel title="Parameters" description={`${source}${overrides.size ? ` (${overrides.size} overridden for this run)` : ''}. Retries reuse exactly these values.`}>
     {fields.length ? <div className="parameter-groups">{groups.map(group => <section key={group}>
       <h3>{t(configGroups.find(entry => entry.id === group)?.title ?? group)}</h3>
       <dl>{fields.filter(field => field.group === group).map(field => { const change = overrides.get(field.key); return <div key={field.key} className={change ? 'overridden' : ''}>
         <dt title={t(field.description)}>{t(field.label)}</dt>
-        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>override, config {showValue(change.before)}</small>}</dd>
+        <dd>{showValue(parameterValue(parameters, field.key))}{change && <small>{t('config: {value}', { value: showValue(change.before) })}</small>}</dd>
       </div>; })}</dl>
     </section>)}</div> : <pre className="parameter-json">{JSON.stringify(parameters, null, 2)}</pre>}
   </Panel>;
@@ -443,7 +443,7 @@ function RunGraph({ run, onOpen }: { run: PipelineRun; onOpen: (step: string) =>
         {i > 0 && <GraphArrow done={steps[i - 1].status === 'COMPLETED'}/>}
         <button type="button" title={t(stepDescriptions[step.name])} className={`ci-step ${toneOf(step.status)}`} onClick={() => onOpen(step.name)}>
           <StepStatusIcon status={step.status}/><span className="ci-step-title">{t(stepLabel(step.name))}</span>
-          <small>{step.attempts.length > 1 ? `${t('Attempt')} ${step.attempts.length}, ` : ''}{stepDuration(step) || t(statusLabel(step.status))}</small>
+          <small><Facts items={[step.attempts.length > 1 && `${t('Attempt')} ${step.attempts.length}`, stepDuration(step) || t(statusLabel(step.status))]}/></small>
         </button>
       </Fragment>)}</div> : <p className="muted">{t('Not configured on the server (PROCESSING_ENABLED is false when this run was created).')}</p>}
     </div>)}
@@ -518,7 +518,7 @@ function FullRunLog({ run }: { run: PipelineRun }) {
     <header className="step-view-head"><span className="step-view-icon"><ScrollText size={16}/></span>
       <div className="step-view-title"><h2>{t('Full run log')}</h2><p>{t('Every step in order; select a step header to collapse it.')}</p></div></header>
     <LogViewer {...log} active={active} fileName={run.id}
-      groupOf={line => line.step ? { key: `${line.step}#${line.attempt ?? 1}`, title: `${t(stepLabel(line.step))}${line.attempt && line.attempt > 1 ? `, ${t('attempt')} ${line.attempt}` : ''}` } : null}/>
+      groupOf={line => line.step ? { key: `${line.step}#${line.attempt ?? 1}`, title: `${t(stepLabel(line.step))}${line.attempt && line.attempt > 1 ? ` (${t('attempt')} ${line.attempt})` : ''}` } : null}/>
   </section>;
 }
 

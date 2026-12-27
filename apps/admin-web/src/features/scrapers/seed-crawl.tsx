@@ -4,7 +4,7 @@ import { PowerOff } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import type { Seed, SeedCrawlFilter, Source } from '../../data/contracts';
 import { scraperApi } from '../../data/scraper-api';
-import { Button, ErrorBox, Modal, Time } from '../../components/ui';
+import { Button, ErrorBox, Facts, Modal, Time } from '../../components/ui';
 import { number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { explainCode } from '../runs/error-codes';
@@ -42,7 +42,7 @@ export function SeedCrawlCells({ seed, queued }: { seed: Seed; queued: boolean }
   return <>
     <td className="muted">
       <Time value={crawl?.last_attempt_at} empty="Never"/>
-      {crawl && crawl.consecutive_failures > 0 && <small className="block crawl-error" title={explained ? t(explained) : undefined}>{t('{count} failures in a row', { count: crawl.consecutive_failures })}{crawl.last_error && <>, <code>{crawl.last_error}</code></>}</small>}
+      {crawl && crawl.consecutive_failures > 0 && <small className="block crawl-error" title={explained ? t(explained) : undefined}><Facts items={[t('{count} failures in a row', { count: crawl.consecutive_failures }), crawl.last_error && <code>{crawl.last_error}</code>]}/></small>}
     </td>
     {queued && <td className="muted nowrap">
       {!crawl || !seed.is_active ? '—' : Date.parse(crawl.next_due_at) <= Date.now() ? t('Due now') : <Time value={crawl.next_due_at}/>}

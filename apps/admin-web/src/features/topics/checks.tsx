@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { reinstateTopicAction, useAnalyticsAction, useTopicChecks } from '../../data/analytics-api';
 import type { Topic, TopicCheck } from '../../data/contracts';
 import { usePreferences } from '../../app/context';
-import { Badge, Button, Empty, ErrorBox, Panel, QueryState } from '../../components/ui';
+import { Badge, Button, Empty, ErrorBox, Facts, Panel, QueryState } from '../../components/ui';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
@@ -33,14 +33,15 @@ export function CheckRows({ checks }: { checks: TopicCheck[] }) {
   return <div className="table-wrap"><table><thead><tr><th>{t('Run at')}</th><th>{t('Check')}</th><th>{t('Result')}</th><th>{t('LLM answer')}</th><th>{t('Why')}</th></tr></thead><tbody>
     {checks.map(check => {
       const best = likeliestAnswer(check);
+      const facts = [...(check.kind === 'MATTER' ? check.signals.map(signal => t(signalText[signal] ?? signal))
+        : [check.similarity != null && t('{share} alike', { share: percent(check.similarity) }), check.shared != null && t('{share} of posts in common', { share: percent(check.shared) })]),
+        check.sampled != null && check.posts != null && t('{sampled} of {posts} posts read', { sampled: number(check.sampled), posts: number(check.posts) })].filter(Boolean);
       return <tr key={check.id}>
         <td className="nowrap">{date(check.at)}</td>
         <td>{check.kind === 'MATTER' ? t('Still its own story?') : <>{t('Same story as')} {check.other ? <Link to={`/admin/topics/${check.other.id}`}>{check.other.name}</Link> : '—'}</>}</td>
         <td><div className="badge-row"><Badge value={check.outcome}/>{check.undone_at && <small className="muted">{t('Undone {time}', { time: date(check.undone_at) })}</small>}</div></td>
         <td>{best ? `${t(answerText[best.answer] ?? best.answer)} (${percent(best.probability)})` : <span className="muted">—</span>}</td>
-        <td className="muted">{check.kind === 'MATTER' ? check.signals.map(signal => t(signalText[signal] ?? signal)).join(', ') || '—'
-          : [check.similarity == null ? null : t('{share} alike', { share: percent(check.similarity) }), check.shared == null ? null : t('{share} of posts in common', { share: percent(check.shared) })].filter(Boolean).join(', ') || '—'}
-          {check.sampled != null && check.posts != null && `, ${t('{sampled} of {posts} posts read', { sampled: number(check.sampled), posts: number(check.posts) })}`}</td>
+        <td className="muted">{facts.length ? <Facts items={facts}/> : '—'}</td>
       </tr>;
     })}
   </tbody></table></div>;

@@ -5383,3 +5383,8 @@ tr.selected { background:color-mix(in srgb, var(--primary) 7%, transparent); }
 .activity-legend i.outage { box-sizing:border-box; border:2px solid #dc2626; background:var(--surface); }
 .chart-tooltip { display:flex; flex-direction:column; gap:0.125rem; padding:0.5rem 0.75rem; border:1px solid var(--border); border-radius:0.5rem; background:var(--surface); color:var(--text); font-size:0.75rem; }
 .chart-tooltip-warn { color:#dc2626; }
+
+/* Facts side by side: space and weight tell them apart, not punctuation. */
+.facts { display:inline-flex; flex-wrap:wrap; align-items:baseline; gap:0.125rem 1rem; }
+.facts strong { font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; }
+.facts .development-new { color:var(--primary); }

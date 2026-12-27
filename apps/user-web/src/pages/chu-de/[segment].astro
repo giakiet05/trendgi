@@ -154,7 +154,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
           </div>
           <h1>{topic.name}</h1>
           {topic.development && <p class="development">{topic.development}</p>}
-          <p class="muted">Ghi nhận từ {formatDate(topic.created_at)}, cập nhật lúc {formatDateTime(topic.last_seen_at)}</p>
+          <p class="facts"><span>Ghi nhận từ <strong>{formatDate(topic.created_at)}</strong></span><span>Cập nhật lúc <strong>{formatDateTime(topic.last_seen_at)}</strong></span></p>
           <div class="share" style="margin-top:12px">
             <button class="button" type="button" data-copy={siteOrigin + path}>Sao chép link</button>
             <a class="button" href={`/api/export/${encodeURIComponent(topic.short_id)}?format=md`} download>Xuất Markdown</a>
@@ -253,7 +253,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
             <div class="spread-grid" style="margin-top:16px">
               <div><strong>Đợt {latest.number}</strong><span>{periods.length > 1 ? `Tổng ${periods.length} đợt bùng lên` : 'Lần đầu thành xu hướng'}</span></div>
               <div><strong>{formatShort(latest.started_at)}</strong><span>Thành xu hướng</span></div>
-              <div><strong>{formatNumber(latest.peak_posts)} bài</strong><span>Cao nhất trong 24 giờ{latest.peak_at ? `, lúc ${formatShort(latest.peak_at)}` : ''}</span></div>
+              <div><strong>{formatNumber(latest.peak_posts)} bài</strong><span>Cao nhất trong 24 giờ</span>{latest.peak_at && <small>{formatShort(latest.peak_at)}</small>}</div>
               <div><strong>{latest.ended_at ? formatShort(latest.ended_at) : `${topic.items_24h != null ? formatNumber(topic.items_24h) : '—'} bài`}</strong><span>{latest.ended_at ? 'Kết thúc' : 'Trong 24 giờ gần nhất'}</span></div>
             </div>
           </section>}
@@ -261,7 +261,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
           {dynamics && <section class="card panel">
             <h2>Mức độ lan truyền</h2>
             <div class="spread-grid">
-              <div><strong>{formatDateTime(dynamics.first_post_at)}</strong><span>Bài đầu tiên, đăng trên {firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}</span></div>
+              <div><strong>{formatDateTime(dynamics.first_post_at)}</strong><span>Bài đầu tiên</span><small>{firstSourceKey ? sourceLabelsVi[firstSourceKey] : dynamics.first_source}</small></div>
               <div><strong>{formatNumber(dynamics.channels)}</strong><span>Kênh độc lập tham gia</span></div>
               <div><strong>{pct(dynamics.outside_seed_share)}</strong><span>Bài từ kênh ngoài danh sách nguồn gốc</span></div>
               <div><strong>{pct(dynamics.top_channels_share)}</strong><span>Tỷ trọng của 3 kênh lớn nhất</span></div>
@@ -310,7 +310,11 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
               {[...periods].reverse().map(period => (
                 <div class:list={['wave', { ended: period.status === 'ENDED' }]}>
                   <strong>Đợt {period.number} <TrendBadge badge={{ status: period.status, text: statusLabels[period.status] ?? period.status, tone: statusTones[period.status] ?? 'neutral' }}/></strong>
-                  <span class="muted">từ {formatShort(period.started_at)}{period.peak_at ? `, đỉnh ${formatNumber(period.peak_posts)} bài lúc ${formatShort(period.peak_at)}` : ''}{period.ended_at ? `, kết thúc ${formatShort(period.ended_at)}` : ''}</span>
+                  <div class="stats">
+                    <span class="stat"><strong>{formatShort(period.started_at)}</strong><span>Bắt đầu</span></span>
+                    {period.peak_at && <span class="stat"><strong>{formatNumber(period.peak_posts)} bài</strong><span>Cao nhất</span><small>{formatShort(period.peak_at)}</small></span>}
+                    {period.ended_at && <span class="stat"><strong>{formatShort(period.ended_at)}</strong><span>Kết thúc</span></span>}
+                  </div>
                 </div>
               ))}
             </div>
@@ -323,9 +327,12 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
                 const key = asSourceKey(post.source);
                 return <a href={post.url} target="_blank" rel="nofollow noopener">
                   <span style="flex:1;min-width:0">
-                    <span class="muted">{key ? sourceLabelsVi[key] : post.source}: {post.channel}</span>
+                    <span class="post-head"><span class="source-tag">{key ? sourceLabelsVi[key] : post.source}</span><span class="muted">{post.channel}</span></span>
                     <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
-                    <span class="muted">{[post.published_at ? formatDate(post.published_at) : null, post.interactions !== null ? `${formatNumber(post.interactions)} lượt tương tác` : null].filter(Boolean).join(', ')}</span>
+                    <span class="facts">
+                      {post.interactions !== null && <span><strong>{formatNumber(post.interactions)}</strong> lượt tương tác</span>}
+                      {post.published_at && <span>Đăng ngày {formatDate(post.published_at)}</span>}
+                    </span>
                   </span>
                 </a>;
               })}
@@ -339,8 +346,12 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
                 const key = asSourceKey(comment.source);
                 return <a href={comment.url} target="_blank" rel="nofollow noopener">
                   <span style="flex:1;min-width:0">
-                    <span class="muted">{key ? sourceLabelsVi[key] : comment.source}{comment.likes !== null ? `, ${formatNumber(comment.likes)} lượt thích` : ''}{comment.published_at ? `, ${formatDate(comment.published_at)}` : ''}</span>
+                    <span class="post-head"><span class="source-tag">{key ? sourceLabelsVi[key] : comment.source}</span></span>
                     <p class="post-title">{comment.text}</p>
+                    <span class="facts">
+                      {comment.likes !== null && <span><strong>{formatNumber(comment.likes)}</strong> lượt thích</span>}
+                      {comment.published_at && <span>Đăng ngày {formatDate(comment.published_at)}</span>}
+                    </span>
                   </span>
                 </a>;
               })}

@@ -96,7 +96,7 @@ function ConfigForm({ config }: { config: ProcessingConfig }) {
   /** Drop every unsaved edit and the note. */
   function discard() { setDraft(initial); setNote(''); setNoteOpen(false); setError(null); save.reset(); }
   return <>
-    <Panel title={t('Revision {rev}', { rev: config.revision })} description={`${t('Last changed {time}', { time: date(config.updated_at) })}${config.note ? `, “${config.note}”` : ''}. ${t('The server checks the revision, so a change made elsewhere meanwhile is not overwritten.')}`}>
+    <Panel title={t('Revision {rev}', { rev: config.revision })} description={`${t('Last changed {time}', { time: date(config.updated_at) })}${config.note ? ` (“${config.note}”)` : ''}. ${t('The server checks the revision, so a change made elsewhere meanwhile is not overwritten.')}`}>
       <p className="muted">{t('LLM settings stay in the Processor environment. Embedding profiles are listed in trend_contracts/embedding_profiles.json; vectors of every profile stay cached, so switching back costs nothing.')}</p>
     </Panel>
     {configGroups.map(group => {

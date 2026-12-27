@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ListOrdered, Play } from 'lucide-react';
 import { sourceNames, type QueueStatus, type QueueTargetCounts } from '../../data/contracts';
-import { Button, ErrorBox, Notice, Time, type Tone } from '../../components/ui';
+import { Button, ErrorBox, Facts, Notice, Time, type Tone } from '../../components/ui';
 import { number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { explainCode } from '../runs/error-codes';
@@ -69,11 +69,11 @@ export function QueueCard({ queue, enabled, busy, error, onToggle, onResume, chi
       <label className="switch"><input type="checkbox" role="switch" aria-label={t('Continuous crawling on')} checked={enabled} disabled={busy} onChange={event => onToggle(event.target.checked)}/><span aria-hidden="true"/>{t(enabled ? 'On' : 'Off')}</label>
     </div>
     <div className="schedule-summary">
-      <div><span className={`health-dot ${queueTones[queue.state]}`} aria-hidden="true"/><strong>{queueLabel(t, queue)}</strong>
-        {queue.state === 'PAUSED' && <>, {t('until')} <Time value={queue.paused_until}/></>}
-        {queue.state === 'IDLE' && queue.next_batch_at && <>, {t('next batch')} <Time value={queue.next_batch_at}/></>}</div>
-      {queue.target_delay_seconds != null && <div><span className="muted">{t('Rest between targets')}</span> {t('about {count} s, adjusted after each batch', { count: number(Math.round(queue.target_delay_seconds)) })}<span className="muted">, {t('the delay parameters below apply only to manual runs')}</span></div>}
-      {queue.search_budget && <div><span className="muted">{t('Keyword searches today')}</span> {t('{used} of {limit}', { used: number(queue.search_budget.used), limit: number(queue.search_budget.limit) })}<span className="muted">, {t('resets')} <Time value={queue.search_budget.reset_at}/></span></div>}
+      <div><span className={`health-dot ${queueTones[queue.state]}`} aria-hidden="true"/><Facts items={[<strong>{queueLabel(t, queue)}</strong>,
+        queue.state === 'PAUSED' && <>{t('until')} <Time value={queue.paused_until}/></>,
+        queue.state === 'IDLE' && queue.next_batch_at && <>{t('next batch')} <Time value={queue.next_batch_at}/></>]}/></div>
+      {queue.target_delay_seconds != null && <div><span className="muted">{t('Rest between targets')}</span> {t('about {count} s, adjusted after each batch', { count: number(Math.round(queue.target_delay_seconds)) })}<small className="muted block">{t('The delay parameters below apply only to manual runs.')}</small></div>}
+      {queue.search_budget && <div><span className="muted">{t('Keyword searches today')}</span> {t('{used} of {limit}', { used: number(queue.search_budget.used), limit: number(queue.search_budget.limit) })}<small className="muted block">{t('resets')} <Time value={queue.search_budget.reset_at}/></small></div>}
       {queue.keywords_paused_until && <div><span className="health-dot amber" aria-hidden="true"/>{t('Keywords rest because the platform blocked a search; seeds go on.')} {t('Until')} <Time value={queue.keywords_paused_until}/></div>}
     </div>
     {queue.state === 'STOPPED' && <Notice>

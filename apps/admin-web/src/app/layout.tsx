@@ -75,7 +75,7 @@ function Sidebar({ close }: { close?: () => void }) {
     <div className={`sidebar-footer ${versions.mismatch ? 'version-mismatch' : ''}`}
       title={`Dashboard ${versions.dashboard}${versions.server ? `, server ${versions.server}` : ''}`}>
       {versions.mismatch ? <TriangleAlert size={14}/> : <Tag size={14}/>}
-      <span>{t('Version')} {versions.dashboard}{versions.mismatch && <small>, server {versions.server}</small>}</span>
+      <span>{t('Version')} {versions.dashboard}{versions.mismatch && <small className="block">server {versions.server}</small>}</span>
     </div>
   </>;
 }
@@ -98,7 +98,7 @@ function AccountMenu() {
   if (!principal) return <a className="button primary account-signin" href={signInHref(pathname + search)}><LogIn size={15}/><span>{t('Sign in')}</span></a>;
   const dev = principal.kind === 'dev', name = dev ? t('Sign-in off') : principal.email, role = principal.role === 'ADMIN' ? t('Admin') : t('Viewer');
   return <details className="account-menu" ref={menu}>
-    <summary aria-label={`Account: ${name} (${role})`} title={`${name}, ${role}`}>
+    <summary aria-label={`Account: ${name} (${role})`} title={`${name} (${role})`}>
       <Avatar principal={principal}/>
       {principal.role === 'ADMIN' && <span className="account-badge" aria-hidden="true"><ShieldCheck size={9} strokeWidth={3}/></span>}
     </summary>
