@@ -185,3 +185,30 @@ func (s *Service) RequestReanalysis(ctx context.Context, id string) (ReanalysisU
 	}
 	return result, err
 }
+
+// EditEvent commits the store mutation before invalidating derived reads, the public site's included, and notifying clients.
+func (s *Service) EditEvent(ctx context.Context, topicID, eventID string, value EventValue) (EventsUpdate, error) {
+	result, err := s.Store.EditEvent(ctx, topicID, eventID, value)
+	if err == nil {
+		s.changed()
+	}
+	return result, err
+}
+
+// DeleteEvent commits the store mutation before invalidating derived reads, the public site's included, and notifying clients.
+func (s *Service) DeleteEvent(ctx context.Context, topicID, eventID string) (EventsUpdate, error) {
+	result, err := s.Store.DeleteEvent(ctx, topicID, eventID)
+	if err == nil {
+		s.changed()
+	}
+	return result, err
+}
+
+// RestoreEvent commits the store mutation before invalidating derived reads, the public site's included, and notifying clients.
+func (s *Service) RestoreEvent(ctx context.Context, topicID, eventID string) (EventsUpdate, error) {
+	result, err := s.Store.RestoreEvent(ctx, topicID, eventID)
+	if err == nil {
+		s.changed()
+	}
+	return result, err
+}

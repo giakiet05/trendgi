@@ -86,6 +86,18 @@ func (f fakeReader) RequestReanalysis(_ context.Context, id string) (ReanalysisU
 	return ReanalysisUpdate{ID: id, RequestedAt: "2026-11-23T10:00:00Z"}, f.err
 }
 
+func (f fakeReader) EditEvent(_ context.Context, id, _ string, value EventValue) (EventsUpdate, error) {
+	return EventsUpdate{ID: id, Events: []StoryEvent{{Date: value.Date, Text: value.Text, Major: value.Major}}, DeletedEvents: []StoryEvent{}}, f.err
+}
+
+func (f fakeReader) DeleteEvent(_ context.Context, id, _ string) (EventsUpdate, error) {
+	return EventsUpdate{ID: id, Events: []StoryEvent{}, DeletedEvents: []StoryEvent{}}, f.err
+}
+
+func (f fakeReader) RestoreEvent(_ context.Context, id, _ string) (EventsUpdate, error) {
+	return EventsUpdate{ID: id, Events: []StoryEvent{}, DeletedEvents: []StoryEvent{}}, f.err
+}
+
 func serve(t *testing.T, store Store) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
