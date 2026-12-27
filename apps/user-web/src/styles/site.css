@@ -64,6 +64,8 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .chart-legend .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+/* Without this a narrow table squeezes the icon to a dot, as svg elements may shrink to their container. */
+.badge svg { flex: none; max-width: none; }
 .badge.green { background: var(--tone-green-bg); color: var(--tone-green-fg); }
 .badge.amber { background: var(--tone-amber-bg); color: var(--tone-amber-fg); }
 .badge.red { background: var(--tone-red-bg); color: var(--tone-red-fg); }
@@ -158,7 +160,7 @@ h2 { font-size: 18px; margin: 0 0 12px; }
 .lb-pager { margin: 14px 0 0; }
 .pager .button { white-space: nowrap; }
 .pager .muted { text-align: center; }
-.lb-domain { color: var(--text-secondary); white-space: nowrap; }
+.lb-domain { color: var(--text-secondary); }
 .empty { padding: 36px 24px; text-align: center; color: var(--muted); }
 
 /* Footer */

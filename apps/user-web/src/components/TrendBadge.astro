@@ -6,7 +6,7 @@ interface Props { badge: { status: string; text: string; tone: string } }
 const { badge } = Astro.props;
 ---
 <span class:list={['badge', badge.tone]}>
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     {(statusIcons[badge.status] ?? statusIcons.ENDED).map(d => <path d={d}/>)}
   </svg>
   {badge.text}

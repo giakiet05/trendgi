@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, Sprout, TrendingDown, TrendingUp, TriangleAlert, X } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Ban, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX, Clock, Database, FlaskConical, Info, LoaderCircle, PauseCircle, Rss, Sprout, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { cloneElement, isValidElement, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -25,12 +25,24 @@ export function toneOf(value: string | null | undefined): Tone {
   return 'neutral';
 }
 
+/**
+ * Zigzag arrow of a rising or falling trend. Steeper than Lucide's trending arrows, which look like a flat line at
+ * badge size; same shape as the public site.
+ *
+ * @param up true for rising, false for falling.
+ */
+function ZigzagArrow({ up = false }: { up?: boolean }) {
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={up ? 'M15 4h7v7' : 'M15 20h7v-7'}/><path d={up ? 'M22 4l-8 11-5-5-7 10' : 'M22 20l-8-11-5 5L2 4'}/>
+  </svg>;
+}
+
 /** Icon of a status: specific ones for movement and run control, otherwise one per tone. */
 function statusIcon(value: string | null | undefined, tone: Tone): ReactNode {
   const specific: Record<string, ReactNode> = {
     RUNNING: <LoaderCircle size={12} className="spin"/>, RESUME_REQUESTED: <LoaderCircle size={12} className="spin"/>, QUEUED: <Clock size={12}/>,
     PAUSED: <PauseCircle size={12}/>, PAUSE_REQUESTED: <PauseCircle size={12}/>, CANCELLED: <Ban size={12}/>, CANCEL_REQUESTED: <Ban size={12}/>,
-    EMERGING: <Sprout size={12}/>, RISING: <TrendingUp size={12}/>, FALLING: <TrendingDown size={12}/>, UNKNOWN: <CircleHelp size={12}/>,
+    EMERGING: <Sprout size={12}/>, RISING: <ZigzagArrow up/>, FALLING: <ZigzagArrow/>, UNKNOWN: <CircleHelp size={12}/>,
   };
   if (value && specific[value]) return specific[value];
   return { green: <CircleCheck size={12}/>, amber: <TriangleAlert size={12}/>, red: <CircleX size={12}/>, blue: <CircleCheck size={12}/>, neutral: null }[tone];

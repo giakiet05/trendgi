@@ -9,8 +9,9 @@ export const statusTones: Readonly<Record<string, string>> = { EMERGING: 'blue',
 /** SVG paths of the status icons (Lucide), the same ones the admin console shows. */
 export const statusIcons: Readonly<Record<string, readonly string[]>> = {
   EMERGING: ['M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3', 'M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4', 'M5 21h14'],
-  RISING: ['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17'],
-  FALLING: ['M16 17h6v-6', 'm22 17-8.5-8.5-5 5L2 7'],
+  // Steeper than Lucide's trending arrows, which look like a flat line at badge size. Same shape as the admin web.
+  RISING: ['M15 4h7v7', 'M22 4l-8 11-5-5-7 10'],
+  FALLING: ['M15 20h7v-7', 'M22 20l-8-11-5 5L2 4'],
   ENDED: ['M20 6 9 17l-5-5'],
 };
 
