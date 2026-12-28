@@ -1,0 +1,35 @@
+---
+/**
+ * The parts of a large topic, such as the teams of a football season: size, summary and a few posts each.
+ * @param facets Parts, largest first.
+ */
+import PostList from './PostList.astro';
+import type { PublicFacet } from '../lib/api.ts';
+import { facetShares } from '../lib/chart.ts';
+import { formatNumber } from '../lib/text.ts';
+
+interface Props { facets: PublicFacet[] }
+const { facets } = Astro.props;
+const { percents, rest } = facetShares(facets);
+---
+<section class="card panel">
+  <h2>Mọi người đang nói về những gì?</h2>
+  <ul class="parts">
+    {facets.map((facet, index) => (
+      <li>
+        <div class="part-head">
+          <h3>{facet.name}</h3>
+          <span class="share-figures"><span class="muted">{formatNumber(facet.posts)} bài</span><strong>{percents[index]}%</strong></span>
+        </div>
+        <div class="bar" role="img" aria-label={`${facet.name} ${percents[index]}%`}><span style={`width:${percents[index]}%;background:var(--primary)`}></span></div>
+        <p class="prose">{facet.summary}</p>
+        <p class="facts"><span><strong>{formatNumber(facet.new_24h)}</strong> bài trong 24 giờ</span></p>
+        {facet.evidence.length > 0 && <details>
+          <summary>Xem {facet.evidence.length} bài tiêu biểu</summary>
+          <PostList posts={facet.evidence}/>
+        </details>}
+      </li>
+    ))}
+  </ul>
+  <p class="note">Tỷ lệ tính trên số bài nói về chủ đề.{rest > 0 && ` ${rest}% còn lại là bài nói chung về sự kiện hoặc thuộc phần còn ít bài.`}</p>
+</section>

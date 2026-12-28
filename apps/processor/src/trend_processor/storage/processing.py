@@ -71,6 +71,7 @@ def ensure_processing_indexes(db: Database) -> None:
         IndexModel([("topic_id", ASCENDING), ("published_at", ASCENDING)], name="topic_published"),
         IndexModel([("cluster_topic_id", ASCENDING), ("cluster_run_id", ASCENDING)], name="cluster_topic_run"),
         IndexModel([("content_item_id", ASCENDING), ("namespace", ASCENDING)], name="item_namespace"),
+        IndexModel([("facet_run_id", ASCENDING)], name="facet_run", sparse=True),
     ])
     db[TOPIC_OBSERVATIONS].create_indexes([
         IndexModel([("topic_id", ASCENDING), ("observed_at", ASCENDING)], name="topic_time"),

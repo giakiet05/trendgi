@@ -72,7 +72,7 @@ x-processing-environment: &processing-environment
   LLM_RESPONSE_MODEL: ${LLM_RESPONSE_MODEL:-}
   LLM_RESPONSE_BASE_URL: ${LLM_RESPONSE_BASE_URL:-}
   # Only the Responses call reasons; temperature is never sent because the API rejects it unless effort is none.
-  LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}
+  LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-none}
   # Optional OpenAI service tier (auto|default|flex|priority); flex cuts Responses token cost by 50% for backtests.
   LLM_SERVICE_TIER: ${LLM_SERVICE_TIER:-}
   LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-4000}

@@ -22,7 +22,7 @@ from trend_processor.processing.review_rules import (
     REMOVED,
     merge_events,
 )
-from trend_processor.processing.topic_status import ARCHIVED
+from trend_processor.processing.topic_status import ACTIVE, ARCHIVED
 from trend_processor.processing.trend_rules import ENDED, OPEN_STATUSES, TOPIC_MERGED
 from trend_processor.storage.assignments import RUN_FIELDS
 from trend_processor.storage.processing import (
@@ -41,7 +41,7 @@ def check_id(run_id: str, kind: str, topic_id: str, other_id: str | None = None)
     return ":".join(part for part in (run_id, kind, topic_id, other_id) if part)
 
 
-def restore_checks(db: Database, run_id: str, topic_ids: Sequence[str] | None = None) -> int:
+def restore_checks(db: Database, run_id: str, topic_ids: Sequence[str] | None = None, *, kind: str | None = None) -> int:
     """Undo what an earlier attempt of a run did after matching, so the retry sees the state before it.
 
     A row an admin already undid is left alone: its effects are gone and the admin's decision must stay.
@@ -50,12 +50,13 @@ def restore_checks(db: Database, run_id: str, topic_ids: Sequence[str] | None = 
         db: Processor database.
         run_id: Run being repeated.
         topic_ids: Only take back checks of these topics; None for every check of the run.
+        kind: Only take back checks of this kind; None for every kind.
 
     Returns:
         Number of checks taken back.
     """
 
-    scope = {} if topic_ids is None else {"topic_id": {"$in": list(topic_ids)}}
+    scope = {**({} if topic_ids is None else {"topic_id": {"$in": list(topic_ids)}}), **({} if kind is None else {"kind": kind})}
     rows = list(db[TOPIC_CHECKS].find({"run_id": run_id, "undone_at": None, **scope}).sort("order", -1))
     for row in rows:
         before = row.get("before") or {}
@@ -63,7 +64,8 @@ def restore_checks(db: Database, run_id: str, topic_ids: Sequence[str] | None = 
             move_back(db, row)
             for trend in before["trends"]:
                 db[TRENDS].replace_one({"_id": trend["_id"]}, trend, upsert=True)
-            db[TOPICS].update_one({"_id": row["topic_id"]}, {"$set": before["keep"]})
+            db[TOPICS].update_one({"_id": row["topic_id"]}, {"$set": {
+                **before["keep"], **({"matter": row["matter_before"]} if row.get("matter_before") else {})}})
             db[TOPICS].update_one({"_id": row["other_topic_id"]}, {
                 "$set": {"lifecycle_status": before["lifecycle_status"]}, "$unset": {"removed": ""}})
         elif "check" in before:
@@ -139,7 +141,7 @@ def joined_fields(keep: Mapping, drop: Mapping) -> dict:
 
 
 def merge_topics(db: Database, keep: Mapping, drop: Mapping, row: dict) -> None:
-    """Merge the younger of two topics into the older one.
+    """Merge one topic into another.
 
     The row is written first with everything needed to take the merge back, so an attempt that stops halfway is
     repaired by the next one.
@@ -155,13 +157,15 @@ def merge_topics(db: Database, keep: Mapping, drop: Mapping, row: dict) -> None:
     trends = list(db[TRENDS].find({"topic_id": {"$in": [keep["_id"], drop["_id"]]}, "namespace": row["namespace"],
                                    "status": {"$in": sorted(OPEN_STATUSES)}, "merged_into": None}).sort([("started_at", 1), ("_id", 1)]))
     db[TOPIC_CHECKS].replace_one({"_id": moved_by}, {**row, "before": {
-        "keep": {key: keep.get(key) for key in RUN_FIELDS}, "lifecycle_status": drop.get("lifecycle_status"), "trends": trends}}, upsert=True)
+        "keep": {key: keep.get(key) for key in (*RUN_FIELDS, "lifecycle_status")}, "lifecycle_status": drop.get("lifecycle_status"), "trends": trends}}, upsert=True)
     for name, scope in ((ASSIGNMENTS, {}), (RUN_DOCUMENTS, {"run_id": run_id})):
         db[name].update_many({**scope, "topic_id": drop["_id"]},
                              {"$set": {"topic_id": keep["_id"], "moved_from": drop["_id"], "moved_by": moved_by}})
     db[ASSIGNMENTS].update_many({"cluster_topic_id": drop["_id"]}, {"$set": {"cluster_topic_id": keep["_id"], "cluster_moved_by": moved_by}})
     db[TOPICS].update_one({"_id": keep["_id"]}, {"$set": {
         **joined_fields(keep, drop),
+        # A quiet topic that takes in a current one is current from now on.
+        "lifecycle_status": ACTIVE if ACTIVE in (keep.get("lifecycle_status"), drop.get("lifecycle_status")) else keep.get("lifecycle_status"),
         "events": merge_events(keep.get("events") or [], drop.get("events") or [], from_topic=drop["_id"], check_id=moved_by)}})
     db[TOPICS].update_one({"_id": drop["_id"]}, {"$set": {
         "removed": {"reason": row["reason"], "into": keep["_id"], "check_id": moved_by, "run_id": run_id, "at": now}, "lifecycle_status": ARCHIVED}})
@@ -175,12 +179,66 @@ def merge_topics(db: Database, keep: Mapping, drop: Mapping, row: dict) -> None:
             "status": ENDED, "end_reason": TOPIC_MERGED, "ended_at": now, "ended_run_id": run_id, "merged_into": survivor["_id"]}})
 
 
-def different_pairs(db: Database, namespace: str | None, evaluated_at: datetime) -> set[frozenset[str]]:
-    """Return the pairs already judged different before T; they are never asked again."""
+def record_widening(db: Database, topic_id: str, check_ids: Sequence[str], *, before: str, after: str) -> None:
+    """Give a topic that took others in a wider matter, and remember the old one with every merge that led to it.
 
-    rows = db[TOPIC_CHECKS].find({"namespace": namespace, "kind": PAIR, "outcome": DIFFERENT, "evaluated_at": {"$lt": evaluated_at}},
+    The rows are written first, so an attempt that stops in between is taken back completely.
+
+    Args:
+        db: Processor database.
+        topic_id: Surviving topic.
+        check_ids: Rows of its merges in this run.
+        before: Matter until now.
+        after: Wider matter.
+    """
+
+    db[TOPIC_CHECKS].update_many({"_id": {"$in": list(check_ids)}}, {"$set": {"matter_before": before, "matter_after": after}})
+    db[TOPICS].update_one({"_id": topic_id}, {"$set": {"matter": after}})
+
+
+def different_pairs(db: Database, namespace: str | None, evaluated_at: datetime, prompt_version: str, *, kind: str = PAIR) -> set[frozenset[str]]:
+    """Return the pairs the current question already judged different before T; they are never asked again.
+
+    An answer to an earlier wording does not count, so those pairs are asked once more.
+    """
+
+    rows = db[TOPIC_CHECKS].find({"namespace": namespace, "kind": kind, "outcome": DIFFERENT, "prompt_version": prompt_version,
+                                  "evaluated_at": {"$lt": evaluated_at}},
                                  projection={"topic_id": 1, "other_topic_id": 1})
     return {frozenset((row["topic_id"], row["other_topic_id"])) for row in rows}
+
+
+def merged_names(db: Database, topic_ids: Sequence[str], evaluated_at: datetime, limit: int) -> dict[str, list[str]]:
+    """Return the names of the topics merged into each topic, directly or through another one.
+
+    Read from the merges themselves, so undoing one makes the topic forget the name as well.
+
+    Args:
+        db: Processor database.
+        topic_ids: Surviving topics.
+        evaluated_at: Evaluation time T; replaying a past T must not see later merges.
+        limit: Most names per topic; the topics with most posts come first.
+
+    Returns:
+        Names per topic ID; topics nothing was merged into are absent.
+    """
+
+    owner = {topic_id: topic_id for topic_id in topic_ids}
+    found: dict[str, list[Mapping]] = {}
+    frontier = list(owner)
+    while frontier:
+        rows = [row for row in db[TOPICS].find({"removed.into": {"$in": frontier}, "removed.at": {"$lte": evaluated_at}},
+                                               projection={"name": 1, "name_override": 1, "size": 1, "removed.into": 1}) if row["_id"] not in owner]
+        for row in rows:
+            owner[row["_id"]] = owner[row["removed"]["into"]]
+            found.setdefault(owner[row["_id"]], []).append(row)
+        frontier = [row["_id"] for row in rows]
+    names = {}
+    for topic_id, rows in found.items():
+        ordered = sorted(rows, key=lambda row: (-(row.get("size") or 0), row["_id"]))
+        distinct = {name.casefold(): name for name in reversed([row.get("name_override") or row.get("name") or "" for row in ordered]) if name}
+        names[topic_id] = list(reversed(distinct.values()))[:limit]
+    return names
 
 
 def runs_seen(db: Database, topic_ids: Sequence[str], evaluated_at: datetime) -> dict[str, int]:

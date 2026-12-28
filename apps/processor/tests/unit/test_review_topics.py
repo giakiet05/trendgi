@@ -25,6 +25,8 @@ from trend_processor.processing.review_rules import (
     find_pairs,
     judge_matter,
     judge_pair,
+    seen_from_other_side,
+    younger_is_wider,
     merge_events,
     reasons_to_check,
     settle_matter,
@@ -82,14 +84,24 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual([judge_matter(count / 30) for count in (30, 16, 15, 10, 9, 0)], [KEPT, KEPT, WATCH, WATCH, REMOVED, REMOVED])
 
     def test_pair(self) -> None:
-        """A part is merged only when half of the smaller topic is common; only a sure "different" is remembered."""
+        """A part is merged like the same story, whichever way round; only a sure "different" is remembered."""
 
-        cases = [((0.70, 0.0, 0.30), 0.0, MERGED), ((0.69, 0.01, 0.30), 0.49, UNSURE), ((0.69, 0.01, 0.30), 0.50, MERGED),
-                 ((0.0, 1.0, 0.0), 0.50, MERGED), ((0.0, 1.0, 0.0), 0.49, UNSURE), ((0.0, 0.30, 0.70), 1.0, DIFFERENT),
-                 ((0.1, 0.25, 0.65), 1.0, UNSURE)]
-        for (same, part, different), shared, outcome in cases:
-            with self.subTest(same=same, part=part, shared=shared):
-                self.assertEqual(judge_pair({"SAME": same, "PART": part, "DIFFERENT": different}, shared, 0.70), outcome)
+        cases = [((0.7, 0.0, 0.3), MERGED), ((0.2, 0.5, 0.3), MERGED), ((0.0, 0.7, 0.3), MERGED), ((0.3, 0.39, 0.31), UNSURE),
+                 ((0.1, 0.2, 0.7), DIFFERENT), ((0.1, 0.25, 0.65), UNSURE)]
+        for (same, part, different), outcome in cases:
+            with self.subTest(same=same, part=part):
+                for inner, outer in (("FIRST_IN_SECOND", "SECOND_IN_FIRST"), ("SECOND_IN_FIRST", "FIRST_IN_SECOND")):
+                    self.assertEqual(judge_pair({"SAME": same, inner: part, outer: 0.0, "DIFFERENT": different}, 0.70), outcome)
+
+    def test_the_wider_topic_stays(self) -> None:
+        """The younger topic survives only when the older one is most likely a part of it."""
+
+        cases = [((0.1, 0.8, 0.0), True), ((0.1, 0.0, 0.8), False), ((0.6, 0.3, 0.0), False), ((0.4, 0.4, 0.0), False), ((0.0, 0.4, 0.4), False)]
+        for (same, first, second), wider in cases:
+            with self.subTest(same=same, first=first, second=second):
+                answer = {"SAME": same, "FIRST_IN_SECOND": first, "SECOND_IN_FIRST": second, "DIFFERENT": 0.1}
+                self.assertEqual(younger_is_wider(answer), wider)
+                self.assertEqual(seen_from_other_side(answer), {"SAME": same, "FIRST_IN_SECOND": second, "SECOND_IN_FIRST": first, "DIFFERENT": 0.1})
 
 
 class SettleTests(unittest.TestCase):
@@ -149,7 +161,7 @@ class PairTests(unittest.TestCase):
     def test_thresholds(self) -> None:
         """Either signal passes at its threshold; the older topic is the one to keep."""
 
-        self.assertEqual([len(self.pairs(*case)) for case in ((0.85, 0), (0.849, 14), (0.1, 15))], [1, 0, 1])
+        self.assertEqual([len(self.pairs(*case)) for case in ((0.70, 0), (0.699, 14), (0.1, 15))], [1, 0, 1])
         found = self.pairs(0.9, 25)[0]
         self.assertEqual((found.keep, found.drop, found.shared), ("old", "young", 0.5))
 
@@ -192,7 +204,7 @@ class InspectorTests(unittest.TestCase):
 
         text = render_matter(self.VIEW)
         self.assertIn("1. bài một hai", text)
-        self.assertLessEqual(max(len(line) for line in text.splitlines()), 404)
+        self.assertLessEqual(max(len(line) for line in text.split("Posts:\n")[1].splitlines()), 404)
         pair = render_pair(self.VIEW, TopicView("Khác", "Chuyện khác", ["z"]))
         self.assertIn("  - neo 2\n  Current posts:", pair)
         self.assertNotIn("neo 3", pair)

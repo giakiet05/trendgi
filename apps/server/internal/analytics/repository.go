@@ -104,6 +104,60 @@ type storedTopic struct {
 	EmbeddingModel            *string             `bson:"embedding_model"`
 	Engagement                *storedEngagement   `bson:"engagement"`
 	Dynamics                  map[string]any      `bson:"dynamics"`
+	Facets                    []storedFacet       `bson:"facets"`
+	FacetsOtherSize           int64               `bson:"facets_other_size"`
+	FacetsState               struct {
+		OffTopicSize int64  `bson:"off_topic_size"`
+		PlannedSize  int64  `bson:"planned_size"`
+		Kind         string `bson:"kind"`
+	} `bson:"facets_state"`
+}
+
+// storedFacet is one entry of `topics.facets`, written by ANALYZE_TOPICS.
+type storedFacet struct {
+	ID                        string     `bson:"id"`
+	Name                      string     `bson:"name"`
+	Description               string     `bson:"description"`
+	Summary                   *string    `bson:"summary"`
+	Size                      int64      `bson:"size"`
+	Share                     float64    `bson:"share"`
+	New24h                    int64      `bson:"new_24h"`
+	LastSeenAt                *time.Time `bson:"last_seen_at"`
+	RepresentativeDocumentIDs []string   `bson:"representative_document_ids"`
+}
+
+// facetDocuments lists the documents shown under the parts of the topic.
+func (t storedTopic) facetDocuments() []string {
+	documents := []string{}
+	for _, facet := range t.Facets {
+		documents = append(documents, facet.RepresentativeDocumentIDs...)
+	}
+	return documents
+}
+
+// facetsKind explains why the topic has parts or not; nil when an older run looked at it without storing the outcome.
+func (t storedTopic) facetsKind() *string {
+	kind := t.FacetsState.Kind
+	switch {
+	case len(t.Facets) > 0:
+		kind = "EVENT"
+	case kind == "" && t.FacetsState.PlannedSize == 0:
+		kind = "NOT_ASKED"
+	case kind == "":
+		return nil
+	}
+	return &kind
+}
+
+// topicFacets converts the stored parts for the API; documents without a known item are left out.
+func topicFacets(stored []storedFacet, itemOf map[string]string) []TopicFacet {
+	facets := make([]TopicFacet, 0, len(stored))
+	for _, facet := range stored {
+		facets = append(facets, TopicFacet{ID: facet.ID, Name: facet.Name, Description: facet.Description, Summary: facet.Summary, Size: facet.Size,
+			Share: facet.Share, New24h: facet.New24h, LastSeenAt: optionalTime(facet.LastSeenAt),
+			RepresentativeIDs: orEmpty(memberItems(facet.RepresentativeDocumentIDs, len(facet.RepresentativeDocumentIDs), itemOf))})
+	}
+	return facets
 }
 
 // displayName is the name readers see: the user's, otherwise the topic's own.
@@ -280,6 +334,10 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 		topicIDs = append(topicIDs, topic.ID)
 		topicOf[topic.ID] = topic
 		documentIDs = append(documentIDs, topic.evidenceDocuments()...)
+		if topicID != "" {
+			// The list shows no posts per part, and up to 36 more per topic would only slow it down.
+			documentIDs = append(documentIDs, topic.facetDocuments()...)
+		}
 	}
 	stored, err := r.latestObservations(ctx, topicIDs, limit)
 	if err != nil {
@@ -403,7 +461,8 @@ func topicView(topic storedTopic, itemOf map[string]string) Topic {
 		AnchorIDs:         memberItems(topic.AnchorDocumentIDs, len(topic.AnchorDocumentIDs), itemOf),
 		Observations:      []TopicObservation{}, Analysis: analysis, Events: shown, DeletedEvents: deleted,
 		Hidden: topicHidden(topic.Hidden), Removed: topicRemoval(topic.Removed), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
-		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{}}
+		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{},
+		Facets: topicFacets(topic.Facets, itemOf), FacetsKind: topic.facetsKind(), FacetsOtherSize: topic.FacetsOtherSize, FacetsOffTopicSize: topic.FacetsState.OffTopicSize}
 }
 
 // trendView maps a stored trend and its topic to the API shape, without its observations.

@@ -15,14 +15,18 @@ from trend_processor.processing.timeline import event_day, free_places
 from trend_processor.worker.schemas import ReviewParameters
 
 # Kinds of check stored in `topic_checks`.
-MATTER, PAIR = "MATTER", "PAIR"
+MATTER, PAIR, NAME = "MATTER", "PAIR", "NAME"
 # Outcomes. `WATCH` and `FAILED` are asked again by the next run.
 KEPT, REMOVED, WATCH, FAILED = "KEPT", "REMOVED", "WATCH", "FAILED"
 MERGED, DIFFERENT, UNSURE = "MERGED", "DIFFERENT", "UNSURE"
+# One story by the answer, but a user decided something about one of the topics, so nothing is merged.
+HELD = "HELD"
 # Why a topic was checked.
 CLUSTER_DROPPED, PENDING, SCHEDULED = "CLUSTER_DROPPED", "PENDING", "SCHEDULED"
 # The topic was created in this run, or taken down before and matched again in this run.
 NEW_TOPIC, RETURNED = "NEW_TOPIC", "RETURNED"
+# Two topics carry the same name, which merges them without a question.
+IDENTICAL_NAME = "IDENTICAL_NAME"
 # Why a topic left the active list; stored in `topics.removed.reason`.
 OFF_MATTER, DUPLICATE = "OFF_MATTER", "DUPLICATE"
 # Fewer posts say nothing about a topic, and it cannot open a trend anyway.
@@ -31,8 +35,9 @@ MIN_POSTS = 10
 LOW_RUNS_TO_REMOVE = 2
 # Share of the sample posts about the matter: above the first a topic passes, from the second on it is watched.
 KEEP_ABOVE, WATCH_FROM = 1 / 2, 1 / 3
-# Share of the smaller topic's posts from which a mere part of another topic is merged into it.
-PART_MERGES_FROM = 1 / 2
+# Answers about a pair, as `topic_inspector` asks for them; the first topic is the one listed first.
+_SAME, _DIFFERENT = "SAME", "DIFFERENT"
+_FIRST_IN_SECOND, _SECOND_IN_FIRST = "FIRST_IN_SECOND", "SECOND_IN_FIRST"
 
 
 @dataclass(frozen=True)
@@ -40,7 +45,7 @@ class Pair:
     """Two topics that may be the same story.
 
     Attributes:
-        keep: Older topic, which survives a merge.
+        keep: Older topic, which survives a merge unless the younger one is the wider story.
         drop: Younger topic.
         similarity: Cosine of their centered mean vectors.
         shared: Share of the smaller topic's recent posts that the other topic also held at some time.
@@ -145,26 +150,38 @@ def cleared(topic: Mapping) -> bool:
     return (topic.get("check") or {}).get("outcome") == KEPT
 
 
-def judge_pair(answer: Mapping[str, float], shared: float, min_probability: float) -> str:
+def judge_pair(answer: Mapping[str, float], min_probability: float) -> str:
     """Turn an answer about two topics into an outcome.
 
-    A topic that is only a part of the other is merged too when both hold mostly the same posts: a reader would see the
-    same page twice. With fewer common posts the part stays a topic of its own and is asked about again, because the two
-    may still grow together.
+    One big event is one topic, so a topic that is only a part of the other is merged like one that tells the same story.
 
     Args:
-        answer: Probability of `SAME`, `PART` and `DIFFERENT`.
-        shared: Share of the smaller topic's recent posts that the other topic also held.
+        answer: Probability of `SAME`, `FIRST_IN_SECOND`, `SECOND_IN_FIRST` and `DIFFERENT`.
         min_probability: Probability an answer needs to count as sure.
 
     Returns:
         `MERGED`, `DIFFERENT` (never asked again) or `UNSURE` (asked again next run).
     """
 
-    merge = answer["SAME"] + (answer["PART"] if shared >= PART_MERGES_FROM else 0.0)
-    if round(merge, 6) >= min_probability:
+    if round(answer[_SAME] + answer[_FIRST_IN_SECOND] + answer[_SECOND_IN_FIRST], 6) >= min_probability:
         return MERGED
-    return DIFFERENT if answer["DIFFERENT"] >= min_probability else UNSURE
+    return DIFFERENT if answer[_DIFFERENT] >= min_probability else UNSURE
+
+
+def younger_is_wider(answer: Mapping[str, float]) -> bool:
+    """Tell whether the older topic, listed first, is most likely only a part of the younger one.
+
+    The wider topic survives a merge, otherwise a whole event would live on under the name of one of its parts. When the
+    answer does not say which one is wider, the older topic stays.
+    """
+
+    return answer[_FIRST_IN_SECOND] > max(answer[_SAME], answer[_SECOND_IN_FIRST])
+
+
+def seen_from_other_side(answer: Mapping[str, float]) -> dict[str, float]:
+    """Return an answer about a pair as if the two topics had been listed the other way round."""
+
+    return {**answer, _FIRST_IN_SECOND: answer[_SECOND_IN_FIRST], _SECOND_IN_FIRST: answer[_FIRST_IN_SECOND]}
 
 
 def find_pairs(topic_ids: Sequence[str], centered: np.ndarray, held: Mapping[str, Set[str]], known_different: Set[frozenset[str]],

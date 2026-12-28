@@ -21,6 +21,20 @@ export function sourceShares(counts: Readonly<Record<string, number>>): { source
   return shares.map((share, index) => ({ source: share.source, count: share.count, percent: floors[index] }));
 }
 
+/**
+ * Percentages of the parts of a topic and of the posts in none of them, summing to 100 after rounding.
+ * @param facets Parts with their share, 0 to 1.
+ * @returns One percentage per part in the given order, and the rest.
+ */
+export function facetShares(facets: readonly { share: number }[]): { percents: number[]; rest: number } {
+  // Shares are fractions, so a sum a hair under 1 must not count as posts left over.
+  const left = 1 - facets.reduce((sum, facet) => sum + facet.share, 0);
+  const counts: Record<string, number> = Object.fromEntries(facets.map((facet, index) => [String(index), facet.share]));
+  if (left > 1e-6) counts.rest = left;
+  const percents = new Map(sourceShares(counts).map(share => [share.source, share.percent]));
+  return { percents: facets.map((_, index) => percents.get(String(index)) ?? 0), rest: percents.get('rest') ?? 0 };
+}
+
 /** Input point of the activity curve. */
 export interface LifecycleInputPoint { at: string; posts: number; status: string }
 

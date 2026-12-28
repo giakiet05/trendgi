@@ -12,18 +12,18 @@ import { AnalyticsListPage, AnalyticsRows, HideControl, RemovedBadge, TrendStatu
 import { DomainReview } from '../analytics/domains';
 import { EngagementPanel, TopCommentsPanel } from '../analytics/engagement';
 import { ActionHistory, ReanalyzeTopic, reasonName, RenameTopic } from '../analytics/manual-actions';
-import { EvidenceCards } from '../analytics/parts';
+import { EvidenceCards, itemsOf } from '../analytics/parts';
 import { TopicScraperKeywords } from '../scrapers/topic-keywords';
 import { TopicPublicationPanel } from '../public-site/page';
 import { ActivityTimeline, RunFigures, SpreadPanel } from './activity';
 import { AnalysisHistory } from './analysis-history';
 import { RemovedNotice, TopicChecks } from './checks';
+import { TopicPartsPanel } from './parts';
 import { StoryPanel, SuggestedActions } from './story';
 
 /** What the LLM wrote about the topic, its fixed identity, and the grades of public reaction. */
-function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
-  const t = useT(), analysis = topic.analysis, selected = analysis?.selected_posts ?? [];
-  const titles = Object.fromEntries(selected.map(post => [post.item_id, post.display_title]));
+function AnalysisPanel({ topic }: { topic: Topic }) {
+  const t = useT(), analysis = topic.analysis;
   const graded = (value: string | null | undefined) => value ? <LevelText value={value}/> : <span className="muted">{t(analysis?.review_status === 'PENDING' ? 'Waiting for the next run' : 'Not analyzed yet')}</span>;
   return <Panel title="Analysis" description={analysis ? <Facts items={[<>{t('Written by')} <strong>{analysis.model}</strong></>, date(analysis.analyzed_at)]}/> : 'Not analyzed by LLM yet'}>
     {analysis ? <>
@@ -38,13 +38,15 @@ function AnalysisPanel({ topic, items }: { topic: Topic; items: Item[] }) {
     {analysis?.risk && analysis.risk_reason && <p className="muted body-copy">{analysis.risk_reason}</p>}
     {analysis && analysis.entities.length > 0 && <><h3 className="section-label">{t('Entities')}</h3><div className="keyword-chips">{analysis.entities.map(entity => <span className="chip" key={entity}>{entity}</span>)}</div></>}
     {analysis && <SuggestedActions analysis={analysis}/>}
-    {selected.length > 0 && <><h3 className="section-label">{t('Posts picked by the LLM')}</h3><EvidenceCards items={itemsOf(items, selected.map(post => post.item_id))} titles={titles}/></>}
   </Panel>;
 }
 
-/** Items of the given IDs, in that order; missing ones are left out. */
-function itemsOf(items: Item[], ids: string[]): Item[] {
-  return ids.map(id => items.find(item => item.id === id)).filter((item): item is Item => Boolean(item));
+/** Posts the LLM chose to represent the topic, with the titles it gave them; left out when there are none. */
+function PickedPosts({ topic, items }: { topic: Topic; items: Item[] }) {
+  const selected = topic.analysis?.selected_posts ?? [];
+  if (!selected.length) return null;
+  const titles = Object.fromEntries(selected.map(post => [post.item_id, post.display_title]));
+  return <Panel title="Posts picked by the LLM"><EvidenceCards items={itemsOf(items, selected.map(post => post.item_id))} titles={titles}/></Panel>;
 }
 
 /** Everything about one story: what it is, how it developed, how much it is discussed and when it was trending. */
@@ -72,11 +74,13 @@ export function TopicDetailPage() {
       <Stat label="Channels (24h)" value={number(latest?.channels_24h)} note={t('{count} of {total} sources', { count: latest ? Object.values(latest.sources_24h).filter(count => count > 0).length : '—', total: sources.length })}/>
       <Stat label="Busiest day" value={peak >= 0 ? day(topic.daily[peak].date) : '—'} note={peak >= 0 ? t('{count} posts published', { count: number(totals[peak]) }) : undefined}/>
     </div>
-    <AnalysisPanel topic={topic} items={data.items}/>
+    <AnalysisPanel topic={topic}/>
+    <TopicPartsPanel topic={topic} items={data.items}/>
     <StoryPanel topic={topic} trends={trends}/>
     <ActivityTimeline observations={topic.observations}/>
     <Panel title="Trends of this topic" description="Each time the topic was hot. A topic that heats up again gets a new trend."><AnalyticsRows collection="trends" rows={trends.map(trend => trendRow(trend, topic))} compact empty={{ title: 'No trends', description: 'This topic has not been hot enough to open a trend.' }}/></Panel>
     <SpreadPanel dynamics={topic.dynamics}/>
+    <PickedPosts topic={topic} items={data.items}/>
     <RunFigures observations={topic.observations}/>
     <div className="two-col wide-left">
       <Panel title="Posts per day" description="By publication day (UTC+7) and source.">{topic.daily.length ? <DailySourceBars days={topic.daily}/> : <Empty title="No dated posts"/>}</Panel>

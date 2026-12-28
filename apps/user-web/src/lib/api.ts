@@ -97,6 +97,9 @@ export interface TrendPeriod { number: number; status: string; started_at: strin
 /** One source post behind a topic. */
 export interface Evidence { title: string | null; source: string; channel: string; url: string; published_at: string | null; interactions: number | null }
 
+/** One part of a large topic, such as a team in a football season; `share` is of the posts about the topic, 0 to 1. */
+export interface PublicFacet { name: string; summary: string; posts: number; share: number; new_24h: number; evidence: Evidence[] }
+
 /** Link to another topic. */
 export interface TopicLink { short_id: string; slug: string; name: string }
 
@@ -118,6 +121,8 @@ export interface TopicPage extends TopicCard {
   trends: TrendPeriod[];
   daily?: PublicDailyCount[];
   lifecycle?: PublicLifecyclePoint[];
+  /** Parts of a large topic, largest first; empty when it has none. */
+  facets?: PublicFacet[];
   evidence: Evidence[];
   comments?: PublicComment[];
   related: TopicLink[];

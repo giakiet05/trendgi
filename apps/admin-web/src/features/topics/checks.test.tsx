@@ -9,7 +9,7 @@ import { AppProviders } from '../../app/context';
 import { CheckRows, likeliestAnswer, RemovedNotice } from './checks';
 
 const check = (values: Partial<TopicCheck>): TopicCheck => ({ id: 'c', kind: 'MATTER', at: '2026-11-04T05:00:00Z', outcome: 'KEPT', signals: ['SCHEDULED'], probabilities: null, sampled: null, posts: null,
-  similarity: null, shared: null, other: null, survivor: null, undone_at: null, ...values });
+  similarity: null, shared: null, other: null, survivor: true, undone_at: null, ...values });
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -27,6 +27,23 @@ describe('topic checks', () => {
     expect(pair).toHaveTextContent('91% alike 40% of posts in common');
     expect(pair).toHaveTextContent('Undone');
     expect(screen.getByRole('link', { name: 'Story two' })).toHaveAttribute('href', '/admin/topics/t2');
+  });
+
+  it('tells which topic is part of which from the page it is shown on', () => {
+    const merged = { kind: 'PAIR' as const, outcome: 'MERGED' as const, signals: [], probabilities: { SAME: .1, FIRST_IN_SECOND: 0, SECOND_IN_FIRST: .85, DIFFERENT: .05 }, other: { id: 't2', name: 'Story two' } };
+    render(<MemoryRouter><CheckRows checks={[check({ ...merged, id: 'a', survivor: true }), check({ ...merged, id: 'b', survivor: false })]}/></MemoryRouter>);
+    const [kept, gone] = screen.getAllByRole('row').slice(1);
+    expect(kept).toHaveTextContent('the other is part of this topic (85%)');
+    expect(gone).toHaveTextContent('this topic is part of the other (85%)');
+  });
+
+  it('labels a check raised by the names, asked or not, merged or held', () => {
+    const named = { kind: 'NAME' as const, signals: ['IDENTICAL_NAME'], probabilities: {}, other: { id: 't2', name: 'Story two' } };
+    render(<MemoryRouter><CheckRows checks={[check({ ...named, id: 'a', outcome: 'MERGED' }), check({ ...named, id: 'b', outcome: 'HELD', signals: [], probabilities: { SAME: .9 } })]}/></MemoryRouter>);
+    const [merged, held] = screen.getAllByRole('row').slice(1);
+    expect(merged).toHaveTextContent('Same story by name as Story two');
+    expect(merged).toHaveTextContent('Both have the same name');
+    expect(held).toHaveTextContent('Not merged: an admin edited one of them');
   });
 
   it('copes with a check the LLM did not answer and an empty history', () => {

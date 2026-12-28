@@ -1,0 +1,2127 @@
+{
+ "schema_version": "1.0",
+ "meta": {
+  "version": "1.0.0",
+  "created_at": "2026-12-28",
+  "status": "approved by the owner on 2026-12-28",
+  "source_database": "trend_overhaul",
+  "series": [
+   "overhaul3-prod",
+   "v0924-prod"
+  ],
+  "window": [
+   "2026-12-08",
+   "2026-12-14"
+  ],
+  "min_posts": 30,
+  "large_posts": 100,
+  "due_trends_min_share": 0.8,
+  "annotator": "One reader (LLM assistant) grouped the topics by the ten topic rules and read about 1,260 posts; no judging model of the pipeline was used."
+ },
+ "must_not_merge": [
+  {
+   "events": [
+    "v_league",
+    "premier_league",
+    "champions_league",
+    "u17_world_cup"
+   ],
+   "rule": 6,
+   "why": "Các giải khác nhau, chỉ chung môn bóng đá"
+  },
+  {
+   "events": [
+    "kim_sang_sik",
+    "v_league"
+   ],
+   "rule": 6,
+   "why": "Không diễn ra bên trong giải"
+  },
+  {
+   "events": [
+    "kim_sang_sik",
+    "u17_world_cup"
+   ],
+   "rule": 6,
+   "why": "Không diễn ra bên trong giải"
+  },
+  {
+   "events": [
+    "national_games",
+    "pickleball_vtv",
+    "pickleball_injury"
+   ],
+   "rule": 6,
+   "why": "Hai giải khác nhau và một vụ chấn thương, chỉ chung môn pickleball"
+  },
+  {
+   "events": [
+    "north_heat",
+    "north_cold",
+    "el_nino"
+   ],
+   "rule": 6,
+   "why": "Hai đợt thời tiết khác nhau và một hiện tượng toàn cầu"
+  },
+  {
+   "events": [
+    "identity_theft_firms",
+    "tax_exit_ban"
+   ],
+   "rule": 6,
+   "why": "Hai sự việc có liên quan, không phải một"
+  },
+  {
+   "events": [
+    "israel_government",
+    "hormuz"
+   ],
+   "rule": 6,
+   "why": "Chuyện nội bộ Israel, chỉ chung khu vực"
+  },
+  {
+   "events": [
+    "ukraine_talks",
+    "g20"
+   ],
+   "rule": 6,
+   "why": "Đàm phán không diễn ra bên trong hội nghị"
+  },
+  {
+   "events": [
+    "supercar_mv",
+    "tomorrowland"
+   ],
+   "rule": 4,
+   "why": "Hai việc khác nhau của cùng một nghệ sĩ"
+  },
+  {
+   "events": [
+    "than_nhon_rescue",
+    "gatekeepers_rescue"
+   ],
+   "rule": 4,
+   "why": "Hai vụ cứu người khác nhau"
+  },
+  {
+   "events": [
+    "gas_xo_viet",
+    "gas_vinh_ho"
+   ],
+   "rule": 4,
+   "why": "Hai vụ nổ ở hai thành phố"
+  },
+  {
+   "events": [
+    "le_van_luan",
+    "hai_phong_shooting",
+    "hung_em"
+   ],
+   "rule": 4,
+   "why": "Ba vụ án khác nhau"
+  },
+  {
+   "events": [
+    "dan_thy",
+    "hau_hoang"
+   ],
+   "rule": 4,
+   "why": "Hai người khác nhau, chỉ chung căn bệnh"
+  },
+  {
+   "events": [
+    "kosmik",
+    "uprize",
+    "atvncg",
+    "v_concert",
+    "jbl_fest"
+   ],
+   "rule": 6,
+   "why": "Các concert khác nhau"
+  },
+  {
+   "events": [
+    "xom_nho",
+    "can_nha",
+    "tinh_khuc_ban_gio",
+    "diu_dang_mau_nang",
+    "tram_cuu_ho"
+   ],
+   "rule": 6,
+   "why": "Các phim khác nhau của cùng một đài"
+  },
+  {
+   "events": [
+    "two_days_one_night",
+    "mo_ngo",
+    "xin_chao_thu_7",
+    "quan_nha_haha",
+    "masked_singer"
+   ],
+   "rule": 6,
+   "why": "Các chương trình khác nhau"
+  },
+  {
+   "events": [
+    "pho_thin",
+    "pho_day"
+   ],
+   "rule": 6,
+   "why": "Tranh cãi giá một quán và một lễ hội, chỉ chung món phở"
+  },
+  {
+   "events": [
+    "trump_tower",
+    "trong_dong_stadium"
+   ],
+   "rule": 6,
+   "why": "Hai công trình khác nhau"
+  }
+ ],
+ "may_merge": [
+  {
+   "events": [
+    "f16_crash",
+    "hormuz"
+   ],
+   "why": "Có liên quan thật, gộp hay tách đều chấp nhận được (Kiệt chốt 28/12)"
+  }
+ ],
+ "events": {
+  "national_games": {
+   "name": "Đại hội Thể thao toàn quốc 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Bóng chuyền nữ Quân Đội vô địch Đại hội Thể thao toàn quốc",
+    "Bóng chuyền nữ Đại hội Thể thao toàn quốc lần thứ X năm 2026 vào tứ kết",
+    "Bóng chuyền tại Đại hội Thể thao toàn quốc 2026",
+    "Bóng chuyền tại Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "Bóng chuyền Đại hội Thể thao toàn quốc 2026",
+    "Bóng chuyền Đại hội Thể thao toàn quốc 2026 bước vào vòng knock-out",
+    "Chung kết bóng chuyền nam nữ Đại hội Thể thao toàn quốc lần thứ X",
+    "Cờ tướng tại Đại hội Thể thao toàn quốc lần thứ X",
+    "MMA lần đầu có mặt tại Đại hội Thể thao toàn quốc",
+    "MMA lần đầu xuất hiện tại Đại hội Thể thao toàn quốc",
+    "Môn cờ tướng tại Đại hội Thể thao toàn quốc 2026",
+    "Pickleball tại Đại hội Thể thao toàn quốc 2026",
+    "Pickleball xuất hiện lần đầu tại Đại hội Thể thao toàn quốc 2026",
+    "Đại hội Thể thao Toàn quốc lần thứ X diễn ra",
+    "Đại hội Thể thao toàn quốc 2026",
+    "Đại hội Thể thao toàn quốc 2026 bước vào bóng chuyền",
+    "Đại hội Thể thao toàn quốc 2026 bế mạc",
+    "Đại hội Thể thao toàn quốc 2026 diễn ra",
+    "Đại hội Thể thao toàn quốc lần thứ X - 2026",
+    "Đại hội Thể thao toàn quốc lần thứ X - 2026 diễn ra tại TP.HCM",
+    "Đại hội Thể thao toàn quốc lần thứ X 2026 xác định ngôi nhất toàn đoàn",
+    "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+    "Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra",
+    "Đại hội Thể thao toàn quốc lần thứ X năm 2026 diễn ra tại Thành phố Hồ Chí Minh",
+    "Đại hội Thể thao toàn quốc lần thứ X tranh tài môn MMA",
+    "Đội bóng chuyền nữ Quân đội vô địch Đại hội Thể thao toàn quốc"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "0cb1907d-0cb0-5ba8-b873-ca481cea8dc2",
+     "0e549c32-04cd-547a-85b4-e36561150b9f",
+     "384880c3-b9c3-5f3a-b058-910dd6099729",
+     "6f47faf2-b9ba-50df-bc6f-672edca3cd2c",
+     "7a6e35bd-0bfd-5637-8230-d8d2a78cc838",
+     "7aabc446-2750-517e-8c0e-c1121b1dbf44",
+     "9147d434-02b8-587b-aada-1a2a1710e894",
+     "c0a12e36-36a0-5c98-99fb-8b12a5fe4b32",
+     "e3c9560b-63e4-5a6f-8cc8-32f935466829",
+     "f1c70641-e8da-54b4-b69a-f7c121bbc3df"
+    ],
+    "v0924-prod": [
+     "0099ffc8-974c-5a74-a559-326198776932",
+     "05f25749-19db-563d-bfb5-7ef00b0e2177",
+     "078644fc-b478-59ac-b08a-20ff58f0ed64",
+     "0e83f6ca-bbc8-56d4-804f-ce6a9e58326b",
+     "1be76574-d876-52d0-bf35-d28d3df235bd",
+     "1cd6fe44-e9cb-52fc-aeec-4faa12413fd7",
+     "22bfd1d4-18b7-502a-9099-d08df105037b",
+     "2984491f-49f9-5c88-95db-19657439842d",
+     "362ea920-5ed5-5384-b13b-8208d1a9adf5",
+     "367ad9cc-e94b-569b-b350-8e148b23dcc2",
+     "48ce3890-bbc8-524c-8662-a26664f3f8d9",
+     "4f9cc25b-0cac-58ee-a2e0-f3aac5cba51a",
+     "5109bd18-b0d3-5569-919d-4d98de07bb81",
+     "561dd2ab-2a1d-5618-a0d8-a5ac0f7e758b",
+     "6057ad44-8b4a-55ce-9639-70d46f691baf",
+     "66415407-c775-5c73-84bc-f3cf662fb743",
+     "7adfdaf3-3863-5ec5-8c65-3edd9de36393",
+     "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789",
+     "82736d8c-d50e-545a-853d-9024eb96479a",
+     "8f6b1cee-d385-5ba3-a757-5ae60af0ae1b",
+     "a4407342-6cc3-53a7-b4b5-cb8f1c70330a",
+     "a571f1ad-fa6f-572c-9e5d-d187bebac5f8",
+     "bff1510a-7ad0-5fd7-9af7-2b6e79761513",
+     "c5acf76b-c1cc-5fee-b753-52f57bd341b8",
+     "cb63330a-7bf2-5790-ab05-722235a51e0b",
+     "cd284817-e500-5910-9dd5-c291941d7d4a",
+     "e20e6dd2-72ca-5afa-ad8b-c80533772b7e",
+     "e84023b3-c570-5476-b225-75fc9b9792b7",
+     "ec8ab067-257e-5392-a8bc-8c89ba7944b9",
+     "eea77803-77d2-52b8-b4b3-53750abfbb5e",
+     "f7117337-3ea7-58cf-9fc8-e6cbb286b2e9",
+     "fd5632c8-b165-5a58-ac33-11ec9e15657e"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "đại hội (thể thao|thể dục thể thao|tdtt) toàn quốc|đhttt?q|đh ?tdtt",
+   "facets": [
+    {
+     "name": "Bóng chuyền",
+     "patterns": "bóng chuyền"
+    },
+    {
+     "name": "Pickleball",
+     "patterns": "pickleball"
+    },
+    {
+     "name": "Võ thuật",
+     "patterns": "mma|võ"
+    },
+    {
+     "name": "Cờ",
+     "patterns": "cờ|trí tuệ"
+    }
+   ]
+  },
+  "christmas": {
+   "name": "Giáng sinh 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Các điểm Giáng sinh ở TP.HCM lên đèn",
+    "Các điểm trang trí Giáng sinh thu hút người đến check-in",
+    "Giáng sinh 2026 cận kề",
+    "Giáng sinh 2026 trang trí rực rỡ khắp nơi",
+    "Giáng sinh rực rỡ tại TP.HCM và Ninh Bình",
+    "Giáng sinh tại Thành phố Hồ Chí Minh",
+    "Lễ Giáng sinh 2026",
+    "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh",
+    "Nhà thờ Đức Bà Sài Gòn lên đèn đón Giáng sinh",
+    "Nhà thờ Đức Bà Sài Gòn thắp đèn Giáng sinh",
+    "Nhà thờ Đức Bà lên đèn Giáng sinh",
+    "Thành phố Hồ Chí Minh đón Giáng sinh",
+    "Trang trí Giáng sinh 2026",
+    "Điểm check-in Giáng sinh tại TP.HCM"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "2c19bfc4-7387-57f2-9011-4a9743c5712d",
+     "427a1619-a460-5eaa-bec8-fd83248d77eb",
+     "654eb3ab-518f-5713-8cc6-6723bb47756c",
+     "82f83423-8b7e-5cce-8c26-17dd1f72fc03",
+     "bc7e097e-785d-54b6-9337-5de7dd5a9884",
+     "eb812f7f-80e8-56d4-ada8-ad8058fecc8a"
+    ],
+    "v0924-prod": [
+     "08b178ae-4834-5ece-a960-2be12dbeef14",
+     "14f3dc3d-a96c-560f-93f7-4b3c30b285a3",
+     "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea",
+     "1b0da544-afa5-5cb9-99ff-fe57323aab38",
+     "23b92394-7ee4-5f37-8679-e0a558e5c932",
+     "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+     "317ea140-b24b-57d3-ba66-b98689a098d7",
+     "48700647-bec0-567c-a166-2642cabfde12",
+     "4fc07092-8331-576c-a9ab-90c598ad40f3",
+     "52871f1f-510f-5f96-bced-e835165d0096",
+     "52a59e96-3de0-534c-9e62-19ced2ecac34",
+     "65f83a2a-125f-5e3b-aca9-071fe55fb8c3",
+     "71253cbf-a2b4-54ef-a717-996d09ef5ccf",
+     "7e58a114-ec53-5906-92fe-415024735060",
+     "8a0d739a-67da-5314-8dfb-f85eabcc165c",
+     "8e5c73a0-efdf-583a-84e8-c11f369fa28f",
+     "92bf498c-3a9c-5555-abdd-b0049070cdaf",
+     "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+     "ae760e44-5872-503d-9cd3-d57065936335",
+     "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+     "c2781df3-6402-5376-a9b3-539cfe3e8947",
+     "c9f7dcae-bba4-5790-a09b-f288cc7109cf",
+     "ce4ce20c-a96a-5e4b-9d46-b246611ec92d",
+     "e7c8700b-01c2-5664-8d94-15188d7b1855",
+     "e9e0d0e9-4758-5c1f-8bb5-307e3ee7a850",
+     "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "giáng sinh|\\bnoel\\b|christmas|nhà thờ đức bà",
+   "facets": [
+    {
+     "name": "Trang trí và điểm check-in",
+     "patterns": "trang trí|check-?in|thắp đèn|lên đèn|cây thông|nhà thờ"
+    }
+   ]
+  },
+  "resistance_80": {
+   "name": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Chương trình \"Lời thề non sông\" tại Mỹ Đình",
+    "Chương trình Lời thề non sông",
+    "Chương trình Lời thề non sông tại Mỹ Đình",
+    "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+    "Lời thề non sông diễn ra",
+    "Lời thề non sông diễn ra tại Mỹ Đình",
+    "Lời thề non sông kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+    "Lời thề non sông kỷ niệm 80 năm Toàn quốc kháng chiến",
+    "Lời thề non sông tổ chức tại Mỹ Đình"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "175b206a-f1f9-554f-9f5b-20776e502cdb",
+     "1f7e8a3c-423b-5dfa-b16d-b72af87c33c5",
+     "b56ce259-5590-508e-ab19-73982bada137",
+     "e25f9f98-ae85-5055-bb93-12ea7278b10b"
+    ],
+    "v0924-prod": [
+     "0139c192-78e8-5027-8cd9-e3bb7e3ebb7d",
+     "0fb41320-8b91-5841-8d29-190fb1e5eb3c",
+     "3dd77709-5d5c-5f19-931b-2fb8f7118bd5",
+     "533b4441-4b4c-5725-946e-b0b3df82abc1",
+     "604df0f6-1de6-52c8-b1c8-c39807d4abfa",
+     "c59508ea-937a-508c-add0-26f3dedeec5d",
+     "d67b6eb9-4f1c-5962-a4fd-127f41e16554",
+     "eac7129f-62f7-5e8d-bd34-22d3c0846bd4",
+     "eb1759db-b59f-529d-9f9b-3a679eb28b23",
+     "f84ffdc6-5bb2-5683-b3fa-662158736ffe"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "toàn quốc kháng chiến|lời thề non sông|19[/-]12[/-]1946"
+  },
+  "defence_expo": {
+   "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Máy bay TP-150 ra mắt",
+    "TP-150 ra mắt tại Triển lãm Quốc phòng Quốc tế Việt Nam 2026",
+    "TP-150 trưng bày tại Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+    "Triển lãm Quốc phòng quốc tế Việt Nam 2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "1b95df02-2e9f-5cb4-a7f2-d9e83ef1e854",
+     "f7dfaa89-9f95-5193-bf0b-bbcae1b04a22"
+    ],
+    "v0924-prod": [
+     "231e3207-bba3-5e9e-b177-937be81557f7",
+     "e3b25e9c-8c9b-5b56-b696-86fcbe53c1cb",
+     "e7f615fd-a36f-5a48-aa50-c549a637d9ea"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "triển lãm quốc phòng|quốc phòng quốc tế|tp-?150|vietnam defence|vietnamdefence|vidx",
+   "facets": [
+    {
+     "name": "Máy bay",
+     "patterns": "máy bay|tp-?150|không quân|hàng không"
+    },
+    {
+     "name": "Tên lửa và pháo",
+     "patterns": "tên lửa|pháo"
+    }
+   ]
+  },
+  "g20": {
+   "name": "Hội nghị Thượng đỉnh G20 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Tô Lâm dự Hội nghị thượng đỉnh G20",
+    "Tô Lâm phát biểu tại Diễn đàn Công nghệ Toàn cầu",
+    "Tô Lâm tham dự Hội nghị Thượng đỉnh G20 tại Hoa Kỳ"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "946839a6-c0d0-55e0-b884-5ee956f23121"
+    ],
+    "v0924-prod": [
+     "2bcf9f6f-fcd1-5ca3-8f06-524566b8718e",
+     "5ca86c41-2c6a-580f-8b13-eda2da46d603"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "\\bg-?20\\b|diễn đàn công nghệ toàn cầu"
+  },
+  "ukraine_talks": {
+   "name": "Đàm phán hòa bình Nga - Ukraine 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Donald Trump thúc đẩy đàm phán Nga Ukraine",
+    "Donald Trump điều chỉnh chính sách với Ukraine",
+    "Nga Ukraine đàm phán hòa bình"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "54c62424-7681-5ef4-81b5-a88353c75b5b",
+     "a57c2a53-8550-5496-8381-6095d9c13ce5",
+     "e1e45ba8-802c-53c5-9045-6a311b728835"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "(ukraine|zelensky).{0,120}(đàm phán|hòa bình|ngừng bắn|thỏa thuận|đàm phán ba bên)|(đàm phán|hòa bình|ngừng bắn|điện đàm).{0,120}(ukraine|zelensky)"
+  },
+  "nvidia_ceo": {
+   "name": "Bê bối của CEO Nvidia Jensen Huang",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+    "Jensen Huang điều trần trước Quốc hội Mỹ",
+    "NVIDIA cắt lương CEO Jensen Huang xuống 1 USD",
+    "Nvidia bị điều tra",
+    "Nvidia phục chức cho Jensen Huang giữa loạt điều tra",
+    "Tin đồn về mối quan hệ của Jensen Huang"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "f061a48d-e3f4-5237-90f4-56ad4c8e485c"
+    ],
+    "v0924-prod": [
+     "1dca42d9-829c-5da9-b578-44f75240e8fa",
+     "45eb5157-77da-56f6-9ef5-fcd07a862651",
+     "6cc5f4cf-1110-5768-b308-e1c275dffbcd",
+     "7a0389e2-dfac-5a32-b770-b543b5ef8d0d",
+     "d924fe71-e76a-5ae4-b9b4-7a5f857f8622"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "jensen huang|(nvidia|huang).{0,80}(điều trần|buôn lậu|điều tra|1 usd|phục chức)"
+  },
+  "v_league": {
+   "name": "V-League 2026/27",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "CLB Hà Nội thắng Thể Công Viettel tại V-League",
+    "LPBank V.League 1 2026/27 diễn ra",
+    "V.League 2026/27 vòng 10"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a1afc0e9-1340-5ed6-8dea-87297efe3e13"
+    ],
+    "v0924-prod": [
+     "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+     "ca5b2602-5274-5ef3-9266-d168dd9443ec"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "v[.-]?\\s?league",
+   "facets": [
+    {
+     "name": "Hà Nội",
+     "patterns": "hà nội"
+    },
+    {
+     "name": "Nam Định",
+     "patterns": "nam định"
+    }
+   ]
+  },
+  "premier_league": {
+   "name": "Ngoại hạng Anh 2026/27",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Manchester City hòa Chelsea",
+    "Manchester United thua Crystal Palace"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "0ecea8bd-e266-51c6-914b-5a49727541b7"
+    ],
+    "v0924-prod": [
+     "7c6e5f44-5396-5477-b34b-cf6a78b061c7"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "ngoại hạng anh|premier league|\\bepl\\b|man(chester)? (utd|united|city)|\\bm\\.?u\\b|chelsea|arsenal|crystal palace",
+   "post_excludes": "champions league|\\bc1\\b|leipzig|camp nou|\\bu-?17\\b|đăng ký và nhấn",
+   "facets": [
+    {
+     "name": "Manchester United",
+     "patterns": "manchester united|man utd|mu\\b"
+    }
+   ]
+  },
+  "champions_league": {
+   "name": "UEFA Champions League 2026/27",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "UEFA Champions League diễn ra sôi động"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d3b7eabe-2b51-52db-ab8f-883996a8dcc9"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "champions league|cúp c1|\\bc1\\b"
+  },
+  "u17_world_cup": {
+   "name": "FIFA U-17 World Cup 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "FIFA U-17 World Cup 2026",
+    "U.17 World Cup 2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "c9f59012-a5fd-552d-90ae-bd96bf7b7356"
+    ],
+    "v0924-prod": [
+     "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "u-?\\.?\\s?17",
+   "facets": [
+    {
+     "name": "Ý",
+     "patterns": "\\bý\\b|italia"
+    },
+    {
+     "name": "Tây Ban Nha",
+     "patterns": "tây ban nha"
+    }
+   ]
+  },
+  "kim_sang_sik": {
+   "name": "HLV Kim Sang-sik gia hạn hợp đồng với VFF",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "HLV Kim Sang Sik gia hạn hợp đồng với VFF",
+    "Kim Sang-sik gia hạn hợp đồng với Liên đoàn Bóng đá Việt Nam"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "e281abce-d03a-5d59-8abe-f36cc7500014"
+    ],
+    "v0924-prod": [
+     "e0760e72-2bfc-5976-a91d-a755bb88147b"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(kim sang.?sik|thầy kim).{0,160}(gia hạn|hợp đồng|vff)|(gia hạn|hợp đồng|vff).{0,160}(kim sang.?sik|thầy kim)"
+  },
+  "fed_december": {
+   "name": "Cuộc họp Fed tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Fed họp lãi suất tháng 12",
+    "Fed họp quyết định lãi suất tháng 12/2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "b6df4135-4671-59ea-bfba-a6ccec3115e5"
+    ],
+    "v0924-prod": [
+     "46b83db9-46e1-5682-b09c-cc7aca5f5a76"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "\\bfed\\b|cục dự trữ liên bang"
+  },
+  "egroup_trial": {
+   "name": "Vụ án Shark Thủy và Egroup",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Nguyễn Ngọc Thủy bị xét xử",
+    "Shark Thủy hầu tòa"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "640aaa57-7c1c-5fc5-be2e-0df38f88383c"
+    ],
+    "v0924-prod": [
+     "01ace280-538f-5d53-94a0-08349fa83a3f"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "shark thủy|egroup|nguyễn ngọc thủy|apax"
+  },
+  "hormuz": {
+   "name": "Căng thẳng Mỹ - Iran tại eo biển Hormuz",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Căng thẳng Iran - Mỹ tại eo biển Hormuz",
+    "Hoa Kỳ và Iran đối đầu tại eo biển Hormuz"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "71a0408e-e7b1-5c8b-9d91-358b636b7bd3"
+    ],
+    "v0924-prod": [
+     "e5dad390-d4b9-5308-b41e-dcc6de5eede9"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "\\biran\\b",
+   "post_excludes": "f-?16"
+  },
+  "f16_crash": {
+   "name": "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz",
+    "Tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "739b0e4f-10c1-5594-a31f-561d4715b4c3"
+    ],
+    "v0924-prod": [
+     "da5d1a39-7039-5dc7-8d83-1a29007bc5bf"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "f-?16"
+  },
+  "tax_exit_ban": {
+   "name": "Tạm hoãn xuất cảnh vì nợ thuế",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Cục Thuế hỗ trợ gỡ tạm hoãn xuất cảnh",
+    "Người nộp thuế bị tạm hoãn xuất cảnh vì nợ thuế"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "72ac57b5-d0dc-5a63-8b15-481873caf6fe"
+    ],
+    "v0924-prod": [
+     "1b5d9ebc-a19e-5a74-85c1-025c640a7797"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(hoãn|cấm) xuất cảnh|nợ thuế",
+   "post_excludes": "mạo danh|giám đốc"
+  },
+  "identity_theft_firms": {
+   "name": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Mạo danh thông tin cá nhân để thành lập doanh nghiệp"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "f50bea10-3c0d-55fd-9783-5d1f1f6b1a06"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "mạo danh.{0,120}(doanh nghiệp|công ty|giám đốc)|(doanh nghiệp|công ty).{0,120}mạo danh"
+  },
+  "supercar_mv": {
+   "name": "MV SUPERCAR của Sơn Tùng M-TP",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Sơn Tùng M-TP ra mắt MV SUPERCAR",
+    "Sơn Tùng M-TP ra mắt MV Supercar"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a46d8395-7614-56f0-8e9b-92ceeaf8687b"
+    ],
+    "v0924-prod": [
+     "edab39b8-ed6e-5c1a-aad9-7cb36dade821"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "supercar"
+  },
+  "tomorrowland": {
+   "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan 2026",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan",
+    "Sơn Tùng M-TP diễn tại Tomorrowland Thailand"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "fa5b086c-89d7-59a1-8314-abfd2125928b"
+    ],
+    "v0924-prod": [
+     "70d2c381-8770-5052-b571-a738d432ecf6"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "tomorrow ?land"
+  },
+  "than_nhon_rescue": {
+   "name": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Người đàn ông Đà Nẵng cứu người trước mũi tàu hỏa",
+    "Ông Thân Nhơn cứu người trước mũi tàu",
+    "Ông Thân Nhơn cứu người trước mũi tàu hỏa"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "14731072-b622-5f91-9d1d-0fdeb9f346e9",
+     "67eeccf3-0d7b-5a4e-9658-4f749692a376",
+     "e1df7503-f9aa-54a4-ac80-b6f50ca257f8"
+    ],
+    "v0924-prod": [
+     "36a6f02d-9005-56d2-a4a9-5a952a294ae3",
+     "7730a807-488e-588d-bd0d-953982c2d252"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "thân nhơn|(cứu).{0,60}(mũi tàu|đường ray).{0,200}(đà nẵng|tam anh)|(đà nẵng|tam anh).{0,200}cứu.{0,60}(mũi tàu|đường ray)"
+  },
+  "gatekeepers_rescue": {
+   "name": "Nhân viên gác chắn cứu cụ ông trước mũi tàu",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Nhân viên gác chắn cứu người trước mũi tàu"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "57ba5df8-67f2-558b-9c58-7330f4a3b978"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "gác chắn"
+  },
+  "train_birth": {
+   "name": "Sản phụ sinh con trên tàu SE4",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Sản phụ sinh con trên tàu SE4"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "eaaa806b-c2c2-5ec7-9635-5a74075a5d9c"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "tàu se4"
+  },
+  "dan_thy": {
+   "name": "TikToker Đan Thy qua đời",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "TikToker Đan Thy qua đời"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a05dc63a-083a-5f18-98bd-d166a2a75ab1"
+    ],
+    "v0924-prod": [
+     "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+     "f27694b6-030d-5122-84a6-5a6b66487882"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "đan thy"
+  },
+  "tropical_depression": {
+   "name": "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Biển Đông xuất hiện áp thấp nhiệt đới",
+    "Áp thấp nhiệt đới trên Biển Đông"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "4538c597-4849-5529-954d-faf9ca19c376"
+    ],
+    "v0924-prod": [
+     "907722bc-bcb8-5a52-9cf1-b861e68e9ce8"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "áp thấp"
+  },
+  "north_heat": {
+   "name": "Nắng nóng bất thường ở miền Bắc tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Miền Bắc nắng nóng kỷ lục giữa tháng 12"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "(nắng nóng|nóng bất thường|nắng mạnh|trên 30 độ).{0,120}(miền bắc|hà nội|mùa đông)|(miền bắc|hà nội|mùa đông).{0,120}(nắng nóng|nóng bất thường|trên 30 độ|nóng như)",
+   "post_excludes": "không khí lạnh|\\brét\\b"
+  },
+  "north_cold": {
+   "name": "Đợt không khí lạnh ở miền Bắc tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Không khí lạnh tăng cường ở miền Bắc"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "f3e05446-5701-5f1e-af08-78ed89c7cdf7"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "không khí lạnh|(miền bắc|hà nội).{0,60}(rét|trở lạnh)",
+   "post_excludes": "nắng nóng|nóng bất thường"
+  },
+  "el_nino": {
+   "name": "Siêu El Nino 2026",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Siêu El Nino mạnh nhất lịch sử"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "45153a5d-7013-51f3-9f02-ae0affa9c755"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "el ni[nñ]o"
+  },
+  "quan_nha_haha": {
+   "name": "Quán Nhà Haha",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Quán Nhà Haha lên sóng",
+    "Quán Nhà Haha phát sóng tập mới"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "7cf5b4b6-d965-5d21-8ecc-1a0d628a7365"
+    ],
+    "v0924-prod": [
+     "91da64f7-a168-5bb1-9f08-1fa4cb1a6b4f"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "nhà haha"
+  },
+  "bi_max_wedding": {
+   "name": "Đám cưới Bi Max và Windy Baby",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Bi Max kết hôn",
+    "Đám cưới của Bi Max và Windy Baby"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "9e530c72-8ca8-5862-a27e-ed03cc04d382"
+    ],
+    "v0924-prod": [
+     "2bbb885e-fe0d-539e-809f-7fdd66554869"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "bi ?max|windy baby"
+  },
+  "gas_xo_viet": {
+   "name": "Nổ khí gas trên đường Xô Viết Nghệ Tĩnh, TP.HCM",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Nổ khí gas tại đường Xô Viết Nghệ Tĩnh"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "de24522d-f6c1-5821-b8d3-290299c04fc3"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "xô viết nghệ tĩnh|hàng xanh|(nổ|cháy).{0,100}(tp\\.? ?hcm|thành phố hồ chí minh).{0,200}(gas|bị thương)"
+  },
+  "gas_vinh_ho": {
+   "name": "Nổ khí gas ở khu tập thể Vĩnh Hồ, Hà Nội",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Nổ khí gas tại khu tập thể Vĩnh Hồ"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d191f78e-bc3b-5996-b058-cea6323750d9"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "vĩnh hồ|nguyễn văn tuyết"
+  },
+  "le_van_luan": {
+   "name": "Vụ sát hại chị dâu và cháu ruột ở Đồng Nai",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Lê Văn Luân bị bắt vì sát hại chị dâu và cháu ruột",
+    "Lê Văn Luân sát hại chị dâu và cháu ruột"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "f7b79be0-c35d-5650-acba-6d1b3a749647"
+    ],
+    "v0924-prod": [
+     "29fd83da-30ad-5f41-bdc9-09b322fb1c9e"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(chị dâu|2 mẹ con|hai mẹ con|lê văn luân).{0,160}đồng nai|đồng nai.{0,160}(chị dâu|2 mẹ con|hai mẹ con|lê văn luân)"
+  },
+  "kim_jong_un_china": {
+   "name": "Kim Jong Un thăm Trung Quốc",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Kim Jong Un thăm Trung Quốc",
+    "Kim Jong-un thăm cấp nhà nước Trung Quốc"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "4af61c61-b83c-5f8e-9a34-b04fee48d3f2"
+    ],
+    "v0924-prod": [
+     "504e6f73-b997-52ca-bd6b-2ada22c9cb3e"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "kim jong.?un"
+  },
+  "truong_ngoc_anh": {
+   "name": "Trương Ngọc Ánh bị truy tố",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Diễn viên Trương Ngọc Ánh bị truy tố",
+    "Trương Ngọc Ánh bị truy tố"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "507b5305-853a-5227-8fe8-46e1e58c371f"
+    ],
+    "v0924-prod": [
+     "b801e1fe-40d4-515f-9657-c5943644de08"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "trương ngọc ánh"
+  },
+  "tra_on_case": {
+   "name": "Vụ nữ sinh Vĩnh Long tử vong",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Công an huyện Trà Ôn bị truy tố vụ nữ sinh tử vong",
+    "Cựu cán bộ huyện Trà Ôn bị truy tố vụ nữ sinh tử vong",
+    "Nữ sinh Vĩnh Long tử vong"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "115e06c3-2655-510d-98c2-5bb78195e007"
+    ],
+    "v0924-prod": [
+     "07c3f62d-b542-5c6f-a0c4-53d176a47b20",
+     "97ba9982-61f1-5b84-88b1-94ea0ae9c38d"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "nữ sinh.{0,60}vĩnh long|trà ôn|vĩnh long.{0,100}truy tố|truy tố.{0,100}vĩnh long"
+  },
+  "vinfuture": {
+   "name": "VinFuture 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Lễ trao giải VinFuture 2026",
+    "VinFuture 2026 trao giải",
+    "VinFuture trao giải 2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "b5a67b91-5f4b-5d6d-b2b3-97eb46c0070c"
+    ],
+    "v0924-prod": [
+     "8b82c12b-60e9-505f-80d1-df6574711dda",
+     "a5df96d9-dae7-5719-a990-34afc5bd3ed4",
+     "c685b9d8-b63b-5355-903f-b10d9115738d"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "vinfuture"
+  },
+  "ocop": {
+   "name": "Festival OCOP Việt Nam 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Festival OCOP Việt Nam 2026",
+    "Festival OCOP Việt Nam 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "36638b87-8baa-54ad-a83a-3d4388cc0ed9",
+     "61eedf8d-3bdb-525c-a6ed-e23d863049c3",
+     "d9c7d848-e64b-5d3a-a16b-895cc234d475"
+    ],
+    "v0924-prod": [
+     "822a678b-0469-596c-8af0-fc149cdd14dc",
+     "ce7fb9a3-6b36-52b1-b311-9a456e2488af"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "festival ocop|ocop.{0,80}nguyễn huệ"
+  },
+  "jbl_fest": {
+   "name": "JBL Fest 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "JBL Fest 2026",
+    "JBL Fest 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "071e6c70-476e-5a0b-a81c-3d8a7716659d"
+    ],
+    "v0924-prod": [
+     "546d50e9-48c3-5c0c-a3d0-4ac9ef068ba6",
+     "7c009e24-ff56-5d9a-8db6-a3a1bd501160"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "jbl ?fest"
+  },
+  "pho_thin": {
+   "name": "Tranh cãi giá Phở Thìn Lò Đúc",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Phở Thìn Lò Đúc bị tranh cãi giá",
+    "Phở Thìn Lò Đúc gây tranh cãi về giá",
+    "Phở Thìn Lò Đúc gây tranh luận về giá bát phở"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "f8ba6937-9a6b-539d-9ff7-1d5e432e2868"
+    ],
+    "v0924-prod": [
+     "f3abbfc2-314b-53ea-baee-d2bd5be47dc2",
+     "ff206544-ced8-598a-a4b2-2917afeba307"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "phở thìn|lò đúc"
+  },
+  "bitcoin_quantum": {
+   "name": "Bitcoin lao dốc vì lo ngại máy tính lượng tử",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Bitcoin lao dốc vì lo ngại AI và máy tính lượng tử",
+    "Bitcoin lao dốc vì nỗi lo lượng tử"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "3ac8827b-70b7-599d-b4fe-9942dc101d20"
+    ],
+    "v0924-prod": [
+     "781e88b8-924b-569d-a110-cab7cbd2c78e"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(bitcoin|\\bbtc\\b|tiền (mã hóa|số)).{0,160}(lượng tử|lao dốc|sập|giảm|mất|rơi|dưới)|(lượng tử|lao dốc|sập).{0,160}(bitcoin|\\bbtc\\b)"
+  },
+  "warren_buffett": {
+   "name": "Warren Buffett qua đời",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Warren Buffett qua đời"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "e0635cb3-003b-563d-b90a-258fbfef583f"
+    ],
+    "v0924-prod": [
+     "505b89c5-4e5d-5fac-a678-e4ee17cbffd9"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "buffett"
+  },
+  "hanoi_pavements": {
+   "name": "Hà Nội đào vỉa hè cuối năm 2026",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Hà Nội đào vỉa hè cuối năm"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "197303d1-c233-5a48-ac6f-951b07296118"
+    ],
+    "v0924-prod": [
+     "b3837069-cf54-5fa6-813c-cdfa26d61024"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "vỉa hè.{0,160}hà nội|hà nội.{0,160}vỉa hè|đào vỉa hè|đào xới vỉa hè"
+  },
+  "miss_grand": {
+   "name": "Miss Grand International All Stars mùa 2",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Miss Grand International All Stars mùa 2",
+    "Miss Grand International All Stars mùa 2 gây tranh cãi",
+    "Miss Grand International All Stars mùa 2 khởi tranh",
+    "Miss Grand International All Stars mùa 2 tổ chức bán kết"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "6bf58f64-163b-5c2e-ae45-11ec6d25af05"
+    ],
+    "v0924-prod": [
+     "0374e283-8b86-5c56-bc30-ca170537e05c",
+     "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+     "6e020039-c535-5488-a2bf-bf761899af0d"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "mgi|miss grand|all stars?"
+  },
+  "israel_government": {
+   "name": "Gadi Eisenkot lập chính phủ mới ở Israel",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Gadi Eisenkot lập chính phủ mới",
+    "Gadi Eisenkot tuyên bố lập chính phủ mới",
+    "Thủ tướng Israel Gadi Eisenkot nhậm chức"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "c2ee8b59-be60-5e37-8a80-5e1ccd855a02"
+    ],
+    "v0924-prod": [
+     "07f3c2b2-fb8f-5eff-9f2a-a072d04c1cce",
+     "ad2a491a-df17-53be-b8f7-1d05fad7d7d0"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "eisenkot|netanyahu"
+  },
+  "hai_phong_shooting": {
+   "name": "Phạm Hùng Cường nổ súng tại Hải Phòng",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Phạm Hùng Cường nổ súng tại Hải Phòng"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "ef714cf9-29be-513a-baaf-ebed7b12847c"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "phạm hùng cường|(bắn|nổ súng|🔫).{0,80}hải phòng|hải phòng.{0,80}(bắn|nổ súng|🔫)"
+  },
+  "mmlive": {
+   "name": "Triệt phá đường dây livestream khiêu dâm MMLive",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Triệt phá đường dây livestream khiêu dâm trên MMLive",
+    "Đường dây livestream khiêu dâm trên MMLive bị triệt phá"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "50258c9c-4c43-50bd-b198-9c494203e05b"
+    ],
+    "v0924-prod": [
+     "6219a52f-d72e-52ba-bd5b-b73f47eab0ad"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "mmlive|hot51|livestream (khiêu dâm|nhạy cảm)"
+  },
+  "tieng_hat_ha_noi": {
+   "name": "Tiếng hát Hà Nội 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Tiếng hát Hà Nội 2026",
+    "Tiếng hát Hà Nội 2026 bước vào bán kết",
+    "Tiếng hát Hà Nội 2026 bước vào chung kết",
+    "Tiếng hát Hà Nội 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d85b025b-2f4d-5f73-b1ad-f6558214156f"
+    ],
+    "v0924-prod": [
+     "7f686f4a-b000-5a8b-9476-fb6e7134c470",
+     "91ad646a-5853-5972-b37a-5cdea11c7062",
+     "d23dc1b2-7417-5f19-82ff-be1f7114f424"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "tiếng hát hà nội"
+  },
+  "yen_khuong": {
+   "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "3 nữ cán bộ xã Yên Khương xô xát tại công sở",
+    "Ba nữ cán bộ xã Yên Khương xô xát tại công sở"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "e057daab-8145-5288-9e31-22ec2fd381d1"
+    ],
+    "v0924-prod": [
+     "4fb094f9-3f62-54c7-b5f6-5104afd124f8"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "yên khương|(nữ cán bộ).{0,160}(thanh hóa|thanh hoá|uống rượu|đánh nhau|xô xát)"
+  },
+  "hoi_an_lanterns": {
+   "name": "Lễ hội Đèn lồng quốc tế Hội An 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Lễ hội Đèn lồng quốc tế Hội An 2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "9c46c33d-5fec-5401-90fc-b3bc563c7b93"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "đèn lồng.{0,120}hội an|hội an.{0,120}đèn lồng|sông hoài"
+  },
+  "vn_us_trade": {
+   "name": "Hiệp định Thương mại đối ứng Việt Nam - Hoa Kỳ",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Việt Nam và Hoa Kỳ hoàn tất đàm phán thương mại đối ứng",
+    "Việt Nam và Hoa Kỳ ký hiệp định thương mại đối ứng",
+    "Việt Nam và Mỹ hoàn tất đàm phán thương mại"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a53a540a-424a-56be-8c85-2a6a0beb2a97"
+    ],
+    "v0924-prod": [
+     "8afb4a16-734b-5035-a42c-655b41564cc4",
+     "bb1a2800-0333-5d2a-a975-15824ae86723"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "thương mại đối ứng|(đàm phán|thỏa thuận|hiệp định) thương mại.{0,100}(mỹ|hoa kỳ|việt nam)"
+  },
+  "dong_nai_child": {
+   "name": "Bà nội bạo hành cháu 3 tuổi ở Đồng Nai",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Bà nội bị tố bạo hành cháu 3 tuổi ở Đồng Nai",
+    "Lưu Thanh Ngọc bạo hành cháu nội"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "07af6ff9-25d6-5258-aca5-cea37ae10b9b"
+    ],
+    "v0924-prod": [
+     "81caba68-4e45-55e0-b514-6905114d5751"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "bạo hành cháu|lưu thanh ngọc|bà nội.{0,100}(bạo hành|đánh)"
+  },
+  "pickleball_injury": {
+   "name": "Người phụ nữ Hải Phòng gãy chân khi chơi pickleball",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Người phụ nữ Hải Phòng chấn thương khi chơi pickleball",
+    "Người phụ nữ bị chấn thương khi chơi pickleball ở Hải Phòng",
+    "Người phụ nữ gãy chân khi chơi pickleball"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "478d2702-eb97-5e0d-8e16-181ff8843b88",
+     "f9873ecc-a25b-5d19-88ed-f73c47ea74f0"
+    ],
+    "v0924-prod": [
+     "94d9aa65-6808-5fd8-a339-34034ac86182"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "pickleball.{0,200}(gãy|chấn thương|quặt)|(gãy|chấn thương|quặt).{0,200}pickleball"
+  },
+  "ames": {
+   "name": "Anh ngữ AMES đóng cửa hàng loạt",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Anh ngữ AMES đóng cửa hàng loạt",
+    "Trung tâm Anh ngữ AMES đóng cửa hàng loạt"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "6e0dd9b1-26db-507f-8d4d-8b31774531fb"
+    ],
+    "v0924-prod": [
+     "01f63bcb-b7d0-58e2-8e16-b994ed8cedd1"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "\\bames\\b"
+  },
+  "overseas_conference": {
+   "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "ce749fe9-550f-5b51-8bdf-412388169854"
+    ],
+    "v0924-prod": [
+     "1d1054eb-97be-5d78-a293-7da113434660",
+     "e1f8f3b4-8d1a-5da7-a48a-0505908c855c"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "người việt nam ở nước ngoài toàn thế giới"
+  },
+  "hcmc_council": {
+   "name": "Kỳ họp thứ 8 HĐND TP.HCM khóa XI",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Hội đồng nhân dân Thành phố Hồ Chí Minh bế mạc kỳ họp thứ 8",
+    "Hội đồng nhân dân Thành phố Hồ Chí Minh họp kỳ thứ 8"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d8ec72b1-c90e-5d29-94e0-1ed7412cca1e"
+    ],
+    "v0924-prod": [
+     "3331d0cc-6803-5858-99a1-b1b4faa503f3"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(hđnd|hội đồng nhân dân) (tp|thành phố)\\.? ?(hcm|hồ chí minh)"
+  },
+  "tran_thanh_man": {
+   "name": "Trần Thanh Mẫn thăm Kazakhstan và Nga",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Nga",
+    "Trần Thanh Mẫn thăm Kazakhstan và Liên bang Nga"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "4899833b-1357-51b1-bb76-59c5eeaf9326"
+    ],
+    "v0924-prod": [
+     "80574698-64cc-53c0-8424-e8aef248282d"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "trần thanh mẫn.{0,200}(kazakhstan|nga|liên bang)|chủ tịch quốc hội.{0,200}(kazakhstan|liên bang nga)"
+  },
+  "trong_dong_stadium": {
+   "name": "Thi công sân vận động Trống Đồng",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Sân vận động VinFast Trống Đồng thi công",
+    "Sân vận động VinFast – Trống Đồng thi công"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a5d9f38b-e738-5c97-8927-2a3984d66abf"
+    ],
+    "v0924-prod": [
+     "3a8fa43e-7723-5534-ac69-c1857cc86247"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "trống đồng"
+  },
+  "pickleball_vtv": {
+   "name": "Pickleball VTV Cup 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Giải Pickleball VTV Cup 2026",
+    "Giải Pickleball VTV Cup 2026 khai mạc",
+    "Pickleball VTV Cup 2026"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "c6f652a9-3abf-5732-b128-a35c95c512aa"
+    ],
+    "v0924-prod": [
+     "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+     "ba00b241-cc94-5020-92c6-4497ec84e09b"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "vtv cup"
+  },
+  "traphaco": {
+   "name": "Traphaco dùng phụ gia thực phẩm sản xuất thuốc",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Traphaco bị phát hiện dùng phụ gia thực phẩm sản xuất thuốc",
+    "Traphaco dùng phụ gia thực phẩm sản xuất thuốc"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "9f938145-0751-58f7-af5b-b69638459041"
+    ],
+    "v0924-prod": [
+     "10711a93-388b-55a5-9699-a75483c2e8ab"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "traphaco"
+  },
+  "phan_thiet_meal": {
+   "name": "Bữa ăn 4,8 triệu đồng ở Phan Thiết",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Bữa tiệc hải sản Phan Thiết gây tranh cãi",
+    "Bữa ăn 16 người giá 4,8 triệu đồng tại Phan Thiết",
+    "Bữa ăn 16 người gần 4,8 triệu đồng tại Phan Thiết gây tranh cãi",
+    "Bữa ăn 4,8 triệu đồng ở Phan Thiết bị phản ánh",
+    "Xác minh bữa ăn gần 4,8 triệu đồng ở Phan Thiết"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "041b5672-60bd-5733-8d34-c85c099b48a0"
+    ],
+    "v0924-prod": [
+     "476e9ed9-d8c4-5286-98bc-a507be8f1c8e",
+     "73b1bc1e-905a-58b2-8dcb-f95374c889b5",
+     "7b938c10-aa57-5163-9e64-aa4bd195eb16",
+     "fb3c4c3d-5e87-5519-a07c-4ec6a7cbac57"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "phan thiết"
+  },
+  "icontent": {
+   "name": "Vietnam iContent 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Vietnam iContent 2026 diễn ra",
+    "Vietnam iContent 2026 diễn ra tại Thành phố Hồ Chí Minh"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "90db6447-b529-545a-a861-bfbe10348c8c"
+    ],
+    "v0924-prod": [
+     "596b71c2-95e4-5b60-9eec-3abcfaf02953"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "icontent"
+  },
+  "aic": {
+   "name": "AIC 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "AIC 2026 khởi tranh vòng Swiss Stage",
+    "Giải đấu AIC 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "36226507-979f-581a-80d1-defd1a597433"
+    ],
+    "v0924-prod": [
+     "83988311-c147-5690-8195-a9183265fcfe"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "\\baic\\b"
+  },
+  "techfest": {
+   "name": "TECHFEST Việt Nam 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "TECHFEST Việt Nam 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "07804116-7801-55e0-b591-633480723a16"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "tech ?fest"
+  },
+  "pho_day": {
+   "name": "Ngày của Phở 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "Ngày của Phở 2026",
+    "Ngày của Phở 2026 khai mạc tại Thành phố Hồ Chí Minh"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "9f61f175-e55b-5552-9587-d6cea7d94cde"
+    ],
+    "v0924-prod": [
+     "7bb38914-b3bd-5708-beb6-ba7933b75006"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "ngày của phở"
+  },
+  "tet_bonus": {
+   "name": "Thưởng Tết 2027",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Thưởng Tết 2027"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "7f8d10b9-f7d9-5d08-bb3b-0f17319b7d50"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "thưởng tết"
+  },
+  "two_days_one_night": {
+   "name": "2 Ngày 1 Đêm Mùa 5",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "2 Ngày 1 Đêm Mùa 5 phát sóng",
+    "2 Ngày 1 Đêm Mùa 5 phát sóng Tập 110"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "5b58d249-45e6-5e21-8518-5da4481198d8"
+    ],
+    "v0924-prod": [
+     "84172d3a-175f-53a3-b256-42dd30bf072c"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "2 ngày 1 đêm"
+  },
+  "hau_hoang": {
+   "name": "Hậu Hoàng điều trị ung thư máu",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Hậu Hoàng điều trị bệnh",
+    "Hậu Hoàng điều trị bệnh ung thư máu"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d03672f2-1b08-5078-9089-c2e007d02fdf"
+    ],
+    "v0924-prod": [
+     "4fe27be6-2210-58d1-ab7b-0be2ae127b14"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(?<!á )hậu hoàng"
+  },
+  "xom_nho": {
+   "name": "Phim Xóm Nhỏ",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Phim Xóm Nhỏ phát sóng",
+    "Xóm Nhỏ lên sóng tập mới"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "b635a605-b54a-58ad-bc44-2a6683cd67d0"
+    ],
+    "v0924-prod": [
+     "d072a5e6-9124-5223-b074-759e6cca5021"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "xóm nhỏ"
+  },
+  "fbi_russia": {
+   "name": "Giám đốc FBI thăm Nga",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Giám đốc FBI thăm Nga"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d7bd87d4-8cb1-5203-a518-0290e4de0db7"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "\\bfbi\\b"
+  },
+  "serbia_blast": {
+   "name": "Nổ nhà máy Prva Iskra Baric ở Serbia",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Nhà máy Prva Iskra Baric bị nổ",
+    "Nổ nhà máy chất nổ Prva Iskra Baric ở Serbia"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "8195e7b5-6b96-56ac-9352-033f8664a044"
+    ],
+    "v0924-prod": [
+     "2cf63a69-8b3d-59e2-a03d-382872be0956"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "serbia"
+  },
+  "vu_linh_estate": {
+   "name": "Tranh chấp di sản cố nghệ sĩ Vũ Linh",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Tranh chấp di sản cố nghệ sĩ Vũ Linh"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "301a7728-4701-51a0-96a4-8d707248df28"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "vũ linh|hồng loan"
+  },
+  "tinh_khuc_ban_gio": {
+   "name": "Phim Tình Khúc Bản Gió",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Phim Tình Khúc Bản Gió ra mắt",
+    "Tình Khúc Bản Gió lên sóng"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "04572800-6da9-52bc-af5b-91d4dfc949e0"
+    ],
+    "v0924-prod": [
+     "02bab814-a442-5581-9dd1-392685bd928c"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "tình khúc bản gió|bản gió"
+  },
+  "kosmik": {
+   "name": "KOSMIK Live Concert 2026",
+   "kind": "EVENT",
+   "should_open": true,
+   "old_names": [
+    "KOSMIK Live Concert 2026: HOMECOMING diễn ra tại Hà Nội",
+    "SpaceSpeakers tổ chức KOSMIK Live Concert"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "d5679201-7731-5ef1-8452-a56d14433c22"
+    ],
+    "v0924-prod": [
+     "26247b6a-3fd7-5846-9718-7f095cbc194e"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "kosmik|space ?speakers|homecoming"
+  },
+  "tang_duy_tan": {
+   "name": "Tăng Duy Tân cầu hôn Bích Phương",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Tăng Duy Tân cầu hôn Bích Phương"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "cb9ac375-949c-5582-ba79-824871ff8308"
+    ],
+    "v0924-prod": [
+     "2d7daf52-b488-55e9-88d7-68676f7fbd7a",
+     "59a7b7f1-e1c7-53ce-b6a1-739dcc905780",
+     "5cce3cdf-a03b-5be2-af14-4f6ff815fa98",
+     "fe410280-63f6-515f-9953-d3b5d4fd6d54"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "tăng duy tân"
+  },
+  "can_nha": {
+   "name": "Phim Căn Nhà Không Mái Che",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "\"Căn Nhà Không Mái Che\" lên sóng tập mới",
+    "Phim Căn Nhà Không Mái Che phát sóng"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "72d501ee-9afa-5677-80e3-b7061883de4c"
+    ],
+    "v0924-prod": [
+     "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "căn nhà không mái che"
+  },
+  "tet_dinh_mui": {
+   "name": "Tết Nguyên đán Đinh Mùi 2027",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Tết Nguyên đán Đinh Mùi 2027"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "6f6e90b5-102a-521d-938e-d0e83ec55807"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "đinh mùi"
+  },
+  "staff_cuts": {
+   "name": "Tinh giản biên chế giai đoạn 2027-2031",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Chính phủ tinh giản biên chế"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "cd48a2ff-dd77-554b-8edc-1a2571ea6eca"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "tinh giản biên chế|phương án biên chế|giảm.{0,40}biên chế"
+  },
+  "liang_jie_cai": {
+   "name": "Đầu bếp Liang Jie Cai bị hành hung tử vong ở New York",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Liang Jie Cai bị hành hung tử vong"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "deb3c997-8955-5978-ae05-1d2915f73975"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "đầu bếp.{0,120}(trung quốc|gốc hoa|new york|tàu điện ngầm)|liang jie cai"
+  },
+  "playleague": {
+   "name": "PlayLeague 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "PlayLeague 2026 diễn ra"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "327a3b63-8a0d-52f7-ad76-0829fcc24f9a"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "play ?league"
+  },
+  "uprize": {
+   "name": "Concert Hiện Diện của UPRIZE",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "UPRIZE tổ chức concert Hiện Diện"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "996ac596-6e07-5bab-8a34-58df030e7c7e"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "uprize"
+  },
+  "meta_outage": {
+   "name": "Meta gặp sự cố diện rộng tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Facebook, Messenger, Instagram và WhatsApp gặp lỗi",
+    "Meta bị lỗi diện rộng",
+    "Meta gặp sự cố dịch vụ"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "b7845a30-1c77-5e20-80cb-781b5f653055"
+    ],
+    "v0924-prod": [
+     "cd68282c-3b68-57b7-8965-f3fbf281b02c",
+     "f179b53e-7a3d-5dd0-b628-23546f72007b"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "(facebook|messenger|instagram|threads|meta|\\bfb\\b|mess).{0,120}(lỗi|sự cố|sập|gián đoạn)|(lỗi|sự cố|sập).{0,80}(facebook|messenger|meta)"
+  },
+  "gansu_quake": {
+   "name": "Động đất ở Cam Túc tháng 12/2026",
+   "kind": "INCIDENT",
+   "should_open": true,
+   "old_names": [
+    "Động đất tại Cam Túc",
+    "Động đất tại tỉnh Cam Túc"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "a510d1b0-6818-556d-a4bc-e72979f772f3"
+    ],
+    "v0924-prod": [
+     "d0dd5802-932f-5fe0-bc26-33431437f360"
+    ]
+   },
+   "posts_from": "all",
+   "post_patterns": "cam túc|động đất.{0,80}trung quốc"
+  },
+  "evn_blood": {
+   "name": "Tuần lễ hồng EVN lần thứ XII",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Tập đoàn Điện lực Việt Nam tổ chức Tuần lễ hồng EVN"
+   ],
+   "topics": {
+    "overhaul3-prod": [
+     "771feca6-b286-5522-a1bc-37c545cba753"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "tuần lễ hồng"
+  },
+  "xin_chao_thu_7": {
+   "name": "Xin Chào Thứ 7",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Xin Chào Thứ 7 lên sóng",
+    "Xin Chào Thứ 7 ra mắt",
+    "Xin Chào Thứ Bảy lên sóng",
+    "Xin Chào Thứ Bảy ra mắt"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "13cc3d90-b68a-58ed-b318-7131099c968a",
+     "35f8f27f-e47b-5bfd-8398-3b2a4b45ac34",
+     "4f24d835-0ec0-55cb-bf2a-521d6115cee3",
+     "f20b3c11-18cc-51f8-bd53-e8318b65f25a",
+     "fabcd7c5-cdf6-5163-a188-e23b548bcd7f"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "xin chào thứ (7|bảy)"
+  },
+  "tuyen_quang_exam": {
+   "name": "Gian lận thi tốt nghiệp THPT ở Tuyên Quang",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Bộ Công an điều tra gian lận thi cử tại Tuyên Quang",
+    "Bộ Công an điều tra gian lận thi tốt nghiệp THPT tại Tuyên Quang"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "2c61f759-6ced-57a5-bd22-110e584b7927",
+     "9f8fa454-3302-58f5-835c-67a479ce8dd0"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "gian lận thi.{0,120}tuyên quang|tuyên quang.{0,120}gian lận"
+  },
+  "trump_tower": {
+   "name": "Dự án Trump Tower tại Hà Nội",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Trump Tower được công bố xây dựng tại Hà Nội"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "bff228c0-d72c-5724-a52b-efb13daf8f31"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "trump tower|tháp trump"
+  },
+  "atvncg": {
+   "name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Concert Anh Trai Vượt Ngàn Chông Gai 2026 tại Hà Nội"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "c23e8e11-3ad8-528a-a74d-3333cdf833a3"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "atv ?ncg|anh trai vượt ngàn chông gai"
+  },
+  "tram_cuu_ho": {
+   "name": "Phim Trạm Cứu Hộ Trái Tim",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Phim Trạm Cứu Hộ Trái Tim ra mắt"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "006054aa-d7ed-521c-afc2-ad5913be1ab6"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "trạm cứu hộ trái tim"
+  },
+  "mo_ngo": {
+   "name": "Mợ Ngố Khen Ngon mùa 2",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Mợ Ngố Khen Ngon mùa 2"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "c906ebfe-3d46-5a5f-9df9-e2e0dd802395"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "mợ ngố"
+  },
+  "v_concert": {
+   "name": "V Concert 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "V Concert 2026 - Trái tim phương Nam"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "1558d05b-afd3-5955-8f52-fd46883a0040"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "v ?concert"
+  },
+  "diu_dang_mau_nang": {
+   "name": "Phim Dịu Dàng Màu Nắng",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "Dịu Dàng Màu Nắng phát hành tập mới"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "e4aed85f-da65-54ba-980b-7555c911cef6"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "dịu dàng màu nắng"
+  },
+  "hung_em": {
+   "name": "Nguyễn Văn Hùng Em sát hại vợ",
+   "kind": "INCIDENT",
+   "should_open": "optional",
+   "old_names": [
+    "Nguyễn Văn Hùng Em bị bắt vì sát hại vợ"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "aeaa2038-399f-5b70-acf5-80bcbe1489b3"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "hùng em|(sát hại|giết).{0,60}vợ.{0,160}(vé số|vĩnh long|bụi cỏ)|bán vé số.{0,80}vĩnh long"
+  },
+  "jolipoli": {
+   "name": "JoliPoli kỷ niệm 18 năm",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [
+    "JoliPoli kỷ niệm 18 năm và ra mắt Dear Jolie"
+   ],
+   "topics": {
+    "v0924-prod": [
+     "8eb6164e-2ade-5d43-9627-405456df6c94"
+    ]
+   },
+   "posts_from": "any",
+   "post_patterns": "jolipoli|joyverse"
+  },
+  "avengers": {
+   "name": "Phim Avengers: Doomsday",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [],
+   "topics": {},
+   "posts_from": "any",
+   "post_patterns": "doomsday|avengers"
+  },
+  "masked_singer": {
+   "name": "Ca Sĩ Mặt Nạ 2026",
+   "kind": "EVENT",
+   "should_open": "optional",
+   "old_names": [],
+   "topics": {},
+   "posts_from": "any",
+   "post_patterns": "ca sĩ mặt nạ"
+  }
+ }
+}

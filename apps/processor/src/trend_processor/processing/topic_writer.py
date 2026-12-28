@@ -25,7 +25,7 @@ from trend_processor.processing.llm_common import (
     writing_identity,
 )
 
-PROMPT_VERSION = "topic-writer-v6"
+PROMPT_VERSION = "topic-writer-v7"
 DOMAINS = ("NEWS", "DRAMA", "ECONOMY", "TECH", "ENTERTAINMENT", "SPORTS", "LIFESTYLE", "OTHER")
 
 POST_CHARS = 400
@@ -62,28 +62,37 @@ BACKGROUND = "background"
 _NAME_FILLER = re.compile(r"^vụ(?:\s+án|\s+việc)?\s+(?!mùa\b)", re.IGNORECASE)
 
 # Concrete rules and paired examples: a general request for a lasting name did not stop names such as "… vào bán kết"
-# (experiments/writer-prompt), this section did (experiments/topic-identity-prompt).
+# (experiments/writer-prompt), this section did (experiments/topic-identity-prompt). v7 follows the ten topic rules: a season
+# of a league is a named event that ends, and a matter that only follows from an event stays on its own.
 _IDENTITY_RULES = """\
 Trước khi viết, hãy chọn CHUYỆN mà chủ đề này theo dõi. Chủ đề sẽ sống nhiều ngày và nhận thêm bài mới, nên tên phải \
 còn đúng khi chuyện đã sang bước khác hoặc đã kết thúc. Chọn theo thứ tự:
 
-1. Bài nói về một sự kiện có tên riêng (đại hội, giải đấu, cuộc thi, lễ hội, triển lãm, hội nghị, concert, chương trình \
-truyền hình, phim, dịp lễ của một năm như Tết 2025), hoặc về MỘT PHẦN của nó (một môn, một trận, một vòng, một đội, một tập, \
-một đêm diễn, một gian hàng, một tiết mục, một điểm trang trí): chuyện là CẢ sự kiện đó, kể cả khi mọi bài chỉ nói về một phần.
-2. Không có sự kiện như vậy: chuyện là sự việc gốc đã làm mọi người bàn tán (một vụ án, tai nạn, tranh cãi, chuyến thăm, \
+1. Bài nói về một sự kiện có tên riêng và có ngày kết thúc (đại hội, một mùa của giải đấu, cuộc thi, lễ hội, triển lãm, hội nghị, \
+concert, một mùa của chương trình truyền hình, phim, dịp lễ của một năm như Tết 2025), hoặc về MỘT PHẦN diễn ra bên trong nó \
+(một môn, một trận, một vòng, thành tích hay khủng hoảng của một đội trong mùa giải, một tập, một đêm diễn, một gian hàng, một tiết \
+mục, một điểm trang trí, món ăn hay cảnh lên đèn của dịp lễ ở một nơi): chuyện là CẢ sự kiện đó, kể cả khi mọi bài chỉ nói về một \
+phần. Sự kiện đó lại nằm trong một sự kiện hoặc dịp kỷ niệm có tên lớn hơn thì lấy cái lớn hơn.
+2. Chuyện chỉ ăn theo hoặc chịu ảnh hưởng của một sự kiện, không diễn ra bên trong nó (giá vé, giao thông, lịch nghỉ, giá hàng dịp \
+lễ): chuyện là chính việc đó, kèm tên dịp để phân biệt.
+3. Không có sự kiện như vậy: chuyện là sự việc gốc đã làm mọi người bàn tán (một vụ án, tai nạn, tranh cãi, chuyến thăm, \
 chính sách, sản phẩm ra mắt, đợt thời tiết, một người qua đời).
-3. Dừng ở đó, không lên rộng hơn. Một người, một công ty, một địa phương, một môn thể thao hay một lĩnh vực \
-KHÔNG phải là chuyện. Hai sự việc khác nhau của cùng một người là hai chuyện.
-   - Giải kéo dài gần cả năm (V-League, Ngoại hạng Anh) cũng quá rộng: chuyện là trận đấu hoặc sự việc đang được nói tới.
+4. Dừng ở đó, không lên rộng hơn. Thứ không có ngày kết thúc KHÔNG phải là chuyện: một người, một công ty, một địa phương, một đội \
+bóng, một môn thể thao, một lĩnh vực, giá vàng. Hai sự việc khác nhau của cùng một người là hai chuyện.
 
-Năm, mùa hoặc lần tổ chức (2024, Mùa 4, lần thứ 33) là để phân biệt với lần khác, nên PHẢI giữ. Thứ phải bỏ là giai đoạn \
-bên trong. Tên và `matter` KHÔNG được chứa:
+Trước khi chốt tên, tự hỏi: chuyện này có diễn ra bên trong một dịp lễ, giải đấu hay sự kiện có tên nào không? Có thì tên là tên của \
+dịp lễ, giải đấu hay sự kiện đó, dù mọi bài chỉ nói về một địa điểm, một đội hay một người. Dịp lễ diễn ra ở khắp nơi thì tên không \
+gắn địa điểm.
+
+Năm, mùa hoặc lần tổ chức (2024, Mùa 4, lần thứ 33) là để phân biệt với lần khác, nên PHẢI giữ. Chỉ viết một năm khi \
+năm đó có ghi trong bài hoặc là năm của `Latest post`; dịp lễ đang diễn ra thì lấy năm của `Latest post`. Thứ phải bỏ là giai đoạn bên trong. Tên và `matter` KHÔNG được chứa:
 - Mốc của sự kiện: khai mạc, bế mạc, khởi tranh, vòng bảng, tứ kết, bán kết, chung kết, tập 5, tập mới, đêm 2, ngày thi đấu cuối.
 - Bước của vụ việc: bị bắt, bị khởi tố, bị truy tố, hầu tòa, tuyên án, đang xác minh, hoàn tất đàm phán, sắp ký.
 - Kết quả: thắng, thua, vô địch, bị loại, giành huy chương, đạt triệu lượt xem.
 - Lời nhận định: khủng hoảng, gây sốt, rực rỡ, kỷ lục, không khí.
 - Lời buộc tội chưa có kết luận viết như sự thật: phải có "bị tố", "nghi" hoặc "tin đồn".
-Ngoại lệ: từ đó chính là sự việc gốc và sau nó không còn bước nào, ví dụ "qua đời", "cầu hôn".
+Tên của một sự việc nêu việc đã mở đầu câu chuyện, không nêu việc xảy ra sau nó. "Nghệ sĩ A qua đời" là việc mở đầu nên đúng; \
+"Tang lễ nghệ sĩ A" là bước sau nên sai.
 
 Ví dụ:
 
@@ -103,10 +112,16 @@ Ví dụ:
 | Sàn Binance mất tiền vì tin tặc | Binance bị hack | "Binance khôi phục rút tiền": là một bước |
 | Tổng thống Pháp hội đàm tại Hà Nội | Tổng thống Pháp thăm Việt Nam | "Tổng thống Pháp hội đàm tại Hà Nội": là một phần của chuyến thăm |
 | Bão Yagi vào Hải Phòng | Bão Yagi | "Bão Yagi đổ bộ Hải Phòng": là một mốc; "Thời tiết miền Bắc": là một lĩnh vực |
-| Arsenal thua Chelsea ở vòng 12 Ngoại hạng Anh | Trận Arsenal gặp Chelsea ở Ngoại hạng Anh | "Ngoại hạng Anh": \
-kéo dài cả năm; "Arsenal khủng hoảng": là lời nhận định |
+| Arsenal thua Chelsea ở vòng 12 Ngoại hạng Anh | Ngoại hạng Anh 2024/25 | "Arsenal thua Chelsea": chỉ là một trận; \
+"Ngoại hạng Anh": thiếu mùa |
+| Một đội thua liên tiếp ở La Liga, huấn luyện viên có thể mất ghế | La Liga 2024/25 | "Valencia khủng hoảng": là lời nhận định \
+về một đội; "Huấn luyện viên Valencia bị sa thải": là một bước |
+| Vé tàu dịp Tết hết sớm, giá tăng | Vé tàu Tết 2025 | "Tết 2025": vé tàu chỉ ăn theo dịp Tết; "Vé tàu Tết tăng giá": là một bước |
 | Phố Hàng Mã treo đèn lồng, người dân chen chân chụp ảnh Trung thu | Trung thu 2024 | "Phố Hàng Mã lên đèn Trung thu": \
-chỉ là một điểm; "Không khí Trung thu ở Hà Nội": là lời nhận định, thiếu năm |
+chỉ là một điểm; "Trung thu 2024 tại Hà Nội": dịp lễ diễn ra khắp nơi, không gắn địa điểm |
+| Đêm nhạc ở quảng trường mừng 70 năm Giải phóng Thủ đô | Kỷ niệm 70 năm Giải phóng Thủ đô | tên đêm nhạc: chỉ là một chương trình \
+của dịp kỷ niệm |
+| Thủ tướng phát biểu, gặp lãnh đạo các nước ở APEC 2024 | APEC 2024 | "Thủ tướng dự APEC 2024": chỉ là một người tham dự |
 | Clip cô giáo đánh học sinh, công an đang xác minh | Cô giáo bị tố đánh học sinh ở Đắk Lắk | "Cô giáo đánh học \
 sinh": chưa kết luận; "Công an xác minh cô giáo": là một bước |
 | Lộ ảnh ca sĩ A đi cùng diễn viên B | Tin đồn ca sĩ A hẹn hò diễn viên B | "Ca sĩ A hẹn hò diễn viên B": chưa xác nhận |

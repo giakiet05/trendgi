@@ -30,6 +30,7 @@ from trend_taxonomy import TREND_LABELS
 T0 = datetime(2026, 10, 25, 0, 0, tzinfo=timezone.utc)
 EXPECTATIONS_PATH = Path(__file__).parent / "sets" / "trend-labels-20261127" / "expectations.json"
 V2_DIR = Path(__file__).parent / "sets" / "benchmark-66k-v2"
+V3_DIR = Path(__file__).parent / "sets" / "benchmark-66k-v3"
 
 
 def expectation_table() -> dict:
@@ -353,6 +354,45 @@ class BenchmarkV2Tests(unittest.TestCase):
         rendered = format_table(report)
         self.assertIn("micro events detected: 2/8", rendered)
         self.assertIn("negative control violations: finance_gold", rendered)
+
+
+class BenchmarkV3Tests(unittest.TestCase):
+    """Covers benchmark-66k-v3: trends per topic, extra events from football and wars, and required facets."""
+
+    def report(self, facets: dict[str, list[str]] | None = None) -> dict:
+        """Score one Halloween topic with two trends and one Premier League topic."""
+
+        spec = {f"h{i}": "halloween" for i in range(6)} | {f"n{i}": "noise" for i in range(6)}
+        run = RunResult("r1", datetime(2026, 10, 31, 12, 0, tzinfo=timezone.utc), frozenset(spec),
+                        {item: "T_H" if item[0] == "h" else "T_PL" for item in spec})
+        trends = [StoredTrend("t1", "T_H", run.evaluated_at, "r1", title="Halloween 2026"),
+                  StoredTrend("t2", "T_H", run.evaluated_at, "r1", title="Halloween 2026"),
+                  StoredTrend("t3", "T_PL", run.evaluated_at, "r1", title="Ngoại hạng Anh 2026/27")]
+        return score_series(parse_labels(label_rows(spec)), [run], trends, load_expectations(V3_DIR), facets=facets)
+
+    def test_same_labels_as_v2_with_new_fields(self) -> None:
+        v2, v3 = load_expectations(V2_DIR), load_expectations(V3_DIR)
+        self.assertEqual((V2_DIR / "labels.jsonl").resolve(), (V3_DIR / "labels.jsonl").resolve())
+        for name, entry in v3["trends"].items():
+            self.assertNotIn("expected_waves", entry["lifecycle"])
+            self.assertEqual(entry["lifecycle"]["expected_trends"], [0, 1] if entry["lifecycle"]["should_open"] == "optional" else [1, 1])
+            self.assertEqual((entry["coverage_min"], entry["purity_min"]), (v2["trends"][name]["coverage_min"], v2["trends"][name]["purity_min"]))
+
+    def test_season_is_not_a_false_positive(self) -> None:
+        report = self.report()
+        season = next(profile for profile in report["stored_trends"] if profile["trend_id"] == "t3")
+        self.assertEqual((season["extra_event"], season["noise_share"], season["false_positive"]), ("premier_league_2026_27", None, False))
+        self.assertEqual((report["false_positives"]["count"], report["negative_control_violations"]), (0, []))
+
+    def test_two_trends_on_one_topic_fail(self) -> None:
+        checks = {check["check"]: check for check in self.report()["trends_by_label"]["halloween"]["checks"]}
+        self.assertEqual((checks["trends_per_topic"]["value"], checks["trends_per_topic"]["met"]), (2, False))
+        self.assertTrue(checks["duplicate_trends"]["met"])
+
+    def test_facets_are_judged_only_when_the_series_has_them(self) -> None:
+        for facets, met in ((None, None), ({}, False), ({"T_H": ["Hóa trang tại phố đi bộ"]}, True)):
+            checks = {check["check"]: check["met"] for check in self.report(facets)["trends_by_label"]["halloween"]["checks"]}
+            self.assertIs(checks["facets"], met)
 
 
 if __name__ == "__main__":

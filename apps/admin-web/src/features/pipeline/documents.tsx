@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { X } from 'lucide-react';
 import { usePreferences } from '../../app/context';
 import { RecordRow } from '../../components/records';
+import { SearchInput } from '../../components/search-input';
 import { Badge, BackLink, Button, Empty, Facts, Field, PageHeading, Pagination, Panel, QueryState, SourceBadge, Stat } from '../../components/ui';
 import { currentVersion, pipelineApi } from '../../data/pipeline-api';
 import { sourceNames, sources, type DocumentDetail, type DocumentParts, type RawObservation } from '../../data/contracts';
@@ -28,7 +29,7 @@ export function DocumentsPage() {
     <PageHeading title="Analysis documents" description="Cleaned and composed text sent to embedding and clustering. Raw observations stay unchanged."/>
     <Panel>
       <div className="filters">
-        <Field label="Search text"><input className="search-field" placeholder={t('Words in the analysis text…')} maxLength={100} value={filters.params.get('q') || ''} onChange={e => filters.set('q', e.target.value)}/></Field>
+        <Field label="Search text"><SearchInput className="search-field" placeholder={t('Words in the analysis text…')} maxLength={100} value={filters.params.get('q') || ''} onCommit={text => filters.set('q', text)}/></Field>
         <Field label="Source"><select value={filters.params.get('source') || ''} onChange={e => filters.set('source', e.target.value)}><option value="">{t('All sources')}</option>{sources.map(s => <option key={s} value={s}>{sourceNames[s]}</option>)}</select></Field>
         <Field label="Version"><select value={versionParam} onChange={e => filters.set('version', e.target.value)}><option value="all">{t('All versions')}</option>{summary.data?.documents.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}</select></Field>
       </div>

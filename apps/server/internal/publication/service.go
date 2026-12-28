@@ -367,7 +367,7 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 	}
 	page := PublicTopic{PublicTopicCard: e.card(), CreatedAt: timeText(e.topic.CreatedAt), StoryEvents: []PublicStoryEvent{},
 		Timeline: []PublicTimelineStep{}, RiskReason: e.topic.RiskReason, Guidance: e.topic.Guidance, Dynamics: e.topic.Dynamics, Trends: trendPeriods(e), Daily: []PublicDailyCount{},
-		Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: related(snap, e)}
+		Lifecycle: []PublicLifecyclePoint{}, Evidence: []PublicEvidence{}, Comments: []PublicComment{}, Related: related(snap, e), Facets: []PublicFacet{}}
 	texts := make([]string, 0, len(e.topic.Events))
 	for _, event := range e.topic.Events {
 		page.StoryEvents = append(page.StoryEvents, PublicStoryEvent{Date: event.Date, Text: event.Text, Major: event.Major, FirstSeenAt: timeText(event.FirstSeenAt)})
@@ -405,9 +405,10 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 	}
 	evidence = groupBySource(evidence, postsPerSource)
 	for _, item := range evidence {
-		page.Evidence = append(page.Evidence, PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
-			Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, snap.rules.ChannelNameMinFollowers),
-			Interactions: Interactions(item.Likes, item.Comments, item.Shares, item.Reposts)})
+		page.Evidence = append(page.Evidence, publicEvidence(item, snap.rules))
+	}
+	if page.Facets, err = s.facets(ctx, e.topic, titles, snap.rules); err != nil {
+		return PublicTopic{}, err
 	}
 	if reader, ok := s.store.(commentReader); ok {
 		comments, err := reader.TopComments(ctx, documents, 6)
@@ -429,6 +430,66 @@ func (s *Service) uncachedTopic(ctx context.Context, shortID string) (PublicTopi
 		editTimeline(page.Timeline, e.topic.EventEdits)
 	}
 	return page, nil
+}
+
+// publicEvidence converts a stored post for readers.
+func publicEvidence(item EvidenceRecord, rules Rules) PublicEvidence {
+	return PublicEvidence{Title: item.Title, Source: item.Source, URL: item.URL, PublishedAt: item.PublishedAt,
+		Channel:      PublicChannel(item.Source, item.URL, item.DisplayName, item.Followers, rules.ChannelNameMinFollowers),
+		Interactions: Interactions(item.Likes, item.Comments, item.Shares, item.Reposts)}
+}
+
+// facets returns the parts of a topic with their posts.
+//
+// Parameters:
+//   - titles: titles the LLM wrote for posts it picked, per document; other posts without one show how their text starts.
+func (s *Service) facets(ctx context.Context, topic TopicRecord, titles map[string]string, rules Rules) ([]PublicFacet, error) {
+	documents := []string{}
+	for _, facet := range topic.Facets {
+		documents = append(documents, facet.DocumentIDs...)
+	}
+	posts, err := s.store.Evidence(ctx, documents, len(documents))
+	if err != nil {
+		return nil, err
+	}
+	byDocument := make(map[string]EvidenceRecord, len(posts))
+	for _, post := range posts {
+		if post.Title == nil || strings.TrimSpace(*post.Title) == "" {
+			title := titles[post.DocumentID]
+			if title == "" {
+				title = textStart(post.AnalysisText)
+			}
+			post.Title = &title
+		}
+		byDocument[post.DocumentID] = post
+	}
+	facets := make([]PublicFacet, 0, len(topic.Facets))
+	for _, facet := range topic.Facets {
+		view := PublicFacet{Name: facet.Name, Summary: *facet.Summary, Posts: facet.Size, Share: facet.Share, New24h: facet.New24h, Evidence: []PublicEvidence{}}
+		for _, document := range facet.DocumentIDs {
+			if post, ok := byDocument[document]; ok {
+				view.Evidence = append(view.Evidence, publicEvidence(post, rules))
+			}
+		}
+		facets = append(facets, view)
+	}
+	return facets, nil
+}
+
+// titleRunes bounds a title made from the text of a post.
+const titleRunes = 100
+
+// textStart returns the first words of a text on one line, cut at a word.
+func textStart(text string) string {
+	words := strings.Fields(text)
+	title := ""
+	for _, word := range words {
+		if len([]rune(title))+1+len([]rune(word)) > titleRunes {
+			return title + "…"
+		}
+		title = strings.TrimSpace(title + " " + word)
+	}
+	return title
 }
 
 // editTimeline applies the admin's edits to the developments of past analyses, which repeat the recorded text.

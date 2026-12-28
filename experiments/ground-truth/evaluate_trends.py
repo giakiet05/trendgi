@@ -149,6 +149,22 @@ def load_trends(db, namespace: str) -> list[StoredTrend]:
     return trends
 
 
+def load_facets(db, namespace: str) -> dict[str, list[str]] | None:
+    """Read the content facet names of every topic.
+
+    Args:
+        db: Pipeline database.
+        namespace: Topic namespace.
+
+    Returns:
+        Names per topic, or None when no topic of the namespace has any (the series ran without facets).
+    """
+
+    rows = db["topics"].find({"namespace": namespace}, projection={"facets": 1})
+    names = {row["_id"]: [facet["name"] for facet in row.get("facets") or ()] for row in rows}
+    return names if any(names.values()) else None
+
+
 def main(argv: list[str] | None = None) -> int:
     """Score one series and write its JSON report.
 
@@ -200,11 +216,12 @@ def main(argv: list[str] | None = None) -> int:
             runs = [with_population(run, RunResult("reference", run.evaluated_at, others[run.evaluated_at.isoformat()], {}), args.population_mode)
                     for run in runs]
         trends = load_trends(db, namespace) if namespace else None
+        facets = load_facets(db, namespace) if namespace else None
         setup = load_setup(db, run_ids, args.series)
     if setup["parameters"]["changed"]:
         logger.warning("parameters changed between runs of %s: %s", name, sorted(setup["parameters"]["changed"]))
     report = {"name": name, "namespace": namespace, "labeled_set": args.labels.name, **setup,
-              **score_series(labels, runs, trends, expectations, extra_events=extra_events)}
+              **score_series(labels, runs, trends, expectations, extra_events=extra_events, facets=facets)}
     output = args.output or args.labels / "reports" / f"{name}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

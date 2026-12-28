@@ -49,7 +49,7 @@ var closedTrendStatuses = bson.A{"ENDED", "DISMISSED"}
 
 // shownDocumentFields are the topic fields naming the posts its pages show.
 var shownDocumentFields = []string{"representative_document_ids", "sample_document_ids", "anchor_document_ids", "engagement.top_document_ids",
-	"analysis.selected_posts.document_id"}
+	"analysis.selected_posts.document_id", "facets.representative_document_ids"}
 
 // MongoSize reads `$collStats` storage statistics of every collection, largest first.
 //

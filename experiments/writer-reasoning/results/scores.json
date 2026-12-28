@@ -1,0 +1,391 @@
+{
+ "sample": {
+  "parts": 114,
+  "calls_per_effort": 39,
+  "births": 24
+ },
+ "parts": {
+  "wrong": {
+   "none": 4,
+   "low": 2,
+   "medium": 3
+  },
+  "borderline": {
+   "none": 2,
+   "low": 4,
+   "medium": 1
+  },
+  "vague_or_posts": {
+   "none": 6,
+   "low": 7,
+   "medium": 8
+  },
+  "echoed_vote_text": {
+   "none": 1,
+   "low": 4,
+   "medium": 4
+  }
+ },
+ "items": {
+  "wrong": [
+   {
+    "part": 24,
+    "topic_run": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 | 2026-12-12",
+    "name": "Bóng đá",
+    "effort": "medium",
+    "why": "adds an injury the post does not state"
+   },
+   {
+    "part": 36,
+    "topic_run": "Pickleball VTV Cup 2026 | latest",
+    "name": "Đôi nam nữ chuyên nghiệp",
+    "effort": "none",
+    "why": "says Phuong Anh won, the posts say the gold was missed"
+   },
+   {
+    "part": 56,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | 2026-12-12",
+    "name": "Diễm",
+    "effort": "none",
+    "why": "attributes an unnamed post to Diem"
+   },
+   {
+    "part": 66,
+    "topic_run": "VinFuture 2026 | 2026-12-08",
+    "name": "Giải thưởng Đặc biệt",
+    "effort": "medium",
+    "why": "adds 'in Vietnam' to the prize category"
+   },
+   {
+    "part": 68,
+    "topic_run": "VinFuture 2026 | 2026-12-08",
+    "name": "Tuần lễ khoa học",
+    "effort": "none",
+    "why": "drops a word, '200 lanh dai hoc'"
+   },
+   {
+    "part": 100,
+    "topic_run": "Festival OCOP Việt Nam 2026 | 2026-12-10",
+    "name": "Livestream và chuyển đổi số",
+    "effort": "low",
+    "why": "says livestream sales helped draw the visitors"
+   },
+   {
+    "part": 101,
+    "topic_run": "Festival OCOP Việt Nam 2026 | 2026-12-12",
+    "name": "Gian hàng và sản phẩm",
+    "effort": "low",
+    "why": "reads the product range as one stall"
+   },
+   {
+    "part": 106,
+    "topic_run": "AIC 2026 | 2026-12-08",
+    "name": "FPL",
+    "effort": "medium",
+    "why": "counts one match as two"
+   },
+   {
+    "part": 113,
+    "topic_run": "AIC 2026 | latest",
+    "name": "BOX Gaming",
+    "effort": "none",
+    "why": "says one match from the quarter final after elimination"
+   }
+  ],
+  "borderline": [
+   {
+    "part": 34,
+    "topic_run": "Pickleball VTV Cup 2026 | latest",
+    "name": "Đôi nam chuyên nghiệp",
+    "effort": "low"
+   },
+   {
+    "part": 37,
+    "topic_run": "Pickleball VTV Cup 2026 | latest",
+    "name": "Nội dung phong trào",
+    "effort": "none"
+   },
+   {
+    "part": 39,
+    "topic_run": "Ngày của Phở 2026 | 2026-12-08",
+    "name": "Hoạt động hưởng ứng ngoài lễ hội",
+    "effort": "low"
+   },
+   {
+    "part": 39,
+    "topic_run": "Ngày của Phở 2026 | 2026-12-08",
+    "name": "Hoạt động hưởng ứng ngoài lễ hội",
+    "effort": "none"
+   },
+   {
+    "part": 76,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-08",
+    "name": "Dòng nhạc dân gian",
+    "effort": "low"
+   },
+   {
+    "part": 76,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-08",
+    "name": "Dòng nhạc dân gian",
+    "effort": "medium"
+   },
+   {
+    "part": 90,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-12",
+    "name": "JBL",
+    "effort": "low"
+   }
+  ],
+  "vague_or_posts": [
+   {
+    "part": 27,
+    "topic_run": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 | latest",
+    "name": "Pickleball",
+    "effort": "medium"
+   },
+   {
+    "part": 33,
+    "topic_run": "Pickleball VTV Cup 2026 | 2026-12-12",
+    "name": "Hoạt động chung của giải",
+    "effort": "low"
+   },
+   {
+    "part": 33,
+    "topic_run": "Pickleball VTV Cup 2026 | 2026-12-12",
+    "name": "Hoạt động chung của giải",
+    "effort": "medium"
+   },
+   {
+    "part": 33,
+    "topic_run": "Pickleball VTV Cup 2026 | 2026-12-12",
+    "name": "Hoạt động chung của giải",
+    "effort": "none"
+   },
+   {
+    "part": 51,
+    "topic_run": "Ngày của Phở 2026 | latest",
+    "name": "Phát biểu và chia sẻ về phở",
+    "effort": "medium"
+   },
+   {
+    "part": 51,
+    "topic_run": "Ngày của Phở 2026 | latest",
+    "name": "Phát biểu và chia sẻ về phở",
+    "effort": "low"
+   },
+   {
+    "part": 53,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | 2026-12-05",
+    "name": "Dàn cast",
+    "effort": "low"
+   },
+   {
+    "part": 53,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | 2026-12-05",
+    "name": "Dàn cast",
+    "effort": "none"
+   },
+   {
+    "part": 53,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | 2026-12-05",
+    "name": "Dàn cast",
+    "effort": "medium"
+   },
+   {
+    "part": 59,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | latest",
+    "name": "Diễm",
+    "effort": "none"
+   },
+   {
+    "part": 59,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | latest",
+    "name": "Diễm",
+    "effort": "low"
+   },
+   {
+    "part": 61,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | latest",
+    "name": "Dàn cast",
+    "effort": "low"
+   },
+   {
+    "part": 61,
+    "topic_run": "2 Ngày 1 Đêm Mùa 5 | latest",
+    "name": "Dàn cast",
+    "effort": "medium"
+   },
+   {
+    "part": 72,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "none"
+   },
+   {
+    "part": 75,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-08",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "low"
+   },
+   {
+    "part": 84,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-08",
+    "name": "JBL",
+    "effort": "medium"
+   },
+   {
+    "part": 89,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-10",
+    "name": "Dàn âm thanh và thiết bị nghe nhìn",
+    "effort": "low"
+   },
+   {
+    "part": 89,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-10",
+    "name": "Dàn âm thanh và thiết bị nghe nhìn",
+    "effort": "medium"
+   },
+   {
+    "part": 91,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-12",
+    "name": "Thiết bị âm thanh cá nhân",
+    "effort": "medium"
+   },
+   {
+    "part": 91,
+    "topic_run": "AV Show Hà Nội 2026 | 2026-12-12",
+    "name": "Thiết bị âm thanh cá nhân",
+    "effort": "none"
+   },
+   {
+    "part": 107,
+    "topic_run": "AIC 2026 | 2026-12-08",
+    "name": "Các đội khác",
+    "effort": "none"
+   }
+  ],
+  "echoed_vote_text": [
+   {
+    "part": 72,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "medium"
+   },
+   {
+    "part": 72,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "low"
+   },
+   {
+    "part": 72,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "none"
+   },
+   {
+    "part": 73,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc quê hương",
+    "effort": "low"
+   },
+   {
+    "part": 73,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Dòng nhạc quê hương",
+    "effort": "medium"
+   },
+   {
+    "part": 74,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Bình chọn của khán giả",
+    "effort": "low"
+   },
+   {
+    "part": 74,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-05",
+    "name": "Bình chọn của khán giả",
+    "effort": "medium"
+   },
+   {
+    "part": 75,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-08",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "low"
+   },
+   {
+    "part": 75,
+    "topic_run": "Tiếng hát Hà Nội 2026 | 2026-12-08",
+    "name": "Dòng nhạc nhẹ",
+    "effort": "medium"
+   }
+  ]
+ },
+ "birth_names_with_a_problem": {
+  "none": 3,
+  "low": 1,
+  "medium": 0
+ },
+ "usage": {
+  "parts-none": {
+   "calls": 39,
+   "failed": 0,
+   "input": 117615,
+   "output": 8251,
+   "reasoning": 0,
+   "median_seconds": 3.1,
+   "max_seconds": 9.0,
+   "max_output_one_call": 579
+  },
+  "parts-low": {
+   "calls": 39,
+   "failed": 0,
+   "input": 118590,
+   "output": 73859,
+   "reasoning": 65716,
+   "median_seconds": 14.2,
+   "max_seconds": 54.3,
+   "max_output_one_call": 5596
+  },
+  "parts-medium": {
+   "calls": 39,
+   "failed": 0,
+   "input": 118590,
+   "output": 121161,
+   "reasoning": 113064,
+   "median_seconds": 21.5,
+   "max_seconds": 107.0,
+   "max_output_one_call": 10048
+  },
+  "births-none": {
+   "calls": 24,
+   "failed": 0,
+   "input": 193562,
+   "output": 34644,
+   "reasoning": 0,
+   "median_seconds": 15.6,
+   "max_seconds": 36.6,
+   "max_output_one_call": 1745
+  },
+  "births-low": {
+   "calls": 24,
+   "failed": 0,
+   "input": 194162,
+   "output": 90282,
+   "reasoning": 56873,
+   "median_seconds": 39.9,
+   "max_seconds": 77.5,
+   "max_output_one_call": 7731
+  },
+  "births-medium": {
+   "calls": 24,
+   "failed": 0,
+   "input": 194162,
+   "output": 106560,
+   "reasoning": 71291,
+   "median_seconds": 36.0,
+   "max_seconds": 80.9,
+   "max_output_one_call": 7850
+  }
+ }
+}

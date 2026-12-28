@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { sources, sourceNames } from '../../data/contracts';
+import { SearchInput } from '../../components/search-input';
 import { Button, Field, statusNames } from '../../components/ui';
 import { useT } from '../../lib/i18n';
 import { topicDomains, UNCLASSIFIED_DOMAIN } from './domains';
@@ -28,9 +30,10 @@ export function AnalyticsFilters({ params, set, clear, statusOptions, risk = fal
   params: URLSearchParams; set: (key: string, value: string) => void; clear: () => void; statusOptions?: SortOptions; risk?: boolean; sentiment?: boolean;
   topics?: { id: string; name: string }[]; sortOptions?: SortOptions; search?: boolean; dates?: boolean; labels?: boolean; activity?: boolean; domain?: boolean;
 }) {
-  const t = useT();
+  // A new search box per clearing also drops text that was typed but not searched yet.
+  const t = useT(), [cleared, setCleared] = useState(0);
   return <div className="filters">
-    {search && <label className="search-field"><Search size={16}/><input aria-label={t('Search')} placeholder={t('Search…')} value={params.get('q') || ''} onChange={event => set('q', event.target.value)}/></label>}
+    {search && <label className="search-field"><Search size={16}/><SearchInput key={cleared} aria-label={t('Search')} placeholder={t('Search…')} value={params.get('q') || ''} onCommit={text => set('q', text)}/></label>}
     <Field label="Source"><select value={params.get('source') || ''} onChange={event => set('source', event.target.value)}><option value="">{t('All sources')}</option>{sources.map(source => <option value={source} key={source}>{sourceNames[source]}</option>)}</select></Field>
     {activity && <Field label="Activity"><select value={params.get('activity') || 'ACTIVE'} onChange={event => set('activity', event.target.value === 'ACTIVE' ? '' : event.target.value)}><option value="ACTIVE">{t('Active')}</option><option value="DORMANT">{t('Dormant')}</option><option value="ARCHIVED">{t('Archived')}</option><option value="ALL">{t('All topics')}</option></select></Field>}
     {domain && <Field label="Domain"><select value={params.get('domain') || ''} onChange={event => set('domain', event.target.value)}><option value="">{t('All domains')}</option>{topicDomains.map(entry => <option key={entry.value} value={entry.value}>{t(entry.label)}</option>)}<option value={UNCLASSIFIED_DOMAIN}>{t('Unclassified')}</option></select></Field>}
@@ -42,6 +45,6 @@ export function AnalyticsFilters({ params, set, clear, statusOptions, risk = fal
     {dates && <Field label="From date"><input type="date" aria-label={t('From date')} value={params.get('from') || ''} onChange={event => set('from', event.target.value)}/></Field>}
     {dates && <Field label="To date"><input type="date" aria-label={t('To date')} value={params.get('to') || ''} min={params.get('from') || undefined} onChange={event => set('to', event.target.value)}/></Field>}
     {sortOptions && <Field label="Sort by"><select value={params.get('sort') || sortOptions[0][0]} onChange={event => set('sort', event.target.value)}>{sortOptions.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field>}
-    {params.size > 0 && <Button variant="ghost" onClick={clear}><SlidersHorizontal size={15}/> {t('Clear filters')}</Button>}
+    {params.size > 0 && <Button variant="ghost" onClick={() => { setCleared(count => count + 1); clear(); }}><SlidersHorizontal size={15}/> {t('Clear filters')}</Button>}
   </div>;
 }

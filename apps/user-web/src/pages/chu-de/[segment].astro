@@ -10,13 +10,15 @@ import LifecycleChart from '../../components/LifecycleChart.astro';
 import FigureGrid from '../../components/FigureGrid.astro';
 import TrendBadge from '../../components/TrendBadge.astro';
 import ErrorState from '../../components/ErrorState.astro';
+import PostList from '../../components/PostList.astro';
+import TopicParts from '../../components/TopicParts.astro';
 import type { TopicPage } from '../../lib/api.ts';
 import { phasesOfLatestPeriod, sharedSpan } from '../../lib/chart.ts';
 import { parseTopicSegment, topicPath } from '../../lib/routes.ts';
 import { topicDescription, topicJsonLd } from '../../lib/seo.ts';
 import { api, log, readDevNamespace, siteOrigin } from '../../lib/server.ts';
 import { domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatNumber, formatShort, rankMovement, riskLevels, sentimentLabels, sentimentTones, statusLabels, statusTones, trendBadge } from '../../lib/text.ts';
-import { asSourceKey, sourceKeys, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+import { asSourceKey, sourceKeys, sourceLabelsVi } from '@thesis/ui/palette';
 
 const namespace = readDevNamespace(Astro.cookies);
 const parsed = parseTopicSegment(Astro.params.segment ?? '');
@@ -222,6 +224,8 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
             <p class="prose">{topic.summary}</p>
           </section>}
 
+          {(topic.facets?.length ?? 0) > 0 && <TopicParts facets={topic.facets!}/>}
+
           {timelineNewest.length > 0 && <section class="card panel">
             <div class="section-head" style="margin:0 0 14px">
               <h2 style="margin:0">Diễn biến</h2>
@@ -330,20 +334,7 @@ const timelineNewest: MergedTimelineEntry[] = (() => {
 
           {topic.evidence.length > 0 && <section class="card panel">
             <h2>Bài viết tiêu biểu</h2>
-            <div class="posts">
-              {topic.evidence.map(post => {
-                const key = asSourceKey(post.source);
-                return <a href={post.url} target="_blank" rel="nofollow noopener">
-                  <span style="flex:1;min-width:0">
-                    <span class="post-head"><span class="source-tag" style={key ? `--source:${sourcePalette[key]}` : undefined}>{key ? sourceLabelsVi[key] : post.source}</span><span class="muted">{post.channel}</span></span>
-                    <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
-                    <span class="facts">
-                      {post.published_at && <span>Đăng ngày {formatDate(post.published_at)}</span>}
-                    </span>
-                  </span>
-                </a>;
-              })}
-            </div>
+            <PostList posts={topic.evidence}/>
           </section>}
 
           {(topic.comments?.length ?? 0) > 0 && <section class="card panel">

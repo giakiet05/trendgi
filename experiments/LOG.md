@@ -355,6 +355,17 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 - [unsure-join](unsure-join/REPORT.md): dùng số bài chung khi Jev lưng chừng, không đạt, không code.
 - [v0924-backtest](v0924-backtest/REPORT.md): backtest cuối của v0.9.24, prod 28 run và 66k 59 run, Jev + DeepSeek. Trend lẫn prod 12 xuống 8 (đọc chặt là 9, mức cho phép 8), topic thừa 10 xuống 4–5, 66k 55/71 và 12/12 sự kiện lớn. Lỗi mới: 14 trend trùng ở prod, 7 ở 66k, đều tự gộp sau đó; đã sửa sau backtest, không chạy lại.
 
+## Một sự kiện lớn, một topic (28/12/2026)
+
+- [one-event-one-topic](one-event-one-topic/REPORT.md): câu chữ mới cho đặt tên, nối cụm và so cặp, đạt cả ba tiêu chí. Tên lỗi 2/68 (nửa dev 6/75), gộp nhầm 0/117, hai giải bóng đá không bị gộp. Lỗi mới: LLM thỉnh thoảng ghi sai năm, cần code chặn.
+- [topic-facets](topic-facets/REPORT.md): chia mảng nội dung trong topic lớn. Chưa đạt mốc 85: khớp nhãn đầu 83/100 và 79/100, nhưng chỉ 3/100 bài sai hẳn ở lượt topic chưa xem. 17/17 topic một chuyện không bị chia. Lộ ra topic cỡ vừa có 31% tới 61% bài lạc đề.
+- [benchmark-prod-v1](ground-truth/sets/benchmark-prod-v1/REPORT.md): đáp án mức sự kiện cho bộ prod (89 sự kiện) và bản 66k v3, Kiệt đã duyệt. Chấm lại: đúng một topic 55/89 ở `overhaul3-prod`, 65/89 ở `v0924-prod`; 66k v3 là 56/71 ở `v0924-66k`. Không đo được bỏ sót thật.
+- [writer-reasoning](writer-reasoning/REPORT.md): so DeepSeek không suy luận, `low`, `medium`. Tóm tắt mảng sai 4, 2, 3 trên 114 bản, không đáng bật. Tên topic mới có vấn đề 3, 1, 0 trên 24, có dấu hiệu nên bật `low` nhưng mẫu nhỏ. Chưa đổi code.
+- [one-event-matching](one-event-matching/REPORT.md): nối cụm với khóa mềm và tên đã gộp, đạt cả hai tiêu chí: 64/80 cụm trùng về đúng topic (vừa chạm mốc), nối nhầm 1/70. Số cụm lại đẻ topic trùng giảm từ 22 xuống 2 nhờ khóa mềm; dòng "Also covers" chưa thấy tác dụng. Prompt tóm tắt mảng chưa đạt: sai 3/27 sau một lần sửa, mốc 5%.
+- [v0929-backtest](v0929-backtest/REPORT.md): backtest prod 28 run của v0.9.29, đạt cả năm tiêu chí. Đúng một topic 65/89 lên 72/89, sự kiện bị chia 8 xuống 2, cặp cấm bị gộp 12 xuống 8, topic tạo rồi gộp 81/179 xuống 11/89, trend lẫn 8 xuống 5 (đọc chặt là 8). Còn gộp nhầm tám cặp chuyện gần nhau. Chưa chạy bộ 66k.
+- [v0930-backtest](v0930-backtest/REPORT.md): backtest prod 28 run của v0.9.30, đạt sáu trên bảy tiêu chí. Hết topic trùng tên, không còn topic nào phải chờ run sau mới gộp, mô tả hẹp hơn tên 3 xuống 0. Trượt: cặp cấm bị gộp 8 lên 11, mức tối đa 10; không cặp mới nào do bước gộp tên trực tiếp. Đúng một topic 72/89 xuống 70/89, vừa chạm mức. Chưa chạy bộ 66k.
+- [topic-name-check](topic-name-check/REPORT.md): thử ngoài pipeline cho v0.9.30, LLM đọc hết tên topic để tìm topic trùng. `v0929-prod` bắt 12/12, không gộp nhầm. `v0924-prod` với tên kiểu cũ: tìm ra 83/90, gộp được 74/90. Mô tả hẹp hơn tên bắt đủ 3. Mô tả rộng bằng tên chỉ nâng ca Manchester United từ 0% lên 47%, chưa đủ để tự nối.
+
 ## Xếp hạng trend có tính tương tác (27/12/2026)
 
 [trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. **Công thức thứ hai, đang dùng:** bài 24 giờ 50%, tương tác 25%, tổng bài 25%: 3/700 và 2/729 lượt đổi quá 2 hạng, đổi trọng số giữ khoảng 9/10 top 10; trúng topic nhiều bài của ngày sau 6,8 và 5,9/10, kém hơn chỉ dùng bài 24 giờ (7,2 và 6,7).

@@ -1,0 +1,2666 @@
+{
+"fresh": [
+{
+"key": "46b83db9#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "46b83db9#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "46b83db9#2",
+"answer": {
+"basis": "theo loại tác động",
+"facets": [
+{
+"description": "Các bài về diễn biến và mức giá vàng thế giới, vàng miếng SJC, vàng nhẫn, bạc sau quyết định lãi suất, gồm cả dự báo giá vàng.",
+"name": "Giá vàng và bạc"
+},
+{
+"description": "Các bài về phản ứng của thị trường chứng khoán Việt Nam, VN-Index, nhóm ngành và khuyến nghị đầu tư cổ phiếu sau cuộc họp.",
+"name": "Chứng khoán Việt Nam"
+},
+{
+"description": "Các bài về phản ứng của chứng khoán Mỹ và châu Á, như Dow Jones, S&P 500, Nasdaq, KOSPI, CSI 300.",
+"name": "Chứng khoán quốc tế"
+},
+{
+"description": "Các bài về tỷ giá USD/VND, giá USD trong nước và quốc tế, dòng vốn ngoại và thanh khoản tiền đồng.",
+"name": "Tỷ giá và dòng vốn"
+},
+{
+"description": "Các bài về lãi suất cho vay, lãi vay mua nhà, chi phí vốn và tác động lên bất động sản, doanh nghiệp.",
+"name": "Lãi suất và tín dụng"
+},
+{
+"description": "Các bài về nội dung cuộc họp, quyết định lãi suất, dot plot, dự báo lãi suất 2027 và phát biểu của các quan chức Fed.",
+"name": "Quyết định và tín hiệu Fed"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "47c6615c#0",
+"answer": {
+"basis": "theo nội dung thi đấu",
+"facets": [
+{
+"description": "Các bài tập trung vào nội dung đôi nam chuyên nghiệp của giải: kết quả, trận đấu, cặp vận động viên và diễn biến của nội dung này.",
+"name": "Đôi nam chuyên nghiệp"
+},
+{
+"description": "Các bài tập trung vào nội dung đôi nữ chuyên nghiệp của giải: kết quả, trận đấu, cặp vận động viên và diễn biến của nội dung này.",
+"name": "Đôi nữ chuyên nghiệp"
+},
+{
+"description": "Các bài tập trung vào nội dung đôi nam nữ chuyên nghiệp của giải: kết quả, trận đấu, cặp vận động viên và diễn biến của nội dung này.",
+"name": "Đôi nam nữ chuyên nghiệp"
+},
+{
+"description": "Các bài về nội dung đôi nam phong trào theo nhóm tuổi: bốc thăm, kết quả, trận đấu và các cặp vận động viên trong nội dung này.",
+"name": "Đôi nam phong trào"
+},
+{
+"description": "Các bài về nội dung đôi nữ phong trào theo nhóm tuổi: bốc thăm, kết quả, trận đấu và các cặp vận động viên trong nội dung này.",
+"name": "Đôi nữ phong trào"
+},
+{
+"description": "Các bài về nội dung đôi nam nữ phong trào theo nhóm tuổi: bốc thăm, kết quả, trận đấu và các cặp vận động viên trong nội dung này.",
+"name": "Đôi nam nữ phong trào"
+},
+{
+"description": "Các bài về công tác tổ chức, lễ khai mạc, hoạt động bên lề và các nội dung không thuộc sáu hạng mục thi đấu chính kể trên.",
+"name": "Tổ chức và hoạt động bên lề"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "47c6615c#1",
+"answer": {
+"basis": "theo nội dung thi đấu",
+"facets": [
+{
+"description": "Các bài về nội dung đôi nam chuyên nghiệp: các cặp đấu, trận chung kết và tay vợt tranh tài ở nội dung này.",
+"name": "Đôi nam chuyên nghiệp"
+},
+{
+"description": "Các bài về nội dung đôi nữ chuyên nghiệp: các cặp đấu, trận chung kết và tay vợt tranh tài ở nội dung này.",
+"name": "Đôi nữ chuyên nghiệp"
+},
+{
+"description": "Các bài về nội dung đôi nam nữ chuyên nghiệp: các cặp đấu, trận chung kết và tay vợt tranh tài ở nội dung này.",
+"name": "Đôi nam nữ chuyên nghiệp"
+},
+{
+"description": "Các bài về các nội dung đôi nam, đôi nữ và đôi nam nữ phong trào, gồm vòng loại, bốc thăm bảng đấu và chung kết.",
+"name": "Nội dung phong trào"
+},
+{
+"description": "Các bài về hoạt động chung của giải: khai mạc, bốc thăm, lịch thi đấu, tiền thưởng, thể lực và trải nghiệm tại giải.",
+"name": "Hoạt động chung của giải"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "47c6615c#2",
+"answer": {
+"basis": "theo nội dung thi đấu",
+"facets": [
+{
+"description": "Các bài về nội dung đôi nam ở cả hệ chuyên nghiệp và phong trào: bốc thăm bảng đấu, các cặp VĐV, diễn biến và kết quả trận đấu của nội dung này.",
+"name": "Đôi nam"
+},
+{
+"description": "Các bài về nội dung đôi nữ ở cả hệ chuyên nghiệp và phong trào: cặp VĐV, diễn biến và kết quả các trận của nội dung này.",
+"name": "Đôi nữ"
+},
+{
+"description": "Các bài về nội dung đôi nam nữ ở hệ chuyên nghiệp và phong trào, gồm bốc thăm chia bảng, các cặp đấu và kết quả chung kết của nội dung này.",
+"name": "Đôi nam nữ"
+},
+{
+"description": "Các bài về khâu tổ chức và hoạt động bên lề giải: lịch thi đấu, lễ bốc thăm, kiểm tra thể lực, tiền thưởng, gian hàng, khán giả, người nhà VĐV và đánh giá chất lượng giải.",
+"name": "Hoạt động bên lề"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "3a8fa43e#0",
+"answer": {
+"basis": "theo hạng mục công trình",
+"facets": [
+{
+"description": "Các bài về hệ kết cấu mái vòm thép, dầm mái, khối mái được nâng lên, cơ chế đóng mở mái và việc lắp đặt ray, puly, kích nâng mái.",
+"name": "Mái vòm và kết cấu thép"
+},
+{
+"description": "Các bài về 8 siêu trụ bê tông chịu lực cao 72 mét, quá trình thi công trụ, đỉnh trụ và vai trò của trụ trong việc đỡ mái.",
+"name": "Siêu trụ chịu lực"
+},
+{
+"description": "Các bài về khán đài A, B, C, D, các tầng khán đài, khung khán đài và cấu kiện bê tông đúc sẵn của phần khán đài.",
+"name": "Khán đài"
+},
+{
+"description": "Các bài về mặt dựng, phù điêu trang trí, lớp kính, màu sắc bên ngoài công trình.",
+"name": "Mặt dựng và trang trí"
+},
+{
+"description": "Các bài về sân cỏ, vườn ươm cỏ và khu vực mặt sân thi đấu bên trong công trình.",
+"name": "Mặt sân cỏ"
+},
+{
+"description": "Các bài về điều chỉnh quy mô, tăng vốn, phạm vi Vinhomes Global Centre và các dự án vệ tinh liền kề sân vận động.",
+"name": "Dự án Vinhomes Global Centre"
+}
+],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "3a8fa43e#1",
+"answer": {
+"basis": "theo hạng mục thi công",
+"facets": [
+{
+"description": "Các bài về siêu trụ bê tông chịu lực và kỹ thuật thi công trụ, như cốp pha trượt hay lễ cất nóc trụ.",
+"name": "Siêu trụ chịu lực"
+},
+{
+"description": "Các bài về khung mái thép, dầm mái, tháp kích và hệ cáp kích nâng mái vòm.",
+"name": "Kết cấu và nâng mái thép"
+},
+{
+"description": "Các bài về khán đài, giàn không gian bên trong, diện mạo tổng thể công trường và flycam tiến độ sân.",
+"name": "Khán đài và toàn cảnh công trường"
+},
+{
+"description": "Các bài về quy mô, sức chứa 135.000 chỗ, so sánh với sân khác và kế hoạch khai thác sân.",
+"name": "Quy mô và sức chứa sân"
+},
+{
+"description": "Các bài về đường tới sân, hạ tầng xung quanh, khu đô thị Vinhomes Global Centre và các tòa chung cư trong dự án.",
+"name": "Hạ tầng và khu đô thị xung quanh"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "3a8fa43e#2",
+"answer": {
+"basis": "theo hạng mục thi công",
+"facets": [
+{
+"description": "Bài về hệ mái thép của sân: chế tạo, lắp ráp, nâng hạ, cơ chế đóng mở và các thiết bị như kích, puli, ray trượt.",
+"name": "Mái thép và cơ chế nâng"
+},
+{
+"description": "Bài về các siêu trụ bê tông chịu lực, tháp kích, dàn siêu cẩu, cốp pha trượt, cẩu lắp cấu kiện nặng lên siêu trụ.",
+"name": "Siêu trụ và thiết bị thi công"
+},
+{
+"description": "Bài về khán đài và kết cấu bên trong sân: các tầng khán đài, giàn không gian, lồng thép, đổ bê tông ở khu vực khán đài.",
+"name": "Khán đài và kết cấu bên trong"
+},
+{
+"description": "Bài về mặt dựng, phù điêu, biểu tượng và hình ảnh kiến trúc bên ngoài của sân.",
+"name": "Mặt dựng và phù điêu"
+},
+{
+"description": "Bài về khu liền kề, khu đô thị và hạ tầng đường sá quanh dự án Vinhomes Global Centre gắn với sân.",
+"name": "Khu đô thị và hạ tầng xung quanh"
+}
+],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "f3e05446#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "f3e05446#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "f3e05446#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "7bb38914#0",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các gian hàng, thương hiệu và quán phở bán hoặc giới thiệu phở cho thực khách: phở truyền thống, phở ăn liền, phở biến tấu của khách sạn và doanh nghiệp.",
+"name": "Gian hàng và thương hiệu phở"
+},
+{
+"description": "Cuộc thi nấu phở trong lễ hội: thí sinh, đầu bếp, công đoạn ninh nước dùng, chế biến và trình bày món dự thi.",
+"name": "Cuộc thi nấu phở"
+},
+{
+"description": "Khách tới lễ hội thưởng thức, xếp hàng, chụp ảnh và tham gia các hoạt động trải nghiệm tại chỗ như ký họa chân dung.",
+"name": "Trải nghiệm của khách tham dự"
+},
+{
+"description": "Các món phở và nguyên liệu đặc biệt được giới thiệu: phở cá hồi, phở giò heo hon chuối sáp, phở gà trống thiến, phở vịt quay, phở sắn cá lóc.",
+"name": "Món phở và nguyên liệu đặc biệt"
+},
+{
+"description": "Phát biểu, tham quan của lãnh đạo và góc nhìn của nghệ sĩ, MC, sinh viên, khách quốc tế về phở và lễ hội.",
+"name": "Phát biểu và chia sẻ về phở"
+},
+{
+"description": "Các hoạt động hưởng ứng ngoài khuôn viên lễ hội: nhà hàng ở châu Âu, quán phở ở nước ngoài, tặng phở miễn phí ở Hà Nội, chương trình Phở yêu thương.",
+"name": "Hoạt động hưởng ứng ngoài lễ hội"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7bb38914#1",
+"answer": {
+"basis": "theo hoạt động",
+"facets": [
+{
+"description": "Các bài về gian hàng và thương hiệu phở tham gia lễ hội, gồm cả phở truyền thống, phở biến tấu và phở ăn liền.",
+"name": "Gian hàng phở"
+},
+{
+"description": "Các bài về cuộc thi dành cho đầu bếp, gồm thí sinh, phần thi nấu phở và kết quả cuộc thi.",
+"name": "Cuộc thi nấu phở"
+},
+{
+"description": "Các bài về hoạt động dành cho khách khi đến lễ hội như săn voucher, nhận quà, check-in, ký họa chân dung.",
+"name": "Trải nghiệm khách tham gia"
+},
+{
+"description": "Các bài về gian hàng đặc sản, OCOP, cà phê, thực phẩm tiện lợi và các mặt hàng khác ngoài phở tại lễ hội.",
+"name": "Gian hàng đặc sản"
+},
+{
+"description": "Các bài về chương trình giao lưu, tọa đàm, câu chuyện văn hóa phở và hoạt động kết nối cộng đồng tại lễ hội.",
+"name": "Giao lưu văn hóa"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7bb38914#2",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các món phở mới lạ, phở độc lạ của từng thương hiệu, khách sạn hoặc đầu bếp được giới thiệu tại lễ hội, không gồm phở truyền thống bán đại trà.",
+"name": "Phở biến tấu"
+},
+{
+"description": "Cuộc thi Đi tìm người nấu phở ngon, các thí sinh dự thi và quá trình nấu phở trong cuộc thi.",
+"name": "Cuộc thi nấu phở"
+},
+{
+"description": "Các hoạt động khám phá tại lễ hội như dạo gian hàng OCOP, giao lưu, bốc thăm, trải nghiệm trò chơi và không gian triển lãm.",
+"name": "Trải nghiệm lễ hội"
+},
+{
+"description": "Voucher, mã QR, ưu đãi mua sắm và các chương trình kích cầu tiêu dùng gắn với lễ hội.",
+"name": "Voucher và ưu đãi"
+},
+{
+"description": "Phát biểu của lãnh đạo, khách ngoại giao, nghệ sĩ, khách mời và người dân về lễ hội và ý nghĩa của phở.",
+"name": "Phát biểu và giao lưu"
+},
+{
+"description": "Phở ăn liền, gói phở, sản phẩm phở công nghiệp và các gian hàng bán phở ăn liền tại lễ hội.",
+"name": "Phở ăn liền"
+},
+{
+"description": "Sự lan tỏa của Ngày của Phở ra nước ngoài, các hoạt động quốc tế và câu chuyện đưa phở Việt ra thế giới.",
+"name": "Phở vươn ra thế giới"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "8afb4a16#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "8afb4a16#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "8afb4a16#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "80574698#0",
+"answer": {
+"basis": "theo địa điểm và việc làm tại mỗi nước",
+"facets": [
+{
+"description": "Các cuộc gặp, hội đàm, hội kiến và phát biểu với lãnh đạo Nga, gồm Tổng thống Vladimir Putin, Chủ tịch Duma Quốc gia Vyacheslav Volodin và Chủ tịch Hội đồng Liên bang Valentina Matviyenko.",
+"name": "Lãnh đạo Nga"
+},
+{
+"description": "Các hoạt động hợp tác nghị viện và ngoại giao nhân chuyến thăm Liên bang Nga, gồm phiên họp Ủy ban hợp tác liên Nghị viện và các hoạt động thúc đẩy quan hệ song phương.",
+"name": "Hợp tác nghị viện tại Nga"
+},
+{
+"description": "Các hoạt động với cộng đồng và kiều bào Việt Nam tại Liên bang Nga, gồm gặp mặt cộng đồng người Việt và thanh niên Việt Nam.",
+"name": "Cộng đồng người Việt tại Nga"
+},
+{
+"description": "Các cuộc gặp, hội đàm với lãnh đạo Kazakhstan, gồm Chủ tịch Quốc hội, Thủ tướng và các hoạt động đón tiếp tại Astana.",
+"name": "Lãnh đạo Kazakhstan"
+},
+{
+"description": "Các hoạt động thăm trung tâm trí tuệ nhân tạo, trung tâm tài chính, bảo tàng và phát biểu chính sách tại Kazakhstan.",
+"name": "Hoạt động tại Kazakhstan"
+},
+{
+"description": "Các hoạt động với cộng đồng người Việt Nam tại Kazakhstan, gồm gặp gỡ kiều bào tại Astana.",
+"name": "Cộng đồng người Việt tại Kazakhstan"
+},
+{
+"description": "Các hoạt động đón tiếp, tiếp doanh nghiệp và dâng hoa tại Nga hoặc Kazakhstan, không thuộc các cuộc gặp lãnh đạo hay hoạt động cộng đồng.",
+"name": "Tiếp doanh nghiệp và dâng hoa"
+}
+],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "80574698#1",
+"answer": {
+"basis": "theo nước và hoạt động",
+"facets": [
+{
+"description": "Các cuộc tiếp kiến, hội đàm với Tổng thống, Thủ tướng, Chủ tịch Quốc hội Kazakhstan và các hoạt động tại Kazakhstan.",
+"name": "Hoạt động tại Kazakhstan"
+},
+{
+"description": "Các cuộc hội kiến, hội đàm với Tổng thống Putin, Chủ tịch Duma và Chủ tịch Hội đồng Liên bang, cùng phiên họp ủy ban hợp tác liên nghị viện tại Nga.",
+"name": "Hoạt động tại Nga"
+},
+{
+"description": "Các buổi làm việc, thăm trung tâm, phát biểu chính sách và gặp gỡ cộng đồng người Việt trong chuyến đi.",
+"name": "Hoạt động tại cơ sở"
+},
+{
+"description": "Các bài về kết quả, đánh giá và ý nghĩa của chuyến thăm đối với quan hệ song phương.",
+"name": "Đánh giá kết quả chuyến thăm"
+}
+],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "80574698#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "84172d3a#0",
+"answer": {
+"basis": "theo cast",
+"facets": [
+{
+"description": "Các bài xoay quanh RHYDER với tư cách thành viên hoặc khách mời của mùa này, gồm cả tương tác, câu nói và khoảnh khắc của anh.",
+"name": "RHYDER"
+},
+{
+"description": "Các bài xoay quanh Sơn.K với tư cách thành viên hoặc khách mời của mùa này, gồm cả tương tác, câu nói và khoảnh khắc của anh.",
+"name": "Sơn.K"
+},
+{
+"description": "Các bài xoay quanh HIEUTHUHAI với tư cách thành viên hoặc khách mời của mùa này, gồm cả tương tác, câu nói và khoảnh khắc của anh.",
+"name": "HIEUTHUHAI"
+},
+{
+"description": "Các bài xoay quanh Diễm với tư cách thành viên hoặc khách mời của mùa này, gồm cả tương tác, câu nói và khoảnh khắc của cô.",
+"name": "Diễm"
+},
+{
+"description": "Các bài xoay quanh Ngân, Dĩm và Bột với tư cách thành viên hoặc khách mời của mùa này, gồm cả tương tác, câu nói và khoảnh khắc của họ.",
+"name": "Ngân, Dĩm và Bột"
+},
+{
+"description": "Các bài về dàn cast nói chung hoặc nhiều thành viên cùng lúc, không gắn riêng với một nhân vật nào.",
+"name": "Dàn cast"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "84172d3a#1",
+"answer": {
+"basis": "theo thành viên",
+"facets": [
+{
+"description": "Bài về HIEUTHUHAI trong mùa này: trò nghịch, biểu cảm, tương tác với đồng đội và khách mời.",
+"name": "HIEUTHUHAI"
+},
+{
+"description": "Bài về RHYDER trong mùa này: hành trình, biểu cảm, tương tác với đồng đội và khách mời.",
+"name": "RHYDER"
+},
+{
+"description": "Bài về Thu Diễm trong mùa này: vai trò, biểu cảm, tương tác với đồng đội và khách mời.",
+"name": "Thu Diễm"
+},
+{
+"description": "Bài về Sơn.K trong mùa này: biểu cảm, phản ứng, tương tác với đồng đội và khách mời.",
+"name": "Sơn.K"
+},
+{
+"description": "Bài về các thành viên và khách mời còn lại (JSOL, Ali Hoàng Dương, Khách mời và các thành viên khác).",
+"name": "Các thành viên khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "84172d3a#2",
+"answer": {
+"basis": "theo thành viên chính thức",
+"facets": [
+{
+"description": "Bài về Sơn.K trong mùa này: cảnh quay, thoại, trò đùa và phản ứng của người xem liên quan tới anh.",
+"name": "Sơn.K"
+},
+{
+"description": "Bài về RHYDER trong mùa này: cảnh quay, tương tác với các thành viên khác và bình luận của người xem về anh.",
+"name": "RHYDER"
+},
+{
+"description": "Bài về Diễm trong mùa này: cảnh quay, vai mẹ, tương tác với các thành viên khác và bình luận của người xem về cô.",
+"name": "Diễm"
+},
+{
+"description": "Bài về HIEUTHUHAI trong mùa này: cảnh quay, tương tác với các thành viên khác và bình luận của người xem về anh.",
+"name": "HIEUTHUHAI"
+},
+{
+"description": "Bài về các thành viên chính thức còn lại và khách mời trong mùa này, gồm cả những bài nhắc nhiều người cùng lúc.",
+"name": "Các thành viên khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "a5df96d9#0",
+"answer": {
+"basis": "theo hạng mục giải thưởng",
+"facets": [
+{
+"description": "Các bài về những nhà khoa học và công trình đoạt Giải thưởng Chính trị giá 3 triệu USD, gồm cả triết lý nghiên cứu của họ.",
+"name": "Giải thưởng Chính"
+},
+{
+"description": "Các bài về người và công trình đoạt Giải thưởng Đặc biệt, gồm các nhà khoa học được trao giải đặc biệt.",
+"name": "Giải thưởng Đặc biệt"
+},
+{
+"description": "Các bài về các nhà khoa học nữ được trao học bổng Vì sự phát triển phụ nữ trong khuôn khổ giải thưởng.",
+"name": "Học bổng phụ nữ"
+},
+{
+"description": "Các bài về buổi lễ trao giải tại Nhà hát Hồ Gươm: thời điểm, sân khấu, trường đoạn mở màn, trực tiếp và MC dẫn chương trình.",
+"name": "Lễ trao giải"
+},
+{
+"description": "Các bài về hội thảo, tọa đàm và diễn đàn thuộc Tuần lễ Khoa học Công nghệ VinFuture, gồm cả phần thảo luận chính sách và đào tạo.",
+"name": "Tuần lễ khoa học"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "a5df96d9#1",
+"answer": {
+"basis": "theo hạng mục giải thưởng",
+"facets": [
+{
+"description": "Các bài về những nhà khoa học đoạt Giải thưởng Chính trị giá 3 triệu USD, gồm công trình, tiểu sử và phát biểu của họ; không gồm các hạng mục giải khác.",
+"name": "Giải thưởng Chính"
+},
+{
+"description": "Các bài về nhà khoa học đoạt Giải Đặc biệt trị giá 500.000 USD, gồm công trình, tiểu sử, doanh nghiệp và phát biểu của họ.",
+"name": "Giải Đặc biệt"
+},
+{
+"description": "Các bài giới thiệu, tường thuật và bình luận về chính đêm trao giải VinFuture 2026, gồm sân khấu, khoảnh khắc và ý nghĩa của lễ gala.",
+"name": "Lễ trao giải"
+},
+{
+"description": "Các bài về triển lãm, tọa đàm, buổi chia sẻ và các hoạt động bên lề của VinFuture, gồm cả chia sẻ của các nhà khoa học sau gala.",
+"name": "Tuần lễ khoa học và hoạt động bên lề"
+},
+{
+"description": "Các bài về quy mô, giá trị, mục tiêu và tác động của giải thưởng cũng như cách Quỹ VinFuture kiến tạo giá trị cho khoa học Việt Nam.",
+"name": "Quỹ và triết lý giải thưởng"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "a5df96d9#2",
+"answer": {
+"basis": "theo nội dung hoạt động",
+"facets": [
+{
+"description": "Bài về danh tính, quá trình nghiên cứu và quan điểm của các cá nhân giành giải thưởng Chính, Giải Đặc biệt hoặc các giải khác của VinFuture.",
+"name": "Chủ nhân giải thưởng"
+},
+{
+"description": "Bài về nghi thức trao giải, ban tổ chức, người dẫn chương trình, khách mời biểu diễn và không khí đêm trao giải; không gồm hồ sơ các nhà khoa học đoạt giải.",
+"name": "Lễ trao giải"
+},
+{
+"description": "Bài về tọa đàm, triển lãm và các hoạt động trong Tuần lễ Khoa học Công nghệ, kể cả những đề xuất cho Việt Nam trình bày tại các hoạt động này.",
+"name": "Tuần lễ khoa học công nghệ"
+},
+{
+"description": "Bài về giá trị, tổng kết, đánh giá và tầm ảnh hưởng của giải thưởng nói chung, không gắn với một nhà khoa học hay một hoạt động cụ thể.",
+"name": "Tổng kết giải thưởng"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "e0760e72#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e0760e72#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e0760e72#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "94d9aa65#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "94d9aa65#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "94d9aa65#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "97ba9982#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "97ba9982#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "97ba9982#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "29fd83da#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "29fd83da#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "29fd83da#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "01f63bcb#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "01f63bcb#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "01f63bcb#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "fb3c4c3d#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "fb3c4c3d#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "fb3c4c3d#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "504e6f73#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "504e6f73#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "504e6f73#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "d23dc1b2#0",
+"answer": {
+"basis": "theo dòng nhạc",
+"facets": [
+{
+"description": "Các bài về thí sinh dự thi dòng nhạc nhẹ, gồm phần giới thiệu và bình chọn cho từng thí sinh ở bán kết.",
+"name": "Dòng nhạc nhẹ"
+},
+{
+"description": "Các bài về thí sinh dự thi ca khúc mang âm hưởng dân gian, gồm phần giới thiệu và bình chọn cho từng thí sinh.",
+"name": "Dòng nhạc dân gian"
+},
+{
+"description": "Các bài về thí sinh dự thi ca khúc ca ngợi quê hương, đất nước, gồm phần giới thiệu và bình chọn cho từng thí sinh.",
+"name": "Dòng nhạc quê hương"
+},
+{
+"description": "Các bài về khán giả cổ vũ, bình chọn và nền tảng bình chọn cho thí sinh.",
+"name": "Bình chọn của khán giả"
+},
+{
+"description": "Các bài về hoạt động trải nghiệm văn hóa, di sản và chuyến đi của thí sinh trong cuộc thi.",
+"name": "Hoạt động kết nối di sản"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "d23dc1b2#1",
+"answer": {
+"basis": "theo thí sinh",
+"facets": [
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026.",
+"name": "Phan Ý Nhi"
+},
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026.",
+"name": "Nguyễn Anh Thư"
+},
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026.",
+"name": "Vũ Minh Thư"
+},
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026.",
+"name": "Nguyễn Ngọc Anh"
+},
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026.",
+"name": "Trần Bảo Quốc"
+},
+{
+"description": "Các bài về phần dự thi, bình chọn và hành trình của từng thí sinh dự thi Tiếng hát Hà Nội 2026, gồm các thí sinh còn lại được nhắc tên.",
+"name": "Các thí sinh khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "d23dc1b2#2",
+"answer": {
+"basis": "theo thí sinh",
+"facets": [
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Đoàn Ngọc Linh"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Hồ Ngọc Minh"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Nguyễn Thị Huỳnh Ny"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Lê Thị Kiều Trinh"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Thiều Thị Thanh Tân"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Bùi Thị Ngọc Hải"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Kiều Minh Tâm"
+},
+{
+"description": "Các bài giới thiệu, bình chọn hoặc nói về phần trình diễn của một thí sinh cụ thể trong cuộc thi.",
+"name": "Các thí sinh khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7c009e24#0",
+"answer": {
+"basis": "theo thương hiệu",
+"facets": [
+{
+"description": "Các bài về khu trưng bày, sản phẩm và hoạt động trải nghiệm của thương hiệu JBL tại triển lãm, gồm cả loa chống nước và các hoạt động chuẩn bị của hãng.",
+"name": "JBL"
+},
+{
+"description": "Các bài về thiết bị âm thanh cá nhân như tai nghe, máy ghi âm, micro và Walkman được giới thiệu hoặc thử nghiệm tại triển lãm, không tính loa của JBL.",
+"name": "Thiết bị âm thanh cá nhân"
+},
+{
+"description": "Các bài về dàn âm thanh, loa và thiết bị nghe nhìn đắt tiền hoặc kỹ thuật số trưng bày tại triển lãm, trừ sản phẩm JBL và thiết bị cá nhân.",
+"name": "Dàn âm thanh và thiết bị nghe nhìn"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7c009e24#1",
+"answer": {
+"basis": "theo thương hiệu thiết bị",
+"facets": [
+{
+"description": "Các bài về loa và dàn âm thanh mang thương hiệu JBL trưng bày hoặc trải nghiệm tại triển lãm, gồm cả âm thanh tại chỗ và cảm nhận về loa JBL.",
+"name": "JBL"
+},
+{
+"description": "Các bài về tai nghe của những thương hiệu được giới thiệu tại sự kiện, gồm tai nghe chụp tai, tai nghe không dây và tai nghe có dây.",
+"name": "Tai nghe các hãng"
+},
+{
+"description": "Các bài về các bộ phận và thiết bị phát, xử lý âm thanh dùng kèm dàn loa tại triển lãm, như ampli, DAC và màn hình cảm ứng.",
+"name": "Ampli và thiết bị phát"
+},
+{
+"description": "Các bài còn lại về thiết bị, sản phẩm hoặc thương hiệu âm thanh được trưng bày, dùng thử và trao đổi tại triển lãm.",
+"name": "Thương hiệu khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7c009e24#2",
+"answer": {
+"basis": "theo thương hiệu trưng bày",
+"facets": [
+{
+"description": "Các bài về gian trưng bày, dàn âm thanh, loa và trải nghiệm nghe thử của thương hiệu JBL tại triển lãm.",
+"name": "JBL"
+},
+{
+"description": "Các bài về dàn âm thanh, ampli và thiết bị nghe nhìn của thương hiệu ONKYO được trưng bày tại triển lãm.",
+"name": "ONKYO"
+},
+{
+"description": "Các bài về thiết bị nghe nhìn, loa và dàn âm thanh của các thương hiệu khác trưng bày tại triển lãm, ngoài JBL và ONKYO.",
+"name": "Các thương hiệu khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "822a678b#0",
+"answer": {
+"basis": "theo hoạt động tại festival",
+"facets": [
+{
+"description": "Các bài về gian hàng, sản phẩm OCOP và đặc sản vùng miền được trưng bày, bán tại festival.",
+"name": "Gian hàng và sản phẩm"
+},
+{
+"description": "Các bài về hoạt động văn hóa, trải nghiệm làng nghề, tiểu cảnh và không gian văn hóa trong festival.",
+"name": "Hoạt động văn hóa"
+},
+{
+"description": "Các bài về mua sắm, sức mua, khuyến mãi, voucher và thanh toán tại festival.",
+"name": "Mua sắm và khuyến mãi"
+},
+{
+"description": "Các bài về livestream, quảng bá trên nền tảng số, QR và tương tác mạng xã hội tại festival.",
+"name": "Livestream và chuyển đổi số"
+},
+{
+"description": "Các bài về kết nối doanh nghiệp, giao thương, mở rộng thị trường và hợp tác quốc tế trong festival.",
+"name": "Giao thương và kết nối"
+},
+{
+"description": "Các bài về hội thi, vinh danh sản phẩm và đại sứ OCOP trong festival.",
+"name": "Hội thi và vinh danh"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "822a678b#1",
+"answer": {
+"basis": "theo hoạt động",
+"facets": [
+{
+"description": "Các bài về gian hàng trưng bày, mua sắm và ăn thử đặc sản, nông sản OCOP vùng miền, gồm cả sức mua và sản phẩm bán tại chỗ.",
+"name": "Mua sắm đặc sản"
+},
+{
+"description": "Các bài về bán hàng qua livestream, TikTok, quét mã QR và tương tác trên không gian số trong khuôn khổ sự kiện.",
+"name": "Livestream và bán hàng số"
+},
+{
+"description": "Các bài về ký kết, xúc tiến thương mại, kết nối đầu ra, mở rộng thị trường và hợp tác quốc tế nhân sự kiện.",
+"name": "Giao thương và kết nối"
+},
+{
+"description": "Các bài về không gian văn hóa, làng nghề, trải nghiệm di sản và hoạt động trình diễn, ghi hình trong khuôn khổ sự kiện.",
+"name": "Văn hóa và trải nghiệm"
+},
+{
+"description": "Các bài về sự góp mặt của hoa hậu, nghệ sĩ, khách mời nổi tiếng tại lễ khai mạc và các hoạt động của festival.",
+"name": "Nghệ sĩ và khách mời"
+},
+{
+"description": "Các bài về tiêu chí, định hướng phát triển OCOP, giải thưởng bao bì và câu chuyện sản phẩm, chuyển đổi xanh và chuẩn hóa.",
+"name": "Định hướng và giải thưởng"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "822a678b#2",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các bài về gian hàng trưng bày, tham quan, mua sắm đặc sản OCOP và nông sản của các tỉnh thành tại festival, kể cả góc nhìn người dân và du khách quốc tế khi đến xem hàng.",
+"name": "Tham quan và mua sắm"
+},
+{
+"description": "Các bài về các phiên livestream, đơn hàng, doanh số bán hàng trực tiếp và các hoạt động giao thương, kết nối tiêu thụ sản phẩm trong khuôn khổ festival.",
+"name": "Livestream và giao thương"
+},
+{
+"description": "Các bài về chương trình nghệ thuật, hoạt động trải nghiệm văn hóa vùng miền và các hoạt động kết nối, tôn vinh giá trị sản phẩm tại festival.",
+"name": "Hoạt động văn hóa"
+},
+{
+"description": "Các bài về hội thi sản phẩm, bao bì, câu chuyện sản phẩm OCOP và lễ trao giải trong khuôn khổ festival.",
+"name": "Hội thi sản phẩm OCOP"
+},
+{
+"description": "Các bài về voucher, chương trình kích cầu mua sắm của thành phố và các ưu đãi dành cho khách mua đặc sản tại festival.",
+"name": "Voucher và kích cầu"
+},
+{
+"description": "Các bài về khách mời, nghệ sĩ, hoa hậu tham dự và lan tỏa sản phẩm OCOP tại festival.",
+"name": "Khách mời và nghệ sĩ"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "ff206544#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ff206544#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ff206544#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "907722bc#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "907722bc#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "907722bc#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "596b71c2#0",
+"answer": {
+"basis": "theo hạng mục giải thưởng",
+"facets": [
+{
+"description": "Các bài về giải Chương trình truyền cảm hứng, gồm tên chương trình đoạt giải và những chia sẻ quanh chương trình đó.",
+"name": "Chương trình truyền cảm hứng"
+},
+{
+"description": "Các bài về danh hiệu Nhà sáng tạo nội dung được yêu thích nhất và Nhà sáng tạo nội dung của năm, gồm cả người đoạt giải và chuyện quanh họ.",
+"name": "Nhà sáng tạo nội dung"
+},
+{
+"description": "Các bài về giải Cá nhân vì cộng đồng và những nhân vật được vinh danh ở hạng mục này.",
+"name": "Cá nhân vì cộng đồng"
+},
+{
+"description": "Các bài về giải Sống Rực Rỡ, gồm cuộc thi, ban giám khảo và người đoạt giải.",
+"name": "Sống rực rỡ"
+},
+{
+"description": "Các bài về âm nhạc truyền cảm hứng và các hạng mục liên quan đến nhạc.",
+"name": "Âm nhạc truyền cảm hứng"
+},
+{
+"description": "Các bài về những hạng mục còn lại và danh sách đề cử trong lễ trao giải.",
+"name": "Các hạng mục khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "596b71c2#1",
+"answer": {
+"basis": "theo phần của sự kiện",
+"facets": [
+{
+"description": "Các bài về đêm gala trao giải Vietnam iContent Awards: người nhận giải, hạng mục giải thưởng và những khoảnh khắc trên sân khấu trao giải.",
+"name": "Lễ trao giải"
+},
+{
+"description": "Các bài về buổi diễn đàn chuyên đề sáng tạo nội dung số: tham luận, diễn giả và nội dung thảo luận tại diễn đàn.",
+"name": "Diễn đàn sáng tạo"
+},
+{
+"description": "Các bài về khu triển lãm và cuộc thi Sống Rực Rỡ: tác phẩm trưng bày, những gương mặt và tác phẩm được vinh danh trong cuộc thi.",
+"name": "Triển lãm Sống Rực Rỡ"
+},
+{
+"description": "Các bài về thảm đỏ và sự xuất hiện của nghệ sĩ, khách mời: trang phục, khoảnh khắc chụp hình và khách mời tham dự sự kiện.",
+"name": "Thảm đỏ và khách mời"
+},
+{
+"description": "Các bài về phần trình diễn âm nhạc tại gala và các nhà tài trợ, đơn vị đồng hành với ngày hội.",
+"name": "Biểu diễn và đồng hành"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "596b71c2#2",
+"answer": {
+"basis": "theo hoạt động",
+"facets": [
+{
+"description": "Các bài đưa tin, hình ảnh và khoảnh khắc tại thảm đỏ, thảm đỏ có sự xuất hiện của nghệ sĩ, khách mời, nhà sáng tạo nội dung và trang phục của họ.",
+"name": "Thảm đỏ và khách mời"
+},
+{
+"description": "Các bài về lễ trao giải, hạng mục giải thưởng, người và chương trình đoạt giải, gala vinh danh.",
+"name": "Lễ trao giải"
+},
+{
+"description": "Các bài về sân khấu, tiết mục, không khí đêm gala, chia sẻ cảm xúc của khán giả và khán đài trong sự kiện.",
+"name": "Không khí gala"
+},
+{
+"description": "Các bài về không gian triển lãm, khu vực trưng bày tác phẩm, cuộc thi Sống rực rỡ và các hoạt động trưng bày bên trong ngày hội.",
+"name": "Triển lãm và cuộc thi"
+},
+{
+"description": "Các bài về hội thảo, phiên tham luận, chia sẻ kinh nghiệm, kỹ năng sáng tạo nội dung số tại sự kiện.",
+"name": "Diễn đàn và tham luận"
+},
+{
+"description": "Các bài về nhà tài trợ, đơn vị đồng hành, đăng ký tham dự, thông tin tổ chức sự kiện.",
+"name": "Nhà tài trợ và tổ chức"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "83988311#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các tin, trận đấu, kết quả và nội dung bên lề liên quan trực tiếp tới đội BOX Gaming.",
+"name": "BOX Gaming"
+},
+{
+"description": "Các tin, trận đấu, kết quả và nội dung bên lề liên quan trực tiếp tới đội FPL.",
+"name": "FPL"
+},
+{
+"description": "Các tin, trận đấu, kết quả và nội dung bên lề liên quan trực tiếp tới đội Full Sense.",
+"name": "Full Sense"
+},
+{
+"description": "Các tin, trận đấu, kết quả và nội dung bên lề liên quan trực tiếp tới đội Tenacity.",
+"name": "Tenacity"
+},
+{
+"description": "Các tin, trận đấu, kết quả và nội dung bên lề liên quan trực tiếp tới các đội khác tham dự AIC 2026.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "83988311#1",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về đội FPL: trận đấu, phong độ, nhận định về tuyển thủ và màn thể hiện của đội tại giải.",
+"name": "FPL"
+},
+{
+"description": "Các bài về đội Flash Wolves: trận đấu, VOD, mic check và những khoảnh khắc trong giải.",
+"name": "Flash Wolves"
+},
+{
+"description": "Các bài về đội BME: trận đấu, mic check, thử thách và bình luận về màn trình diễn.",
+"name": "BME"
+},
+{
+"description": "Các bài về đội BMG: trận đấu, kết quả và bình luận về hành trình của đội.",
+"name": "BMG"
+},
+{
+"description": "Các bài về đội Tenacity: trận đấu, VOD và góc nhìn tuyển thủ liên quan tới đội.",
+"name": "Tenacity"
+},
+{
+"description": "Các bài về các đội còn lại của giải (BOX, DCG, SGP, FS, BRU, ONE, EA, KOG, HKA, ANK, Cathay, Poly, Boom...).",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "83988311#2",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Bài về các trận đấu, màn trình diễn, tuyển thủ và bình luận của FPL, gồm cả các trận gặp BRU, Flash Wolves và so sánh với đội khác.",
+"name": "FPL"
+},
+{
+"description": "Bài về các trận đấu, màn trình diễn, tuyển thủ và kết cục của BOX Gaming, gồm cả các trận gặp DCG, KOG và các đội khác.",
+"name": "BOX Gaming"
+},
+{
+"description": "Bài về các trận đấu, màn trình diễn, phát ngôn và kết cục của Saigon Phantom tại giải.",
+"name": "Saigon Phantom"
+},
+{
+"description": "Bài về các trận đấu, màn trình diễn và kết cục của Burn Bright/Mảnh Đại Bản Esports, gồm cả các trận gặp BOX và các đội khác.",
+"name": "BME"
+},
+{
+"description": "Bài về trận đấu và bình luận xoay quanh Tenacity, gồm cả các trận gặp VIT và SGP.",
+"name": "Tenacity"
+},
+{
+"description": "Bài về trận đấu, màn trình diễn và bình luận xoay quanh Full Sense, gồm các trận gặp BOX, BRU và các đội khác.",
+"name": "Full Sense"
+},
+{
+"description": "Bài về trận đấu, màn trình diễn và bình luận xoay quanh Flash Wolves, gồm các trận gặp BME, FPL, BOX và các đội khác.",
+"name": "Flash Wolves"
+},
+{
+"description": "Bài về trận đấu, màn trình diễn và bình luận của các đội còn lại như BRU, Buriram United Esports, HKA, EA, ONE và các đội khác.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "781e88b8#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "781e88b8#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "781e88b8#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fe27be6#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fe27be6#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fe27be6#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "2cf63a69#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "2cf63a69#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "2cf63a69#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+}
+],
+"more": [
+{
+"key": "84172d3a#0",
+"answer": {
+"basis": "theo loại nội dung",
+"facets": [
+{
+"description": "Các bài thông báo, đếm ngược, nhắc lịch và kêu gọi khán giả xem các tập phát sóng của mùa này.",
+"name": "Lịch phát sóng và lời nhắc"
+},
+{
+"description": "Các bài của nhà tài trợ hoặc nhắc tới sản phẩm, thương hiệu đồng hành cùng chương trình.",
+"name": "Nhà tài trợ và sản phẩm"
+},
+{
+"description": "Các bài cảm thán, chia sẻ khoảnh khắc hậu trường hoặc chuyện bên lề của người tham gia và đội ngũ sản xuất, không gắn với một nhân vật cụ thể.",
+"name": "Khoảnh khắc hậu trường"
+},
+{
+"description": "Các bài về hành trình, địa điểm ghi hình và bối cảnh của các chặng trong mùa này.",
+"name": "Địa điểm và hành trình"
+},
+{
+"description": "Các bài bình luận về công thức, sức hút hoặc thành tích tương tác của chương trình.",
+"name": "Bình luận về chương trình"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "596b71c2#0",
+"answer": {
+"basis": "theo hoạt động tại ngày hội",
+"facets": [
+{
+"description": "Các bài về phiên thảo luận, diễn đàn và tham luận của nhà sáng tạo nội dung, doanh nghiệp, cơ quan quản lý tại ngày hội.",
+"name": "Diễn đàn và tham luận"
+},
+{
+"description": "Các bài về thảm đỏ, nghệ sĩ, khách mời và khán giả dự sự kiện, trừ nội dung thuộc các mảng giải đã có.",
+"name": "Thảm đỏ và khách mời"
+},
+{
+"description": "Các bài về phần biểu diễn ca nhạc của nghệ sĩ trên sân khấu gala, trừ các hạng mục âm nhạc đã có mảng riêng.",
+"name": "Biểu diễn trên sân khấu"
+},
+{
+"description": "Các bài về đăng ký tham dự, thư mời, cảnh báo mua bán thư mời và hướng dẫn tham gia sự kiện.",
+"name": "Đăng ký và tham dự"
+},
+{
+"description": "Các bài về nhà tài trợ, đơn vị đồng hành và sự tham gia của thương hiệu tại ngày hội.",
+"name": "Nhà tài trợ và thương hiệu"
+}
+],
+"kind": "EVENT"
+}
+}
+],
+"v2-seen": [
+{
+"key": "giangsinh#0",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Bài về cảnh đèn, cây thông, hang đá, trang trí tại nhà thờ, xóm đạo, quán cà phê và các điểm dạo đón Giáng sinh.",
+"name": "Trang trí đèn và cây thông"
+},
+{
+"description": "Bài về lễ đêm Giáng sinh, thánh ca, chương trình chúc mừng tại nhà thờ; không gồm cảnh trang trí hay ẩm thực.",
+"name": "Lễ và thánh ca nhà thờ"
+},
+{
+"description": "Bài về ăn uống trong dịp Giáng sinh: bánh khúc cây, bánh quy gừng, món truyền thống và đặt bàn quán.",
+"name": "Món ăn Giáng sinh"
+},
+{
+"description": "Bài về set quà, bánh quà, bánh quy tự làm và ý tưởng tặng quà Giáng sinh.",
+"name": "Quà tặng và bánh quà"
+},
+{
+"description": "Bài về đi dạo, chụp ảnh, đu Giáng sinh, lễ hội ngoài trời và trải nghiệm vui chơi của người dân.",
+"name": "Dạo phố và vui chơi"
+},
+{
+"description": "Bài chúc mừng Giáng sinh, lời chúc an lành và những dòng chia sẻ cảm xúc chung về mùa lễ.",
+"name": "Lời chúc Giáng sinh"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "giangsinh#1",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Bài về các nhà thờ, giáo xứ và các buổi lễ, đêm thánh ca, hoạt cảnh hoặc cầu nguyện diễn ra trong dịp Giáng sinh.",
+"name": "Nhà thờ và lễ Giáng sinh"
+},
+{
+"description": "Bài về phố phường, nhà cửa, nhà thờ, trung tâm thương mại được trang trí đèn, cây thông, hang đá hoặc không khí trang trí Noel.",
+"name": "Trang trí và không khí Noel"
+},
+{
+"description": "Bài về bánh, món ăn, đồ uống, tiệc tùng và các địa điểm ăn uống trong dịp Giáng sinh.",
+"name": "Ẩm thực và tiệc Noel"
+},
+{
+"description": "Bài về người chụp ảnh, đi chơi, tham quan, đi phố và các hoạt động vui chơi ngoài đường trong dịp Giáng sinh.",
+"name": "Vui chơi và chụp ảnh Noel"
+},
+{
+"description": "Bài về quà tặng, ông già Noel và các hoạt động trao quà, làm quà cho trẻ em hoặc người thân dịp Giáng sinh.",
+"name": "Quà tặng và ông già Noel"
+},
+{
+"description": "Bài về những lời chúc, cảm xúc, kỷ niệm và câu chuyện cá nhân liên quan đến mùa Giáng sinh.",
+"name": "Lời chúc và cảm xúc"
+},
+{
+"description": "Bài về lịch sử, truyền thống và sự thay đổi của giáng sinh ở Việt Nam qua các thời kỳ.",
+"name": "Lịch sử và truyền thống Giáng sinh"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "giangsinh#2",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các bài về ghé nhà thờ, xóm đạo, phố phường ngắm đèn, cây thông và không khí trang trí Giáng sinh.",
+"name": "Ngắm đèn và nhà thờ"
+},
+{
+"description": "Các bài về món ăn, bữa tiệc, bánh kẹo và đồ uống trong dịp Giáng sinh.",
+"name": "Ẩm thực Giáng sinh"
+},
+{
+"description": "Các bài về quà tặng, trò chơi trao quà và hoạt động vui chơi, khám phá trong mùa lễ.",
+"name": "Quà tặng và hoạt động vui chơi"
+},
+{
+"description": "Các bài về thánh lễ, thánh ca, hoạt cảnh và nghi thức mừng Chúa Giáng sinh tại nhà thờ.",
+"name": "Lễ nghi và thánh ca"
+},
+{
+"description": "Các bài về chụp ảnh, khoe dáng, vlog và khoảnh khắc cá nhân trong mùa Giáng sinh.",
+"name": "Chụp ảnh và khoảnh khắc"
+},
+{
+"description": "Các bài về nguồn gốc, phong tục, truyền thống và không khí lễ hội ở các nơi.",
+"name": "Phong tục và không khí lễ hội"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "nha#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Mọi bài về Manchester United ở mùa này: trận đấu của đội, phong độ và vị trí bảng xếp hạng, huấn luyện viên Pochettino, cầu thủ, nguy cơ xuống hạng, thống kê và phản ứng của cổ động viên.",
+"name": "Manchester United"
+},
+{
+"description": "Các bài về Arsenal: trận thắng trước Man United, vị trí dẫn đầu, lựa chọn nhân sự của Arteta và các chỉ số liên quan đến đội.",
+"name": "Arsenal"
+},
+{
+"description": "Các bài về Chelsea: chiến thắng trước Coventry, màn trình diễn của Joao Pedro và chuyện nhân sự trong đội.",
+"name": "Chelsea"
+},
+{
+"description": "Các bài về Manchester City: trận gặp Newcastle, màn trình diễn của Haaland và đội hình dự kiến.",
+"name": "Manchester City"
+},
+{
+"description": "Các bài về Nottingham Forest, Newcastle, Liverpool, Sunderland, Everton và các trận đấu khác của những đội còn lại trong vòng.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "nha#1",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Mọi tin về Manchester United trong mùa giải: trận đấu, tình hình đội bóng, huấn luyện viên, cầu thủ, tài chính và chuyện bên lề.",
+"name": "Manchester United"
+},
+{
+"description": "Các bài về câu lạc bộ Arsenal: trận đấu, kết quả, vị trí trên bảng xếp hạng và câu chuyện của đội.",
+"name": "Arsenal"
+},
+{
+"description": "Các bài về câu lạc bộ Manchester City: trận đấu, phong độ cầu thủ và cuộc đua trên bảng xếp hạng.",
+"name": "Manchester City"
+},
+{
+"description": "Các bài về câu lạc bộ Chelsea: trận đấu và kết quả của đội trong mùa giải.",
+"name": "Chelsea"
+},
+{
+"description": "Các bài chủ yếu nói về trận đấu và kết quả của một đội khác: Aston Villa, Leeds, Tottenham, Bournemouth, Ipswich, Brentford, Everton, Sunderland, Newcastle, Nottingham Forest, Liverpool, Hull, Coventry.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "nha#2",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về Manchester United: kết quả, phong độ, tình hình đội bóng và mọi chuyện xoay quanh câu lạc bộ này.",
+"name": "Manchester United"
+},
+{
+"description": "Các bài về Arsenal: trận đấu, kết quả, đội hình, huấn luyện viên và những vấn đề của câu lạc bộ.",
+"name": "Arsenal"
+},
+{
+"description": "Các bài về Chelsea: trận đấu, kết quả, cầu thủ ghi bàn và tình hình đội bóng.",
+"name": "Chelsea"
+},
+{
+"description": "Các bài về Liverpool: trận đấu, kết quả, nhân sự và tình hình đội bóng.",
+"name": "Liverpool"
+},
+{
+"description": "Các bài về các câu lạc bộ khác như Aston Villa, Nottingham Forest, Everton, Sunderland, Hull, Ipswich và Brentford.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "daihoi#0",
+"answer": {
+"basis": "theo môn thi",
+"facets": [
+{
+"description": "Các bài về diễn biến, trận đấu, kết quả và chuyện của môn bóng chuyền trong nhà, gồm cả nam và nữ.",
+"name": "Bóng chuyền"
+},
+{
+"description": "Các bài về trận đấu, kết quả và hoạt động của môn pickleball tại đại hội, gồm cả các sự kiện kèm theo.",
+"name": "Pickleball"
+},
+{
+"description": "Các bài về trận đấu, võ sĩ, hạng cân và kết quả của môn võ thuật tổng hợp MMA.",
+"name": "MMA"
+},
+{
+"description": "Các bài về ván đấu, kỳ thủ, nội dung và kết quả của môn cờ (cờ tướng, cờ vua).",
+"name": "Cờ"
+},
+{
+"description": "Các bài về trận đấu, kết quả và chuyện của môn bóng đá tại đại hội, gồm cả nam và nữ.",
+"name": "Bóng đá"
+},
+{
+"description": "Các bài về trận đấu, kết quả và chuyện của môn bóng rổ, gồm cả nội dung 3x3.",
+"name": "Bóng rổ"
+},
+{
+"description": "Các bài về môn thi khác ngoài các môn trên, như cử tạ, thể dục aerobic, thể thao điện tử, lặn và võ thuật khác.",
+"name": "Các môn khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "daihoi#1",
+"answer": {
+"basis": "theo môn thi",
+"facets": [
+{
+"description": "Các bài về giải bóng chuyền tại đại hội: trận đấu, đội tuyển, huấn luyện viên và diễn biến ở nội dung bóng chuyền nam và nữ.",
+"name": "Bóng chuyền"
+},
+{
+"description": "Các bài về môn pickleball tại đại hội: các trận đấu, tay vợt, chung kết và livestream giải pickleball.",
+"name": "Pickleball"
+},
+{
+"description": "Các bài về môn cờ tại đại hội, gồm cờ tướng và cờ vua: kỳ thủ, ván đấu và kết quả các nội dung cờ.",
+"name": "Cờ tướng và cờ vua"
+},
+{
+"description": "Các bài về võ thuật và võ tổng hợp tại đại hội, gồm MMA, võ cổ truyền và các môn võ khác.",
+"name": "Võ thuật và MMA"
+},
+{
+"description": "Các bài về các môn thi đấu còn lại của đại hội như thể dục dụng cụ, bắn cung, cử tạ, bơi, điền kinh, cầu mây, đấu kiếm và ba môn phối hợp.",
+"name": "Các môn khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "daihoi#2",
+"answer": {
+"basis": "theo môn thi",
+"facets": [
+{
+"description": "Các bài về bóng chuyền trong nhà nam và nữ tại đại hội: diễn biến trận đấu, lịch thi đấu, kết quả các đội và khán giả tại nhà thi đấu.",
+"name": "Bóng chuyền"
+},
+{
+"description": "Các bài về nội dung võ tổng hợp MMA tại đại hội: các trận đấu, võ sĩ và kết quả thi đấu.",
+"name": "MMA"
+},
+{
+"description": "Các bài về môn cờ vua và cờ tướng tại đại hội: kỳ thủ, các ván đấu và kết quả thi đấu.",
+"name": "Cờ vua và cờ tướng"
+},
+{
+"description": "Các bài về bóng rổ 3x3 và bóng rổ tại đại hội: trận đấu, đội tuyển và kết quả thi đấu.",
+"name": "Bóng rổ"
+},
+{
+"description": "Các bài về thể dục Aerobic tại đại hội: vận động viên, tiết mục thi đấu và thành tích.",
+"name": "Aerobic"
+},
+{
+"description": "Các bài về vật tự do và vật cổ điển tại đại hội: các trận đấu, võ sĩ và kết quả thi đấu.",
+"name": "Vật"
+},
+{
+"description": "Các bài về pickleball tại đại hội: các trận đấu, vận động viên và kết quả thi đấu.",
+"name": "Pickleball"
+},
+{
+"description": "Các bài về các môn còn lại tại đại hội như xe đạp địa hình, đua thuyền buồm, võ cổ truyền và các môn khác.",
+"name": "Các môn khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "c69e83da#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "c69e83da#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "c69e83da#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "36a6f02d#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "36a6f02d#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "36a6f02d#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ad2a491a#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ad2a491a#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ad2a491a#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b801e1fe#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b801e1fe#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b801e1fe#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fb094f9#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fb094f9#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fb094f9#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "da5d1a39#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "da5d1a39#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "da5d1a39#2",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+}
+],
+"seen3": [
+{
+"key": "giangsinh#0",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các bài về nhà thờ, giáo xứ, xóm đạo được trang trí đèn, cây thông, hang đá hoặc lên đèn đón Giáng sinh.",
+"name": "Trang trí nhà thờ"
+},
+{
+"description": "Các bài về bánh khúc cây, bánh quy gừng, món ăn Giáng sinh và đồ ăn trong dịp lễ, gồm cả đặt bàn, quà bánh ăn được.",
+"name": "Bánh và món ăn"
+},
+{
+"description": "Các bài về quà tặng Giáng sinh và việc làm bánh quà, set quà, túi quà, thiệp kèm cho người thân, trẻ em.",
+"name": "Quà tặng Giáng sinh"
+},
+{
+"description": "Các bài về đêm thánh ca, lễ đêm Giáng sinh, chương trình hát và ban hát tại nhà thờ, giáo xứ.",
+"name": "Đêm thánh ca và lễ"
+},
+{
+"description": "Các bài về đi dạo, chụp ảnh, tham quan, vui chơi ở nhà thờ, đường phố, lễ hội Giáng sinh.",
+"name": "Vui chơi và dạo phố"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "giangsinh#1",
+"answer": {
+"basis": "theo việc người ta làm",
+"facets": [
+{
+"description": "Các bài về trang trí nhà cửa, cây thông, phố phường và không gian đèn sáng Noel.",
+"name": "Trang trí và không gian"
+},
+{
+"description": "Các bài về bánh, món ăn, đồ uống và bữa tiệc mùa Giáng sinh.",
+"name": "Ẩm thực và bánh"
+},
+{
+"description": "Các bài về thánh lễ, đêm nhạc, hoạt cảnh và nghi thức tại nhà thờ trong dịp Noel.",
+"name": "Lễ nghi nhà thờ"
+},
+{
+"description": "Các bài về quà tặng, trao quà, secret santa và hoạt động tặng quà Noel.",
+"name": "Quà tặng Noel"
+},
+{
+"description": "Các bài về dạo phố, chụp ảnh, tụ tập và hoạt động vui chơi ngoài trời dịp Giáng sinh.",
+"name": "Vui chơi ngoài trời"
+},
+{
+"description": "Các bài về chuyện riêng, cảm xúc, lời chúc và trải nghiệm cá nhân trong mùa Noel.",
+"name": "Chuyện riêng và lời chúc"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "nha#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về Manchester United: trận đấu, huấn luyện viên, cầu thủ, tình hình xếp hạng và cổ động viên.",
+"name": "Manchester United"
+},
+{
+"description": "Các bài về Arsenal: trận đấu, huấn luyện viên, đội hình và vị trí trên bảng xếp hạng.",
+"name": "Arsenal"
+},
+{
+"description": "Các bài về Chelsea: trận đấu, cầu thủ ghi bàn và kết quả ở vòng đấu.",
+"name": "Chelsea"
+},
+{
+"description": "Các bài về Manchester City: trận đấu và cầu thủ ghi bàn.",
+"name": "Manchester City"
+},
+{
+"description": "Các bài về Nottingham Forest: trận đấu với Manchester United và tình hình đội bóng.",
+"name": "Nottingham Forest"
+},
+{
+"description": "Các bài về các đội còn lại: Newcastle, Coventry, Sunderland, Everton và Liverpool.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "nha#1",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Mọi bài về Manchester United: trận đấu, phong độ, vị trí cuối bảng, HLV Pochettino, cầu thủ, cổ động viên, tài chính và nguy cơ xuống hạng.",
+"name": "Manchester United"
+},
+{
+"description": "Mọi bài về Arsenal: chiến thắng trước Man Utd, vị trí dẫn đầu, khoảng cách với đội phía sau và các chỉ số của đội.",
+"name": "Arsenal"
+},
+{
+"description": "Các bài về Manchester City, Newcastle và cuộc đua bám đuổi ở nhóm đầu, gồm trận Man City gặp Newcastle và phong độ của Haaland.",
+"name": "Manchester City và Newcastle"
+},
+{
+"description": "Các bài về Aston Villa, Leeds United, Chelsea và Coventry, gồm kết quả, highlight và diễn biến các trận đấu của những đội này.",
+"name": "Aston Villa, Chelsea và Coventry"
+},
+{
+"description": "Các bài về nhóm đua trụ hạng gồm Nottingham Forest, Ipswich Town, Brighton, Sunderland, Everton, Brentford và Bournemouth.",
+"name": "Nhóm trụ hạng"
+},
+{
+"description": "Các bài về Liverpool, Tottenham Hotspur và các đội còn lại, gồm dự đoán, highlight và diễn biến trận đấu.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "daihoi#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về đội thể thao TP.HCM ở mọi môn, từ kết quả thi đấu, nhân sự đến cảm xúc của vận động viên và bảng thành tích của đoàn.",
+"name": "Đoàn TP.HCM"
+},
+{
+"description": "Các bài về đội thể thao Hà Nội ở mọi môn, gồm diễn biến thi đấu của các đội nam, nữ và thành tích của đoàn.",
+"name": "Đoàn Hà Nội"
+},
+{
+"description": "Các bài về đội Quân đội ở mọi môn thi, gồm các trận đấu, thành tích huy chương và câu chuyện của vận động viên.",
+"name": "Đoàn Quân đội"
+},
+{
+"description": "Các bài về đoàn Công an Nhân dân ở mọi môn thi, gồm diễn biến trận đấu và kết quả thi đấu của vận động viên.",
+"name": "Đoàn Công an Nhân dân"
+},
+{
+"description": "Các bài về các đoàn khác như Đà Nẵng, Khánh Hòa, Tây Ninh, Ninh Bình, Thái Nguyên, Hải Phòng và các đoàn vùng cao ở mọi môn thi.",
+"name": "Các đoàn khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "daihoi#1",
+"answer": {
+"basis": "theo môn thi",
+"facets": [
+{
+"description": "Các bài về thi đấu, kết quả, luật lệ, tay vợt và giải đấu pickleball trong Đại hội.",
+"name": "Pickleball"
+},
+{
+"description": "Các bài về thi đấu, kết quả, đội bóng và huấn luyện viên bóng chuyền nam và nữ trong Đại hội.",
+"name": "Bóng chuyền"
+},
+{
+"description": "Các bài về thi đấu, kết quả, võ sĩ và ban huấn luyện môn võ tổng hợp trong Đại hội.",
+"name": "MMA"
+},
+{
+"description": "Các bài về thi đấu, kết quả và kỳ thủ cờ vua, cờ tướng trong Đại hội.",
+"name": "Cờ"
+},
+{
+"description": "Các bài về thi đấu, kết quả và vận động viên các môn thể dục dụng cụ, bơi, điền kinh, đấu kiếm, cung, cầu mây, đô cử, ba môn phối hợp và patin.",
+"name": "Các môn khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "c69e83da#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "c69e83da#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "36a6f02d#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "36a6f02d#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ad2a491a#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "ad2a491a#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b801e1fe#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b801e1fe#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fb094f9#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "4fb094f9#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "da5d1a39#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "da5d1a39#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "01ace280#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "01ace280#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "1b5d9ebc#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "1b5d9ebc#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "edab39b8#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "edab39b8#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "1dca42d9#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "1dca42d9#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "2bbb885e#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "2bbb885e#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e5dad390#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e5dad390#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "10711a93#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "10711a93#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "5fe896b8#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "5fe896b8#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e54f791b#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e54f791b#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b3837069#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "b3837069#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "e7f615fd#0",
+"answer": {
+"basis": "theo loại hoạt động và trưng bày",
+"facets": [
+{
+"description": "Bài về các loại vũ khí, khí tài, thiết bị quân sự được trưng bày tại triển lãm như tên lửa, pháo, UAV, tàu ngầm, thiết giáp.",
+"name": "Trưng bày khí tài"
+},
+{
+"description": "Bài về gian hàng và sản phẩm của các doanh nghiệp, tập đoàn như Viettel, MB, Airbus và các hợp đồng, thỏa thuận thương mại tại triển lãm.",
+"name": "Gian hàng doanh nghiệp"
+},
+{
+"description": "Bài về lễ khai mạc, tổng duyệt, sơ duyệt và các màn bay chào mừng, biểu diễn võ thuật trong khuôn khổ triển lãm.",
+"name": "Lễ khai mạc và tổng duyệt"
+},
+{
+"description": "Bài về người dân đến tham quan, xếp hàng, đăng ký và các hoạt động trải nghiệm dành cho công chúng trong những ngày mở cửa.",
+"name": "Người dân tham quan"
+},
+{
+"description": "Bài về sự có mặt của lãnh đạo, quan chức, đoàn đại biểu quốc tế và các hoạt động đón tiếp, hội đàm bên lề triển lãm.",
+"name": "Lãnh đạo và đoàn khách"
+},
+{
+"description": "Bài giới thiệu chung về thời gian, địa điểm, quy mô, chủ đề và thông tin tổng quan của triển lãm.",
+"name": "Thông tin chung"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "e7f615fd#1",
+"answer": {
+"basis": "theo hoạt động",
+"facets": [
+{
+"description": "Các bài về vũ khí, khí tài, phương tiện quân sự được trưng bày hoặc giới thiệu tại triển lãm, gồm cả sản phẩm made in Vietnam và khí tài quốc tế.",
+"name": "Trưng bày khí tài"
+},
+{
+"description": "Các bài về màn trình diễn bay của trực thăng, UAV, máy bay và các hoạt động trình diễn trên không tại triển lãm.",
+"name": "Trình diễn trên không"
+},
+{
+"description": "Các bài về tổng duyệt, sơ duyệt, lễ khai mạc, tiết mục nghệ thuật và phần nghi lễ của triển lãm.",
+"name": "Lễ và tổng duyệt"
+},
+{
+"description": "Các bài về người dân đến tham quan, xếp hàng, trải nghiệm và số lượng khách tại những ngày mở cửa.",
+"name": "Mở cửa cho công chúng"
+},
+{
+"description": "Các bài về pháo hoa chào mừng triển lãm, gồm cả trận địa pháo hoa và các màn bắn pháo hoa quanh Hồ Gươm.",
+"name": "Pháo hoa chào mừng"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "0f592f21#0",
+"answer": {
+"basis": "theo thí sinh",
+"facets": [
+{
+"description": "Các bài về hành trình, phần thi, trang phục, cảm xúc và kết quả của Hà Tâm Như tại cuộc thi.",
+"name": "Hà Tâm Như"
+},
+{
+"description": "Các bài về hành trình, phần thi, trang phục, cảm xúc và kết quả của Bùi Lý Thiên Hương tại cuộc thi.",
+"name": "Bùi Lý Thiên Hương"
+},
+{
+"description": "Các bài về phần thi, ngoại hình và kết quả của Vanessa Pulgarín, gồm cả tranh cãi sau khi cô đăng quang.",
+"name": "Vanessa Pulgarín"
+},
+{
+"description": "Các bài về phần thi mặt mộc, ngoại hình và điểm số của Maeya Sunsun tại cuộc thi.",
+"name": "Maeya Sunsun"
+},
+{
+"description": "Các bài về điểm số, phần thi và vị trí của Mara Topic và Valentina Gegprifti tại cuộc thi.",
+"name": "Mara Topic và Valentina Gegprifti"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "0f592f21#1",
+"answer": {
+"basis": "theo thí sinh",
+"facets": [
+{
+"description": "Mọi bài về Hà Tâm Như tại cuộc thi: thi các phần, hành trình, kết quả, khoảnh khắc khóc và lời xin lỗi khán giả.",
+"name": "Hà Tâm Như"
+},
+{
+"description": "Mọi bài về Bùi Lý Thiên Hương tại cuộc thi: thi các phần, điểm số từ giám khảo và khoảnh khắc trước chung kết.",
+"name": "Bùi Lý Thiên Hương"
+},
+{
+"description": "Mọi bài về Vanessa Pulgarin: thi trang phục dạ hội, trả lời ứng xử, chiến thắng và đăng quang.",
+"name": "Vanessa Pulgarin"
+},
+{
+"description": "Mọi bài về Maeya SunSun: phần thi mặt mộc, điểm số, ngoại hình và câu chuyện về chứng loạn sản ngoại bì.",
+"name": "Maeya SunSun"
+},
+{
+"description": "Các bài về những thí sinh khác của cuộc thi như Gotchabell, Mara Topic, Ritassya Wellgreat, Anne Patricia Lorenzo, Valentina Gegprifti và các đại diện còn lại.",
+"name": "Các thí sinh khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7b19fc0f#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về tuyển U17 Ý tại giải: hành trình, trận đấu của đội, lối chơi và phản ứng sau ngôi vô địch.",
+"name": "U17 Ý"
+},
+{
+"description": "Các bài về tuyển U17 Tây Ban Nha tại giải: hành trình, các trận đấu và thất bại ở chung kết.",
+"name": "U17 Tây Ban Nha"
+},
+{
+"description": "Các bài về tuyển U17 Pháp tại giải, gồm trận bán kết và trận tranh hạng ba.",
+"name": "U17 Pháp"
+},
+{
+"description": "Các bài về tuyển U17 Senegal tại giải, gồm hành trình và trận tranh hạng ba.",
+"name": "U17 Senegal"
+},
+{
+"description": "Các bài về tuyển U17 Việt Nam tại giải: hành trình, bàn thắng và thống kê cầu thủ.",
+"name": "U17 Việt Nam"
+},
+{
+"description": "Các bài về các đội còn lại dự giải như Nhật Bản, Colombia, Serbia, Trung Quốc, Mali và các đối thủ khác.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "7b19fc0f#1",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Các bài về hành trình của đội U17 Italia tại giải, gồm trận đấu, màn trình diễn và chức vô địch của đội.",
+"name": "U17 Italia"
+},
+{
+"description": "Các bài về hành trình của đội U17 Tây Ban Nha tại giải, gồm trận đấu và việc lọt vào chung kết.",
+"name": "U17 Tây Ban Nha"
+},
+{
+"description": "Các bài về hành trình của đội U17 Nhật Bản tại giải, gồm trận thắng Colombia và trận thua Pháp ở tứ kết.",
+"name": "U17 Nhật Bản"
+},
+{
+"description": "Các bài về hành trình của đội U17 Pháp tại giải, gồm trận thắng Nhật Bản, trận thua Italia ở bán kết và trận tranh hạng ba.",
+"name": "U17 Pháp"
+},
+{
+"description": "Các bài về hành trình của đội U17 Senegal tại giải, gồm trận thắng Pháp ở tranh hạng ba và trận bán kết.",
+"name": "U17 Senegal"
+},
+{
+"description": "Các bài về các đội tuyển khác tại giải, gồm Colombia, Brazil, Argentina và Mali.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "69f3a8cc#0",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Tin tức về CLB Công an Hà Nội trong giải: trận đấu, phong độ, nhân sự, bàn thắng, phát biểu huấn luyện viên và đời sống cầu thủ của đội.",
+"name": "Công an Hà Nội"
+},
+{
+"description": "Tin tức về CLB Thép Xanh Nam Định trong giải: trận đấu, phong độ, nhân sự, bàn thắng và phát biểu liên quan đội.",
+"name": "Thép Xanh Nam Định"
+},
+{
+"description": "Tin tức về CLB Thể Công Viettel trong giải: trận đấu, phong độ, nhân sự, bàn thắng và phát biểu liên quan đội.",
+"name": "Thể Công Viettel"
+},
+{
+"description": "Tin tức về CLB Hoàng Anh Gia Lai trong giải: trận đấu, phong độ, nhân sự, bàn thắng và phát biểu liên quan đội.",
+"name": "Hoàng Anh Gia Lai"
+},
+{
+"description": "Tin tức về CLB Công an TP.HCM trong giải: trận đấu, phong độ, nhân sự, bàn thắng và phát biểu liên quan đội.",
+"name": "Công an TP.HCM"
+},
+{
+"description": "Tin tức về các đội còn lại trong giải như Hà Nội FC, Hải Phòng, Bắc Ninh, Ninh Bình, Đồng Nai, Thanh Hóa, SHB Đà Nẵng, Hà Tĩnh và Sông Lam Nghệ An: trận đấu, phong độ, nhân sự và bàn thắng của họ.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "69f3a8cc#1",
+"answer": {
+"basis": "theo đội",
+"facets": [
+{
+"description": "Bài về câu lạc bộ Thép Xanh Nam Định: các trận đấu của họ và cuộc đua ngôi đầu gắn với đội bóng này.",
+"name": "Thép Xanh Nam Định"
+},
+{
+"description": "Bài về câu lạc bộ Công an Hà Nội: các trận đấu của họ, phong độ và câu chuyện liên quan đội bóng này.",
+"name": "Công an Hà Nội"
+},
+{
+"description": "Bài về câu lạc bộ Hà Nội FC: các trận đấu của họ, phong độ và câu chuyện liên quan đội bóng thủ đô.",
+"name": "Hà Nội FC"
+},
+{
+"description": "Bài về câu lạc bộ Thể Công Viettel: các trận đấu của họ, chuỗi trận không thắng và cuộc đua trụ hạng của đội.",
+"name": "Thể Công Viettel"
+},
+{
+"description": "Bài về câu lạc bộ Hoàng Anh Gia Lai: các trận đấu của họ và tình hình trong cuộc đua trụ hạng.",
+"name": "Hoàng Anh Gia Lai"
+},
+{
+"description": "Bài về câu lạc bộ Ninh Bình: các trận đấu kịch tính của họ và phong độ trong mùa giải.",
+"name": "Ninh Bình"
+},
+{
+"description": "Bài về SHB Đà Nẵng và CLB Hà Tĩnh: các trận đấu, phong độ và cuộc đua trụ hạng của hai đội.",
+"name": "SHB Đà Nẵng và Hà Tĩnh"
+},
+{
+"description": "Bài về các đội còn lại ít xuất hiện hơn trong chủ đề: Đồng Nai, Sông Lam Nghệ An, Hải Phòng, Bắc Ninh, Thanh Hóa và những đội khác.",
+"name": "Các đội khác"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "91da64f7#0",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "91da64f7#1",
+"answer": {
+"basis": "",
+"facets": [],
+"kind": "INCIDENT"
+}
+},
+{
+"key": "5ca86c41#0",
+"answer": {
+"basis": "theo phái đoàn và hoạt động",
+"facets": [
+{
+"description": "Các bài về chuyến đi, lịch trình, lễ đón và hoạt động chính thức của Đoàn đại biểu cấp cao Việt Nam và Tổng Bí thư, Chủ tịch nước Tô Lâm tại hội nghị.",
+"name": "Đoàn đại biểu Việt Nam"
+},
+{
+"description": "Các bài về trao văn kiện, hợp đồng, gặp gỡ doanh nghiệp và thúc đẩy hợp tác song phương Việt Nam - Hoa Kỳ bên lề hội nghị.",
+"name": "Hợp tác Việt Nam - Hoa Kỳ"
+},
+{
+"description": "Các bài về lãnh đạo và phái đoàn các nước khác tham dự hội nghị, gồm cả phát ngôn, hình thức dự và hoạt động song phương của họ.",
+"name": "Phái đoàn tới từ các nước"
+},
+{
+"description": "Các bài về công tác chuẩn bị, an ninh, vùng cấm bay và lực lượng bảo vệ hội nghị tại Miami.",
+"name": "Chuẩn bị và an ninh"
+},
+{
+"description": "Các bài nhận định về vị thế, ý nghĩa và kỳ vọng của Việt Nam khi tham dự hội nghị.",
+"name": "Đánh giá về sự kiện"
+}
+],
+"kind": "EVENT"
+}
+},
+{
+"key": "5ca86c41#1",
+"answer": {
+"basis": "theo hoạt động",
+"facets": [
+{
+"description": "Các bài về việc đoàn Việt Nam lên đường, đến Miami, tham dự lễ đón và các hoạt động tại hội nghị.",
+"name": "Đoàn Việt Nam dự hội nghị"
+},
+{
+"description": "Các bài về lễ ký, thỏa thuận, văn kiện hợp tác và làm việc song phương giữa Việt Nam với Hoa Kỳ hoặc các đối tác bên lề hội nghị.",
+"name": "Ký kết và hợp tác song phương"
+},
+{
+"description": "Các bài về việc Tổng Bí thư, Chủ tịch nước tiếp lãnh đạo doanh nghiệp, tập đoàn tại Hoa Kỳ trong khuôn khổ chuyến công tác.",
+"name": "Tiếp doanh nghiệp và tập đoàn"
+},
+{
+"description": "Các bài về công tác chuẩn bị, an ninh, địa điểm tổ chức và thông tin hậu cần của hội nghị.",
+"name": "Chuẩn bị và an ninh hội nghị"
+},
+{
+"description": "Các bài về lãnh đạo các nước, các phát biểu, cuộc gặp và hoạt động của lãnh đạo quốc tế tại hội nghị.",
+"name": "Lãnh đạo quốc tế tham dự"
+},
+{
+"description": "Các bài bình luận, đánh giá về ý nghĩa, vị thế và cơ hội của Việt Nam tại hội nghị.",
+"name": "Đánh giá và kỳ vọng"
+}
+],
+"kind": "EVENT"
+}
+}
+]
+}
