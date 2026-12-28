@@ -357,13 +357,13 @@ class FacetUpdater:
             if not due:
                 continue
             held = work.groups()[0]
+            days = {post["document_id"]: post["published_at"].astimezone(DISPLAY_TZ).date().isoformat() for post in work.posts}
             shown = []
             for facet in due:
                 # Posts come oldest first.
                 chosen = list(dict.fromkeys([*held[facet["id"]][:-NEWEST_READ - 1:-1], *self._popular(work, held[facet["id"]])]))
-                shown.append((FacetName(facet["name"], facet["description"]), [text for text in self._read(work, chosen) if text.strip()]))
-            latest = max(post["published_at"] for post in work.posts).astimezone(DISPLAY_TZ).date().isoformat()
-            jobs.append((work, due, SummaryInput(work.topic["subject"], work.topic["matter"], latest, shown)))
+                shown.append((FacetName(facet["name"], facet["description"]), [(days[document_id], text) for document_id, text in zip(chosen, self._read(work, chosen), strict=True) if text.strip()]))
+            jobs.append((work, due, SummaryInput(work.topic["subject"], work.topic["matter"], max(days.values()), shown)))
 
         def summarize(job: tuple[TopicWork, list[dict], SummaryInput]):
             """Summarize the due facets of one topic."""

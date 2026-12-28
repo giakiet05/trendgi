@@ -83,6 +83,7 @@ from trend_processor.processing.topic_facets import (
     choose_more_facets,
     count_places,
     facet_id,
+    render_summaries,
 )
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
@@ -537,7 +538,8 @@ class FacetTests(unittest.TestCase):
 
         parsed = WrittenSummaries(facets=[WrittenSummary(facet_index=2, summary="Chelsea thắng."), WrittenSummary(facet_index=2, summary="Lặp."),
                                           WrittenSummary(facet_index=3, summary="Thừa."), WrittenSummary(facet_index=1, summary=" ")])
-        item = SummaryInput("s", "m", "2026-12-24", [(facet, ["bài"]) for facet in self.TEAMS])
+        item = SummaryInput("s", "m", "2026-12-24", [(facet, [("2026-12-23", "bài")]) for facet in self.TEAMS])
+        self.assertIn("- [2026-12-23] bài", render_summaries(item))
         result = LLMFacetAnalyst(SETTINGS, client(responses=FakeResponses(parsed))).summarize(item)
         self.assertEqual(result.summaries, {1: "Chelsea thắng."})
         self.assertEqual(decode_facet_summaries(encode_facet_summaries(result)).summaries, result.summaries)
