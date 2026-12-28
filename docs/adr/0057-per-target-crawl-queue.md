@@ -44,4 +44,10 @@ Mỗi 6 giờ, một run cào toàn bộ target của một nguồn. Seed ít b�
   - Số đã lưu mà không còn hợp lệ sau khi nâng cấp thì nguồn chạy bằng mặc định và ghi log lỗi.
   - Biến môi trường `SCRAPER_QUEUE_TIKTOK_*` chỉ còn đặt giá trị mặc định cho TikTok; số lưu trên trang admin được ưu tiên.
   - Facebook giữ mặc định 600. 396 kênh và 23 từ khóa đang bật cần khoảng 820 lượt mỗi ngày, nhưng mức cao hơn 600 chưa chạy thử lô nào.
+- Bổ sung 27/12/2026 (v0.9.27): **bỏ kiểu nghỉ gấp đôi**, thay cho các mức nghỉ khi lỗi nêu ở trên. Nghỉ lâu dần làm vài lỗi rời rạc thành cả ngày không cào được, và TikTok kẹt chủ yếu vì captcha nên đợi lâu không giúp gì.
+  - Mọi khoảng chờ vì lỗi cố định và mặc định không quá 15 phút. Nguồn nghỉ 5 phút sau lô lỗi; bị chặn thì TikTok và Threads nghỉ 5 phút, Facebook và YouTube 15 phút.
+  - Mục lỗi (kênh hay từ khóa) thử lại sau 15 phút. Lỗi 3 lần liền (`slow_after_failures`) thì về nhịp cào thường, để kênh đã xóa không chiếm lượt của kênh khác.
+  - Bỏ luật ba lô bị chặn thì dừng chờ admin. Lỗi cần chủ tài khoản (đăng nhập, xác minh) vẫn dừng nguồn ngay, trừ captcha của TikTok.
+  - Facebook mặc định không còn mức 600 target mỗi ngày. Admin vẫn đặt lại được; mức cao hơn 600 chưa có số đo dài ngày.
+  - Bỏ thông số `max_pause_minutes`. Số đã lưu của một thông số không còn dùng thì được bỏ qua, các số khác của nguồn đó vẫn giữ.
 - Hạn chế: chỉ một server được chạy hàng đợi. Unique index một run mỗi nguồn vẫn chặn được cào trùng, nhưng hai server có thể mở hai trình duyệt trong cùng làn.

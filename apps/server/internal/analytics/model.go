@@ -105,6 +105,15 @@ type Topic struct {
 	Events []StoryEvent `json:"events"`
 	// DeletedEvents lists the developments a user deleted; no reader but this page sees them.
 	DeletedEvents []StoryEvent `json:"deleted_events"`
+	// Facets are the parts of a large topic, in the order they were named; empty for topics that have none.
+	Facets []TopicFacet `json:"facets"`
+	// FacetsKind tells what came of looking for parts: EVENT (divided), INCIDENT (a single story), UNSETTLED (the LLM
+	// answers did not settle it), UNANSWERED (the LLM calls failed) or NOT_ASKED (never looked at, mostly for having too few
+	// posts). It is null for topics looked at before the outcome was stored.
+	FacetsKind *string `json:"facets_kind"`
+	// FacetsOtherSize counts posts about the topic that fit none of its parts, FacetsOffTopicSize those not about it.
+	FacetsOtherSize    int64 `json:"facets_other_size"`
+	FacetsOffTopicSize int64 `json:"facets_off_topic_size"`
 	// Hidden is set when a user hid the topic; hidden topics are still returned and the dashboard filters them.
 	Hidden *TopicHidden `json:"hidden"`
 	// Removed is set when REVIEW_TOPICS took the topic down or merged it into another one.
@@ -119,6 +128,22 @@ type Topic struct {
 	Dynamics map[string]any `json:"dynamics"`
 	// TopComments lists up to 10 anonymized top comments of the topic's posts (plan v0.9.8 3.9).
 	TopComments []PostComment `json:"top_comments"`
+}
+
+// TopicFacet is one part of a large topic, such as a team in a football season. Its name and description never change.
+type TopicFacet struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Summary tells the latest news of the part; null until it has enough posts, and readers do not see it before.
+	Summary *string `json:"summary"`
+	Size    int64   `json:"size"`
+	// Share is Size over all posts about the topic; New24h counts those published in the 24 hours before the last run.
+	Share      float64 `json:"share"`
+	New24h     int64   `json:"new_24h"`
+	LastSeenAt *string `json:"last_seen_at"`
+	// RepresentativeIDs are its most popular items, one per platform; only the topic page has them.
+	RepresentativeIDs []string `json:"representative_ids"`
 }
 
 // TopicAnalysis is the latest content of a topic. The labels carry no probability: the dashboard shows words only.

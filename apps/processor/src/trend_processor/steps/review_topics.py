@@ -29,6 +29,8 @@ from trend_processor.processing.review_rules import (
     Pair,
     judge_pair,
     reasons_to_check,
+    seen_from_other_side,
+    younger_is_wider,
 )
 from trend_processor.processing.topic_inspector import (
     PAIR_POSTS,
@@ -49,7 +51,7 @@ from trend_processor.steps.matter_check import (
 )
 from trend_processor.steps.topic_pairs import close_pairs, live_topics
 from trend_processor.storage.mongo import connect
-from trend_processor.storage.processing import LLM_ANALYSIS_CACHE
+from trend_processor.storage.processing import LLM_ANALYSIS_CACHE, TOPICS
 from trend_processor.storage.topic_checks import (
     check_id,
     different_pairs,
@@ -145,13 +147,17 @@ class ReviewTopicsStep:
 
     def _merge(self, db: Database, topics: list[dict], params: ProcessingParameters, evaluated_at: datetime, llm: LLMSettings,
                cache: AnalysisCache, context: StepContext, counts: Counter[str]) -> None:
-        """Ask which pairs of topics are one story and merge them, at most one merge per topic and run."""
+        """Ask which pairs of topics are one story and merge them.
+
+        A topic may take in several others in one run. One that was merged is gone, and one that just took another in is not
+        merged further before the next run: taking such a chain back would lose which posts came from where.
+        """
 
         if len(topics) < 2:
             return
         rules, run_id, by_id = params.review, context.run_id, {topic["_id"]: topic for topic in topics}
-        encoder = identity_of(require_embedding(self._settings, params))
-        pairs = close_pairs(db, topics, encoder.key, params, evaluated_at, run_id, different_pairs(db, params.topic_namespace, evaluated_at))
+        encoder, version = identity_of(require_embedding(self._settings, params)), self._inspector.identity.prompt_version
+        pairs = close_pairs(db, topics, encoder.key, params, evaluated_at, run_id, different_pairs(db, params.topic_namespace, evaluated_at, version))
         shown = {topic_id: ((by_id[topic_id].get("sample_document_ids") or [])[:PAIR_POSTS], by_id[topic_id].get("anchor_document_ids") or [])
                  for pair in pairs for topic_id in (pair.keep, pair.drop)}
         texts = load_texts(db, [document_id for sample, anchors in shown.values() for document_id in (*sample, *anchors)])
@@ -170,27 +176,35 @@ class ReviewTopicsStep:
             return self._inspect(cache, PAIR_KIND, render_pair(first, second), lambda: self._inspector.pair(first, second),
                                  {"run_id": run_id, "topic_id": pair.keep, "other_topic_id": pair.drop})
 
-        changed: set[str] = set()
+        merged: set[str] = set()
+        grown: set[str] = set()
         answers = list(ordered_map(pairs, compare, concurrency=llm.concurrency, before_submit=context.checkpoint))
         for order, (pair, (result, hit)) in enumerate(answers, start=len(topics)):
             add_usage(counts, result.usage, hit)
             found = result.probabilities
-            outcome = judge_pair(found, pair.shared, rules.llm_min_probability) if found else FAILED
-            if outcome == MERGED and changed & {pair.keep, pair.drop}:
-                # One of them just changed; the next run compares what is left with fresh evidence.
-                continue
-            row = {"_id": check_id(run_id, PAIR, pair.keep, pair.drop), "kind": PAIR, "run_id": run_id, "order": order,
-                   "namespace": params.topic_namespace, "evaluated_at": evaluated_at, "topic_id": pair.keep, "other_topic_id": pair.drop,
+            outcome = judge_pair(found, rules.llm_min_probability) if found else FAILED
+            keep, drop = pair.keep, pair.drop
+            if outcome == MERGED:
+                if younger_is_wider(found):
+                    keep, drop, found = drop, keep, seen_from_other_side(found)
+                if merged & {keep, drop} or drop in grown:
+                    # The next run compares what is left with fresh evidence.
+                    continue
+            row = {"_id": check_id(run_id, PAIR, keep, drop), "kind": PAIR, "run_id": run_id, "order": order,
+                   "namespace": params.topic_namespace, "evaluated_at": evaluated_at, "topic_id": keep, "other_topic_id": drop,
                    "signals": [], "outcome": outcome, "reason": DUPLICATE if outcome == MERGED else None, "probabilities": found, "sampled": None,
                    "posts": None, "similarity": round(pair.similarity, 4), "shared": round(pair.shared, 4),
-                   "model": self._inspector.identity.model, "undone_at": None}
+                   "model": self._inspector.identity.model, "prompt_version": version, "undone_at": None}
             if outcome == MERGED:
-                merge_topics(db, by_id[pair.keep], by_id[pair.drop], row)
-                changed |= {pair.keep, pair.drop}
+                merge_topics(db, by_id[keep], by_id[drop], row)
+                merged.add(drop)
+                grown.add(keep)
+                # A second merge into the same topic builds on its new posts, developments and mean vector.
+                by_id[keep] = db[TOPICS].find_one({"_id": keep}, projection={"before": 0, "analysis": 0})
             else:
                 record_pair(db, row)
             counts["pairs_compared"] += 1
             counts[f"pairs_{outcome.lower()}"] += 1
-            logger.info("pair compared", extra={"run_id": run_id, "step": "REVIEW_TOPICS", "topic_id": pair.keep, "other_topic_id": pair.drop,
+            logger.info("pair compared", extra={"run_id": run_id, "step": "REVIEW_TOPICS", "topic_id": keep, "other_topic_id": drop,
                                                 "outcome": outcome})
 

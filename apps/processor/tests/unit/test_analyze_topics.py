@@ -11,6 +11,7 @@ from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_cache import AnalysisCache
 from trend_processor.processing.llm_common import OK, REFUSED, CallIdentity
 from trend_processor.processing.sampling import pick
+from trend_processor.processing.timeline import years_in
 from trend_processor.processing.topic_writer import (
     BACKGROUND,
     EvidencePost,
@@ -28,7 +29,9 @@ from trend_processor.steps.analyze_topics import (
     choose_posts,
     choose_reading,
     display,
+    flaw_rank,
     flaws_of,
+    has_wrong_year,
     latest_development,
     merge_events,
     reading_order,
@@ -350,6 +353,25 @@ class DraftTests(unittest.TestCase):
         evidence = TopicEvidence(1, {"news": 1}, [EvidencePost("d1", "bài", "news", "01/12", "recent")], identity=Identity("s", "m", "n", "NEWS"))
         empty = ScriptedModel((0.0, 5, 0)).write(evidence)
         self.assertEqual((flaws_of(evidence, empty, None, 0.7), flaws_of(evidence, empty, None, 0.7, needs_event=True)), ((), ("MISSING_EVENT",)))
+
+    def test_a_year_nothing_gives_is_a_flaw(self) -> None:
+        """An identity may name a year of the posts or of the newest post, seasons included; any other one is wrong."""
+
+        def flawed(name: str, *posts: str) -> bool:
+            """Tell whether a name is flawed after reading some posts published in December 2026."""
+
+            evidence = TopicEvidence(1, {"news": 1}, [EvidencePost(str(n), post, "news", "24/12", "recent") for n, post in enumerate(posts)], latest_day="2026-12-24")
+            return has_wrong_year(evidence, Identity(name, "Chuyện", name, "NEWS"))
+
+        self.assertTrue(flawed("Giáng sinh 2025", "Noel năm nay vui quá"))
+        self.assertFalse(flawed("Giáng sinh 2026", "Noel năm nay vui quá"))
+        self.assertFalse(flawed("Giáng sinh", "Noel năm nay vui quá"))
+        self.assertFalse(flawed("Ngoại hạng Anh 2026/27", "Vòng 17 Ngoại hạng Anh 2026-2027"))
+        self.assertTrue(flawed("Ngoại hạng Anh 2024/25", "Vòng 17 Ngoại hạng Anh"))
+        self.assertFalse(flawed("SEA Games 2027", "Hướng tới SEA Games 2027"))
+        self.assertFalse(flawed("Kỷ niệm 1954", "70 năm ngày 10/10/1954"))
+        self.assertEqual((years_in("2026-12-24"), years_in("tháng 12/2026"), years_in("mã 120265")), ({2026}, {2026}, set()))
+        self.assertEqual(flaw_rank(("MISSING_EVENT", "FEW_ACTIONS")) < flaw_rank(("WRONG_YEAR",)), True)
 
     def test_first_writing_failed(self) -> None:
         """Without any answer the error goes up; a refusal is not asked again."""

@@ -44,19 +44,25 @@ func TestReinstateTopic(t *testing.T) {
 		return doc
 	}
 	insert("topics",
-		topic("old", bson.M{"name_override": "Tên người đặt", "events": bson.A{
+		topic("old", bson.M{"matter": "Rộng", "name_override": "Tên người đặt", "events": bson.A{
 			bson.M{"date": "2026-12-01", "text": "A"}, bson.M{"date": "2026-12-02", "text": "B", "moved_from": "young", "moved_by": "merge"}}}),
 		topic("young", bson.M{"lifecycle_status": "ARCHIVED", "removed": removal("DUPLICATE", "old", "merge")}),
+		topic("part", bson.M{"lifecycle_status": "ARCHIVED", "removed": removal("DUPLICATE", "old", "merge-2")}),
 		topic("kane", bson.M{"lifecycle_status": "ARCHIVED", "removed": removal("OFF_MATTER", nil, "gone"), "check": bson.M{"outcome": "REMOVED"}}),
 		topic("older", bson.M{"lifecycle_status": "ARCHIVED", "removed": removal("DUPLICATE", "young", "first")}))
 	insert("topic_checks",
 		bson.M{"_id": "merge", "kind": "PAIR", "run_id": "r2", "topic_id": "old", "other_topic_id": "young", "evaluated_at": at, "outcome": "MERGED",
-			"signals": bson.A{}, "probabilities": bson.M{"SAME": 0.98}, "similarity": 0.93, "shared": 0.4, "undone_at": nil},
+			"signals": bson.A{}, "probabilities": bson.M{"SAME": 0.98}, "similarity": 0.93, "shared": 0.4, "undone_at": nil,
+			"matter_before": "Hẹp", "matter_after": "Rộng"},
+		bson.M{"_id": "merge-2", "kind": "NAME", "run_id": "r2", "topic_id": "old", "other_topic_id": "part", "evaluated_at": at, "outcome": "MERGED",
+			"signals": bson.A{"IDENTICAL_NAME"}, "probabilities": bson.M{}, "undone_at": nil, "matter_before": "Hẹp", "matter_after": "Rộng"},
 		bson.M{"_id": "gone", "kind": "MATTER", "run_id": "r2", "topic_id": "kane", "other_topic_id": nil, "evaluated_at": at, "outcome": "REMOVED",
 			"signals": bson.A{"CLUSTER_DROPPED"}, "probabilities": bson.M{"UNDER_THIRD": 1.0}, "sampled": 30, "posts": 657, "undone_at": nil})
 	insert("topic_assignments",
 		bson.M{"_id": "d1", "topic_id": "old", "cluster_topic_id": "old"},
-		bson.M{"_id": "d2", "topic_id": "old", "moved_from": "young", "moved_by": "merge", "cluster_topic_id": "old", "cluster_moved_by": "merge"})
+		bson.M{"_id": "d2", "topic_id": "old", "moved_from": "young", "moved_by": "merge", "cluster_topic_id": "old", "cluster_moved_by": "merge"},
+		// A second topic merged in the same run stays merged when the first comes back.
+		bson.M{"_id": "d3", "topic_id": "old", "moved_from": "part", "moved_by": "merge-2", "cluster_topic_id": "old", "cluster_moved_by": "merge-2"})
 	insert("run_documents", bson.M{"_id": "r2:d2", "run_id": "r2", "topic_id": "old", "moved_from": "young", "moved_by": "merge"},
 		bson.M{"_id": "r3:d2", "run_id": "r3", "topic_id": "old"})
 	insert("trends", bson.M{"_id": "t", "namespace": nil, "topic_id": "old", "moved_from": "young", "moved_by": "merge", "status": "EMERGING", "started_at": at, "updated_at": at})
@@ -80,7 +86,7 @@ func TestReinstateTopic(t *testing.T) {
 		t.Fatalf("a moved trend keeps its earlier runs: %+v, %v", detail.Trends, err)
 	}
 	list, err := repository.List(ctx, "topics", ListQuery{Number: 1, Size: 10, Activity: "ARCHIVED", Sort: "name"})
-	if err != nil || len(list.Items) != 3 || list.Items[0].Removed == nil || *list.Items[0].Removed != "OFF_MATTER" {
+	if err != nil || len(list.Items) != 4 || list.Items[0].Removed == nil || *list.Items[0].Removed != "OFF_MATTER" {
 		t.Fatalf("archived list = %+v, %v", list.Items, err)
 	}
 
@@ -110,8 +116,9 @@ func TestReinstateTopic(t *testing.T) {
 		"topic_assignments": {"_id": "d2", "topic_id": "young", "cluster_topic_id": "young", "moved_by": nil, "cluster_moved_by": nil},
 		"run_documents":     {"_id": "r2:d2", "topic_id": "young"},
 		"trends":            {"_id": "t", "topic_id": "young", "moved_by": nil},
-		"topics":            {"_id": "old", "events": bson.M{"$size": 1}},
-		"topic_checks":      {"_id": "merge", "undone_at": bson.M{"$type": "date"}},
+		// The wider matter stays while the second topic is merged.
+		"topics":       {"_id": "old", "matter": "Rộng", "events": bson.M{"$size": 1}},
+		"topic_checks": {"_id": "merge", "undone_at": bson.M{"$type": "date"}},
 	} {
 		if count, err := database.Collection(collection).CountDocuments(ctx, filter); err != nil || count != 1 {
 			t.Errorf("%s after undoing the merge: %d, %v", collection, count, err)
@@ -119,6 +126,15 @@ func TestReinstateTopic(t *testing.T) {
 	}
 	if count, err := database.Collection("topic_assignments").CountDocuments(ctx, bson.M{"_id": "d1", "topic_id": "old"}); err != nil || count != 1 {
 		t.Errorf("posts of the survivor must stay: %d, %v", count, err)
+	}
+	if count, err := database.Collection("topic_assignments").CountDocuments(ctx, bson.M{"_id": "d3", "topic_id": "old", "moved_by": "merge-2"}); err != nil || count != 1 {
+		t.Errorf("posts of another merged topic must stay: %d, %v", count, err)
+	}
+	if err := repository.ReinstateTopic(ctx, "part"); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := database.Collection("topics").CountDocuments(ctx, bson.M{"_id": "old", "matter": "Hẹp"}); err != nil || count != 1 {
+		t.Errorf("the matter must come back with the last topic: %d, %v", count, err)
 	}
 	actions, err := repository.ListActions(ctx, "kane")
 	if err != nil || len(actions) != 1 || actions[0].Action != ActionReinstate || *actions[0].Reason != "OFF_MATTER" {

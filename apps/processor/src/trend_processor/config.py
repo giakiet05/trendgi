@@ -146,6 +146,11 @@ _DEFAULT_DECISION_MODELS = {
 }
 
 
+# Output budget of a call that reasons, against one that does not: one birth used 7,731 tokens and one set of part
+# summaries 10,048 where the answer alone fits 4,000 (experiments/writer-reasoning).
+REASONING_BUDGET_FACTOR = 3
+
+
 @dataclass(frozen=True)
 class LLMSettings:
     """Language model settings shared by MATCH_TOPICS, REVIEW_TOPICS and ANALYZE_TOPICS.
@@ -157,7 +162,7 @@ class LLMSettings:
     Attributes:
         provider: Top-level LLM provider (`openai` or `split`).
         model: Default model ID used when branch-specific models are not overridden.
-        reasoning_effort: `reasoning.effort` of the OpenAI Responses call (Decisions has no such setting).
+        reasoning_effort: Effort of the Response call when the run names none (Decisions has no such setting).
         max_output_tokens: Output budget of the Response call, reasoning tokens included.
         timeout_seconds: Per-request timeout.
         reanalyze_jaccard: Re-analyze a topic when the Jaccard similarity of its members to the
@@ -218,6 +223,21 @@ class LLMSettings:
         if d_model == r_model:
             return d_model
         return f"{d_model}+{r_model}"
+
+    def with_effort(self, effort: str | None) -> LLMSettings:
+        """Return these settings with the reasoning effort a run asks for.
+
+        Args:
+            effort: Effort of the run; None keeps the one of the environment.
+
+        Returns:
+            The settings, with a larger output budget when the model reasons, because reasoning tokens count against it.
+        """
+
+        if effort is None:
+            return self
+        budget = self.max_output_tokens * (1 if effort == "none" else REASONING_BUDGET_FACTOR)
+        return replace(self, reasoning_effort=effort, max_output_tokens=budget)
 
     def describe(self) -> dict[str, str]:
         """Return the provider and model of each call, without any URL or key."""

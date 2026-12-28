@@ -31,7 +31,7 @@ class ReplacingRuntime(FakePersistentRuntime):
         super().__init__()
         self.replaced = []
 
-    def replace_page(self, page, budget):
+    def replace_page(self, page, budget, *, discard_challenge=False):
         """Replace only the current fixture page; reject an unrelated page."""
 
         budget.remaining()
@@ -172,8 +172,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual([(row["state"], row["error_code"]) for row in result.targets], [("FAILED", "RATE_LIMITED"), ("COMPLETED", None)])
 
     @patch("tiktok_scraper.service.collect_keyword")
-    def test_rate_limit_pauses_grow_and_are_bounded(self, collect: MagicMock) -> None:
-        """Wait 1x, 2x, then 3x the configured pause, and stop the poll at the fourth limit."""
+    def test_rate_limit_pauses_stay_equal_and_are_bounded(self, collect: MagicMock) -> None:
+        """Wait the configured pause three times without growing it, and stop the poll at the fourth limit."""
 
         collect.side_effect = lambda *args, **kwargs: (_ for _ in ()).throw(RateLimitedError("Limited"))
         service = TikTokScraperService(replace(self.settings, rate_limit_pause_seconds=10), {}, self.publisher,
@@ -182,7 +182,7 @@ class RecoveryTests(unittest.TestCase):
                                        sleep=self.waits.append, sampler=lambda minimum, maximum: (minimum + maximum) / 2)
         with self.assertRaises(RateLimitedError) as raised:
             service.run_poll()
-        self.assertAlmostEqual(sum(self.waits), 60)
+        self.assertAlmostEqual(sum(self.waits), 30)
         self.assertEqual(collect.call_count, 4)
         outcome = raised.exception.outcome
         self.assertEqual((outcome.rate_limit_pauses, outcome.targets_failed), (3, 2))

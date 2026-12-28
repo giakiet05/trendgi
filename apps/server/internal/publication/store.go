@@ -1,6 +1,7 @@
 package publication
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -190,6 +191,7 @@ type storedTopic struct {
 	DomainOverride *struct {
 		Value string `bson:"value"`
 	} `bson:"domain_override"`
+	Facets      []FacetRecord     `bson:"facets"`
 	Publication *Publication      `bson:"publication"`
 	Engagement  *PublicEngagement `bson:"engagement"`
 }
@@ -222,6 +224,13 @@ func (t storedTopic) record() TopicRecord {
 			}
 		}
 	}
+	for _, facet := range t.Facets {
+		// A part without a summary has too few posts to tell readers anything yet.
+		if facet.Size > 0 && facet.Summary != nil && strings.TrimSpace(*facet.Summary) != "" {
+			record.Facets = append(record.Facets, facet)
+		}
+	}
+	slices.SortStableFunc(record.Facets, func(a, b FacetRecord) int { return cmp.Compare(b.Size, a.Size) })
 	shown := storyevents.Apply(t.Events, t.EventEdits)
 	if len(t.EventEdits) > 0 {
 		// The stored sentence may tell what the admin corrected or deleted.
@@ -252,7 +261,7 @@ func (t storedTopic) record() TopicRecord {
 var topicProjection = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "created_at": 1, "last_seen_at": 1, "sources": 1,
 	"representative_document_ids": 1, "anchor_document_ids": 1, "analysis.summary": 1, "analysis.development": 1,
 	"analysis.entities": 1, "analysis.sentiment": 1, "analysis.risk": 1, "analysis.risk_reason": 1, "analysis.marketing": 1, "analysis.social_management": 1,
-	"analysis.selected_posts": 1, "events": 1, storyevents.EditsField: 1, "dynamics": 1, "hidden": 1, "absorbed_into.topic_id": 1, "removed.into": 1, "domain_override.value": 1,
+	"analysis.selected_posts": 1, "events": 1, storyevents.EditsField: 1, "dynamics": 1, "facets": 1, "hidden": 1, "absorbed_into.topic_id": 1, "removed.into": 1, "domain_override.value": 1,
 	"publication": 1, "engagement": 1}
 
 // namespaceKey carries an optional dev-mode backtest namespace through request contexts.

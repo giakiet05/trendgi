@@ -10,7 +10,7 @@ import { demoSnapshot } from '../../data/demo-store';
 import { createDemoState } from '../../data/fixtures';
 import { trendStatusText } from '../analytics/list';
 import { trendBands } from './activity';
-import { buildStory, dayText, StoryPanel, SuggestedActions } from './story';
+import { buildStory, dayText, groupByDay, StoryPanel, SuggestedActions } from './story';
 
 const event = (text: string, date: string | null, run: string, seen: string): StoryEvent => ({ id: `${run}-${text}`, text, date, major: false, first_seen_run_id: run, first_seen_at: seen, original: null });
 /** Render the panel of a topic with the app's providers. */
@@ -35,11 +35,19 @@ describe('story of a topic', () => {
   it('shows the newest first and can be reversed', async () => {
     const state = createDemoState(), topic = state.topics[0];
     render(panel(topic, state.trends.filter(entry => entry.topic_id === topic.id)));
-    const texts = () => screen.getAllByRole('listitem').map(item => item.textContent);
+    const texts = () => [...document.querySelectorAll('.development-row')].map(item => item.textContent);
     const newest = texts();
     await userEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     expect(texts()).toEqual([...newest].reverse());
     expect(dayText('2026-11-03')).toBe('03/11/2026');
+  });
+
+  it('gathers a Vietnamese day, major developments first and trend changes last', () => {
+    const late = event('late', '2026-11-03', 'r1', '2026-11-05T00:00:00Z'), major = { ...event('major', '2026-11-03', 'r1', '2026-11-05T00:00:00Z'), major: true };
+    // 17:30 UTC is already the next day in Vietnam; an undated development sits on the day it was recorded.
+    const days = groupByDay(buildStory([late, major, event('undated', null, 'r1', '2026-11-03T18:00:00Z')], [trend('a', '2026-11-02T17:30:00Z', null)]));
+    expect(days.map(({ day, entries }) => [day, entries.map(entry => entry.kind === 'event' ? entry.event.text : entry.kind)])).toEqual([
+      ['2026-11-03', ['major', 'late', 'opened']], ['2026-11-04', ['undated']]]);
   });
 
   it('shows every development of a busy day at once, major ones in bold', () => {

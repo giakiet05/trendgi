@@ -26,10 +26,14 @@ from trend_processor.processing.llm_cache import (
     AnalysisCache,
     cache_key,
     decode_events,
+    decode_facet_sorting,
+    decode_facet_summaries,
     decode_picks,
     decode_review,
     decode_writing,
     encode_events,
+    encode_facet_sorting,
+    encode_facet_summaries,
     encode_judge,
     encode_picks,
     encode_review,
@@ -63,6 +67,25 @@ from trend_processor.processing.post_picker import (
     rank_members,
     render_candidates,
 )
+from trend_processor.processing.topic_facets import (
+    FacetName,
+    FacetPlan,
+    FacetProposal,
+    FacetSummaries,
+    LLMFacetAnalyst,
+    PlanInput,
+    ProposedFacet,
+    SortInput,
+    SummaryInput,
+    WrittenSummaries,
+    WrittenSummary,
+    choose_facets,
+    choose_more_facets,
+    count_places,
+    facet_id,
+    render_summaries,
+    settle_kind,
+)
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
     PastKeyword,
@@ -82,6 +105,7 @@ from trend_processor.processing.topic_writer import (
     TopicBirth,
     TopicEvidence,
     TopicUpdate,
+    drop_english,
     render_evidence,
 )
 
@@ -179,6 +203,15 @@ class ClusterJudgeTests(unittest.TestCase):
         self.assertIn("  Matter: (not described yet)\n  Anchor posts: (none)", text)
         self.assertNotIn("t-a", text)
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 404)
+
+    def test_names_of_merged_topics(self) -> None:
+        """A topic others were merged into lists their names, and only its own question says that they belong to it."""
+
+        merged = ClusterInput(9, ["bài"], [ExistingTopic("a", "Ngoại hạng Anh", "Mùa giải", (), ["Manchester United", "Arsenal"]), ExistingTopic("b", "s", "m")])
+        self.assertIn("  Matter: Mùa giải\n  Also covers: Manchester United; Arsenal\n  Anchor posts: (none)", render_cluster(merged))
+        fake = FakeDecisions({"kind": {"ONE_STORY": 0.8}, "advertising": 0.1, "same_1": 0.9, "same_2": 0.1})
+        LLMClusterJudge(SETTINGS, client(fake)).judge(merged)
+        self.assertEqual(["Also covers" in question["instructions"] for question in fake.calls[0]["questions"][2:]], [True, False])
 
     def test_answers_map_to_topics(self) -> None:
         """Each `same_n` answer belongs to the n-th topic."""
@@ -280,6 +313,44 @@ class TopicWriterTests(unittest.TestCase):
         self.assertNotIn("key_points", written)
         self.assertEqual(written["search_queries"], ["asean cup", "a", "b"])
         self.assertEqual(written["new_events"], [{"date": "2026-12-10", "text": "A", "major": True}, {"date": None, "text": "B", "major": False}])
+
+    def test_only_the_first_prompt_has_identity_rules(self) -> None:
+        """The first call reads the rules and examples of a lasting name once; an update cannot change the name, so it does not."""
+
+        prompts = []
+        for identity, parsed in ((None, TopicBirth(subject="s", matter="m", name="n", domain="OTHER", **content())), (IDENTITY, TopicUpdate(**content()))):
+            fake = FakeResponses(parsed)
+            LLMTopicWriter(SETTINGS, client(responses=fake)).write(evidence(identity=identity))
+            prompts.append(fake.calls[0]["instructions"])
+        for field in ("- `subject`: ", "- `matter`: ", "- `name`: ", "- `domain`: ", "- `summary`: ", "| SEA Games 33 |"):
+            self.assertEqual(prompts[0].count(field), 1, field)
+        self.assertNotIn("SEA Games 33", prompts[1])
+
+    def test_english_sentences_are_dropped(self) -> None:
+        """Only whole English sentences go; names, quotes, fixtures and Vietnamese without accents stay."""
+
+        leak = 'U17 Ý gặp "lời nguyền World Cup". The article only mentions the phrase "lời nguyền World Cup" and does not explain it. I will not add details.'
+        self.assertEqual(drop_english(leak), 'U17 Ý gặp "lời nguyền World Cup".')
+        self.assertEqual(drop_english("The post is about a football match."), "")
+        for text in ("FW vs FPL, EA vs ANK, BRU vs FS.", "Anh cùng DJ Lost Frequencies trình diễn bản remix ca khúc Come My Way.",
+                     "The Voice of Vietnam trở lại.  Khán giả chờ đợi.", "Touliver và SlimV mở màn KOSMIK Live Concert in Hanoi.", ""):
+            with self.subTest(text=text):
+                self.assertEqual(drop_english(text), text)
+
+    def test_english_never_reaches_readers(self) -> None:
+        """Every written field is filtered; an English development disappears and an English summary is an incomplete answer."""
+
+        remark = "I will not add details to this."
+        parsed = TopicUpdate(**content(
+            summary=f"Việt Nam vào chung kết. {remark}", risk_reason=f"Không có tranh cãi. {remark}",
+            new_events=[NewEvent(date="", text=remark, major=False), NewEvent(date="", text=f"Việt Nam thắng. {remark}", major=False)],
+            marketing=MarketingAdvice(stance="RIDE", rationale=f"An toàn. {remark}", actions={**ACTIONS, "action_5": remark})))
+        written = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(parsed))).write(evidence(identity=IDENTITY)).content
+        self.assertNotIn("details", str(written))
+        self.assertEqual([event["text"] for event in written["new_events"]], ["Việt Nam thắng."])
+        self.assertEqual(len(written["marketing"]["actions"]), 4)
+        only = LLMTopicWriter(SETTINGS, client(responses=FakeResponses(TopicUpdate(**content(summary=remark))))).write(evidence(identity=IDENTITY))
+        self.assertEqual((only.status, only.incomplete_reason), (INCOMPLETE, "empty_field"))
 
     def test_rendering(self) -> None:
         """Counts, shares, numbered posts, at most 30 comments and recorded events appear; document IDs do not."""
@@ -396,6 +467,100 @@ class EventFilterTests(unittest.TestCase):
         result, _fake = self.check({"repeat_1": 0.9, "missing": 0.8})
         again = decode_events(encode_events(result))
         self.assertEqual((again.verdicts, again.missing, again.usage["input_tokens"]), (result.verdicts, 0.8, 0))
+
+
+class FacetTests(unittest.TestCase):
+    """The model proposes the parts of a topic and sorts posts; the code picks the list and counts."""
+
+    TEAMS = (FacetName("Arsenal", "Bài về Arsenal"), FacetName("Chelsea", "Bài về Chelsea"))
+
+    def plan(self, *names: str, kind: str = "EVENT") -> FacetPlan:
+        """Return a complete proposal."""
+
+        return FacetPlan("OK", kind, tuple(FacetName(name, f"Bài về {name}") for name in names))
+
+    def names(self, facets: list[FacetName]) -> list[str]:
+        """Return the names of facets."""
+
+        return [facet.name for facet in facets]
+
+    def test_most_answers_must_call_it_an_event(self) -> None:
+        """Two of three do; one of two does not, and an event with a single part has none."""
+
+        event, incident = self.plan("Arsenal", "Chelsea"), self.plan(kind="INCIDENT")
+        self.assertEqual(self.names(choose_facets([incident, event, event], 8)), ["Arsenal", "Chelsea"])
+        self.assertEqual((choose_facets([incident, event], 8), choose_facets([self.plan("Arsenal")] * 3, 8), choose_facets([], 8)), ([], [], []))
+
+    def test_the_outcome_is_explained(self) -> None:
+        """A divided topic is an event, a majority for a single story an incident, and anything else is not settled."""
+
+        event, incident = self.plan("Arsenal", "Chelsea"), self.plan(kind="INCIDENT")
+        for plans, kind in (([incident, event, event], "EVENT"), ([incident, incident, event], "INCIDENT"), ([incident, event], "UNSETTLED"),
+                            ([self.plan("Arsenal")] * 3, "UNSETTLED")):
+            with self.subTest(kind=kind):
+                self.assertEqual(settle_kind(plans, choose_facets(plans, 8)), kind)
+
+    def test_broken_names_are_never_kept(self) -> None:
+        """The list with the fewest wins; a phase, a result or an empty heading never becomes a permanent name."""
+
+        plans = [self.plan("Vòng 12", "Arsenal", "Chelsea"), self.plan("Manchester United", "Các đội khác"), self.plan("Chung kết", "Khai mạc", "Arsenal")]
+        self.assertEqual(self.names(choose_facets(plans, 8)), ["Manchester United", "Các đội khác"])
+        self.assertEqual(self.names(choose_facets(plans[:1], 8)), ["Arsenal", "Chelsea"])
+        self.assertEqual(choose_facets(plans[2:], 8), [])
+        self.assertEqual(len(choose_facets([self.plan(*(f"Đội {n}" for n in range(12)))], 8)), 8)
+
+    def test_more_facets(self) -> None:
+        """Added ones go through the same filter and never repeat a facet the topic has."""
+
+        plans = [self.plan("Bình luận về chương trình", "arsenal", "Everton"), self.plan()]
+        self.assertEqual(self.names(choose_more_facets(plans, self.TEAMS, 6)), ["Everton"])
+        self.assertEqual(choose_more_facets([self.plan()], self.TEAMS, 6), [])
+
+    def test_planning_call(self) -> None:
+        """A topic with facets is only asked for new ones, and the names of merged topics are hints."""
+
+        parsed = FacetProposal(kind="EVENT", basis="theo đội", facets=[ProposedFacet(name=" Everton ", description="Bài về  Everton")])
+        fake = FakeResponses(parsed)
+        analyst = LLMFacetAnalyst(SETTINGS, client(responses=fake))
+        plan = analyst.plan(PlanInput("Ngoại hạng Anh", "Mùa giải", ["x" * 900], 8, merged=("Manchester United",)))
+        self.assertEqual((plan.status, plan.kind, plan.facets), ("OK", "EVENT", (FacetName("Everton", "Bài về Everton"),)))
+        analyst.plan(PlanInput("Ngoại hạng Anh", "Mùa giải", ["bài"], 6, existing=self.TEAMS))
+        first, more = fake.calls
+        self.assertIn("tối đa 8", first["instructions"])
+        self.assertNotIn("CHƯA hợp mảng nào", first["instructions"])
+        self.assertIn("Manchester United", first["input"])
+        self.assertLess(len(first["input"]), 500)
+        self.assertIn("CHƯA hợp mảng nào", more["instructions"])
+        self.assertIn("- Arsenal: Bài về Arsenal", more["input"])
+        self.assertEqual(LLMFacetAnalyst(SETTINGS, client(responses=FakeResponses(None, refusal=True))).plan(PlanInput("s", "m", ["b"], 8)).status, REFUSED)
+
+    def test_sorting_call(self) -> None:
+        """One question per post with every facet, none of them, and off the topic as choices; a refused post is in none."""
+
+        fake = FakeDecisions({"post_1": {"PART_2": 0.7, "PART_1": 0.2}, "post_2": {"OFF_TOPIC": 0.9}, "post_3": None, "post_4": {"OTHER": 0.6}})
+        result = LLMFacetAnalyst(SETTINGS, client(fake)).sort(SortInput("s", "m", self.TEAMS, ["a", "b", "c", "d"]))
+        self.assertEqual(result.places, (1, "OFF_TOPIC", "OTHER", "OTHER"))
+        self.assertEqual([choice["value"] for choice in fake.calls[0]["questions"][0]["choices"]], ["PART_1", "PART_2", "OTHER", "OFF_TOPIC"])
+        self.assertEqual(decode_facet_sorting(encode_facet_sorting(result)).places, result.places)
+
+    def test_summaries(self) -> None:
+        """Numbers out of range and repeats are dropped; positions survive the cache, whose keys would become text."""
+
+        parsed = WrittenSummaries(facets=[WrittenSummary(facet_index=2, summary="Chelsea thắng."), WrittenSummary(facet_index=2, summary="Lặp."),
+                                          WrittenSummary(facet_index=3, summary="Thừa."), WrittenSummary(facet_index=1, summary=" ")])
+        item = SummaryInput("s", "m", "2026-12-24", [(facet, [("2026-12-23", "bài")]) for facet in self.TEAMS])
+        self.assertIn("- [2026-12-23] bài", render_summaries(item))
+        result = LLMFacetAnalyst(SETTINGS, client(responses=FakeResponses(parsed))).summarize(item)
+        self.assertEqual(result.summaries, {1: "Chelsea thắng."})
+        self.assertEqual(decode_facet_summaries(encode_facet_summaries(result)).summaries, result.summaries)
+        self.assertIsNone(encode_facet_summaries(FacetSummaries(REFUSED)))
+
+    def test_posts_of_another_topic_are_sorted_again(self) -> None:
+        """Only a facet of the topic, or its own marks for posts in none, count as sorted."""
+
+        places = {"a": "f1", "b": "t:OTHER", "c": "t:OFF_TOPIC", "d": "", "e": "f9", "f": "other-topic:OTHER"}
+        self.assertEqual(count_places(places, "t", ["f1", "f2"]), ({"f1": ["a"], "f2": []}, ["b"], ["c"], ["d", "e", "f"]))
+        self.assertEqual((facet_id("r", "t", 0), len({facet_id("r", "t", 0), facet_id("r", "t", 1), facet_id("r", "u", 0)})), (facet_id("r", "t", 0), 3))
 
 
 class PostPickerTests(unittest.TestCase):
@@ -515,6 +680,13 @@ class CacheTests(unittest.TestCase):
         review = LLMTopicReviewer(SETTINGS, client(FakeDecisions({}))).review(ReviewInput(["a"], "n", None, "e"))
         again = decode_review(encode_review(review))
         self.assertEqual((again.sentiment, again.risk, again.keywords), (review.sentiment, review.risk, review.keywords))
+
+    def test_run_chooses_the_effort(self) -> None:
+        """A run overrides the environment, reasoning gets a larger budget, and no choice changes nothing."""
+
+        self.assertIs(SETTINGS.with_effort(None), SETTINGS)
+        found = [(chosen.reasoning_effort, chosen.max_output_tokens) for chosen in map(SETTINGS.with_effort, ("none", "medium"))]
+        self.assertEqual(found, [("none", 4000), ("medium", 12000)])
 
     def test_models_never_share_answers(self) -> None:
         """Another model, prompt or call kind has another key; reasoning effort only matters for written calls."""

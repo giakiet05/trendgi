@@ -1,0 +1,1991 @@
+[
+ {
+  "sim": 0.784,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "b801e1fe-40d4-515f-9657-c5943644de08",
+   "01ace280-538f-5d53-94a0-08349fa83a3f"
+  ],
+  "names": [
+   "Trương Ngọc Ánh bị truy tố",
+   "Shark Thủy và đại án Egroup"
+  ]
+ },
+ {
+  "sim": 0.848,
+  "a": {
+   "SAME": 0.96,
+   "FIRST_IN_SECOND": 0.04,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "fd5632c8-b165-5a58-ac33-11ec9e15657e",
+   "cd284817-e500-5910-9dd5-c291941d7d4a"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+  ]
+ },
+ {
+  "sim": 0.703,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "781e88b8-924b-569d-a110-cab7cbd2c78e",
+   "46b83db9-46e1-5682-b09c-cc7aca5f5a76"
+  ],
+  "names": [
+   "Bitcoin lao dốc vì lo ngại AI và máy tính lượng tử",
+   "Cuộc họp Fed tháng 12/2026"
+  ]
+ },
+ {
+  "sim": 0.82,
+  "a": {
+   "SAME": 0.59,
+   "FIRST_IN_SECOND": 0.41,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789",
+   "cd284817-e500-5910-9dd5-c291941d7d4a"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+  ]
+ },
+ {
+  "sim": 0.774,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.99
+  },
+  "ids": [
+   "e5dad390-d4b9-5308-b41e-dcc6de5eede9",
+   "da5d1a39-7039-5dc7-8d83-1a29007bc5bf"
+  ],
+  "names": [
+   "Căng thẳng Mỹ - Iran trên eo biển Hormuz",
+   "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz"
+  ]
+ },
+ {
+  "sim": 0.745,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb",
+   "907722bc-bcb8-5a52-9cf1-b861e68e9ce8"
+  ],
+  "names": [
+   "Nắng nóng bất thường ở miền Bắc tháng 12 năm 2026",
+   "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026"
+  ]
+ },
+ {
+  "sim": 0.728,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "5ca86c41-2c6a-580f-8b13-eda2da46d603",
+   "504e6f73-b997-52ca-bd6b-2ada22c9cb3e"
+  ],
+  "names": [
+   "Hội nghị Thượng đỉnh G20 2026",
+   "Ông Kim Jong-un thăm Trung Quốc"
+  ]
+ },
+ {
+  "sim": 0.994,
+  "a": {
+   "SAME": 0.97,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.03,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "08b178ae-4834-5ece-a960-2be12dbeef14",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.977,
+  "a": {
+   "SAME": 0.64,
+   "FIRST_IN_SECOND": 0.36,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.99,
+  "a": {
+   "SAME": 0.75,
+   "FIRST_IN_SECOND": 0.25,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.941,
+  "a": {
+   "SAME": 0.95,
+   "FIRST_IN_SECOND": 0.05,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.952,
+  "a": {
+   "SAME": 0.52,
+   "FIRST_IN_SECOND": 0.48,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.969,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.977,
+  "a": {
+   "SAME": 0.66,
+   "FIRST_IN_SECOND": 0.33,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.986,
+  "a": {
+   "SAME": 0.75,
+   "FIRST_IN_SECOND": 0.25,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.995,
+  "a": {
+   "SAME": 0.99,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.98,
+  "a": {
+   "SAME": 0.93,
+   "FIRST_IN_SECOND": 0.06,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.953,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "078644fc-b478-59ac-b08a-20ff58f0ed64",
+   "561dd2ab-2a1d-5618-a0d8-a5ac0f7e758b"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X 2026"
+  ]
+ },
+ {
+  "sim": 0.814,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "81caba68-4e45-55e0-b514-6905114d5751",
+   "29fd83da-30ad-5f41-bdc9-09b322fb1c9e"
+  ],
+  "names": [
+   "Vụ bà nội bị tố bạo hành cháu 3 tuổi ở Đồng Nai",
+   "Vụ án mạng tại Đồng Nai"
+  ]
+ },
+ {
+  "sim": 0.955,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.963,
+  "a": {
+   "SAME": 0.87,
+   "FIRST_IN_SECOND": 0.12,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.977,
+  "a": {
+   "SAME": 0.94,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.06,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.99,
+  "a": {
+   "SAME": 0.92,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.08,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.989,
+  "a": {
+   "SAME": 0.91,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.09,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.905,
+  "a": {
+   "SAME": 0.02,
+   "FIRST_IN_SECOND": 0.97,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.917,
+  "a": {
+   "SAME": 0.01,
+   "FIRST_IN_SECOND": 0.98,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.946,
+  "a": {
+   "SAME": 0.02,
+   "FIRST_IN_SECOND": 0.97,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.951,
+  "a": {
+   "SAME": 0.03,
+   "FIRST_IN_SECOND": 0.97,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.946,
+  "a": {
+   "SAME": 0.09,
+   "FIRST_IN_SECOND": 0.91,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.955,
+  "a": {
+   "SAME": 0.03,
+   "FIRST_IN_SECOND": 0.97,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a"
+  ],
+  "names": [
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.922,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.933,
+  "a": {
+   "SAME": 0.97,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.96,
+  "a": {
+   "SAME": 0.86,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.14,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.969,
+  "a": {
+   "SAME": 0.9,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.1,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.962,
+  "a": {
+   "SAME": 0.75,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.25,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.969,
+  "a": {
+   "SAME": 0.99,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.995,
+  "a": {
+   "SAME": 0.13,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.87,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "23b92394-7ee4-5f37-8679-e0a558e5c932",
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.779,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "f3e05446-5701-5f1e-af08-78ed89c7cdf7",
+   "907722bc-bcb8-5a52-9cf1-b861e68e9ce8"
+  ],
+  "names": [
+   "Không khí lạnh miền Bắc tháng 12/2026",
+   "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026"
+  ]
+ },
+ {
+  "sim": 0.829,
+  "a": {
+   "SAME": 0.04,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.96
+  },
+  "ids": [
+   "f3e05446-5701-5f1e-af08-78ed89c7cdf7",
+   "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb"
+  ],
+  "names": [
+   "Không khí lạnh miền Bắc tháng 12/2026",
+   "Nắng nóng bất thường ở miền Bắc tháng 12 năm 2026"
+  ]
+ },
+ {
+  "sim": 0.703,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "80574698-64cc-53c0-8424-e8aef248282d",
+   "504e6f73-b997-52ca-bd6b-2ada22c9cb3e"
+  ],
+  "names": [
+   "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Liên bang Nga",
+   "Ông Kim Jong-un thăm Trung Quốc"
+  ]
+ },
+ {
+  "sim": 0.777,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "80574698-64cc-53c0-8424-e8aef248282d",
+   "5ca86c41-2c6a-580f-8b13-eda2da46d603"
+  ],
+  "names": [
+   "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Liên bang Nga",
+   "Hội nghị Thượng đỉnh G20 2026"
+  ]
+ },
+ {
+  "sim": 0.834,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e0760e72-2bfc-5976-a91d-a755bb88147b",
+   "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303"
+  ],
+  "names": [
+   "VFF gia hạn hợp đồng với HLV Kim Sang-sik",
+   "U.17 World Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.773,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.99
+  },
+  "ids": [
+   "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+   "cd284817-e500-5910-9dd5-c291941d7d4a"
+  ],
+  "names": [
+   "Pickleball VTV Cup 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+  ]
+ },
+ {
+  "sim": 0.951,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+   "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789"
+  ],
+  "names": [
+   "Pickleball VTV Cup 2026",
+   "Đại hội Thể thao toàn quốc 2026"
+  ]
+ },
+ {
+  "sim": 0.778,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "ca5b2602-5274-5ef3-9266-d168dd9443ec",
+   "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303"
+  ],
+  "names": [
+   "LPBank V-League 1 2026-2027",
+   "U.17 World Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.824,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "ca5b2602-5274-5ef3-9266-d168dd9443ec",
+   "e0760e72-2bfc-5976-a91d-a755bb88147b"
+  ],
+  "names": [
+   "LPBank V-League 1 2026-2027",
+   "VFF gia hạn hợp đồng với HLV Kim Sang-sik"
+  ]
+ },
+ {
+  "sim": 0.714,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.99
+  },
+  "ids": [
+   "c23e8e11-3ad8-528a-a74d-3333cdf833a3",
+   "7c009e24-ff56-5d9a-8db6-a3a1bd501160"
+  ],
+  "names": [
+   "Concert ATVNCG 2026",
+   "AV Show Hà Nội 2026"
+  ]
+ },
+ {
+  "sim": 0.831,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "fe410280-63f6-515f-9953-d3b5d4fd6d54",
+   "2bbb885e-fe0d-539e-809f-7fdd66554869"
+  ],
+  "names": [
+   "Tăng Duy Tân cầu hôn Bích Phương",
+   "Đám cưới Bi Max và Windy Baby"
+  ]
+ },
+ {
+  "sim": 0.713,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "02bab814-a442-5581-9dd1-392685bd928c",
+   "d072a5e6-9124-5223-b074-759e6cca5021"
+  ],
+  "names": [
+   "Tình Khúc Bản Gió",
+   "Xóm Nhỏ"
+  ]
+ },
+ {
+  "sim": 0.73,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "2cf63a69-8b3d-59e2-a03d-382872be0956",
+   "5fe896b8-2c23-5214-9301-2e28caba0fbc"
+  ],
+  "names": [
+   "Vụ nổ nhà máy chất nổ ở Serbia",
+   "Nổ khí gas tại TP.HCM và Hà Nội"
+  ]
+ },
+ {
+  "sim": 0.766,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.98
+  },
+  "ids": [
+   "26247b6a-3fd7-5846-9718-7f095cbc194e",
+   "7c009e24-ff56-5d9a-8db6-a3a1bd501160"
+  ],
+  "names": [
+   "KOSMIK Live Concert in Hanoi 2026",
+   "AV Show Hà Nội 2026"
+  ]
+ },
+ {
+  "sim": 0.897,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "26247b6a-3fd7-5846-9718-7f095cbc194e",
+   "c23e8e11-3ad8-528a-a74d-3333cdf833a3"
+  ],
+  "names": [
+   "KOSMIK Live Concert in Hanoi 2026",
+   "Concert ATVNCG 2026"
+  ]
+ },
+ {
+  "sim": 0.724,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "006054aa-d7ed-521c-afc2-ad5913be1ab6",
+   "d072a5e6-9124-5223-b074-759e6cca5021"
+  ],
+  "names": [
+   "Trạm Cứu Hộ Trái Tim",
+   "Xóm Nhỏ"
+  ]
+ },
+ {
+  "sim": 0.858,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4",
+   "d072a5e6-9124-5223-b074-759e6cca5021"
+  ],
+  "names": [
+   "Căn Nhà Không Mái Che",
+   "Xóm Nhỏ"
+  ]
+ },
+ {
+  "sim": 0.729,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4",
+   "02bab814-a442-5581-9dd1-392685bd928c"
+  ],
+  "names": [
+   "Căn Nhà Không Mái Che",
+   "Tình Khúc Bản Gió"
+  ]
+ },
+ {
+  "sim": 0.744,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4",
+   "006054aa-d7ed-521c-afc2-ad5913be1ab6"
+  ],
+  "names": [
+   "Căn Nhà Không Mái Che",
+   "Trạm Cứu Hộ Trái Tim"
+  ]
+ },
+ {
+  "sim": 0.719,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.88,
+   "DIFFERENT": 0.12
+  },
+  "ids": [
+   "eac7129f-62f7-5e8d-bd34-22d3c0846bd4",
+   "d67b6eb9-4f1c-5962-a4fd-127f41e16554"
+  ],
+  "names": [
+   "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+   "Lời thề non sông 2026"
+  ]
+ },
+ {
+  "sim": 0.72,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "1558d05b-afd3-5955-8f52-fd46883a0040",
+   "7c009e24-ff56-5d9a-8db6-a3a1bd501160"
+  ],
+  "names": [
+   "V Concert 2026 - Trái tim phương Nam",
+   "AV Show Hà Nội 2026"
+  ]
+ },
+ {
+  "sim": 0.943,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "1558d05b-afd3-5955-8f52-fd46883a0040",
+   "c23e8e11-3ad8-528a-a74d-3333cdf833a3"
+  ],
+  "names": [
+   "V Concert 2026 - Trái tim phương Nam",
+   "Concert ATVNCG 2026"
+  ]
+ },
+ {
+  "sim": 0.867,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "1558d05b-afd3-5955-8f52-fd46883a0040",
+   "26247b6a-3fd7-5846-9718-7f095cbc194e"
+  ],
+  "names": [
+   "V Concert 2026 - Trái tim phương Nam",
+   "KOSMIK Live Concert in Hanoi 2026"
+  ]
+ },
+ {
+  "sim": 0.766,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "7c6e5f44-5396-5477-b34b-cf6a78b061c7",
+   "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303"
+  ],
+  "names": [
+   "Man United khủng hoảng ở Ngoại hạng Anh 2026/27",
+   "U.17 World Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.798,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "7c6e5f44-5396-5477-b34b-cf6a78b061c7",
+   "e0760e72-2bfc-5976-a91d-a755bb88147b"
+  ],
+  "names": [
+   "Man United khủng hoảng ở Ngoại hạng Anh 2026/27",
+   "VFF gia hạn hợp đồng với HLV Kim Sang-sik"
+  ]
+ },
+ {
+  "sim": 0.823,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "7c6e5f44-5396-5477-b34b-cf6a78b061c7",
+   "ca5b2602-5274-5ef3-9266-d168dd9443ec"
+  ],
+  "names": [
+   "Man United khủng hoảng ở Ngoại hạng Anh 2026/27",
+   "LPBank V-League 1 2026-2027"
+  ]
+ },
+ {
+  "sim": 0.753,
+  "a": {
+   "SAME": 0.04,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.96
+  },
+  "ids": [
+   "d924fe71-e76a-5ae4-b9b4-7a5f857f8622",
+   "1dca42d9-829c-5da9-b578-44f75240e8fa"
+  ],
+  "names": [
+   "Nvidia cắt lương CEO Jensen Huang xuống 1 USD",
+   "Jensen Huang điều trần trước Quốc hội Mỹ"
+  ]
+ },
+ {
+  "sim": 0.787,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "70d2c381-8770-5052-b571-a738d432ecf6",
+   "edab39b8-ed6e-5c1a-aad9-7cb36dade821"
+  ],
+  "names": [
+   "Tomorrowland Thailand 2026",
+   "MV SUPERCAR của Sơn Tùng M-TP"
+  ]
+ },
+ {
+  "sim": 0.746,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "70d2c381-8770-5052-b571-a738d432ecf6",
+   "7c009e24-ff56-5d9a-8db6-a3a1bd501160"
+  ],
+  "names": [
+   "Tomorrowland Thailand 2026",
+   "AV Show Hà Nội 2026"
+  ]
+ },
+ {
+  "sim": 0.767,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "70d2c381-8770-5052-b571-a738d432ecf6",
+   "c23e8e11-3ad8-528a-a74d-3333cdf833a3"
+  ],
+  "names": [
+   "Tomorrowland Thailand 2026",
+   "Concert ATVNCG 2026"
+  ]
+ },
+ {
+  "sim": 0.82,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "70d2c381-8770-5052-b571-a738d432ecf6",
+   "26247b6a-3fd7-5846-9718-7f095cbc194e"
+  ],
+  "names": [
+   "Tomorrowland Thailand 2026",
+   "KOSMIK Live Concert in Hanoi 2026"
+  ]
+ },
+ {
+  "sim": 0.761,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "70d2c381-8770-5052-b571-a738d432ecf6",
+   "1558d05b-afd3-5955-8f52-fd46883a0040"
+  ],
+  "names": [
+   "Tomorrowland Thailand 2026",
+   "V Concert 2026 - Trái tim phương Nam"
+  ]
+ },
+ {
+  "sim": 0.823,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e4aed85f-da65-54ba-980b-7555c911cef6",
+   "d072a5e6-9124-5223-b074-759e6cca5021"
+  ],
+  "names": [
+   "Dịu Dàng Màu Nắng",
+   "Xóm Nhỏ"
+  ]
+ },
+ {
+  "sim": 0.7,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e4aed85f-da65-54ba-980b-7555c911cef6",
+   "02bab814-a442-5581-9dd1-392685bd928c"
+  ],
+  "names": [
+   "Dịu Dàng Màu Nắng",
+   "Tình Khúc Bản Gió"
+  ]
+ },
+ {
+  "sim": 0.765,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e4aed85f-da65-54ba-980b-7555c911cef6",
+   "006054aa-d7ed-521c-afc2-ad5913be1ab6"
+  ],
+  "names": [
+   "Dịu Dàng Màu Nắng",
+   "Trạm Cứu Hộ Trái Tim"
+  ]
+ },
+ {
+  "sim": 0.827,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "e4aed85f-da65-54ba-980b-7555c911cef6",
+   "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4"
+  ],
+  "names": [
+   "Dịu Dàng Màu Nắng",
+   "Căn Nhà Không Mái Che"
+  ]
+ },
+ {
+  "sim": 0.943,
+  "a": {
+   "SAME": 0.33,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.66,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.939,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.02,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.917,
+  "a": {
+   "SAME": 0.21,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.78,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.882,
+  "a": {
+   "SAME": 0.31,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.66,
+   "DIFFERENT": 0.03
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.915,
+  "a": {
+   "SAME": 0.11,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.88,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.885,
+  "a": {
+   "SAME": 0.41,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.58,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.829,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.99,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.85,
+  "a": {
+   "SAME": 0.55,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.43,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+   "23b92394-7ee4-5f37-8679-e0a558e5c932"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.815,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303"
+  ],
+  "names": [
+   "LPBank V.League 1 2026/27",
+   "U.17 World Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.85,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "e0760e72-2bfc-5976-a91d-a755bb88147b"
+  ],
+  "names": [
+   "LPBank V.League 1 2026/27",
+   "VFF gia hạn hợp đồng với HLV Kim Sang-sik"
+  ]
+ },
+ {
+  "sim": 0.706,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "47c6615c-dc48-5da9-8249-65b02d02b7ea"
+  ],
+  "names": [
+   "LPBank V.League 1 2026/27",
+   "Pickleball VTV Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.993,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "ca5b2602-5274-5ef3-9266-d168dd9443ec"
+  ],
+  "names": [
+   "LPBank V.League 1 2026/27",
+   "LPBank V-League 1 2026-2027"
+  ]
+ },
+ {
+  "sim": 0.833,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+   "7c6e5f44-5396-5477-b34b-cf6a78b061c7"
+  ],
+  "names": [
+   "LPBank V.League 1 2026/27",
+   "Man United khủng hoảng ở Ngoại hạng Anh 2026/27"
+  ]
+ },
+ {
+  "sim": 0.907,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "aeaa2038-399f-5b70-acf5-80bcbe1489b3",
+   "29fd83da-30ad-5f41-bdc9-09b322fb1c9e"
+  ],
+  "names": [
+   "Nguyễn Văn Hùng Em bị bắt vì sát hại vợ ở Vĩnh Long",
+   "Vụ án mạng tại Đồng Nai"
+  ]
+ },
+ {
+  "sim": 0.869,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 1.0
+  },
+  "ids": [
+   "45153a5d-7013-51f3-9f02-ae0affa9c755",
+   "907722bc-bcb8-5a52-9cf1-b861e68e9ce8"
+  ],
+  "names": [
+   "Siêu El Niño 2026-2027",
+   "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026"
+  ]
+ },
+ {
+  "sim": 0.777,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.05,
+   "DIFFERENT": 0.95
+  },
+  "ids": [
+   "45153a5d-7013-51f3-9f02-ae0affa9c755",
+   "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb"
+  ],
+  "names": [
+   "Siêu El Niño 2026-2027",
+   "Nắng nóng bất thường ở miền Bắc tháng 12 năm 2026"
+  ]
+ },
+ {
+  "sim": 0.714,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.99
+  },
+  "ids": [
+   "45153a5d-7013-51f3-9f02-ae0affa9c755",
+   "f3e05446-5701-5f1e-af08-78ed89c7cdf7"
+  ],
+  "names": [
+   "Siêu El Niño 2026-2027",
+   "Không khí lạnh miền Bắc tháng 12/2026"
+  ]
+ },
+ {
+  "sim": 0.723,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.7,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.3
+  },
+  "ids": [
+   "2bcf9f6f-fcd1-5ca3-8f06-524566b8718e",
+   "5ca86c41-2c6a-580f-8b13-eda2da46d603"
+  ],
+  "names": [
+   "Diễn đàn Công nghệ toàn cầu 2026",
+   "Hội nghị Thượng đỉnh G20 2026"
+  ]
+ },
+ {
+  "sim": 0.998,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "66415407-c775-5c73-84bc-f3cf662fb743",
+   "cd284817-e500-5910-9dd5-c291941d7d4a"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+  ]
+ },
+ {
+  "sim": 0.85,
+  "a": {
+   "SAME": 0.86,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.14,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "66415407-c775-5c73-84bc-f3cf662fb743",
+   "fd5632c8-b165-5a58-ac33-11ec9e15657e"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+  ]
+ },
+ {
+  "sim": 0.831,
+  "a": {
+   "SAME": 0.2,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.8,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "66415407-c775-5c73-84bc-f3cf662fb743",
+   "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Đại hội Thể thao toàn quốc 2026"
+  ]
+ },
+ {
+  "sim": 0.789,
+  "a": {
+   "SAME": 0.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.99
+  },
+  "ids": [
+   "66415407-c775-5c73-84bc-f3cf662fb743",
+   "47c6615c-dc48-5da9-8249-65b02d02b7ea"
+  ],
+  "names": [
+   "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "Pickleball VTV Cup 2026"
+  ]
+ },
+ {
+  "sim": 0.858,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.01,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.876,
+  "a": {
+   "SAME": 0.95,
+   "FIRST_IN_SECOND": 0.03,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.909,
+  "a": {
+   "SAME": 0.81,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.19,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.969,
+  "a": {
+   "SAME": 0.85,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.15,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.928,
+  "a": {
+   "SAME": 0.92,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.08,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.957,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.926,
+  "a": {
+   "SAME": 0.19,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.81,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.941,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "23b92394-7ee4-5f37-8679-e0a558e5c932"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.747,
+  "a": {
+   "SAME": 0.41,
+   "FIRST_IN_SECOND": 0.56,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "4fc07092-8331-576c-a9ab-90c598ad40f3",
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.933,
+  "a": {
+   "SAME": 0.97,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.03,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.928,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.02,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "08b178ae-4834-5ece-a960-2be12dbeef14"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.907,
+  "a": {
+   "SAME": 0.87,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.13,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "c9f7dcae-bba4-5790-a09b-f288cc7109cf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.882,
+  "a": {
+   "SAME": 0.48,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.5,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "92bf498c-3a9c-5555-abdd-b0049070cdaf"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.905,
+  "a": {
+   "SAME": 0.35,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.64,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "ea7c679c-6211-5e09-b42d-d0e59828fc44"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.879,
+  "a": {
+   "SAME": 0.95,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.04,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "24cfadb8-f506-59e1-9e59-1d9c43f48b0a"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.818,
+  "a": {
+   "SAME": 0.01,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.97,
+   "DIFFERENT": 0.02
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "b1d2d5a7-be32-58f5-b086-1a7d14d555dc"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.841,
+  "a": {
+   "SAME": 0.98,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "23b92394-7ee4-5f37-8679-e0a558e5c932"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.985,
+  "a": {
+   "SAME": 0.96,
+   "FIRST_IN_SECOND": 0.04,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.742,
+  "a": {
+   "SAME": 0.97,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.02,
+   "DIFFERENT": 0.01
+  },
+  "ids": [
+   "52a59e96-3de0-534c-9e62-19ced2ecac34",
+   "4fc07092-8331-576c-a9ab-90c598ad40f3"
+  ],
+  "names": [
+   "Giáng sinh 2026",
+   "Giáng sinh 2026"
+  ]
+ },
+ {
+  "sim": 0.897,
+  "a": {
+   "SAME": 0.58,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.01,
+   "DIFFERENT": 0.41
+  },
+  "ids": [
+   "6cc5f4cf-1110-5768-b308-e1c275dffbcd",
+   "1dca42d9-829c-5da9-b578-44f75240e8fa"
+  ],
+  "names": [
+   "Bê bối của CEO Nvidia Jensen Huang",
+   "Jensen Huang điều trần trước Quốc hội Mỹ"
+  ]
+ },
+ {
+  "sim": 0.966,
+  "a": {
+   "SAME": 0.96,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.04
+  },
+  "ids": [
+   "6cc5f4cf-1110-5768-b308-e1c275dffbcd",
+   "d924fe71-e76a-5ae4-b9b4-7a5f857f8622"
+  ],
+  "names": [
+   "Bê bối của CEO Nvidia Jensen Huang",
+   "Nvidia cắt lương CEO Jensen Huang xuống 1 USD"
+  ]
+ },
+ {
+  "sim": 0.996,
+  "a": {
+   "SAME": 1.0,
+   "FIRST_IN_SECOND": 0.0,
+   "SECOND_IN_FIRST": 0.0,
+   "DIFFERENT": 0.0
+  },
+  "ids": [
+   "f27694b6-030d-5122-84a6-5a6b66487882",
+   "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7"
+  ],
+  "names": [
+   "Đan Thy qua đời",
+   "Đan Thy qua đời"
+  ]
+ }
+]

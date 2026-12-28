@@ -54,14 +54,16 @@ type QueueSettings struct {
 
 	// CancelDelay keeps the targets of a cancelled batch from starting again at once.
 	CancelDelay time.Duration
-	// LostRetry and FailedRetry are the first waits of a target without an outcome and of a failed seed; both
-	// double with every further failure.
+	// LostRetry and FailedRetry are how long a target without an outcome and a failed target wait for the next
+	// try. The wait never grows; after SlowAfterFailures failures in a row the target returns to its usual
+	// interval, so a deleted channel does not take turns from working ones.
 	LostRetry, FailedRetry time.Duration
-	// ErrorPause and BlockedPause are the first rests of a source after a failed and after a blocked run; both
-	// double up to MaxPause.
-	ErrorPause, BlockedPause, MaxPause time.Duration
+	SlowAfterFailures      int
+	// ErrorPause and BlockedPause are how long a source rests after a failed and after a blocked run. They are
+	// the same after every run: a growing rest turned a few unrelated errors into a day without crawling.
+	ErrorPause, BlockedPause time.Duration
 	// MaxBlockedRuns is how many blocked runs in a row stop a source until an admin looks at it; zero never
-	// stops it. Facebook is crawled without an account, so waiting longer each time is enough there.
+	// stops it.
 	MaxBlockedRuns int
 	// PaceBlockFactor stretches the gap between Facebook batches after each block, up to PaceMax; every clean
 	// batch keeps the PaceRecovery share of the stretch.
@@ -204,10 +206,10 @@ var queueSettingFields = func() []QueueSettingField {
 
 		{"error_pause_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.ErrorPause }},
 		{"blocked_pause_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.BlockedPause }},
-		{"max_pause_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.MaxPause }},
 		{"max_blocked_runs", QueueGroupFailures, QueueUnitCount, 0, 100, nil, func(s *QueueSettings) any { return &s.MaxBlockedRuns }},
 		{"failed_retry_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.FailedRetry }},
 		{"lost_retry_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.LostRetry }},
+		{"slow_after_failures", QueueGroupFailures, QueueUnitCount, 1, 100, nil, func(s *QueueSettings) any { return &s.SlowAfterFailures }},
 		{"cancel_delay_minutes", QueueGroupFailures, QueueUnitMinutes, 1, 10080, nil, func(s *QueueSettings) any { return &s.CancelDelay }},
 
 		{"pace_block_factor", QueueGroupPace, QueueUnitNumber, 1, 10, facebook, func(s *QueueSettings) any { return &s.PaceBlockFactor }},
@@ -237,16 +239,15 @@ func DefaultQueueSettings(source Source) QueueSettings {
 		RateWeight: 0.3, SeedSpread: day, VisibleShare: 0.6, VisibleMinInterval: 2 * time.Hour, VisibleMaxInterval: 2 * day,
 		KeywordInterval: 6 * time.Hour, KeywordNewFor: 3 * day, KeywordHotFor: 2 * day,
 		SearchesPerDay: 90, VideosPerSearch: 15, SearchWindow: 7 * day,
-		CancelDelay: time.Hour, LostRetry: 30 * time.Minute, FailedRetry: time.Hour,
-		ErrorPause: 5 * time.Minute, BlockedPause: 45 * time.Minute, MaxPause: 6 * time.Hour, MaxBlockedRuns: 3,
-		PaceBlockFactor: 2, PaceMax: 4, PaceRecovery: 0.9,
+		CancelDelay: 15 * time.Minute, LostRetry: 15 * time.Minute, FailedRetry: 15 * time.Minute, SlowAfterFailures: 3,
+		ErrorPause: 5 * time.Minute, BlockedPause: 5 * time.Minute, MaxBlockedRuns: 0,
+		PaceBlockFactor: 1, PaceMax: 1, PaceRecovery: 0.9,
 		DelayStart: 20 * time.Second, DelayMin: 20 * time.Second, DelayMax: 30 * time.Second,
 		DelayBlockFactor: 1.5, DelayRecovery: 0.95, DelaySpread: 0.3,
 	}
-	if source == SourceFacebook {
-		// Facebook sees one IP and shares its browser lane with Threads. 600 a day ran without a block; more
-		// has not been tried yet.
-		settings.TargetsPerDay, settings.MaxBlockedRuns = 600, 0
+	if source == SourceFacebook || source == SourceYouTube {
+		// Facebook judges one IP and YouTube one daily quota, so both get a little longer to recover.
+		settings.BlockedPause = 15 * time.Minute
 	}
 	return settings
 }
@@ -270,6 +271,17 @@ func (s QueueSettings) With(source Source, values map[string]float64) (QueueSett
 	return s, s.check()
 }
 
+// Known returns the stored values without the settings this version does not have. A release that retires a
+// setting must not make the values saved next to it unusable.
+func (s StoredQueueSettings) Known() map[string]float64 {
+	fields := QueueSettingFields(s.Source)
+	known := maps.Clone(s.Values)
+	maps.DeleteFunc(known, func(key string, _ float64) bool {
+		return !slices.ContainsFunc(fields, func(field QueueSettingField) bool { return field.Key == key })
+	})
+	return known
+}
+
 // check rejects settings that are valid alone but contradict each other.
 func (s QueueSettings) check() error {
 	for _, rule := range []struct {
@@ -284,8 +296,6 @@ func (s QueueSettings) check() error {
 		{s.VisibleMinInterval > s.VisibleMaxInterval, "visible_min_interval_hours", "must not exceed visible_max_interval_hours"},
 		{s.ActivePostsPerDay > s.BusyPostsPerDay, "active_posts_per_day", "must not exceed busy_posts_per_day"},
 		{s.QuietAfter > s.SilentAfter, "quiet_after_days", "must not exceed silent_after_days"},
-		{s.ErrorPause > s.MaxPause, "error_pause_minutes", "must not exceed max_pause_minutes"},
-		{s.BlockedPause > s.MaxPause, "blocked_pause_minutes", "must not exceed max_pause_minutes"},
 		{s.DelayMin > s.DelayMax, "delay_min_seconds", "must not exceed delay_max_seconds"},
 		{s.DelayStart < s.DelayMin || s.DelayStart > s.DelayMax, "delay_start_seconds", "must lie between delay_min_seconds and delay_max_seconds"},
 	} {

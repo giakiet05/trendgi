@@ -33,7 +33,7 @@ describe('queue settings form', () => {
     const { form } = await mountForm();
     expect(form.getByLabelText('Targets per day')).toHaveValue(null);
     expect(form.getByLabelText('Targets per day')).toHaveAttribute('placeholder', '600');
-    expect(form.getByLabelText('First rest after a failed batch (minutes)')).toHaveValue(8);
+    expect(form.getByLabelText('Rest after a failed batch (minutes)')).toHaveValue(8);
     expect(form.getByLabelText('something_new')).toBeInTheDocument();
     expect(form.getByText('(1 changed)')).toBeInTheDocument();
     expect(form.getByRole('button', { name: 'Save queue settings' })).toBeDisabled();
@@ -58,10 +58,10 @@ describe('queue settings form', () => {
 
   it('names the fields of a refused value', async () => {
     const { api, form, user } = await mountForm();
-    vi.spyOn(api, 'saveQueueSettings').mockRejectedValue(new ApiError('VALIDATION_FAILED', 'The request contains invalid values.', [{ field: 'values.error_pause_minutes', message: 'must not exceed max_pause_minutes' }]));
+    vi.spyOn(api, 'saveQueueSettings').mockRejectedValue(new ApiError('VALIDATION_FAILED', 'The request contains invalid values.', [{ field: 'values.keywords_per_batch', message: 'must not exceed batch_size' }]));
     await user.type(form.getByLabelText('Targets per day'), '900');
     await user.click(form.getByRole('button', { name: 'Save queue settings' }));
-    expect(await form.findByText('“First rest after a failed batch” must not be larger than “Longest rest”.')).toBeInTheDocument();
+    expect(await form.findByText('“Keywords per batch” must not be larger than “Targets per batch”.')).toBeInTheDocument();
     expect(form.getByLabelText('Targets per day')).toHaveValue(900);
   });
 
@@ -71,7 +71,7 @@ describe('queue settings form', () => {
     await user.type(form.getByLabelText('Targets per day'), '900');
     load.mockResolvedValue(settings({ revision: 7, settings: settings().settings.map(item => item.key === 'error_pause_minutes' ? { ...item, value: 10 } : item) }));
     await user.click(form.getByRole('button', { name: 'Save queue settings' }));
-    await waitFor(() => expect(form.getByLabelText('First rest after a failed batch (minutes)')).toHaveValue(10));
+    await waitFor(() => expect(form.getByLabelText('Rest after a failed batch (minutes)')).toHaveValue(10));
     expect(form.getByLabelText('Targets per day')).toHaveValue(900);
     await user.click(form.getByRole('button', { name: 'Save queue settings' }));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith('facebook', 7, { targets_per_day: 900, error_pause_minutes: 10 }));

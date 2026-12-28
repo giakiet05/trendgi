@@ -303,11 +303,11 @@ func settleTargets(cfg model.QueueSettings, run model.ScraperRun, states map[str
 			// Nothing ran (scraper unreachable), or an older run without outcomes: keep the due time.
 			continue
 		case !reported:
-			// The scraper died mid-batch, or did not mention this target. Back off so that a target which
-			// crashes the browser cannot occupy the queue.
+			// The scraper died mid-batch, or did not mention this target. A target that keeps crashing the
+			// browser returns to its usual interval and cannot occupy the queue.
 			state.ConsecutiveFailures++
 			state.LastError, state.LastAttemptAt = "OUTCOME_UNKNOWN", &now
-			state.NextDueAt = now.Add(backoff(cfg.LostRetry, state.ConsecutiveFailures, max(cfg.NormalInterval, cfg.LostRetry)))
+			state.NextDueAt = now.Add(retryDelay(cfg, state, hot[id], cfg.LostRetry, now))
 		case result.State == model.TargetNotAttempted:
 			continue
 		case result.State == model.TargetFailed && result.ItemCount == 0:
@@ -316,14 +316,11 @@ func settleTargets(cfg model.QueueSettings, run model.ScraperRun, states map[str
 			if result.ErrorCode != nil {
 				state.LastError = *result.ErrorCode
 			}
-			switch {
-			case state.Kind == model.TargetKindSeed:
-				state.NextDueAt = now.Add(backoff(cfg.FailedRetry, state.ConsecutiveFailures, max(cfg.SlowestInterval, cfg.FailedRetry)))
-			case isSearchBlockCode(state.LastError):
+			if state.Kind == model.TargetKindKeyword && isSearchBlockCode(state.LastError) {
 				// The platform refused searching, not this keyword: it only goes to the back of the line.
 				state.NextDueAt = now.Add(cfg.BlockedPause)
-			default:
-				state.NextDueAt = now.Add(keywordInterval(cfg, state, hot[id]))
+			} else {
+				state.NextDueAt = now.Add(retryDelay(cfg, state, hot[id], cfg.FailedRetry, now))
 			}
 		default:
 			settleSuccess(cfg, &state, result, run, hot[id], now)
@@ -455,7 +452,7 @@ func onlySearchBlocked(run model.ScraperRun) bool {
 func settleSearches(cfg model.QueueSettings, state model.SourceQueueState, run model.ScraperRun, resetAt, now time.Time) model.SourceQueueState {
 	if onlySearchBlocked(run) {
 		state.BlockedSearchRuns++
-		until := now.Add(backoff(cfg.BlockedPause, state.BlockedSearchRuns, cfg.MaxPause))
+		until := now.Add(cfg.BlockedPause)
 		if !resetAt.IsZero() && resetAt.Before(until) {
 			until = resetAt
 		}
@@ -499,7 +496,7 @@ func settleSource(cfg model.QueueSettings, state model.SourceQueueState, run mod
 		} else {
 			state.BlockedRuns = 0
 		}
-		until := now.Add(backoff(pause, state.FailedRuns, cfg.MaxPause))
+		until := now.Add(pause)
 		state.PausedUntil = &until
 		if index := slices.IndexFunc(codes, func(code string) bool { return needsOperator(run.Source, code) }); index >= 0 {
 			state.StoppedAt, state.StopReason = &now, codes[index]
@@ -536,14 +533,18 @@ func tiktokDelay(cfg model.QueueSettings, state model.SourceQueueState) float64 
 	return min(max(state.TargetDelaySeconds, cfg.DelayMin.Seconds()), cfg.DelayMax.Seconds())
 }
 
-// backoff doubles base for every failure after the first, up to limit.
-func backoff(base time.Duration, failures int, limit time.Duration) time.Duration {
-	delay := base
-	for range failures - 1 {
-		if delay >= limit {
-			break
-		}
-		delay *= 2
+// retryDelay returns how long a target that just failed waits: the given fixed time, or its usual interval once
+// it failed SlowAfterFailures times in a row.
+//
+// Parameters:
+//   - cfg: settings of the source.
+//   - state: state of the target, with this failure already counted.
+//   - hot: whether the target is a hot keyword.
+//   - wait: wait before the next try.
+//   - now: current time.
+func retryDelay(cfg model.QueueSettings, state model.CrawlState, hot bool, wait time.Duration, now time.Time) time.Duration {
+	if state.ConsecutiveFailures < cfg.SlowAfterFailures {
+		return wait
 	}
-	return min(delay, limit)
+	return max(wait, targetInterval(cfg, state, hot, now))
 }

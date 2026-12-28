@@ -47,7 +47,7 @@ class BrowsingTests(unittest.TestCase):
         self.assertEqual(sum(self.waits), 2)
         controller.before_target()
         self.assertEqual(sum(self.waits), 5)
-        self.runtime.replace_page.assert_called_once_with(self.page, controller.budget)
+        self.runtime.replace_page.assert_called_once_with(self.page, controller.budget, discard_challenge=False)
         self.assertIs(controller.page, self.runtime.replace_page.return_value)
         self.page.context.close.assert_not_called()
 
@@ -92,6 +92,16 @@ class BrowsingTests(unittest.TestCase):
 
         self.controller().fresh_page(recovery=True)
         browse.assert_not_called()
+
+    @patch("tiktok_scraper.browsing.check_page_access", side_effect=ChallengeRequiredError("Verify"))
+    def test_recovery_drops_a_page_whose_challenge_expired(self, access: MagicMock) -> None:
+        """Replace the page after a rest without checking it: its challenge ran out in the meantime."""
+
+        controller = self.controller()
+        controller.fresh_page(recovery=True)
+        access.assert_not_called()
+        self.runtime.replace_page.assert_called_once_with(self.page, controller.budget, discard_challenge=True)
+        self.assertIs(controller.page, self.runtime.replace_page.return_value)
 
     @patch("tiktok_scraper.browsing.check_page_access")
     @patch("tiktok_scraper.browsing.navigate")

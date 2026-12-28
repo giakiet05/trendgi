@@ -19,10 +19,25 @@ from trend_processor.processing.llm_cache import MATTER_KIND
 from trend_processor.processing.llm_common import CallIdentity
 from trend_processor.processing.matching import ClusterVerdict
 from trend_processor.processing.post_picker import Candidate, PostPicks
+from trend_processor.processing.topic_facets import (
+    FacetName,
+    FacetPlan,
+    FacetSorting,
+    FacetSummaries,
+    PlanInput,
+    SortInput,
+    SummaryInput,
+)
 from trend_processor.processing.topic_inspector import (
     ON_MATTER,
     Inspection,
     TopicView,
+)
+from trend_processor.processing.topic_names import (
+    COVERS,
+    NamedTopic,
+    NameGroups,
+    WiderMatter,
 )
 from trend_processor.processing.topic_review import (
     KeywordVerdict,
@@ -105,6 +120,7 @@ class FakeModel:
 
     Attributes:
         fail_judge: Raise on every cluster judgement.
+        one_story: Stories the cluster judge takes for one and the same.
         fail_writer: Raise on every writing call.
         fail_inspector: Raise on every REVIEW_TOPICS question.
         fail_filter: Raise on every check of new events.
@@ -112,13 +128,27 @@ class FakeModel:
         repeats: Texts of new events the check calls already told.
         flawed_writings: How many next writings miss their main event, by the check.
         few_actions: How many next writings give four suggestions.
+        parts: The wider story of every story that is only a part of one, for the pair question.
+        doubt: Probability the cluster judge gives two different stories of being the same.
+        recognise: Whether the cluster judge is sure about a story it knows; otherwise it gives `doubt`.
+        merged_read: Names of merged topics the judge read in the last matching, per topic.
+        same_field: Whether the planner finds no parts because the topic is one incident.
+        fail_facets: Kinds of facet calls that raise: `plan`, `sort` or `summary`.
         matter_share: Share of posts about the matter, per story, that the matter question sees; others follow their matter.
+        titles: Name the writer gives a story instead of its usual one.
+        one_name: Sets of stories the name search puts together.
+        bad_numbers: Whether the name search also returns numbers that do not exist.
+        narrow: Stories whose matter is narrower than the name until it is written again.
+        never_wide: Whether the matter stays narrow after that.
+        fail_names: Kinds of name calls that raise: `search`, `same`, `covers` or `widen`.
+        compared_names: Names the last matter question read.
         written_from: Recorded developments the last writing read.
         checked_against: Recorded developments the last event check read.
         calls: Calls made per kind.
     """
 
     fail_judge: bool = False
+    one_story: set[str] = field(default_factory=set)
     fail_writer: bool = False
     fail_inspector: bool = False
     fail_filter: bool = False
@@ -126,7 +156,20 @@ class FakeModel:
     repeats: set[str] = field(default_factory=set)
     flawed_writings: int = 0
     few_actions: int = 0
+    parts: dict[str, str] = field(default_factory=dict)
+    doubt: float = 0.05
+    recognise: bool = True
+    merged_read: dict[str, list[str]] = field(default_factory=dict)
+    same_field: bool = False
+    fail_facets: set[str] = field(default_factory=set)
     matter_share: dict[str, float] = field(default_factory=dict)
+    titles: dict[str, str] = field(default_factory=dict)
+    one_name: list[set[str]] = field(default_factory=list)
+    bad_numbers: bool = False
+    narrow: set[str] = field(default_factory=set)
+    never_wide: bool = False
+    fail_names: set[str] = field(default_factory=set)
+    compared_names: list[str] = field(default_factory=list)
     written_from: list[str] = field(default_factory=list)
     checked_against: list[str] = field(default_factory=list)
     calls: Counter[str] = field(default_factory=Counter)
@@ -138,9 +181,15 @@ class FakeModel:
         self.calls["judge"] += 1
         if self.fail_judge:
             raise RuntimeError("provider down")
+        self.merged_read |= {topic.topic_id: list(topic.merged) for topic in cluster.topics if topic.merged}
         story, count = Counter(story_of(post) for post in cluster.posts).most_common(1)[0]
-        same = {topic.topic_id: 0.95 if topic.anchors and story_of(topic.anchors[0]) == story else 0.05 for topic in cluster.topics}
+        same = {topic.topic_id: 0.95 if self.recognise and topic.anchors and self.alike(story_of(topic.anchors[0]), story) else self.doubt for topic in cluster.topics}
         return JudgeResult(ClusterVerdict(0.95 if count >= 0.8 * len(cluster.posts) else 0.1, 0.95 if story == "qc" else 0.05, same), USAGE)
+
+    def alike(self, first: str, second: str) -> bool:
+        """Tell whether the cluster judge takes two stories for one."""
+
+        return first == second or {first, second} <= self.one_story
 
     def matter(self, topic: TopicView) -> Inspection:
         """Answer how much of a topic is about its matter."""
@@ -151,13 +200,16 @@ class FakeModel:
         return Inspection({ON_MATTER: self.matter_share.get(topic.subject, 1.0)}, USAGE)
 
     def pair(self, first: TopicView, second: TopicView) -> Inspection:
-        """`vang` and `vang-ban2` are one story told twice; other neighbours are different stories."""
+        """`vang` and `vang-ban2` are one story told twice; other neighbours are different stories unless `parts` says otherwise."""
 
         self.calls["pair"] += 1
         if self.fail_inspector:
             raise RuntimeError("provider down")
+        for inside, name in ((first, "FIRST_IN_SECOND"), (second, "SECOND_IN_FIRST")):
+            if self.parts.get(inside.subject) == (second if inside is first else first).subject:
+                return Inspection({"SAME": 0.02, "FIRST_IN_SECOND": 0.0, "SECOND_IN_FIRST": 0.0, "DIFFERENT": 0.03, name: 0.95}, USAGE)
         same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
-        return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
+        return Inspection({"SAME": same, "FIRST_IN_SECOND": 0.0, "SECOND_IN_FIRST": 0.0, "DIFFERENT": 1 - same}, USAGE)
 
     def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> EventVerdicts:
         """Call the listed events repeats, every other one a new happening, and trust what the newest summary says of itself."""
@@ -184,7 +236,7 @@ class FakeModel:
                    "new_events": [{"date": "2026-12-01", "text": f"Diễn biến {evidence.size}", "major": True}], "entities": [story],
                    "marketing": {"stance": "RIDE", **advice},
                    "social_management": {"stance": "MONITOR", **advice}, "risk_reason": "Ít tranh cãi."}
-        identity = None if evidence.identity else Identity(story, f"Chuyện {story}", f"Tên {story} ({evidence.size})", "NEWS")
+        identity = None if evidence.identity else Identity(story, f"Chuyện {story}", self.titles.get(story, f"Tên {story} ({evidence.size})"), "NEWS")
         return Writing("OK", identity=identity, content=content, usage=USAGE)
 
     def choose(self, topic: Identity, candidates: Sequence[Candidate]) -> PostPicks:
@@ -197,6 +249,88 @@ class FakeModel:
         for position, candidate in enumerate(candidates):
             places.setdefault(candidate.source, []).append(position)
         return PostPicks("OK", tuple((position, f"Tiêu đề {source}") for source, held in places.items() for position in held[:3]), USAGE)
+
+    @property
+    def plan_identity(self) -> CallIdentity:
+        """Return the identity of the planning call; the facet model has one per call."""
+
+        return self.identity
+
+    sort_identity = summary_identity = search_identity = same_identity = covers_identity = widen_identity = plan_identity
+
+    def name_call(self, kind: str) -> None:
+        """Count a call about names and raise when it should fail."""
+
+        self.calls[kind] += 1
+        if kind in self.fail_names:
+            raise RuntimeError("provider down")
+
+    def search(self, names: Sequence[tuple[str, bool]]) -> NameGroups:
+        """Put the names together that tell of the stories of one set."""
+
+        self.name_call("search")
+        stories = [next((story for story, title in self.titles.items() if title == name), name.split(" ")[1] if " " in name else name) for name, _new in names]
+        groups = [tuple(position for position, story in enumerate(stories) if story in group) for group in self.one_name]
+        return NameGroups("OK", tuple((*group, 998, -1) if self.bad_numbers else group for group in groups if len(group) > 1), USAGE)
+
+    def same_story(self, first: NamedTopic, second: NamedTopic) -> Inspection:
+        """Answer from `one_name` and `parts`: a part is inside its whole, other stories of one set are the same."""
+
+        self.name_call("same")
+        answer = dict.fromkeys(("SAME", "FIRST_IN_SECOND", "SECOND_IN_FIRST", "DIFFERENT"), 0.02)
+        if self.parts.get(first.subject) == second.subject:
+            answer["FIRST_IN_SECOND"] = 0.94
+        elif self.parts.get(second.subject) == first.subject:
+            answer["SECOND_IN_FIRST"] = 0.94
+        else:
+            answer["DIFFERENT" if self.doubt == 0.0 else "SAME"] = 0.94
+        return Inspection(answer, USAGE)
+
+    def covers(self, topic: NamedTopic) -> Inspection:
+        """Find the matter of `narrow` stories too narrow until it was written again."""
+
+        self.name_call("covers")
+        self.compared_names.append(topic.name)
+        wide = topic.subject not in self.narrow or (topic.matter.startswith("Rộng") and not self.never_wide)
+        return Inspection({COVERS: 0.9 if wide else 0.1}, USAGE)
+
+    def widen(self, topic: NamedTopic) -> WiderMatter:
+        """Write a wider matter."""
+
+        self.name_call("widen")
+        return WiderMatter("OK", f"Rộng {topic.subject}", USAGE)
+
+    def plan(self, item: PlanInput) -> FacetPlan:
+        """Divide a topic into two parts; when asked for more, name a third."""
+
+        self.calls["plan"] += 1
+        if "plan" in self.fail_facets:
+            raise RuntimeError("provider down")
+        if self.same_field:
+            return FacetPlan("OK", "INCIDENT", (), USAGE)
+        names = ("Phần ba",) if item.existing else ("Phần một", "Phần hai")
+        return FacetPlan("OK", "EVENT", tuple(FacetName(name, f"Bài về {name}") for name in names), USAGE)
+
+    def sort(self, item: SortInput) -> FacetSorting:
+        """Sort by the number of a post: half goes to the first part, a quarter each to the second and third; every 20th is off the topic."""
+
+        self.calls["sort"] += 1
+        if "sort" in self.fail_facets:
+            raise RuntimeError("provider down")
+        places: list[int | str] = []
+        for post in item.posts:
+            number = int(post.split("số ", 1)[1].split(" ", 1)[0])
+            place = (0, 0, 1, 2)[number % 4]
+            places.append("OFF_TOPIC" if number % 20 == 0 else place if place < len(item.facets) else "OTHER")
+        return FacetSorting(tuple(places), USAGE)
+
+    def summarize(self, item: SummaryInput) -> FacetSummaries:
+        """Name the part every summary is about."""
+
+        self.calls["summary"] += 1
+        if "summary" in self.fail_facets:
+            raise RuntimeError("provider down")
+        return FacetSummaries("OK", {position: f"Chuyện của {facet.name}" for position, (facet, _posts) in enumerate(item.facets)}, USAGE)
 
     def review(self, item: ReviewInput) -> ReviewResult:
         """Approve every keyword."""
@@ -292,7 +426,7 @@ class Scenario:
             "CLUSTER_DOCUMENTS": ClusterDocumentsStep(self.settings),
             "MATCH_TOPICS": MatchTopicsStep(self.settings, lambda _settings: self.model),
             "REVIEW_TOPICS": ReviewTopicsStep(self.settings, lambda _settings: self.model),
-            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 5),
+            "ANALYZE_TOPICS": AnalyzeTopicsStep(self.settings, *[lambda _settings: self.model] * 7),
             "DETECT_TRENDS": DetectTrendsStep(self.settings),
             "UPDATE_TRENDS": UpdateTrendsStep(self.settings),
         }
@@ -308,6 +442,7 @@ class Scenario:
         if at not in self.crawled:
             self.crawled.add(at)
             self.posts("english", 25, at=at, spread_hours=5)
+        self.model.merged_read = {}
         outcome = RunOutcome(run_id or str(uuid7()), {})
         job = self.job(at, last_success=last_success, **parameters)
         for name, step in self.handlers().items():

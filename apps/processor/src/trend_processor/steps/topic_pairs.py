@@ -18,6 +18,24 @@ from trend_processor.storage.topic_checks import documents_held
 from trend_processor.worker.schemas import ProcessingParameters
 
 
+def named_topics(db: Database, evaluated_at: datetime, params: ProcessingParameters) -> list[dict]:
+    """Load the topics that have an identity and got a cluster within the window, oldest first.
+
+    Args:
+        db: Processor database.
+        evaluated_at: Evaluation time T.
+        params: Processing parameters.
+
+    Returns:
+        Topic documents without their earlier state and analysis.
+    """
+
+    return list(db[TOPICS].find({"namespace": params.topic_namespace, "archived_model": {"$ne": True}, "matter": {"$ne": None}, "removed": None,
+                                 "created_at": {"$lte": evaluated_at},
+                                 "last_seen_at": {"$gte": evaluated_at - timedelta(hours=params.cluster_window_hours)}},
+                                projection={"before": 0, "analysis": 0}).sort([("created_at", 1), ("_id", 1)]))
+
+
 def live_topics(db: Database, evaluated_at: datetime, run_id: str, params: ProcessingParameters) -> list[dict]:
     """Load the topics of earlier runs that a machine may take down or merge, oldest first.
 
@@ -34,11 +52,7 @@ def live_topics(db: Database, evaluated_at: datetime, run_id: str, params: Proce
         Topic documents without their earlier state and analysis.
     """
 
-    rows = db[TOPICS].find({"namespace": params.topic_namespace, "archived_model": {"$ne": True}, "matter": {"$ne": None}, "removed": None,
-                            "created_by_run_id": {"$ne": run_id}, "created_at": {"$lte": evaluated_at},
-                            "last_seen_at": {"$gte": evaluated_at - timedelta(hours=params.cluster_window_hours)}},
-                           projection={"before": 0, "analysis": 0}).sort([("created_at", 1), ("_id", 1)])
-    return [row for row in rows if not edited_by_user(row)]
+    return [row for row in named_topics(db, evaluated_at, params) if row.get("created_by_run_id") != run_id and not edited_by_user(row)]
 
 
 def close_pairs(db: Database, topics: Sequence[dict], encoder_key: str, params: ProcessingParameters, evaluated_at: datetime, run_id: str,

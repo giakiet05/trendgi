@@ -16,6 +16,7 @@ from pymongo.database import Database
 from trend_processor.config import LLMSettings, Settings
 from trend_processor.processing.cluster_judge import (
     ANCHORS_SHOWN,
+    NAMES_SHOWN,
     ClusterInput,
     ClusterJudge,
     ExistingTopic,
@@ -73,6 +74,7 @@ from trend_processor.storage.assignments import (
     topic_members,
     write_assignments,
 )
+from trend_processor.storage.facets import restore_facets
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
     LLM_ANALYSIS_CACHE,
@@ -85,7 +87,7 @@ from trend_processor.storage.processing import (
     selected_documents,
     vector_key,
 )
-from trend_processor.storage.topic_checks import documents_held, restore_checks
+from trend_processor.storage.topic_checks import documents_held, merged_names, restore_checks
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")
@@ -194,8 +196,9 @@ class MatchTopicsStep:
         encoder = identity_of(require_embedding(self._settings, params))
         llm = self._settings.llm if params.analysis_mode == "full" else None
         counts: Counter[str] = Counter(dict.fromkeys((
-            "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "topics_created", "topics_matched", "topics_returned",
-            "candidate_topics", "regroup_clusters", "regroup_asked", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "clusters_sticky", "topics_created", "topics_matched", "topics_returned",
+            "candidate_topics", "regroup_documents", "regroup_clusters", "regroup_asked", "regroup_joined", "regroup_created", "regroup_dropped",
+            "regroup_skipped", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -203,6 +206,7 @@ class MatchTopicsStep:
             restore_checks(db, run_id)
             restore_assignments(db, run_id)
             restore_topics(db, run_id)
+            restore_facets(db, run_id)
             clear_regrouped(db, run_id)
             clusters = run_clusters(db, run_id)
             documents = selected_documents(db, run_id, kept_only=True)
@@ -214,7 +218,7 @@ class MatchTopicsStep:
             counts["candidate_topics"] = len(candidates)
             context.checkpoint()
             texts = {document.id: document.text for document in documents}
-            cases = self._decide(db, clusters, texts, stored, candidates, params, llm, context, counts)
+            cases = self._decide(db, clusters, texts, stored, candidates, params, llm, evaluated_at, context, counts)
             if llm is not None and params.review.check_matter == "on":
                 cases, returned = self._recall_removed(db, cases, texts, encoder.key, evaluated_at, params, llm, context, counts)
                 stored |= returned
@@ -233,14 +237,19 @@ class MatchTopicsStep:
                 db[TOPICS].update_many({"namespace": params.topic_namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status},
                                         "removed": None},
                                        {"$set": {"lifecycle_status": status}})
+        first_pass = {row["label"] for row in clusters}
         for case in cases:
             decision = case.decision
             counts[{JOINED: "clusters_joined", DROPPED: "clusters_dropped", SKIPPED: "clusters_skipped"}.get(decision.action, "topics_created")] += 1
+            # The totals above hold both passes; these are the part of the second one.
+            if case.row["label"] not in first_pass:
+                counts[{JOINED: "regroup_joined", DROPPED: "regroup_dropped", SKIPPED: "regroup_skipped"}.get(decision.action, "regroup_created")] += 1
             if decision.reason:
                 counts[f"clusters_{decision.reason.lower()}"] += 1
-        counts["topics_matched"] = len({case.decision.topic_id for case in cases if case.decision.action == JOINED})
-        counts["topics_returned"] = sum(bool(stored[topic_id].get("removed")) for topic_id in
-                                        {case.decision.topic_id for case in cases if case.decision.action == JOINED})
+        # A cluster of the leftovers may join a topic born earlier in this very run, which is not an older topic matched again.
+        matched = {case.decision.topic_id for case in cases if case.decision.action == JOINED} & stored.keys()
+        counts["topics_matched"] = len(matched)
+        counts["topics_returned"] = sum(bool(stored[topic_id].get("removed")) for topic_id in matched)
         logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": dict(counts), "llm": llm is not None})
         return StepResult(dict(counts), {"llm": llm.effective_model if llm else None})
 
@@ -259,8 +268,8 @@ class MatchTopicsStep:
         return {row["_id"]: row for row in rows}
 
     def _decide(self, db: Database, clusters: list[dict], texts: dict[str, str], stored: dict[str, dict],
-                candidates: list[CandidateTopic], params: ProcessingParameters, llm: LLMSettings | None, context: StepContext,
-                counts: Counter[str]) -> list[ClusterCase]:
+                candidates: list[CandidateTopic], params: ProcessingParameters, llm: LLMSettings | None, evaluated_at: datetime,
+                context: StepContext, counts: Counter[str]) -> list[ClusterCase]:
         """Decide every cluster; only the language model calls run in parallel."""
 
         rules, run_id = params.matching, context.run_id
@@ -275,7 +284,7 @@ class MatchTopicsStep:
             cases[row["label"]] = case
         waiting = [case for case in cases.values() if case.decision is None]
         if llm is not None and waiting:
-            for case, verdict in self._ask(db, waiting, texts, stored, params, llm, context, counts):
+            for case, verdict in self._ask(db, waiting, texts, stored, params, llm, evaluated_at, context, counts):
                 decision = (decide_after_failure(case.proposals, rules) if verdict is None else
                             decide_with_llm(verdict, case.proposals, new_topic_id(run_id, case.row["label"]), rules))
                 counts["clusters_judge_failed"] += verdict is None
@@ -290,7 +299,7 @@ class MatchTopicsStep:
         return list(cases.values())
 
     def _ask(self, db: Database, cases: list[ClusterCase], texts: dict[str, str], known: dict[str, dict], params: ProcessingParameters,
-             llm: LLMSettings, context: StepContext, counts: Counter[str]) -> list[tuple[ClusterCase, ClusterVerdict | None]]:
+             llm: LLMSettings, evaluated_at: datetime, context: StepContext, counts: Counter[str]) -> list[tuple[ClusterCase, ClusterVerdict | None]]:
         """Ask the language model about clusters and the topics proposed for them, in parallel.
 
         Args:
@@ -300,6 +309,7 @@ class MatchTopicsStep:
             known: Topic documents the proposals refer to.
             params: Run parameters.
             llm: Language model settings.
+            evaluated_at: Evaluation time T.
             context: Job context.
             counts: Step counters, updated in place.
 
@@ -310,13 +320,15 @@ class MatchTopicsStep:
         judge = self._get_judge(llm)
         cache = AnalysisCache(db[LLM_ANALYSIS_CACHE], enabled=llm.cache)
         anchors = self._anchor_texts(db, known, cases)
+        merged = merged_names(db, sorted({entry.topic_id for case in cases for entry in case.proposals}), evaluated_at, NAMES_SHOWN)
 
         def ask(case: ClusterCase):
             """Judge one cluster; a failed call returns None so the other clusters still finish."""
 
             sample = pick(case.row["members"], params.matching.llm_sample_posts, params.seed)
             topics = [ExistingTopic(entry.topic_id, known[entry.topic_id].get("subject") or known[entry.topic_id].get("name") or "",
-                                    known[entry.topic_id].get("matter"), anchors.get(entry.topic_id, ())) for entry in case.proposals]
+                                    known[entry.topic_id].get("matter"), anchors.get(entry.topic_id, ()), merged.get(entry.topic_id, ()))
+                      for entry in case.proposals]
             question = ClusterInput(len(case.row["members"]), [texts.get(document_id, "") for document_id in sample], topics)
             try:
                 return cache.analyze(CLUSTER_KIND, judge.identity.key, render_cluster(question), lambda: judge.judge(question),
@@ -365,11 +377,11 @@ class MatchTopicsStep:
                 asked.append(replace(case, proposals=near))
         first = {case.row["label"]: case for case in born}
         changed: dict[int, ClusterCase] = {}
-        for case, verdict in self._ask(db, asked, texts, rows, params, llm, context, counts):
+        for case, verdict in self._ask(db, asked, texts, rows, params, llm, evaluated_at, context, counts):
             label = case.row["label"]
             before = first[label]
             merged = replace(before.verdict, same={**before.verdict.same, **(verdict.same if verdict else {})})
-            again = decide_with_llm(verdict, case.proposals, "", params.matching) if verdict else Decision(SKIPPED, reason=LLM_FAILED)
+            again = decide_with_llm(verdict, case.proposals, "", params.matching, sticky=False) if verdict else Decision(SKIPPED, reason=LLM_FAILED)
             counts["clusters_judge_failed"] += verdict is None
             # The first answer already said what kind of cluster it is; this one only tells whether it is a known topic.
             decision = again if again.action in (JOINED, SKIPPED) else before.decision
@@ -403,7 +415,7 @@ class MatchTopicsStep:
         pool = [documents[index] for index in left]
         result = cluster_leftovers(vectors[left], params)
         context.checkpoint()
-        counts["regroup_clusters"] = len(result.clusters)
+        counts["regroup_documents"], counts["regroup_clusters"] = len(pool), len(result.clusters)
         born = {topic_id: own for topic_id, own in by_topic.items() if topic_id not in stored}
         known = {**stored, **{topic_id: {"name": provisional_name({"analysis_text": texts.get(now[topic_id]["representative_document_ids"][0], "")}, topic_id),
                                          "representative_document_ids": now[topic_id]["representative_document_ids"]} for topic_id in born}}
@@ -420,7 +432,7 @@ class MatchTopicsStep:
                              "embedding_model": encoder.label, "members": [document.id for document in members]})
         counts["regroup_asked"] = len(rows)
         add_regrouped(db, run_id, rows)
-        decided = self._decide(db, rows, texts, known, topics, params, llm, context, counts)
+        decided = self._decide(db, rows, texts, known, topics, params, llm, evaluated_at, context, counts)
         logger.info("leftover posts clustered again", extra={"run_id": run_id, "step": "MATCH_TOPICS", "documents": len(pool),
                                                              "clusters": len(result.clusters), "asked": len(rows)})
         if params.review.check_matter != "on":
