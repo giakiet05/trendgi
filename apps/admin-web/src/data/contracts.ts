@@ -117,11 +117,11 @@ export interface TopicHidden { reason: HideReason; note: string; at: string }
 /** Why the review step took a topic down: it no longer held its own story, or it was merged into the topic `into`. */
 export interface TopicRemoval { reason: 'OFF_MATTER' | 'DUPLICATE'; into: string | null; at: string }
 /**
- * One check of the review step: MATTER asks whether the topic still holds its story, PAIR whether two topics are one.
+ * One check of the review step: MATTER asks whether the topic still holds its story, PAIR whether two topics are one, NAME the same because of their names.
  * `probabilities` are the LLM's, per answer; `other` is the other topic of a pair and `survivor` tells whether the topic asked about is the one a merge keeps, listed first in the question.
  */
 export interface TopicCheck {
-  id: string; kind: 'MATTER' | 'PAIR'; at: string; outcome: 'KEPT' | 'REMOVED' | 'WATCH' | 'FAILED' | 'MERGED' | 'DIFFERENT' | 'UNSURE'; signals: string[];
+  id: string; kind: 'MATTER' | 'PAIR' | 'NAME'; at: string; outcome: 'KEPT' | 'REMOVED' | 'WATCH' | 'FAILED' | 'MERGED' | 'DIFFERENT' | 'UNSURE' | 'HELD'; signals: string[];
   probabilities: Record<string, number> | null; sampled: number | null; posts: number | null; similarity: number | null; shared: number | null;
   other: { id: string; name: string } | null; survivor: boolean; undone_at: string | null;
 }

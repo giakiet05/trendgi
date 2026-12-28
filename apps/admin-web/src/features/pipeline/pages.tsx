@@ -1,3 +1,4 @@
+import { matchingParts } from './matching-parts';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -63,11 +64,13 @@ const counterNames: Record<string, string> = {
   documents_clustered: 'Documents clustered', clusters: 'Clusters', outliers: 'Outliers', validity_points: 'Points scored for validity', silhouette_milli: 'Silhouette (cosine, embeddings)', silhouette_reduced_milli: 'Silhouette (reduced space)', dbcv_milli: 'DBCV (reduced space)',
   candidate_topics: 'Known topics compared', clusters_joined: 'Clusters joined to a topic', clusters_dropped: 'Clusters dropped', clusters_skipped: 'Clusters skipped (LLM failed)', clusters_not_vietnamese: 'Dropped: not Vietnamese',
   clusters_advertising: 'Dropped: advertising', clusters_not_one_story: 'Dropped: not one story', clusters_two_stories: 'Clusters holding two known topics', clusters_judge_failed: 'Clusters the LLM could not judge', clusters_sticky: 'Clusters kept with the topic of their posts',
-  topics_created: 'New topics', topics_matched: 'Matched topics', topics_returned: 'Topics restored', regroup_clusters: 'Leftover clusters found', regroup_asked: 'Leftover clusters judged', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
+  topics_created: 'New topics', topics_matched: 'Matched topics', topics_returned: 'Topics restored', regroup_documents: 'Leftover posts clustered again', regroup_joined: 'Leftover clusters joined to a topic', regroup_created: 'New topics from leftovers', regroup_dropped: 'Leftover clusters dropped', regroup_skipped: 'Leftover clusters skipped', regroup_clusters: 'Leftover clusters found', regroup_asked: 'Leftover clusters judged', loose_posts: 'Loose posts', loose_posts_assigned: 'Loose posts placed in a topic',
   topics_checked: 'Topics checked', topics_kept: 'Topics kept', topics_removed: 'Topics taken down', topics_watch: 'Topics to check again next run', topics_check_failed: 'Topic checks the LLM failed on',
   pairs_compared: 'Topic pairs compared', pairs_merged: 'Topics merged', pairs_different: 'Pairs that are different stories', pairs_unsure: 'Pairs left undecided', pairs_failed: 'Pairs the LLM failed on',
   topics_analyzed: 'Topics analyzed', topics_reused: 'Analyses reused', topics_reviewed: 'Topics graded', topics_created_identity: 'Topics named', topics_unconfirmed: 'New topics not written yet', topics_failed: 'Topics the LLM failed on',
   topics_refused: 'Topics the LLM refused', topics_incomplete: 'Incomplete LLM answers', topics_skipped_manual: 'Hidden topics skipped', reviews_failed: 'Grades that failed', events_dropped: 'Developments dropped: repeated or only opinion', event_checks_failed: 'Development checks that failed', post_picks_failed: 'Picks of representative posts that failed', topics_rewritten: 'Topics written again: incomplete', topics_still_flawed: 'Topics still incomplete after rewriting',
+  names_searched: 'Topic names compared', name_searches_failed: 'Name searches that failed', name_pairs_compared: 'Pairs with one name checked', name_pairs_merged: 'Topics merged by name', name_pairs_held: 'Same name, edited by an admin', name_pairs_failed: 'Name pairs the LLM failed on',
+  matters_widened: 'Descriptions widened to fit the name', matters_still_narrow: 'Descriptions still narrower than the name', matter_fits_failed: 'Description checks that failed',
   facet_topics: 'Topics large enough to divide', facet_topics_divided: 'Topics with parts', facets_created: 'New parts', facet_posts_sorted: 'Posts sorted into parts', facet_summaries_written: 'Part summaries written', facet_calls_failed: 'LLM calls about parts that failed', facets_failed: 'Parts not updated: error',
   keyword_proposals_created: 'Keyword proposals created', keyword_proposals_reviewed: 'Keyword proposals scored by the LLM', llm_input_tokens: 'LLM input tokens', llm_output_tokens: 'LLM output tokens', llm_cache_hits: 'LLM answers from cache',
   topics_observed: 'Topics counted', topics_with_open_trend: 'Topics already trending', topics_few_posts: 'Not opened: too few posts', topics_few_channels: 'Not opened: too few channels', topics_few_sources: 'Not opened: too few sources',
@@ -461,6 +464,7 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
   const t = useT(), [tab, setTab] = useState<'log' | 'attempts'>('log');
   const last = step.attempts.at(-1), counts = last?.counts ?? last?.progress;
   const stage = run.stages.find(s => s.steps.some(candidate => candidate.name === step.name))?.name;
+  const split = step.name === 'MATCH_TOPICS' && counts ? matchingParts(counts) : null;
   return <section className="step-view" aria-label={t(stepLabel(step.name))}>
     <header className="step-view-head">
       <span className="step-view-icon">{stepIcons[step.name] ?? null}</span>
@@ -482,8 +486,13 @@ function StepView({ run, step, index, total, onMove }: { run: PipelineRun; step:
         {step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED' && <Link className="button secondary step-visualization-link" to={`?step=${step.name}&view=visualization`}>{t('Open visualization')}</Link>}
       </div>
     </header>
+    {split?.parts.map(part => <div key={part.title} className="step-counters" role="group" aria-label={t(part.title)}>
+      <strong className="step-part-title">{t(part.title)}</strong>
+      {part.counters.map(([label, value]) => <span key={label} className="step-counter"><strong>{number(value)}</strong>{t(label)}</span>)}
+    </div>)}
     <div className="step-counters" aria-label={t('Counters')}>
-      {counts ? Object.entries(counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{counterValue(key, value)}</strong>{t(counterName(key))}</span>)
+      {split && <strong className="step-part-title">{t('Whole step')}</strong>}
+      {counts ? Object.entries(split?.rest ?? counts).map(([key, value]) => <span key={key} className="step-counter"><strong>{counterValue(key, value)}</strong>{t(counterName(key))}</span>)
         : <span className="muted">{t(last ? 'Counters appear when the step reports progress.' : 'Not started: the step runs after the previous step completes and the run is not paused.')}</span>}
       {last?.progress && !last.counts && <span className="muted">{t('Live progress')}</span>}
     </div>

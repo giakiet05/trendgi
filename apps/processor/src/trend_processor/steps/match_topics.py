@@ -197,7 +197,8 @@ class MatchTopicsStep:
         llm = self._settings.llm if params.analysis_mode == "full" else None
         counts: Counter[str] = Counter(dict.fromkeys((
             "clusters_joined", "clusters_dropped", "clusters_skipped", "clusters_two_stories", "clusters_sticky", "topics_created", "topics_matched", "topics_returned",
-            "candidate_topics", "regroup_clusters", "regroup_asked", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "candidate_topics", "regroup_documents", "regroup_clusters", "regroup_asked", "regroup_joined", "regroup_created", "regroup_dropped",
+            "regroup_skipped", "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -236,9 +237,13 @@ class MatchTopicsStep:
                 db[TOPICS].update_many({"namespace": params.topic_namespace, "last_seen_at": seen, "lifecycle_status": {"$ne": status},
                                         "removed": None},
                                        {"$set": {"lifecycle_status": status}})
+        first_pass = {row["label"] for row in clusters}
         for case in cases:
             decision = case.decision
             counts[{JOINED: "clusters_joined", DROPPED: "clusters_dropped", SKIPPED: "clusters_skipped"}.get(decision.action, "topics_created")] += 1
+            # The totals above hold both passes; these are the part of the second one.
+            if case.row["label"] not in first_pass:
+                counts[{JOINED: "regroup_joined", DROPPED: "regroup_dropped", SKIPPED: "regroup_skipped"}.get(decision.action, "regroup_created")] += 1
             if decision.reason:
                 counts[f"clusters_{decision.reason.lower()}"] += 1
         # A cluster of the leftovers may join a topic born earlier in this very run, which is not an older topic matched again.
@@ -410,7 +415,7 @@ class MatchTopicsStep:
         pool = [documents[index] for index in left]
         result = cluster_leftovers(vectors[left], params)
         context.checkpoint()
-        counts["regroup_clusters"] = len(result.clusters)
+        counts["regroup_documents"], counts["regroup_clusters"] = len(pool), len(result.clusters)
         born = {topic_id: own for topic_id, own in by_topic.items() if topic_id not in stored}
         known = {**stored, **{topic_id: {"name": provisional_name({"analysis_text": texts.get(now[topic_id]["representative_document_ids"][0], "")}, topic_id),
                                          "representative_document_ids": now[topic_id]["representative_document_ids"]} for topic_id in born}}

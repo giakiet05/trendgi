@@ -8,7 +8,7 @@ import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 /** Why a check was made. */
-const signalText: Record<string, string> = { CLUSTER_DROPPED: 'Its main cluster was dropped', SCHEDULED: 'Regular check', PENDING: 'The previous check was not sure', NEW_TOPIC: 'New topic', RETURNED: 'It came back after being taken down' };
+const signalText: Record<string, string> = { CLUSTER_DROPPED: 'Its main cluster was dropped', SCHEDULED: 'Regular check', PENDING: 'The previous check was not sure', NEW_TOPIC: 'New topic', RETURNED: 'It came back after being taken down', IDENTICAL_NAME: 'Both have the same name' };
 /** What each LLM answer means; codes come from the review step's two questions. */
 const answerText: Record<string, string> = {
   ON_MATTER: 'posts on topic',
@@ -40,12 +40,12 @@ export function CheckRows({ checks }: { checks: TopicCheck[] }) {
   return <div className="table-wrap"><table><thead><tr><th>{t('Run at')}</th><th>{t('Check')}</th><th>{t('Result')}</th><th>{t('LLM answer')}</th><th>{t('Why')}</th></tr></thead><tbody>
     {checks.map(check => {
       const best = likeliestAnswer(check);
-      const facts = [...(check.kind === 'MATTER' ? check.signals.map(signal => t(signalText[signal] ?? signal))
+      const facts = [...check.signals.map(signal => t(signalText[signal] ?? signal)), check.outcome === 'HELD' && t('Not merged: an admin edited one of them'), ...(check.kind === 'MATTER' ? []
         : [check.similarity != null && t('{share} alike', { share: percent(check.similarity) }), check.shared != null && t('{share} of posts in common', { share: percent(check.shared) })]),
         check.sampled != null && check.posts != null && t('{sampled} of {posts} posts read', { sampled: number(check.sampled), posts: number(check.posts) })].filter(Boolean);
       return <tr key={check.id}>
         <td className="nowrap">{date(check.at)}</td>
-        <td>{check.kind === 'MATTER' ? t('Still its own story?') : <>{t('Same story as')} {check.other ? <Link to={`/admin/topics/${check.other.id}`}>{check.other.name}</Link> : '—'}</>}</td>
+        <td>{check.kind === 'MATTER' ? t('Still its own story?') : <>{t(check.kind === 'NAME' ? 'Same story by name as' : 'Same story as')} {check.other ? <Link to={`/admin/topics/${check.other.id}`}>{check.other.name}</Link> : '—'}</>}</td>
         <td><div className="badge-row"><Badge value={check.outcome}/>{check.undone_at && <small className="muted">{t('Undone {time}', { time: date(check.undone_at) })}</small>}</div></td>
         <td>{best ? `${t(answerLabel(check, best.answer))} (${percent(best.probability)})` : <span className="muted">—</span>}</td>
         <td className="muted">{facts.length ? <Facts items={facts}/> : '—'}</td>

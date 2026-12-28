@@ -15,14 +15,18 @@ from trend_processor.processing.timeline import event_day, free_places
 from trend_processor.worker.schemas import ReviewParameters
 
 # Kinds of check stored in `topic_checks`.
-MATTER, PAIR = "MATTER", "PAIR"
+MATTER, PAIR, NAME = "MATTER", "PAIR", "NAME"
 # Outcomes. `WATCH` and `FAILED` are asked again by the next run.
 KEPT, REMOVED, WATCH, FAILED = "KEPT", "REMOVED", "WATCH", "FAILED"
 MERGED, DIFFERENT, UNSURE = "MERGED", "DIFFERENT", "UNSURE"
+# One story by the answer, but a user decided something about one of the topics, so nothing is merged.
+HELD = "HELD"
 # Why a topic was checked.
 CLUSTER_DROPPED, PENDING, SCHEDULED = "CLUSTER_DROPPED", "PENDING", "SCHEDULED"
 # The topic was created in this run, or taken down before and matched again in this run.
 NEW_TOPIC, RETURNED = "NEW_TOPIC", "RETURNED"
+# Two topics carry the same name, which merges them without a question.
+IDENTICAL_NAME = "IDENTICAL_NAME"
 # Why a topic left the active list; stored in `topics.removed.reason`.
 OFF_MATTER, DUPLICATE = "OFF_MATTER", "DUPLICATE"
 # Fewer posts say nothing about a topic, and it cannot open a trend anyway.

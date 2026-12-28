@@ -11,6 +11,7 @@ from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_cache import AnalysisCache
 from trend_processor.processing.llm_common import OK, REFUSED, CallIdentity
 from trend_processor.processing.sampling import pick
+from trend_processor.processing.timeline import years_in
 from trend_processor.processing.topic_writer import (
     BACKGROUND,
     EvidencePost,
@@ -31,7 +32,6 @@ from trend_processor.steps.analyze_topics import (
     flaw_rank,
     flaws_of,
     has_wrong_year,
-    years_in,
     latest_development,
     merge_events,
     reading_order,

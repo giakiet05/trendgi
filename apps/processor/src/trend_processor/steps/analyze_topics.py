@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import asdict, dataclass, field, replace
@@ -12,6 +11,7 @@ from datetime import datetime, timezone
 from pymongo.database import Database
 
 from trend_processor.config import LLMSettings, Settings
+from trend_processor.processing.embedding import identity_of
 from trend_processor.processing.event_edits import (
     EVENT_EDITS,
     shown_events,
@@ -57,14 +57,15 @@ from trend_processor.processing.post_picker import (
     rank_members,
     render_candidates,
 )
-from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
+from trend_processor.processing.review_rules import NAME, NEW_TOPIC, REMOVED
 from trend_processor.processing.sampling import pick
-from trend_processor.processing.timeline import DISPLAY_TZ, free_places
+from trend_processor.processing.timeline import DISPLAY_TZ, free_places, years_in
 from trend_processor.processing.topic_facets import FacetAnalyst, LLMFacetAnalyst
 from trend_processor.processing.topic_inspector import (
     LLMTopicInspector,
     TopicInspector,
 )
+from trend_processor.processing.topic_names import LLMNameChecker, NameChecker
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
     PastKeyword,
@@ -91,8 +92,16 @@ from trend_processor.processing.topic_writer import (
 )
 from trend_processor.processing.trend_rules import OPEN_STATUSES
 from trend_processor.steps.base import JobCancelled, StepContext, StepResult
+from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.steps.facets import FACET_COUNTERS, FacetUpdater
 from trend_processor.steps.matter_check import CHECK_COUNTERS, add_usage, check_matters
+from trend_processor.steps.name_check import (
+    NAME_COUNTERS,
+    Fitted,
+    SameNameMerger,
+    fit_matter,
+    read_topics,
+)
 from trend_processor.storage.comments import comments_for_items
 from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, OBSERVATIONS, connect
 from trend_processor.storage.observations import latest_interactions
@@ -128,7 +137,6 @@ PENDING, FAILED = "PENDING", "FAILED"
 # Flaws worth writing a topic again for, worst first. They come and go between equal calls, so the same call is repeated.
 WRONG_YEAR, MISSING_EVENT, FEW_ACTIONS = "WRONG_YEAR", "MISSING_EVENT", "FEW_ACTIONS"
 MAX_REWRITES = 2
-_YEARS = re.compile(r"(?<!\d)((?:19|20)\d{2})(?:\s*[/–-]\s*((?:19|20)\d{2}|\d{2})(?![\d/–-]))?(?!\d)")
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
@@ -162,20 +170,6 @@ def writing_reason(topic: Mapping, identity_key: str, run_id: str, members: Call
     if analysis.get("analyzed_run_id") == run_id:
         return None
     return "members changed" if jaccard(members(analysis.get("analyzed_run_id")), members(run_id)) < threshold else None
-
-
-def years_in(text: str) -> set[int]:
-    """Return the years a text names; a season written `2026/27` or `2026-2027` names both of its years."""
-
-    years = set()
-    for first, second in _YEARS.findall(text):
-        years.add(int(first))
-        if len(second) == 4:
-            years.add(int(second))
-        elif second and int(second) == (int(first) + 1) % 100:
-            # Anything else after the year is a month.
-            years.add(int(first) + 1)
-    return years
 
 
 def has_wrong_year(evidence: TopicEvidence, identity: Identity) -> bool:
@@ -425,7 +419,8 @@ class AnalyzeTopicsStep:
                  inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector,
                  filter_factory: Callable[[LLMSettings], EventFilter] = LLMEventFilter,
                  picker_factory: Callable[[LLMSettings], PostPicker] = LLMPostPicker,
-                 facet_factory: Callable[[LLMSettings], FacetAnalyst] = LLMFacetAnalyst) -> None:
+                 facet_factory: Callable[[LLMSettings], FacetAnalyst] = LLMFacetAnalyst,
+                 name_factory: Callable[[LLMSettings], NameChecker] = LLMNameChecker) -> None:
         """Wire dependencies.
 
         Args:
@@ -436,6 +431,7 @@ class AnalyzeTopicsStep:
             filter_factory: Builds the filter of new events; tests inject a fake.
             picker_factory: Builds the picker of representative posts; tests inject a fake.
             facet_factory: Builds the model layer that divides large topics; tests inject a fake.
+            name_factory: Builds the checker of topic names; tests inject a fake.
         """
 
         self._settings = settings
@@ -451,6 +447,8 @@ class AnalyzeTopicsStep:
         self._picker: PostPicker | None = None
         self._facet_factory = facet_factory
         self._facets: FacetAnalyst | None = None
+        self._name_factory = name_factory
+        self._names: NameChecker | None = None
         self._topic_llm: LLMSettings | None = None
         self._facet_llm: LLMSettings | None = None
 
@@ -472,7 +470,7 @@ class AnalyzeTopicsStep:
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
             "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "post_picks_failed",
             "topics_rewritten", "topics_still_flawed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
-            "keyword_proposals_reviewed", *CHECK_COUNTERS, *FACET_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "keyword_proposals_reviewed", *CHECK_COUNTERS, *NAME_COUNTERS, *FACET_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
@@ -482,6 +480,8 @@ class AnalyzeTopicsStep:
         run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
+            # Merges by name came last and may keep a topic of an earlier run, so they are taken back first and by kind.
+            restore_checks(db, run_id, kind=NAME)
             # A repeated attempt checks the topics it named again, starting from the state before their check.
             restore_checks(db, run_id, [row["_id"] for row in db[TOPICS].find({"identity_run_id": run_id}, projection={"_id": 1})])
             topics = []
@@ -496,6 +496,10 @@ class AnalyzeTopicsStep:
             current = self._write(db, topics, job_input, llm, cache, context, counts)
             context.checkpoint()
             gone = self._check_new(db, job_input, llm, cache, context, counts)
+            context.checkpoint()
+            if params.review.merge_same_names == "on":
+                encoder = identity_of(require_embedding(self._settings, params))
+                gone |= SameNameMerger(db, self._names, llm, cache, params, encoder.key, job_input.evaluated_at, context, counts).run()
             for topic, analysis, written in current:
                 # A retry, or a live topic whose expired keyword may be due for renewal.
                 if topic["_id"] not in gone and (written or params.topic_namespace is None or analysis.get("analyzed_run_id") == run_id):
@@ -510,12 +514,13 @@ class AnalyzeTopicsStep:
         """Build the layers that write, again when a run asks for another reasoning effort than the run before.
 
         Args:
-            topic_llm: Settings for writing topics and picking their posts.
+            topic_llm: Settings for writing topics, picking their posts and comparing their names.
             facet_llm: Settings for naming and summarizing topic parts.
         """
 
         if topic_llm != self._topic_llm:
             self._writer, self._picker, self._topic_llm = self._writer_factory(topic_llm), self._picker_factory(topic_llm), topic_llm
+            self._names = self._name_factory(topic_llm)
         if facet_llm != self._facet_llm:
             self._facets, self._facet_llm = self._facet_factory(facet_llm), facet_llm
 
@@ -555,16 +560,17 @@ class AnalyzeTopicsStep:
             counts["topics_reused"] += 1
             current.append((topic, topic["analysis"], False))
 
-        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Draft, Picked | None] | None:
+        def write(entry: tuple[dict, str]) -> tuple[TopicEvidence, Draft, Picked | None, Fitted | None] | None:
             """Write one topic; a failed call returns None so the other topics still finish."""
 
             topic, reason = entry
             try:
                 evidence = load_reading(db, topic, run_id, job_input.evaluated_at, params.seed)
                 draft = self._draft(evidence, cache, params.review.llm_min_probability, run_id, topic["_id"], fresh=reason == "requested")
+                draft, fitted = self._fit(db, topic, draft, cache, run_id, params.seed)
                 picked = self._pick_posts(db, topic, evidence.identity or draft.result.identity, job_input.evaluated_at, cache, run_id,
                                           fresh=reason == "requested") if draft.result.status == OK else None
-                return evidence, draft, picked
+                return evidence, draft, picked, fitted
             except Exception as error:
                 logger.warning("topic writing failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
@@ -574,7 +580,9 @@ class AnalyzeTopicsStep:
             if outcome is None:
                 counts["topics_failed"] += 1
                 continue
-            evidence, draft, picked = outcome
+            evidence, draft, picked, fitted = outcome
+            if fitted:
+                fitted.count(counts)
             result = draft.result
             for usage, hit in (*draft.calls, *(picked.calls if picked else ())):
                 add_usage(counts, usage, hit)
@@ -602,6 +610,20 @@ class AnalyzeTopicsStep:
                                                  "output_tokens": result.usage["output_tokens"]})
             context.report_progress(dict(counts))
         return current
+
+    def _fit(self, db: Database, topic: Mapping, draft: Draft, cache: AnalysisCache, run_id: str, seed: int) -> tuple[Draft, Fitted | None]:
+        """Make the matter of a topic that was just named as wide as its name, before the identity is stored for good.
+
+        Returns:
+            The draft, with the wider matter when there is one, and what the comparison found; None when nothing was named.
+        """
+
+        identity = draft.result.identity
+        if draft.result.status != OK or identity is None:
+            return draft, None
+        view = read_topics(db, [{**topic, **asdict(identity)}], run_id, seed)[topic["_id"]]
+        fitted = fit_matter(self._names, cache, view, run_id=run_id, topic_id=topic["_id"])
+        return replace(draft, result=replace(draft.result, identity=replace(identity, matter=fitted.matter))), fitted
 
     def _draft(self, evidence: TopicEvidence, cache: AnalysisCache, min_probability: float, run_id: str, topic_id: str, *, fresh: bool) -> Draft:
         """Write one topic and check it; write it again, at most `MAX_REWRITES` times, while the answer has flaws.

@@ -25,16 +25,18 @@ from trend_processor.processing.topic_facets import (
     FacetSummaries,
 )
 from trend_processor.processing.topic_inspector import Inspection
+from trend_processor.processing.topic_names import NameGroups, WiderMatter
 from trend_processor.processing.topic_review import KeywordVerdict, ReviewResult
 from trend_processor.processing.topic_writer import Identity, Writing
 
 CLUSTER_KIND, WRITING_KIND, REVIEW_KIND = "cluster", "topic_writing", "topic_review"
 MATTER_KIND, PAIR_KIND, EVENT_KIND, PICK_KIND = "topic_matter", "topic_pair", "topic_events", "topic_posts"
 FACET_PLAN_KIND, FACET_SORT_KIND, FACET_SUMMARY_KIND = "facet_plan", "facet_sorting", "facet_summaries"
+NAME_SEARCH_KIND, NAME_PAIR_KIND, SCOPE_KIND, WIDEN_KIND = "name_search", "name_pair", "matter_fit", "matter_widen"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
 ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts, PostPicks,
-                  FacetPlan, FacetSorting, FacetSummaries)
+                  FacetPlan, FacetSorting, FacetSummaries, NameGroups, WiderMatter)
 
 
 class CacheStore(Protocol):
@@ -183,6 +185,30 @@ def decode_facet_summaries(data: Mapping[str, object]) -> FacetSummaries:
     """Rebuild facet summaries; usage is zero because no tokens were spent."""
 
     return FacetSummaries(OK, {position: text for position, text in data["summaries"]}, dict(ZERO_USAGE))
+
+
+def encode_groups(result: NameGroups) -> dict | None:
+    """Encode groups of names by position; None when the answer is refused or incomplete."""
+
+    return {"groups": [list(group) for group in result.groups]} if result.status == OK else None
+
+
+def decode_groups(data: Mapping[str, object]) -> NameGroups:
+    """Rebuild groups of names; usage is zero because no tokens were spent."""
+
+    return NameGroups(OK, tuple(tuple(group) for group in data["groups"]), dict(ZERO_USAGE))
+
+
+def encode_matter(result: WiderMatter) -> dict | None:
+    """Encode a rewritten matter; None when the answer is refused or incomplete."""
+
+    return {"matter": result.matter} if result.status == OK else None
+
+
+def decode_matter(data: Mapping[str, object]) -> WiderMatter:
+    """Rebuild a rewritten matter; usage is zero because no tokens were spent."""
+
+    return WiderMatter(OK, data["matter"], dict(ZERO_USAGE))
 
 
 class AnalysisCache:

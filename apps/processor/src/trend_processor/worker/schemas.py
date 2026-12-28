@@ -149,6 +149,9 @@ class ReviewParameters(Closed):
     # Two topics are compared when their centered mean vectors are this alike or they held this share of posts in common.
     pair_min_similarity: float = Field(default=0.70, gt=0, le=1)
     pair_min_shared: float = Field(default=0.30, gt=0, le=1)
+    # Once new topics have names, look for topics that carry the name of one story and merge them in the same run.
+    merge_same_names: Literal["on", "off"] = "on"
+    name_min_probability: float = Field(default=0.70, gt=0.5, le=1)
 
 
 class FacetParameters(Closed):

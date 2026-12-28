@@ -37,6 +37,15 @@ describe('topic checks', () => {
     expect(gone).toHaveTextContent('this topic is part of the other (85%)');
   });
 
+  it('labels a check raised by the names, asked or not, merged or held', () => {
+    const named = { kind: 'NAME' as const, signals: ['IDENTICAL_NAME'], probabilities: {}, other: { id: 't2', name: 'Story two' } };
+    render(<MemoryRouter><CheckRows checks={[check({ ...named, id: 'a', outcome: 'MERGED' }), check({ ...named, id: 'b', outcome: 'HELD', signals: [], probabilities: { SAME: .9 } })]}/></MemoryRouter>);
+    const [merged, held] = screen.getAllByRole('row').slice(1);
+    expect(merged).toHaveTextContent('Same story by name as Story two');
+    expect(merged).toHaveTextContent('Both have the same name');
+    expect(held).toHaveTextContent('Not merged: an admin edited one of them');
+  });
+
   it('copes with a check the LLM did not answer and an empty history', () => {
     expect(likeliestAnswer(check({ outcome: 'FAILED' }))).toBeNull();
     render(<MemoryRouter><CheckRows checks={[]}/></MemoryRouter>);

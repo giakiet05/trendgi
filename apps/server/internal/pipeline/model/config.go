@@ -136,6 +136,8 @@ var ConfigFields = []ConfigField{
 	field("review.llm_min_probability", groupReview, "LLM probability", "number", "Probability needed to take a topic down or to merge two topics.", 0.51, 1),
 	field("review.pair_min_similarity", groupReview, "Compare from similarity", "number", "Two topics are compared when their posts are this alike.", 0.01, 1),
 	field("review.pair_min_shared", groupReview, "Compare from shared posts", "number", "Two topics are also compared when they held this share of posts in common.", 0.01, 1),
+	choice("review.merge_same_names", groupReview, "Merge topics with one name", "Right after new topics are named, let the LLM find names that tell of one story and merge those topics in the same run. Needs the LLM.", "on", "off"),
+	shownWhen(field("review.name_min_probability", groupReview, "One name: LLM probability", "number", "Probability needed to merge two topics because of their names. The same name merges without a question.", 0.51, 1), "review.merge_same_names", "on"),
 	choice("facets.enabled", groupFacets, "Divide large topics", "Let the LLM name the parts of a large event and sort its posts into them. Needs the LLM.", "on", "off"),
 	shownWhen(field("facets.min_topic_posts", groupFacets, "Posts to divide", "integer", "A topic with fewer posts has no parts.", 20, 100000), "facets.enabled", "on"),
 	shownWhen(field("facets.max_facets", groupFacets, "Most parts", "integer", "Most parts one topic can have.", 2, 12), "facets.enabled", "on"),

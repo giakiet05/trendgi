@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import timedelta, timezone
@@ -11,6 +12,21 @@ from trend_processor.processing.event_edits import EDITED
 DISPLAY_TZ = timezone(timedelta(hours=7))
 # Counted over every run that wrote the topic, not per run.
 MAX_EVENTS_PER_DAY = 5
+_YEARS = re.compile(r"(?<!\d)((?:19|20)\d{2})(?:\s*[/–-]\s*((?:19|20)\d{2}|\d{2})(?![\d/–-]))?(?!\d)")
+
+
+def years_in(text: str) -> set[int]:
+    """Return the years a text names; a season written `2026/27` or `2026-2027` names both of its years."""
+
+    years = set()
+    for first, second in _YEARS.findall(text):
+        years.add(int(first))
+        if len(second) == 4:
+            years.add(int(second))
+        elif second and int(second) == (int(first) + 1) % 100:
+            # Anything else after the year is a month.
+            years.add(int(first) + 1)
+    return years
 
 
 def event_day(event: Mapping) -> str:

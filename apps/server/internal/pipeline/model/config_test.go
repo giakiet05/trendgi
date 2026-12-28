@@ -246,7 +246,7 @@ func TestWorkerInputMatchesTheClosedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`"query_relevance_min":0.21`, `"min_cluster_size":100`, `"llm_min_probability":0.7`, `"open_min_posts":40`, `"burst_mode":"off"`,
-		`"pair_min_similarity":0.7`, `"sticky_min_cluster_share":0.5`, `"sticky_min_probability":0.4`,
+		`"pair_min_similarity":0.7`, `"merge_same_names":"on"`, `"name_min_probability":0.7`, `"sticky_min_cluster_share":0.5`, `"sticky_min_probability":0.4`,
 		`"facets":{"enabled":"on","min_topic_posts":200,"max_facets":8,"max_other_share":0.2,"posts_per_call":20,"min_facet_posts":10}`,
 		`"writing":{"topic_effort":"none","facet_effort":"none"}`} {
 		if !strings.Contains(string(encoded), want) {
@@ -261,6 +261,14 @@ func TestWorkerInputMatchesTheClosedSchema(t *testing.T) {
 	if encoded, err := json.Marshal(old); err != nil || strings.Contains(string(encoded), "review\":") || strings.Contains(string(encoded), "emerging") ||
 		strings.Contains(string(encoded), "regroup") || strings.Contains(string(encoded), "sticky") || strings.Contains(string(encoded), "facets") || strings.Contains(string(encoded), "writing") {
 		t.Errorf("rules missing in an old snapshot are left to the worker: %s, %v", encoded, err)
+	}
+	earlier := DefaultProcessingParameters()
+	earlier.Review.MergeSameNames, earlier.Review.NameMinProbability = "", 0
+	if encoded, err := json.Marshal(earlier); err != nil || strings.Contains(string(encoded), "name_min") || strings.Contains(string(encoded), "same_names") {
+		t.Errorf("name rules missing in an old snapshot are left to the worker: %s, %v", encoded, err)
+	}
+	if earlier.WithReviewDefaults(DefaultProcessingParameters()).Review != DefaultProcessingParameters().Review {
+		t.Error("name rules added later must be filled for the form")
 	}
 	for _, unset := range []string{"topic_namespace", "embedding_profile", "compose_recipe", "data_sources"} {
 		if strings.Contains(string(encoded), unset) {

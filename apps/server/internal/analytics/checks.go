@@ -28,12 +28,15 @@ type TopicRemoval struct {
 // TopicCheck is one question REVIEW_TOPICS asked about a topic, and what came of it.
 type TopicCheck struct {
 	ID string `json:"id"`
-	// Kind is MATTER (is the topic still about its matter) or PAIR (are two topics one story).
+	// Kind is MATTER (is the topic still about its matter) or PAIR (are two topics one story),
+	// or NAME (the same question, raised by their names right after they were named).
 	Kind string `json:"kind"`
 	At   string `json:"at"`
-	// Outcome is KEPT, REMOVED or WATCH for MATTER; MERGED, DIFFERENT or UNSURE for PAIR; FAILED when no answer came.
+	// Outcome is KEPT, REMOVED or WATCH for MATTER; MERGED, DIFFERENT or UNSURE for PAIR and NAME;
+	// HELD for NAME when a user decided something about one of the topics, so nothing was merged; FAILED when no answer came.
 	Outcome string `json:"outcome"`
-	// Signals tell why a MATTER check was made, e.g. CLUSTER_DROPPED, SCHEDULED or PENDING.
+	// Signals tell why a MATTER check was made, e.g. CLUSTER_DROPPED, SCHEDULED or PENDING; IDENTICAL_NAME on a NAME
+	// check means both topics had the same name and the LLM was not asked.
 	Signals []string `json:"signals"`
 	// Probabilities holds the model's probability of each answer.
 	Probabilities map[string]float64 `json:"probabilities"`
@@ -134,7 +137,7 @@ func (r *Repository) ListTopicChecks(ctx context.Context, topicID string) ([]Top
 
 // ReinstateTopic brings back a topic REVIEW_TOPICS took down or merged, and records a `reinstate` action.
 //
-// A merge gives the topic its posts, developments and moved trend back. Trends that ended stay ended: the next run
+// A merge gives the topic its posts, developments and moved trend back, and the survivor the matter it had before. Trends that ended stay ended: the next run
 // opens a new one if the topic is still hot. The topic is marked `review_locked`, so no later run removes it again.
 //
 // The topic itself is changed after its posts, so an attempt that stops halfway can be repeated.
@@ -202,6 +205,35 @@ func (r *Repository) moveBack(ctx context.Context, topicID string, removed store
 		if _, err := change.collection.UpdateMany(ctx, change.filter, change.update); err != nil {
 			return classify(ctx, "move merged "+change.collection.Name()+" back", err)
 		}
+	}
+	return r.restoreMatter(ctx, survivor, movedBy)
+}
+
+// restoreMatter gives the survivor of a merge the matter it had before, unless the matter changed again since or
+// another topic that led to the wider matter is still merged into it.
+func (r *Repository) restoreMatter(ctx context.Context, survivor, checkID string) error {
+	var check struct {
+		RunID  string `bson:"run_id"`
+		Before string `bson:"matter_before"`
+		After  string `bson:"matter_after"`
+	}
+	err := r.checks.FindOne(ctx, bson.M{"_id": checkID}).Decode(&check)
+	if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && check.Before == "") {
+		return nil
+	}
+	if err != nil {
+		return classify(ctx, "read merge check", err)
+	}
+	others, err := r.checks.CountDocuments(ctx, bson.M{"_id": bson.M{"$ne": checkID}, "topic_id": survivor, "run_id": check.RunID,
+		"matter_after": check.After, "undone_at": nil})
+	if err != nil {
+		return classify(ctx, "count merges of the survivor", err)
+	}
+	if others > 0 {
+		return nil
+	}
+	if _, err := r.topics.UpdateOne(ctx, bson.M{"_id": survivor, "matter": check.After}, bson.M{"$set": bson.M{"matter": check.Before}}); err != nil {
+		return classify(ctx, "restore matter of the survivor", err)
 	}
 	return nil
 }

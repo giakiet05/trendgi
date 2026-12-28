@@ -37,6 +37,10 @@ type ReviewParameters struct {
 	LLMMinProbability float64 `bson:"llm_min_probability" json:"llm_min_probability"`
 	PairMinSimilarity float64 `bson:"pair_min_similarity" json:"pair_min_similarity"`
 	PairMinShared     float64 `bson:"pair_min_shared" json:"pair_min_shared"`
+	// MergeSameNames ("on" or "off") and NameMinProbability merge topics whose names tell of one story, right after new
+	// topics are named. The worker defaults apply when an older snapshot has none.
+	MergeSameNames     string  `bson:"merge_same_names,omitempty" json:"merge_same_names,omitempty"`
+	NameMinProbability float64 `bson:"name_min_probability,omitempty" json:"name_min_probability,omitempty"`
 }
 
 // FacetParameters are the rules for dividing large topics into parts, at the end of ANALYZE_TOPICS.
@@ -134,7 +138,8 @@ func DefaultProcessingParameters() ProcessingParameters {
 			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25,
 			RegroupLeftovers: "on", RegroupMinClusterSize: 40, StickyMinClusterShare: 0.50, StickyMinProbability: 0.40},
 		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 1, LLMSamplePosts: 30,
-			LLMMinProbability: 0.70, PairMinSimilarity: 0.70, PairMinShared: 0.30},
+			LLMMinProbability: 0.70, PairMinSimilarity: 0.70, PairMinShared: 0.30,
+			MergeSameNames: "on", NameMinProbability: 0.70},
 		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
 			GrowthBaselineDays: 3, CloseBelowPosts: 20, CloseAfterRuns: 8, EmergingRuns: 4, DirectionMinChange: 0.10, OutageAfterHours: 12,
 			OutageMaxVolumeRatio: 0.30, OutageBaselineDays: 6, OutageIgnoreAfterDays: 7, OutagePostsDiscount: 5, OutageMinOpenPosts: 30},
@@ -152,6 +157,12 @@ func (p ProcessingParameters) IsRetired() bool { return p.Matching.CandidateTopi
 func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) ProcessingParameters {
 	if p.Review == (ReviewParameters{}) {
 		p.Review = defaults.Review
+	}
+	if p.Review.MergeSameNames == "" {
+		p.Review.MergeSameNames = defaults.Review.MergeSameNames
+	}
+	if p.Review.NameMinProbability == 0 {
+		p.Review.NameMinProbability = defaults.Review.NameMinProbability
 	}
 	if p.Matching.RegroupLeftovers == "" {
 		p.Matching.RegroupLeftovers = defaults.Matching.RegroupLeftovers
