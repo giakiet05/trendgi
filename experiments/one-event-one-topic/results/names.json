@@ -1,0 +1,1003 @@
+[
+ {
+  "id": "01ace280-538f-5d53-94a0-08349fa83a3f",
+  "split": "test",
+  "name": "Shark Thủy và đại án Egroup",
+  "matter": "Vụ án lừa đảo chiếm đoạt tài sản và đưa hối lộ tại Công ty Egroup, do Nguyễn Ngọc Thủy (Shark Thủy) cùng 28 đồng phạm thực hiện, gồm phiên xét xử tại Hà Nội và diễn biến pháp lý sau đó.",
+  "fault": null
+ },
+ {
+  "id": "1dca42d9-829c-5da9-b578-44f75240e8fa",
+  "split": "test",
+  "name": "Jensen Huang điều trần trước Quốc hội Mỹ",
+  "matter": "Các phiên điều trần của CEO Nvidia Jensen Huang trước Quốc hội Mỹ về chip bị buôn lậu sang Trung Quốc và nghi vấn về quan hệ cá nhân, cùng diễn biến và phản ứng sau đó.",
+  "fault": null
+ },
+ {
+  "id": "29fd83da-30ad-5f41-bdc9-09b322fb1c9e",
+  "split": "test",
+  "name": "Vụ án mạng tại Đồng Nai",
+  "matter": "Vụ án mạng tại xã Phú Hòa, Đồng Nai, khi một người đàn ông nghi dùng hung khí sát hại chị dâu và cháu ruột, cùng việc bắt giữ, điều tra và nguyên nhân.",
+  "fault": null
+ },
+ {
+  "id": "3a8fa43e-7723-5534-ac69-c1857cc86247",
+  "split": "test",
+  "name": "Sân vận động VinFast – Trống Đồng",
+  "matter": "Tiến độ thi công sân vận động VinFast – Trống Đồng 135.000 chỗ tại Hà Nội, gồm kết cấu mái thép, 8 siêu trụ và dự án Vinhomes Global Centre liên quan.",
+  "fault": null
+ },
+ {
+  "id": "46b83db9-46e1-5682-b09c-cc7aca5f5a76",
+  "split": "test",
+  "name": "Cuộc họp Fed tháng 12/2026",
+  "matter": "Cuộc họp chính sách tiền tệ của Cục Dự trữ Liên bang Mỹ (Fed) ngày 8–9/12/2026, gồm quyết định lãi suất, dự báo lãi suất và tác động tới tỷ giá, chứng khoán Việt Nam.",
+  "fault": null
+ },
+ {
+  "id": "561dd2ab-2a1d-5618-a0d8-a5ac0f7e758b",
+  "split": "test",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP.HCM, gồm mọi môn thi, kết quả và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "5ca86c41-2c6a-580f-8b13-eda2da46d603",
+  "split": "test",
+  "name": "Hội nghị Thượng đỉnh G20 2026",
+  "matter": "Hội nghị Thượng đỉnh G20 2026 tại Miami, Hoa Kỳ, gồm chuyến công tác của đoàn đại biểu cấp cao Việt Nam và các hoạt động song phương bên lề.",
+  "fault": null
+ },
+ {
+  "id": "781e88b8-924b-569d-a110-cab7cbd2c78e",
+  "split": "test",
+  "name": "Bitcoin lao dốc vì lo ngại AI và máy tính lượng tử",
+  "matter": "Đợt bán tháo tiền mã hóa cuối năm 2026 do lo ngại AI và máy tính lượng tử phá vỡ mã hóa, gồm diễn biến giá và phản ứng thị trường.",
+  "fault": null
+ },
+ {
+  "id": "7b5a8f5f-d7c9-5d53-89a5-10fbbbb9a789",
+  "split": "test",
+  "name": "Đại hội Thể thao toàn quốc 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X - 2026 tại TP.HCM và các địa phương, gồm mọi môn thi, kết quả và chuyện bên lề. Pickleball lần đầu góp mặt trong chương trình chính thức.",
+  "fault": null
+ },
+ {
+  "id": "7c009e24-ff56-5d9a-8db6-a3a1bd501160",
+  "split": "test",
+  "name": "AV Show Hà Nội 2026",
+  "matter": "Triển lãm thiết bị nghe nhìn AV Show Hà Nội lần thứ 27 và các hoạt động trải nghiệm, trưng bày thiết bị âm thanh của các thương hiệu tại sự kiện.",
+  "fault": "wrong story"
+ },
+ {
+  "id": "91da64f7-a168-5bb1-9f08-1fa4cb1a6b4f",
+  "split": "test",
+  "name": "Quán Nhà Haha",
+  "matter": "Chương trình truyền hình thực tế Quán Nhà Haha với hành trình ẩm thực và văn hóa làng quê Việt Nam, gồm các tập phát sóng, dàn cast và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "97ba9982-61f1-5b84-88b1-94ea0ae9c38d",
+  "split": "test",
+  "name": "Vụ nữ sinh Vĩnh Long tử vong",
+  "matter": "Vụ tai nạn làm nữ sinh 14 tuổi tử vong ở Vĩnh Long, việc truy tố nhóm cựu cán bộ và các diễn biến pháp lý sau đó.",
+  "fault": null
+ },
+ {
+  "id": "b801e1fe-40d4-515f-9657-c5943644de08",
+  "split": "test",
+  "name": "Trương Ngọc Ánh bị truy tố",
+  "matter": "Vụ diễn viên Trương Ngọc Ánh bị truy tố về hành vi chiếm đoạt tiền đầu tư của đối tác, gồm diễn biến điều tra, truy tố và việc xử lý sau đó.",
+  "fault": "step"
+ },
+ {
+  "id": "da5d1a39-7039-5dc7-8d83-1a29007bc5bf",
+  "split": "test",
+  "name": "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz",
+  "matter": "Sự cố một tiêm kích F-16 của Mỹ rơi gần eo biển Hormuz, nguyên nhân, việc giải cứu phi công và các tuyên bố trái chiều giữa Mỹ và Iran.",
+  "fault": null
+ },
+ {
+  "id": "e54f791b-c0e5-5ce4-ab55-70d576e2cbcb",
+  "split": "test",
+  "name": "Nắng nóng bất thường ở miền Bắc tháng 12 năm 2026",
+  "matter": "Đợt nắng nóng bất thường ở miền Bắc vào đầu tháng 12, gồm diễn biến nhiệt độ, các kỷ lục được ghi nhận và dự báo chuyển lạnh.",
+  "fault": null
+ },
+ {
+  "id": "e5dad390-d4b9-5308-b41e-dcc6de5eede9",
+  "split": "test",
+  "name": "Căng thẳng Mỹ - Iran trên eo biển Hormuz",
+  "matter": "Căng thẳng quân sự và ngoại giao giữa Iran với Mỹ quanh eo biển Hormuz, từ phong tỏa cảng, giao tranh trên biển tới các tín hiệu đàm phán.",
+  "fault": null
+ },
+ {
+  "id": "e7f615fd-a36f-5a48-aa50-c549a637d9ea",
+  "split": "test",
+  "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+  "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại sân bay Gia Lâm, gồm tổng duyệt, lễ khai mạc, trưng bày khí tài và các ngày mở cửa cho công chúng.",
+  "fault": null
+ },
+ {
+  "id": "07c3f62d-b542-5c6f-a0c4-53d176a47b20",
+  "split": "test",
+  "name": "Nữ sinh Vĩnh Long tử vong và vụ án các cựu cán bộ huyện Trà Ôn",
+  "matter": "Vụ nữ sinh Nguyễn Ngọc Bảo Trân tử vong sau tai nạn giao thông ở Trà Ôn, Vĩnh Long, và quá trình điều tra, truy tố những người liên quan.",
+  "fault": null
+ },
+ {
+  "id": "b3837069-cf54-5fa6-813c-cdfa26d61024",
+  "split": "test",
+  "name": "Hà Nội đào vỉa hè dồn dập cuối năm 2026",
+  "matter": "Tình trạng đào xới, cải tạo vỉa hè và hạ ngầm hạ tầng dồn dập cuối năm tại Hà Nội, nguyên nhân và việc thành phố kiểm tra, chấn chỉnh.",
+  "fault": null
+ },
+ {
+  "id": "0f592f21-adf5-5f6a-8c53-6c03cae08dc9",
+  "split": "test",
+  "name": "Miss Grand International All Stars mùa 2",
+  "matter": "Cuộc thi sắc đẹp Miss Grand International All Stars mùa 2 tại Thái Lan, gồm phần phỏng vấn, bán kết và mọi diễn biến bên lề.",
+  "fault": null
+ },
+ {
+  "id": "1b5d9ebc-a19e-5a74-85c1-025c640a7797",
+  "split": "test",
+  "name": "Tạm hoãn xuất cảnh do nợ thuế",
+  "matter": "Các vướng mắc về tạm hoãn xuất cảnh do nợ thuế hoặc mã số thuế, đặc biệt với kiều bào về quê đón Tết Nguyên đán 2027, và các giải pháp hỗ trợ của ngành thuế.",
+  "fault": null
+ },
+ {
+  "id": "5fe896b8-2c23-5214-9301-2e28caba0fbc",
+  "split": "test",
+  "name": "Nổ khí gas tại TP.HCM và Hà Nội",
+  "matter": "Các vụ cháy nổ nghi do rò rỉ khí gas tại TP.HCM và Hà Nội, gồm thương vong, điều tra nguyên nhân và việc xem xét trách nhiệm quản lý.",
+  "fault": null
+ },
+ {
+  "id": "ad2a491a-df17-53be-b8f7-1d05fad7d7d0",
+  "split": "test",
+  "name": "Chính phủ mới tại Israel do Gadi Eisenkot thành lập",
+  "matter": "Quá trình thành lập chính phủ mới tại Israel do Gadi Eisenkot đứng đầu, hướng tới thay thế Thủ tướng Netanyahu, và các cuộc vận động, thương lượng, bỏ phiếu tín nhiệm liên quan.",
+  "fault": null
+ },
+ {
+  "id": "6219a52f-d72e-52ba-bd5b-b73f47eab0ad",
+  "split": "test",
+  "name": "Đường dây livestream khiêu dâm trên MMLive",
+  "matter": "Vụ triệt phá đường dây livestream khiêu dâm trên MMLive và các ứng dụng khác tại Thái Nguyên, Cao Bằng, gồm việc khởi tố bị can, thủ đoạn và số tiền thu lợi.",
+  "fault": null
+ },
+ {
+  "id": "d23dc1b2-7417-5f19-82ff-be1f7114f424",
+  "split": "test",
+  "name": "Tiếng hát Hà Nội 2026",
+  "matter": "Cuộc thi tiếng hát do Đài Hà Nội tổ chức năm 2026, gồm các vòng thi, bình chọn của khán giả và kết quả chung kết.",
+  "fault": null
+ },
+ {
+  "id": "4fb094f9-3f62-54c7-b5f6-5104afd124f8",
+  "split": "test",
+  "name": "Ba nữ cán bộ xã Yên Khương xô xát tại trụ sở",
+  "matter": "Vụ ba nữ cán bộ xã Yên Khương, Thanh Hóa uống rượu trưa rồi xô xát tại trụ sở, việc xác minh và xử lý kỷ luật.",
+  "fault": null
+ },
+ {
+  "id": "546d50e9-48c3-5c0c-a3d0-4ac9ef068ba6",
+  "split": "test",
+  "name": "JBL Fest 2026",
+  "matter": "Sự kiện âm nhạc JBL Fest 2026 do JBL Vietnam tổ chức, gồm các đêm diễn, nghệ sĩ tham gia, vé và hoạt động cộng đồng.",
+  "fault": null
+ },
+ {
+  "id": "ea7c679c-6211-5e09-b42d-d0e59828fc44",
+  "split": "test",
+  "name": "Giáng sinh 2026",
+  "matter": "Các điểm trang trí và lên đèn Giáng sinh tại TP.HCM, Đà Nẵng, Đà Lạt và những nơi khác trong mùa Giáng sinh 2026, gồm lịch lên đèn, điểm check-in và không khí mùa lễ.",
+  "fault": null
+ },
+ {
+  "id": "9f8fa454-3302-58f5-835c-67a479ce8dd0",
+  "split": "test",
+  "name": "Vụ gian lận thi tốt nghiệp THPT tại Tuyên Quang",
+  "matter": "Vụ gian lận điểm thi tốt nghiệp THPT tại Tuyên Quang, gồm việc khởi tố, mở rộng điều tra các kỳ thi năm trước và trách nhiệm của các bên liên quan.",
+  "fault": null
+ },
+ {
+  "id": "1d1054eb-97be-5d78-a293-7da113434660",
+  "split": "test",
+  "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+  "matter": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5 tại Hà Nội, gồm các phiên họp, phát biểu của lãnh đạo và hoạt động của kiều bào.",
+  "fault": null
+ },
+ {
+  "id": "84172d3a-175f-53a3-b256-42dd30bf072c",
+  "split": "test",
+  "name": "2 Ngày 1 Đêm Mùa 5",
+  "matter": "Mùa 5 của chương trình truyền hình thực tế 2 Ngày 1 Đêm, gồm toàn bộ các tập phát sóng và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "e1f8f3b4-8d1a-5da7-a48a-0505908c855c",
+  "split": "test",
+  "name": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5",
+  "matter": "Hội nghị Người Việt Nam ở nước ngoài toàn thế giới lần thứ 5 tại Hà Nội, quy tụ kiều bào từ khắp nơi cùng các hoạt động trong khuôn khổ hội nghị.",
+  "fault": null
+ },
+ {
+  "id": "23b92394-7ee4-5f37-8679-e0a558e5c932",
+  "split": "test",
+  "name": "Giáng sinh 2026",
+  "matter": "Dịp Giáng sinh 2026 tại Việt Nam, gồm các điểm trang trí, hoạt động lễ hội, chuyện check-in và đời sống người dân quanh mùa lễ.",
+  "fault": null
+ },
+ {
+  "id": "e3b25e9c-8c9b-5b56-b696-86fcbe53c1cb",
+  "split": "test",
+  "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+  "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026 tại sân bay Gia Lâm, gồm các khí tài, máy bay, UAV trưng bày và hoạt động bên lề.",
+  "fault": null
+ },
+ {
+  "id": "231e3207-bba3-5e9e-b177-937be81557f7",
+  "split": "test",
+  "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+  "matter": "Triển lãm Quốc phòng quốc tế Việt Nam 2026, gồm các khí tài trưng bày, điểm nhấn máy bay TP-150 và mọi chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "e0760e72-2bfc-5976-a91d-a755bb88147b",
+  "split": "test",
+  "name": "VFF gia hạn hợp đồng với HLV Kim Sang-sik",
+  "matter": "Việc VFF và HLV Kim Sang-sik đạt thỏa thuận gia hạn hợp đồng, tương lai của vị trí huấn luyện đội tuyển quốc gia và các mục tiêu giai đoạn mới.",
+  "fault": null
+ },
+ {
+  "id": "07f3c2b2-fb8f-5eff-9f2a-a072d04c1cce",
+  "split": "test",
+  "name": "Israel có Thủ tướng mới Gadi Eisenkot",
+  "matter": "Việc Quốc hội Israel thông qua chính phủ mới của ông Gadi Eisenkot, chấm dứt thời cầm quyền của ông Benjamin Netanyahu, gồm các bước chuyển giao và phản ứng trong nước, quốc tế.",
+  "fault": null
+ },
+ {
+  "id": "47c6615c-dc48-5da9-8249-65b02d02b7ea",
+  "split": "test",
+  "name": "Pickleball VTV Cup 2026",
+  "matter": "Giải Pickleball VTV Cup 2026 tại Hà Nội, gồm mọi nội dung thi đấu, kết quả và hoạt động bên lề.",
+  "fault": null
+ },
+ {
+  "id": "596b71c2-95e4-5b60-9eec-3abcfaf02953",
+  "split": "test",
+  "name": "Vietnam iContent 2026",
+  "matter": "Ngày hội sáng tạo nội dung số Việt Nam và lễ trao giải Vietnam iContent 2026 tại TP.HCM, gồm diễn đàn, triển lãm, các hạng mục giải và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "bff228c0-d72c-5724-a52b-efb13daf8f31",
+  "split": "test",
+  "name": "Dự án Trump Tower Hà Nội",
+  "matter": "Dự án Tháp Trump Tower 86 tầng tại Khu Đoàn ngoại giao, Tây Hồ Tây, Hà Nội do Sở Tài chính Hà Nội công bố, gồm thông tin quy mô, vị trí và phản ứng thị trường.",
+  "fault": null
+ },
+ {
+  "id": "fb3c4c3d-5e87-5519-a07c-4ec6a7cbac57",
+  "split": "test",
+  "name": "Vụ bữa ăn 4,8 triệu đồng ở Phan Thiết",
+  "matter": "Vụ bữa ăn 16 người gần 4,8 triệu đồng ở Phan Thiết bị phản ánh ít món, diễn biến hai bên tranh luận và việc chính quyền xác minh.",
+  "fault": null
+ },
+ {
+  "id": "0374e283-8b86-5c56-bc30-ca170537e05c",
+  "split": "test",
+  "name": "Miss Grand International All Stars Mùa 2",
+  "matter": "Cuộc thi Hoa hậu quốc tế All Stars mùa 2 của Miss Grand International, gồm toàn bộ các phần thi, đêm bán kết, chung kết, kết quả và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "476e9ed9-d8c4-5286-98bc-a507be8f1c8e",
+  "split": "test",
+  "name": "Bữa ăn gần 4,8 triệu đồng ở Phan Thiết bị tố kém chất lượng",
+  "matter": "Tranh chấp về bữa ăn gần 4,8 triệu đồng cho 16 người tại một villa ở Phan Thiết, phản ánh của khách, phản hồi của đơn vị phục vụ và việc chính quyền xác minh.",
+  "fault": null
+ },
+ {
+  "id": "10711a93-388b-55a5-9699-a75483c2e8ab",
+  "split": "test",
+  "name": "Thanh tra Chính phủ kết luận Traphaco dùng phụ gia thực phẩm sản xuất thuốc",
+  "matter": "Kết luận thanh tra của Thanh tra Chính phủ về quản lý, kinh doanh dược giai đoạn 2023–2025, trong đó chỉ ra việc Traphaco dùng phụ gia thực phẩm làm tá dược cho hơn 1.300 lô thuốc, kèm các kiến nghị với Bộ Y tế.",
+  "fault": null
+ },
+ {
+  "id": "6e020039-c535-5488-a2bf-bf761899af0d",
+  "split": "test",
+  "name": "Miss Grand International All Stars mùa 2",
+  "matter": "Cuộc thi Miss Grand International All Stars mùa 2 tại Thái Lan, gồm các vòng thi, điểm số thí sinh Việt Nam và tranh cãi quanh việc chấm điểm.",
+  "fault": null
+ },
+ {
+  "id": "7bb38914-b3bd-5708-beb6-ba7933b75006",
+  "split": "test",
+  "name": "Ngày của Phở 2026",
+  "matter": "Lễ hội Ngày của Phở 2026 tại Công viên Lê Văn Tám, TP.HCM, gồm các gian hàng phở ba miền, hoạt động trải nghiệm và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "2c61f759-6ced-57a5-bd22-110e584b7927",
+  "split": "test",
+  "name": "Gian lận thi cử tại Tuyên Quang",
+  "matter": "Vụ gian lận thi cử tại Trường THPT Chuyên Tuyên Quang, gồm việc điều tra trách nhiệm UBND tỉnh và các kỳ thi liên quan.",
+  "fault": null
+ },
+ {
+  "id": "4fe27be6-2210-58d1-ab7b-0be2ae127b14",
+  "split": "test",
+  "name": "Hậu Hoàng điều trị ung thư máu",
+  "matter": "Chuyện Hậu Hoàng đang điều trị bệnh ung thư máu, bao gồm các chia sẻ của cô về bệnh tình, đợt điều trị trong bệnh viện và phản ứng của khán giả.",
+  "fault": null
+ },
+ {
+  "id": "fe410280-63f6-515f-9953-d3b5d4fd6d54",
+  "split": "test",
+  "name": "Tăng Duy Tân cầu hôn Bích Phương",
+  "matter": "Tin Tăng Duy Tân cầu hôn Bích Phương tại Tây Tạng, thông tin được công khai và phản ứng của công chúng.",
+  "fault": null
+ },
+ {
+  "id": "5cce3cdf-a03b-5be2-af14-4f6ff815fa98",
+  "split": "test",
+  "name": "Tăng Duy Tân cầu hôn Bích Phương",
+  "matter": "Tin Tăng Duy Tân cầu hôn Bích Phương tại Tây Tạng và mọi diễn biến, phản ứng sau đó.",
+  "fault": null
+ },
+ {
+  "id": "7a0389e2-dfac-5a32-b770-b543b5ef8d0d",
+  "split": "test",
+  "name": "Nvidia và CEO Jensen Huang bị điều tra",
+  "matter": "Các cuộc điều tra nhắm vào CEO Nvidia Jensen Huang, việc ông trở lại vị trí và các hệ quả với cổ phiếu, quản trị công ty, gồm cả cáo buộc xuất khẩu chip và phản ứng chính trị tại Mỹ.",
+  "fault": null
+ },
+ {
+  "id": "2d7daf52-b488-55e9-88d7-68676f7fbd7a",
+  "split": "test",
+  "name": "Tăng Duy Tân cầu hôn Bích Phương",
+  "matter": "Thông tin Tăng Duy Tân cầu hôn Bích Phương trong chuyến đi nước ngoài và phản ứng công chúng.",
+  "fault": null
+ },
+ {
+  "id": "6f36dae2-d4e8-5bd2-86a4-89b7946cb8f4",
+  "split": "test",
+  "name": "Căn Nhà Không Mái Che",
+  "matter": "Bộ phim truyền hình nhiều tập trên VTV3 về tình yêu, gia đình và các mối quan hệ bị thử thách, gồm mọi tập phát sóng và diễn biến câu chuyện.",
+  "fault": null
+ },
+ {
+  "id": "7b938c10-aa57-5163-9e64-aa4bd195eb16",
+  "split": "test",
+  "name": "Bữa tiệc hải sản gần 4,8 triệu đồng ở Phan Thiết",
+  "matter": "Phản ánh của đoàn 16 du khách về bữa tiệc hải sản gần 4,8 triệu đồng tại phường Phú Thủy, Phan Thiết, nghi định lượng không tương xứng và việc chính quyền, công an vào cuộc xác minh.",
+  "fault": null
+ },
+ {
+  "id": "91ad646a-5853-5972-b37a-5cdea11c7062",
+  "split": "test",
+  "name": "Tiếng hát Hà Nội 2026",
+  "matter": "Cuộc thi Tiếng hát Hà Nội 2026 tại Hà Nội, gồm các vòng thi, hoạt động di sản và đêm chung kết.",
+  "fault": null
+ },
+ {
+  "id": "c906ebfe-3d46-5a5f-9df9-e2e0dd802395",
+  "split": "test",
+  "name": "Mợ Ngố Khen Ngon Mùa 2",
+  "matter": "Mùa 2 chương trình truyền hình Mợ Ngố Khen Ngon với dàn khách mời, các tập phát sóng và hành trình ẩm thực miền Tây.",
+  "fault": null
+ },
+ {
+  "id": "f50bea10-3c0d-55fd-9783-5d1f1f6b1a06",
+  "split": "test",
+  "name": "Mạo danh thông tin cá nhân để lập doanh nghiệp",
+  "matter": "Tình trạng mạo danh thông tin cá nhân để lập doanh nghiệp, khiến người vô can bị tạm hoãn xuất cảnh vì nợ thuế, và cách xử lý.",
+  "fault": null
+ },
+ {
+  "id": "70d2c381-8770-5052-b571-a738d432ecf6",
+  "split": "test",
+  "name": "Tomorrowland Thailand 2026",
+  "matter": "Sơn Tùng M-TP bất ngờ xuất hiện trên sân khấu chính Tomorrowland Thailand 2026, biểu diễn ca khúc Come My Way cùng DJ Lost Frequencies và mọi diễn biến, phản ứng sau đó.",
+  "fault": null
+ },
+ {
+  "id": "7f686f4a-b000-5a8b-9476-fb6e7134c470",
+  "split": "test",
+  "name": "Tiếng hát Hà Nội 2026",
+  "matter": "Cuộc thi Tiếng hát Hà Nội năm 2026, gồm các vòng thi, thí sinh, giám khảo và mọi diễn biến bên lề.",
+  "fault": null
+ },
+ {
+  "id": "e4aed85f-da65-54ba-980b-7555c911cef6",
+  "split": "test",
+  "name": "Dịu Dàng Màu Nắng",
+  "matter": "Bộ phim truyền hình Dịu Dàng Màu Nắng, gồm mọi tập phát sóng, tình tiết ngoại tình trong phim và phản ứng của khán giả.",
+  "fault": null
+ },
+ {
+  "id": "69f3a8cc-c16f-5d66-9b56-2e5f6cee9fae",
+  "split": "test",
+  "name": "LPBank V.League 1 2026/27",
+  "matter": "LPBank V.League 1 2026/27, gồm mọi vòng đấu, kết quả, cuộc đua ngôi đầu và chuyện bên lề của các câu lạc bộ.",
+  "fault": null
+ },
+ {
+  "id": "a63348d5-dc8e-536c-82d4-56fcdcb6ba5e",
+  "split": "test",
+  "name": "Giáng sinh 2026",
+  "matter": "Dịp Giáng sinh 2026 trên toàn thế giới, gồm không khí lễ hội, trang trí nhà cửa, cây thông, lời chúc và các hoạt động đi kèm.",
+  "fault": null
+ },
+ {
+  "id": "ba00b241-cc94-5020-92c6-4497ec84e09b",
+  "split": "test",
+  "name": "Pickleball VTV Cup 2026",
+  "matter": "Giải pickleball Pickleball VTV Cup 2026, gồm các nội dung thi đấu, kết quả và mọi chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "cd68282c-3b68-57b7-8965-f3fbf281b02c",
+  "split": "test",
+  "name": "Meta sập dịch vụ ngày 14/12/2026",
+  "matter": "Sự cố Meta ngày 14/12/2026 khiến người dùng Facebook, Instagram, Messenger, Threads và WhatsApp gặp lỗi không đăng được ảnh, video, tin nhắn nor tải bảng tin, gồm diễn biến và việc khắc phục.",
+  "fault": null
+ },
+ {
+  "id": "d0dd5802-932f-5fe0-bc26-33431437f360",
+  "split": "test",
+  "name": "Động đất Cam Túc",
+  "matter": "Trận động đất mạnh 5,8 độ tại huyện Hội Ninh, tỉnh Cam Túc (Trung Quốc) sáng 14/12, thiệt hại, công tác tìm kiếm cứu nạn và phản ứng của các cấp chính quyền.",
+  "fault": null
+ },
+ {
+  "id": "f179b53e-7a3d-5dd0-b628-23546f72007b",
+  "split": "test",
+  "name": "Facebook và các nền tảng Meta gặp sự cố toàn cầu",
+  "matter": "Sự cố gián đoạn dịch vụ trên các nền tảng của Meta như Facebook, Instagram, Messenger và WhatsApp ở nhiều quốc gia, gồm diễn biến và việc khắc phục.",
+  "fault": null
+ },
+ {
+  "id": "4fc07092-8331-576c-a9ab-90c598ad40f3",
+  "split": "test",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí đón Giáng sinh 2026 trên cả nước, từ việc lên đèn, trang trí, check-in đến các dịch vụ ăn theo dịp lễ.",
+  "fault": null
+ },
+ {
+  "id": "66415407-c775-5c73-84bc-f3cf662fb743",
+  "split": "test",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 do TP. Hồ Chí Minh đăng cai, gồm mọi môn thi, thành tích, công tác tổ chức và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "19fcdbba-240d-5fd5-9e0f-36fc2cac61ea",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí Giáng sinh 2026 tại Việt Nam, gồm trang trí đường phố, chợ Giáng sinh, hang đá ở giáo xứ và các hoạt động của người dân, du khách.",
+  "fault": null
+ },
+ {
+  "id": "2bbb885e-fe0d-539e-809f-7fdd66554869",
+  "split": "dev",
+  "name": "Đám cưới Bi Max và Windy Baby",
+  "matter": "Đám cưới của diễn viên Bi Max và Windy Baby tại TP.HCM, gồm mọi hoạt động trong ngày cưới và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "36a6f02d-9005-56d2-a4a9-5a952a294ae3",
+  "split": "dev",
+  "name": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+  "matter": "Hành động của ông Thân Nhơn lao vào đường ray cứu người trước mũi tàu hỏa ở Đà Nẵng, cùng việc khen thưởng, trao Huân chương Dũng cảm và phản ứng sau đó.",
+  "fault": null
+ },
+ {
+  "id": "504e6f73-b997-52ca-bd6b-2ada22c9cb3e",
+  "split": "dev",
+  "name": "Ông Kim Jong-un thăm Trung Quốc",
+  "matter": "Chuyến thăm cấp nhà nước của nhà lãnh đạo Triều Tiên Kim Jong-un tới Trung Quốc, gồm lễ đón, hội đàm với Chủ tịch Tập Cận Bình và phản ứng quốc tế.",
+  "fault": null
+ },
+ {
+  "id": "505b89c5-4e5d-5fac-a678-e4ee17cbffd9",
+  "split": "dev",
+  "name": "Warren Buffett qua đời",
+  "matter": "Thông tin và phản ứng về sự ra đi của Warren Buffett, ảnh hưởng ở Berkshire Hathaway và di sản đầu tư.",
+  "fault": null
+ },
+ {
+  "id": "7b19fc0f-a95f-5d50-b05e-8c5e9d2d4303",
+  "split": "dev",
+  "name": "U.17 World Cup 2026",
+  "matter": "Toàn bộ giải vô địch bóng đá U.17 thế giới 2026 tại Qatar, gồm các vòng đấu, kết quả các trận và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "822a678b-0469-596c-8af0-fc149cdd14dc",
+  "split": "dev",
+  "name": "Festival OCOP Việt Nam 2026",
+  "matter": "Festival OCOP Việt Nam 2026 tại TP.HCM, lần đầu tổ chức ở phía Nam, gồm trưng bày sản phẩm đặc sản, hoạt động văn hóa, livestream và giao thương.",
+  "fault": null
+ },
+ {
+  "id": "907722bc-bcb8-5a52-9cf1-b861e68e9ce8",
+  "split": "dev",
+  "name": "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026",
+  "matter": "Áp thấp nhiệt đới hình thành trên Biển Đông đầu tháng 12, sau đó suy yếu thành vùng áp thấp và tan, gồm cả cảnh báo gió mạnh, sóng lớn và các chỉ đạo ứng phó.",
+  "fault": null
+ },
+ {
+  "id": "a5df96d9-dae7-5719-a990-34afc5bd3ed4",
+  "split": "dev",
+  "name": "VinFuture 2026",
+  "matter": "Giải thưởng khoa học toàn cầu VinFuture 2026 cùng Lễ trao giải tại Hà Nội và Tuần lễ Khoa học Công nghệ VinFuture 2026.",
+  "fault": null
+ },
+ {
+  "id": "c69e83da-1ca6-5c0f-85a3-4a06f6c343e7",
+  "split": "dev",
+  "name": "Đan Thy qua đời",
+  "matter": "Thông tin về việc TikToker Đan Thy qua đời ở tuổi 24 sau thời gian điều trị ung thư máu và các phản ứng liên quan.",
+  "fault": null
+ },
+ {
+  "id": "cd284817-e500-5910-9dd5-c291941d7d4a",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP.HCM và các địa phương đồng tổ chức, gồm mọi môn thi, kết quả và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "d67b6eb9-4f1c-5962-a4fd-127f41e16554",
+  "split": "dev",
+  "name": "Lời thề non sông 2026",
+  "matter": "Chương trình nghệ thuật chính luận cấp quốc gia kỷ niệm 80 năm Ngày Toàn quốc kháng chiến, diễn ra tại Sân vận động Quốc gia Mỹ Đình và được truyền hình trực tiếp; gồm cả khán giả, nghệ sĩ và các hoạt động liên quan.",
+  "fault": null
+ },
+ {
+  "id": "edab39b8-ed6e-5c1a-aad9-7cb36dade821",
+  "split": "dev",
+  "name": "MV SUPERCAR của Sơn Tùng M-TP",
+  "matter": "MV SUPERCAR của Sơn Tùng M-TP, gồm phản ứng của khán giả, tranh luận về nội dung và hình ảnh trong video.",
+  "fault": null
+ },
+ {
+  "id": "eea77803-77d2-52b8-b4b3-53750abfbb5e",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026, gồm mọi môn thi và thành tích của các đoàn trong suốt kỳ đại hội.",
+  "fault": null
+ },
+ {
+  "id": "fd5632c8-b165-5a58-ac33-11ec9e15657e",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026, gồm mọi môn thi đấu, kết quả, thành tích các đoàn và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "05f25749-19db-563d-bfb5-7ef00b0e2177",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc 2026",
+  "matter": "Đại hội Thể thao toàn quốc 2026, gồm mọi môn thi, kết quả, bảng huy chương và chuyện bên lề của các đoàn.",
+  "fault": null
+ },
+ {
+  "id": "08b178ae-4834-5ece-a960-2be12dbeef14",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Mùa Giáng sinh 2026 tại Việt Nam và các nơi khác, gồm trang trí, sự kiện, check-in và hoạt động mua sắm cuối năm.",
+  "fault": null
+ },
+ {
+  "id": "ff206544-ced8-598a-a4b2-2917afeba307",
+  "split": "dev",
+  "name": "Giá phở Thìn Lò Đúc",
+  "matter": "Tranh cãi về giá phở tái lăn 100.000 đồng và các bát đặc biệt 120.000-130.000 đồng tại Phở Thìn Lò Đúc, Hà Nội, cùng phản hồi của chủ quán và các phương án điều chỉnh giá.",
+  "fault": null
+ },
+ {
+  "id": "c9f7dcae-bba4-5790-a09b-f288cc7109cf",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Các điểm trang trí và không gian Giáng sinh tại TP.HCM, Đà Lạt và nhiều nơi khác trong mùa Giáng sinh năm nay, gồm đèn LED, cây thông, tuyết giả và các điểm check-in.",
+  "fault": null
+ },
+ {
+  "id": "92bf498c-3a9c-5555-abdd-b0049070cdaf",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí trang trí Giáng sinh 2026 ở các điểm công cộng và nhà thờ tại Việt Nam, gồm đèn LED, cây thông, hang đá và việc người dân đi chụp ảnh.",
+  "fault": null
+ },
+ {
+  "id": "bff1510a-7ad0-5fd7-9af7-2b6e79761513",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026, gồm các môn thi, kết quả và chuyện bên lề tại TP.HCM.",
+  "fault": null
+ },
+ {
+  "id": "f84ffdc6-5bb2-5683-b3fa-662158736ffe",
+  "split": "dev",
+  "name": "Lời thề non sông",
+  "matter": "Chương trình nghệ thuật chính luận đặc biệt cấp quốc gia kỷ niệm 80 năm Ngày Toàn quốc kháng chiến, diễn ra tại Sân vận động Quốc gia Mỹ Đình, gồm các tiết mục, khối diễu hành, pháo hoa và các hoạt động bên lề liên quan.",
+  "fault": null
+ },
+ {
+  "id": "35f8f27f-e47b-5bfd-8398-3b2a4b45ac34",
+  "split": "dev",
+  "name": "Xin Chào Thứ 7",
+  "matter": "Chương trình truyền hình Xin Chào Thứ 7, từ buổi ra mắt chào sân với dàn cast Trấn Thành, Tiến Luật, Ninh Dương Lan Ngọc, Tiểu Vy, Quốc Anh và các khách mời về sau.",
+  "fault": null
+ },
+ {
+  "id": "c59508ea-937a-508c-add0-26f3dedeec5d",
+  "split": "dev",
+  "name": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+  "matter": "Chuỗi chương trình nghệ thuật chính luận kỷ niệm Ngày Toàn quốc kháng chiến, gồm “Lời thề non sông” tại Mỹ Đình và các chương trình liên quan như “Lũy hoa”.",
+  "fault": null
+ },
+ {
+  "id": "ce4ce20c-a96a-5e4b-9d46-b246611ec92d",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí Giáng sinh 2026 với các điểm trang trí, lịch thắp đèn và hoạt động lễ hội tại nhiều thành phố, gồm cả phản ứng của người dân và du khách.",
+  "fault": null
+ },
+ {
+  "id": "078644fc-b478-59ac-b08a-20ff58f0ed64",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026 tại TP. HCM, gồm mọi môn thi, kết quả và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "81caba68-4e45-55e0-b514-6905114d5751",
+  "split": "dev",
+  "name": "Vụ bà nội bị tố bạo hành cháu 3 tuổi ở Đồng Nai",
+  "matter": "Vụ bà nội bị tố bạo hành cháu gái 3 tuổi ở thôn Bù Đốp, xã Thiện Hưng, Đồng Nai, gồm cả diễn biến điều tra và xử lý.",
+  "fault": null
+ },
+ {
+  "id": "8afb4a16-734b-5035-a42c-655b41564cc4",
+  "split": "dev",
+  "name": "Việt Nam và Mỹ hoàn tất đàm phán thương mại đối ứng",
+  "matter": "Sự kiện Việt Nam và Hoa Kỳ hoàn tất đàm phán Hiệp định Thương mại đối ứng, công bằng và cân bằng, gồm kết quả đàm phán, lộ trình ký kết và tác động tới doanh nghiệp.",
+  "fault": "step"
+ },
+ {
+  "id": "94d9aa65-6808-5fd8-a339-34034ac86182",
+  "split": "dev",
+  "name": "Người phụ nữ chấn thương nặng khi chơi pickleball ở Hải Phòng",
+  "matter": "Tai nạn của một phụ nữ bị chấn thương nặng khi chơi pickleball ở Hải Phòng, gồm diễn biến vụ việc, việc cấp cứu và cảnh báo an toàn.",
+  "fault": null
+ },
+ {
+  "id": "c685b9d8-b63b-5355-903f-b10d9115738d",
+  "split": "dev",
+  "name": "VinFuture 2026",
+  "matter": "Lễ trao giải VinFuture 2026 tại Hà Nội, gồm các giải thưởng, nhà khoa học đoạt giải và hoạt động bên lề của Tuần lễ khoa học công nghệ.",
+  "fault": null
+ },
+ {
+  "id": "01f63bcb-b7d0-58e2-8e16-b994ed8cedd1",
+  "split": "dev",
+  "name": "Trung tâm Anh ngữ AMES đóng cửa",
+  "matter": "Việc nhiều cơ sở Trung tâm Anh ngữ AMES đột ngột đóng cửa, phụ huynh đòi học phí, cơ quan chức năng vào cuộc kiểm tra và phương án xử lý quyền lợi học viên.",
+  "fault": null
+ },
+ {
+  "id": "24cfadb8-f506-59e1-9e59-1d9c43f48b0a",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Dịp Giáng sinh 2026 tại Việt Nam, gồm các điểm trang trí, lên đèn và hoạt động đón lễ trên cả nước.",
+  "fault": null
+ },
+ {
+  "id": "3331d0cc-6803-5858-99a1-b1b4faa503f3",
+  "split": "dev",
+  "name": "Kỳ họp thứ 8 HĐND TP.HCM khóa XI",
+  "matter": "Kỳ họp thứ 8 HĐND TP.HCM khóa XI, gồm các phiên họp, nghị quyết và quyết định về nhân sự, tổ chức bộ máy.",
+  "fault": null
+ },
+ {
+  "id": "b1d2d5a7-be32-58f5-b086-1a7d14d555dc",
+  "split": "dev",
+  "name": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026",
+  "matter": "Nhà thờ Đức Bà Sài Gòn lên đèn Giáng sinh 2026 cùng các điểm trang trí Noel ở TP.HCM và nhiều nơi khác.",
+  "fault": "part"
+ },
+ {
+  "id": "f20b3c11-18cc-51f8-bd53-e8318b65f25a",
+  "split": "dev",
+  "name": "Xin Chào Thứ 7",
+  "matter": "Chương trình truyền hình Xin chào thứ bảy với dàn cast Trấn Thành, Tiến Luật, Ninh Dương Lan Ngọc, Tiểu Vy, Quốc Anh và các nghệ sĩ trẻ, gồm tin tức, khoảnh khắc hậu trường và phản ứng khán giả.",
+  "fault": null
+ },
+ {
+  "id": "8e5c73a0-efdf-583a-84e8-c11f369fa28f",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí Giáng sinh 2026 tại Việt Nam, trọng tâm là việc Nhà thờ Đức Bà Sài Gòn thắp đèn trang trí và các điểm check-in Noel ở nhiều thành phố.",
+  "fault": null
+ },
+ {
+  "id": "1b0da544-afa5-5cb9-99ff-fe57323aab38",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Mùa Giáng sinh 2026 tại Việt Nam, gồm các điểm trang trí đèn, chợ Giáng sinh, hoạt động cộng đồng và không khí lễ hội ở khắp các thành phố.",
+  "fault": null
+ },
+ {
+  "id": "48ce3890-bbc8-524c-8662-a26664f3f8d9",
+  "split": "dev",
+  "name": "Đại hội Thể thao toàn quốc lần thứ X 2026",
+  "matter": "Đại hội Thể thao toàn quốc lần thứ X năm 2026, gồm môn MMA và các cuộc tranh tài, kết quả, gương mặt nổi bật cùng chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "80574698-64cc-53c0-8424-e8aef248282d",
+  "split": "dev",
+  "name": "Chủ tịch Quốc hội Trần Thanh Mẫn thăm chính thức Kazakhstan và Liên bang Nga",
+  "matter": "Chuyến thăm chính thức Kazakhstan và Liên bang Nga của Chủ tịch Quốc hội Trần Thanh Mẫn, gồm mọi hoạt động, hội đàm và kết quả hợp tác.",
+  "fault": null
+ },
+ {
+  "id": "8b82c12b-60e9-505f-80d1-df6574711dda",
+  "split": "dev",
+  "name": "VinFuture 2026",
+  "matter": "Lễ trao giải và tuần lễ khoa học VinFuture 2026, gồm các công trình, nhà khoa học được vinh danh và hoạt động bên lề.",
+  "fault": null
+ },
+ {
+  "id": "eaaa806b-c2c2-5ec7-9635-5a74075a5d9c",
+  "split": "dev",
+  "name": "Sản phụ sinh con trên tàu SE4",
+  "matter": "Sản phụ bất ngờ chuyển dạ trên chuyến tàu SE4 và được tổ tàu cùng hành khách hỗ trợ sinh con an toàn, gồm cả việc bàn giao cho y tế tại ga Nha Trang.",
+  "fault": null
+ },
+ {
+  "id": "f3e05446-5701-5f1e-af08-78ed89c7cdf7",
+  "split": "dev",
+  "name": "Không khí lạnh miền Bắc tháng 12/2026",
+  "matter": "Đợt không khí lạnh ảnh hưởng miền Bắc đầu tháng 12/2026, gồm diễn biến thời tiết, mức giảm nhiệt và cảnh báo mưa, lốc sét.",
+  "fault": null
+ },
+ {
+  "id": "48700647-bec0-567c-a166-2642cabfde12",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí và các điểm trang trí Giáng sinh 2026 trên cả nước, từ nhà thờ, khu phố đến trung tâm thương mại và resort, cùng hoạt động check-in của người dân.",
+  "fault": null
+ },
+ {
+  "id": "71253cbf-a2b4-54ef-a717-996d09ef5ccf",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Mùa Giáng sinh 2026 tại Việt Nam với các điểm trang trí, cây thông, hoạt động cộng đồng và không khí lễ hội ở nhiều địa phương.",
+  "fault": null
+ },
+ {
+  "id": "ce7fb9a3-6b36-52b1-b311-9a456e2488af",
+  "split": "dev",
+  "name": "Festival OCOP Việt Nam 2026",
+  "matter": "Festival trưng bày, quảng bá và kết nối tiêu thụ sản phẩm OCOP tại TP.HCM, gồm cả hội thi sản phẩm, livestream bán hàng và các hoạt động kết nối thị trường.",
+  "fault": null
+ },
+ {
+  "id": "13cc3d90-b68a-58ed-b318-7131099c968a",
+  "split": "dev",
+  "name": "Xin Chào Thứ 7",
+  "matter": "Chương trình truyền hình thực tế Xin Chào Thứ 7 Việt Nam, gồm các tập phát sóng, dàn khách mời và phản ứng của khán giả.",
+  "fault": null
+ },
+ {
+  "id": "ca5b2602-5274-5ef3-9266-d168dd9443ec",
+  "split": "dev",
+  "name": "LPBank V-League 1 2026-2027",
+  "matter": "LPBank V-League 1 2026-2027, gồm toàn bộ các vòng đấu, kết quả và diễn biến của các đội.",
+  "fault": null
+ },
+ {
+  "id": "83988311-c147-5690-8195-a9183265fcfe",
+  "split": "dev",
+  "name": "AIC 2026",
+  "matter": "Giải vô địch quốc tế Liên Quân Mobile (AIC) 2026, gồm các trận vòng Swiss, kết quả thi đấu và chuyện bên lề của các đội.",
+  "fault": null
+ },
+ {
+  "id": "ae760e44-5872-503d-9cd3-d57065936335",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Dịp Giáng sinh 2026 tại Việt Nam, gồm không khí trang trí, lên đèn ở các nhà thờ và điểm hẹn cùng hoạt động vui chơi, chụp ảnh của người dân, du khách.",
+  "fault": null
+ },
+ {
+  "id": "c2781df3-6402-5376-a9b3-539cfe3e8947",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí trang trí, check-in Noel 2026 tại các nhà thờ, phố, trung tâm thương mại và điểm du lịch trên cả nước.",
+  "fault": null
+ },
+ {
+  "id": "14f3dc3d-a96c-560f-93f7-4b3c30b285a3",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí Giáng sinh 2026 tại TP.HCM và các địa điểm trang trí, lên đèn được người dân đổ về check-in.",
+  "fault": null
+ },
+ {
+  "id": "c23e8e11-3ad8-528a-a74d-3333cdf833a3",
+  "split": "dev",
+  "name": "Concert ATVNCG 2026",
+  "matter": "Concert ATVNCG 2026 tại Hà Nội, gồm các đêm diễn, danh sách anh tài tham gia và chuyện bên lề.",
+  "fault": null
+ },
+ {
+  "id": "02bab814-a442-5581-9dd1-392685bd928c",
+  "split": "dev",
+  "name": "Tình Khúc Bản Gió",
+  "matter": "Phim truyền hình Việt Tình Khúc Bản Gió, gồm các tập phát sóng và phản ứng của khán giả.",
+  "fault": null
+ },
+ {
+  "id": "317ea140-b24b-57d3-ba66-b98689a098d7",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí và các hoạt động trang trí, check-in trong dịp Giáng sinh 2026 tại Việt Nam, gồm nhiều địa điểm trên cả nước.",
+  "fault": null
+ },
+ {
+  "id": "d072a5e6-9124-5223-b074-759e6cca5021",
+  "split": "dev",
+  "name": "Xóm Nhỏ",
+  "matter": "Phim truyền hình Xóm Nhỏ phát sóng trên VTV1, gồm các tập và tình tiết xoay quanh cuộc sống xóm trọ.",
+  "fault": null
+ },
+ {
+  "id": "2cf63a69-8b3d-59e2-a03d-382872be0956",
+  "split": "dev",
+  "name": "Vụ nổ nhà máy chất nổ ở Serbia",
+  "matter": "Vụ nổ tại nhà máy sản xuất chất nổ Prva Iskra Baric gần Belgrade, Serbia, gồm thương vong, nguyên nhân và việc xử lý sau đó.",
+  "fault": null
+ },
+ {
+  "id": "e9e0d0e9-4758-5c1f-8bb5-307e3ee7a850",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí và hoạt động đón Giáng sinh 2026 trên cả nước, từ các điểm lên đèn, khu phố trang trí đến hoạt động mua sắm và vui chơi.",
+  "fault": null
+ },
+ {
+  "id": "006054aa-d7ed-521c-afc2-ad5913be1ab6",
+  "split": "dev",
+  "name": "Trạm Cứu Hộ Trái Tim",
+  "matter": "Phim truyền hình Việt Trạm Cứu Hộ Trái Tim, gồm các tập đã phát sóng và chuyện bên lề các nhân vật trong phim.",
+  "fault": null
+ },
+ {
+  "id": "26247b6a-3fd7-5846-9718-7f095cbc194e",
+  "split": "dev",
+  "name": "KOSMIK Live Concert in Hanoi 2026",
+  "matter": "Đêm diễn lần đầu của SpaceSpeakers tại Trung tâm Triển lãm Việt Nam (VEC), Hà Nội, gồm toàn bộ chương trình, dàn nghệ sĩ và phản ứng của khán giả.",
+  "fault": null
+ },
+ {
+  "id": "65f83a2a-125f-5e3b-aca9-071fe55fb8c3",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Các địa điểm trang trí và hoạt động đón Giáng sinh 2026 tại Việt Nam, gồm Nhà thờ Đức Bà Sài Gòn, các xóm đạo, khu vui chơi và phố mua sắm.",
+  "fault": null
+ },
+ {
+  "id": "f3abbfc2-314b-53ea-baee-d2bd5be47dc2",
+  "split": "dev",
+  "name": "Giá phở Phở Thìn Lò Đúc tăng lên 100.000 đồng",
+  "matter": "Tranh luận về giá bát phở tái lăn tại Phở Thìn Lò Đúc và phản hồi của chủ quán về phương án điều chỉnh giá.",
+  "fault": "result"
+ },
+ {
+  "id": "7730a807-488e-588d-bd0d-953982c2d252",
+  "split": "dev",
+  "name": "Người dân cứu người gặp nạn trước mũi tàu hỏa",
+  "matter": "Sự việc người dân Đà Nẵng cứu người gặp nạn trước mũi tàu hỏa, cùng các diễn biến khen thưởng và hỗ trợ sau đó.",
+  "fault": null
+ },
+ {
+  "id": "eac7129f-62f7-5e8d-bd34-22d3c0846bd4",
+  "split": "dev",
+  "name": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+  "matter": "Các hoạt động kỷ niệm 80 năm Ngày Toàn quốc kháng chiến, gồm lễ kỷ niệm, triển lãm, hội thảo và câu chuyện nhân chứng lịch sử.",
+  "fault": null
+ },
+ {
+  "id": "1558d05b-afd3-5955-8f52-fd46883a0040",
+  "split": "dev",
+  "name": "V Concert 2026 - Trái tim phương Nam",
+  "matter": "Đại nhạc hội V Concert 2026 - Trái tim phương Nam do VTV Nam Bộ tổ chức tại TP.HCM, gồm thông tin chương trình, nghệ sĩ, vé và công tác tổ chức.",
+  "fault": null
+ },
+ {
+  "id": "7c6e5f44-5396-5477-b34b-cf6a78b061c7",
+  "split": "dev",
+  "name": "Man United khủng hoảng ở Ngoại hạng Anh 2026/27",
+  "matter": "Diễn biến của Manchester United dưới thời HLV Pochettino ở mùa giải Ngoại hạng Anh 2026/27, trong đó có trận thua đội cuối bảng và nguy cơ xuống hạng.",
+  "fault": "judgement"
+ },
+ {
+  "id": "d924fe71-e76a-5ae4-b9b4-7a5f857f8622",
+  "split": "dev",
+  "name": "Nvidia cắt lương CEO Jensen Huang xuống 1 USD",
+  "matter": "Việc Nvidia cắt lương cơ bản của CEO Jensen Huang xuống 1 USD và thu hồi thưởng cổ phiếu, gồm bê bối, kiện tụng và phản ứng về quản trị.",
+  "fault": null
+ },
+ {
+  "id": "45eb5157-77da-56f6-9ef5-fcd07a862651",
+  "split": "dev",
+  "name": "Nvidia bị điều tra quản trị và xuất khẩu chip",
+  "matter": "Bê bối quản trị và nghi vấn xuất khẩu chip của Nvidia liên quan chính quyền Jensen Huang, gồm điều tra, kiện tụng và các bước xử lý sau đó.",
+  "fault": null
+ },
+ {
+  "id": "aeaa2038-399f-5b70-acf5-80bcbe1489b3",
+  "split": "dev",
+  "name": "Nguyễn Văn Hùng Em bị bắt vì sát hại vợ ở Vĩnh Long",
+  "matter": "Vụ sát hại người phụ nữ bán vé số dạo ở Vĩnh Long, nghi phạm là chồng đã ly thân, cùng việc bắt giữ và điều tra.",
+  "fault": "step"
+ },
+ {
+  "id": "2bcf9f6f-fcd1-5ca3-8f06-524566b8718e",
+  "split": "dev",
+  "name": "Diễn đàn Công nghệ toàn cầu 2026",
+  "matter": "Diễn đàn Công nghệ toàn cầu 2026 tại Hoa Kỳ, nơi Tổng Bí thư, Chủ tịch nước Tô Lâm phát biểu trong khuôn khổ chuyến công tác dự G20.",
+  "fault": "part"
+ },
+ {
+  "id": "45153a5d-7013-51f3-9f02-ae0affa9c755",
+  "split": "dev",
+  "name": "Siêu El Niño 2026-2027",
+  "matter": "Siêu El Niño được dự báo mạnh nhất lịch sử, tác động trên toàn cầu và kịch bản ứng phó tại Việt Nam, gồm cả diễn biến thời tiết liên quan.",
+  "fault": null
+ },
+ {
+  "id": "bb1a2800-0333-5d2a-a975-15824ae86723",
+  "split": "dev",
+  "name": "Hiệp định thương mại Việt Nam và Hoa Kỳ",
+  "matter": "Diễn biến xung quanh việc Việt Nam và Hoa Kỳ hoàn tất đàm phán Hiệp định thương mại đối ứng, công bằng và cân bằng, dự kiến ký tại G20, gồm phát ngôn hai bên và các thông tin về thuế quan.",
+  "fault": null
+ },
+ {
+  "id": "52a59e96-3de0-534c-9e62-19ced2ecac34",
+  "split": "dev",
+  "name": "Giáng sinh 2026",
+  "matter": "Không khí trang trí, không gian check-in và hoạt động của Giáng sinh 2026 trên cả nước.",
+  "fault": null
+ },
+ {
+  "id": "6cc5f4cf-1110-5768-b308-e1c275dffbcd",
+  "split": "dev",
+  "name": "Bê bối của CEO Nvidia Jensen Huang",
+  "matter": "Loạt điều tra và bê bối bao quanh CEO Nvidia Jensen Huang, từ mối quan hệ cá nhân, nghi vấn buôn lậu chip sang Trung Quốc đến việc ông trở lại ghế CEO và mức lương 1 USD.",
+  "fault": null
+ },
+ {
+  "id": "8eb6164e-2ade-5d43-9627-405456df6c94",
+  "split": "dev",
+  "name": "JoliPoli 18",
+  "matter": "Sự kiện sinh nhật 18 năm của JoliPoli kèm ra mắt sản phẩm Dear Jolie, gồm dàn khách mời, trang phục, quà tặng và hoạt động tại buổi tiệc.",
+  "fault": null
+ },
+ {
+  "id": "f27694b6-030d-5122-84a6-5a6b66487882",
+  "split": "dev",
+  "name": "Đan Thy qua đời",
+  "matter": "Sự ra đi của TikToker Đan Thy sau thời gian mắc ung thư máu, cùng tang lễ và những chia sẻ của người thân.",
+  "fault": null
+ }
+]

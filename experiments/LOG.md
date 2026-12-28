@@ -355,6 +355,11 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 - [unsure-join](unsure-join/REPORT.md): dùng số bài chung khi Jev lưng chừng, không đạt, không code.
 - [v0924-backtest](v0924-backtest/REPORT.md): backtest cuối của v0.9.24, prod 28 run và 66k 59 run, Jev + DeepSeek. Trend lẫn prod 12 xuống 8 (đọc chặt là 9, mức cho phép 8), topic thừa 10 xuống 4–5, 66k 55/71 và 12/12 sự kiện lớn. Lỗi mới: 14 trend trùng ở prod, 7 ở 66k, đều tự gộp sau đó; đã sửa sau backtest, không chạy lại.
 
+## Một sự kiện lớn, một topic (28/12/2026)
+
+- [one-event-one-topic](one-event-one-topic/REPORT.md): câu chữ mới cho đặt tên, nối cụm và so cặp, đạt cả ba tiêu chí. Tên lỗi 2/68 (nửa dev 6/75), gộp nhầm 0/117, hai giải bóng đá không bị gộp. Lỗi mới: LLM thỉnh thoảng ghi sai năm, cần code chặn.
+- [topic-facets](topic-facets/REPORT.md): chia mảng nội dung trong topic lớn. Chưa đạt mốc 85: khớp nhãn đầu 83/100 và 79/100, nhưng chỉ 3/100 bài sai hẳn ở lượt topic chưa xem. 17/17 topic một chuyện không bị chia. Lộ ra topic cỡ vừa có 31% tới 61% bài lạc đề.
+
 ## Xếp hạng trend có tính tương tác (27/12/2026)
 
 [trend-ranking](trend-ranking/REPORT.md): độ mới 50%, tương tác 25%, độ phủ 25%, tính lại trên 56 run đã lưu, không LLM. **Không đạt:** bỏ một bài nhiều tương tác nhất thì 46/700 và 43/729 lượt đổi quá 2 hạng (bảng cũ 1 và 5). Danh sách trend không đổi, trend trên báo không bị dồn xuống. **Công thức thứ hai, đang dùng:** bài 24 giờ 50%, tương tác 25%, tổng bài 25%: 3/700 và 2/729 lượt đổi quá 2 hạng, đổi trọng số giữ khoảng 9/10 top 10; trúng topic nhiều bài của ngày sau 6,8 và 5,9/10, kém hơn chỉ dùng bài 24 giờ (7,2 và 6,7).
