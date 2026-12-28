@@ -153,7 +153,7 @@ def judge_pair(answer: Mapping[str, float], shared: float, min_probability: floa
     may still grow together.
 
     Args:
-        answer: Probability of `SAME`, `PART` and `DIFFERENT`.
+        answer: Probability of `SAME`, `FIRST_IN_SECOND`, `SECOND_IN_FIRST` and `DIFFERENT`.
         shared: Share of the smaller topic's recent posts that the other topic also held.
         min_probability: Probability an answer needs to count as sure.
 
@@ -161,7 +161,7 @@ def judge_pair(answer: Mapping[str, float], shared: float, min_probability: floa
         `MERGED`, `DIFFERENT` (never asked again) or `UNSURE` (asked again next run).
     """
 
-    merge = answer["SAME"] + (answer["PART"] if shared >= PART_MERGES_FROM else 0.0)
+    merge = answer["SAME"] + (answer["FIRST_IN_SECOND"] + answer["SECOND_IN_FIRST"] if shared >= PART_MERGES_FROM else 0.0)
     if round(merge, 6) >= min_probability:
         return MERGED
     return DIFFERENT if answer["DIFFERENT"] >= min_probability else UNSURE

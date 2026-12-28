@@ -22,7 +22,7 @@ from trend_processor.processing.llm_common import (
 )
 from trend_processor.processing.matching import ClusterVerdict
 
-PROMPT_VERSION = "cluster-judge-v3"
+PROMPT_VERSION = "cluster-judge-v4"
 POST_CHARS = 400
 ANCHOR_CHARS = 160
 ANCHORS_SHOWN = 2
@@ -41,13 +41,14 @@ KIND_QUESTION = {
         )},
         {"value": "NAMED_OCCASION", "description": (
             "Most posts are about one happening that has its own name and a limited time: a holiday, festival, season of a "
-            "show, tournament, exam, storm, release or online challenge of this year. The posts may come from many separate "
-            "people and places. It must be something that starts and ends, and that an ordinary week does not have."
+            "show, tournament, one season of one sports league, exam, storm, release or online challenge of this year. The "
+            "posts may come from many separate people and places, or cover different matches and teams of that one league. "
+            "It must be something that starts and ends."
         )},
         {"value": "ONE_FIELD", "description": (
             "Posts share a field or theme but are about many separate events, cases or people. This includes subjects people "
-            "post about every week, such as gold or coin prices, stocks, weather, football, health, traffic or crime news, "
-            "even when most posts use the same word."
+            "post about without end, such as gold or coin prices, stocks, weather, health, traffic or crime news, and a sport "
+            "in general or several of its leagues together, even when most posts use the same word."
         )},
         {"value": "MIXED", "description": (
             "Posts have no common event and no common field."
@@ -77,9 +78,11 @@ ADVERTISING_QUESTION = {
 SAME_STATEMENT = (
     "Most posts of the new cluster are about the matter of existing topic {n}. The matter and the anchor posts were written "
     "when the topic began, so the cluster may show a later stage of it. A post is about the matter when it covers the same "
-    "event, case, product, show or competition, including new developments, reactions, consequences, confirmation or denial, "
-    "and another side of it. A post is not about the matter when it only shares the field, a person, an organisation or a "
-    "place with it."
+    "event, case, product, show or competition, including new developments, reactions, confirmation or denial, and another "
+    "side of it. When the matter is a named event with a limited time, everything taking place inside that event counts: any "
+    "match, team, performer, place, dish or decoration of it; but something it only affects, such as ticket prices, traffic "
+    "or days off, does not. When the matter is an incident or a decision, what it leads to counts. A post is not about the "
+    "matter when it only shares the field, a person, an organisation or a place with it."
 )
 
 

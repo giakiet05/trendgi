@@ -105,6 +105,7 @@ class FakeModel:
 
     Attributes:
         fail_judge: Raise on every cluster judgement.
+        one_story: Stories the cluster judge takes for one and the same.
         fail_writer: Raise on every writing call.
         fail_inspector: Raise on every REVIEW_TOPICS question.
         fail_filter: Raise on every check of new events.
@@ -119,6 +120,7 @@ class FakeModel:
     """
 
     fail_judge: bool = False
+    one_story: set[str] = field(default_factory=set)
     fail_writer: bool = False
     fail_inspector: bool = False
     fail_filter: bool = False
@@ -139,8 +141,13 @@ class FakeModel:
         if self.fail_judge:
             raise RuntimeError("provider down")
         story, count = Counter(story_of(post) for post in cluster.posts).most_common(1)[0]
-        same = {topic.topic_id: 0.95 if topic.anchors and story_of(topic.anchors[0]) == story else 0.05 for topic in cluster.topics}
+        same = {topic.topic_id: 0.95 if topic.anchors and self.alike(story_of(topic.anchors[0]), story) else 0.05 for topic in cluster.topics}
         return JudgeResult(ClusterVerdict(0.95 if count >= 0.8 * len(cluster.posts) else 0.1, 0.95 if story == "qc" else 0.05, same), USAGE)
+
+    def alike(self, first: str, second: str) -> bool:
+        """Tell whether the cluster judge takes two stories for one."""
+
+        return first == second or {first, second} <= self.one_story
 
     def matter(self, topic: TopicView) -> Inspection:
         """Answer how much of a topic is about its matter."""
@@ -157,7 +164,7 @@ class FakeModel:
         if self.fail_inspector:
             raise RuntimeError("provider down")
         same = 0.95 if {first.subject, second.subject} == {"vang", "vang-ban2"} else 0.05
-        return Inspection({"SAME": same, "PART": 0.0, "DIFFERENT": 1 - same}, USAGE)
+        return Inspection({"SAME": same, "FIRST_IN_SECOND": 0.0, "SECOND_IN_FIRST": 0.0, "DIFFERENT": 1 - same}, USAGE)
 
     def check(self, subject: str, matter: str, recorded: Sequence[Mapping], new: Sequence[Mapping], summary: str) -> EventVerdicts:
         """Call the listed events repeats, every other one a new happening, and trust what the newest summary says of itself."""

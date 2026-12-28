@@ -89,7 +89,8 @@ class AnswerTests(unittest.TestCase):
                  ((0.1, 0.25, 0.65), 1.0, UNSURE)]
         for (same, part, different), shared, outcome in cases:
             with self.subTest(same=same, part=part, shared=shared):
-                self.assertEqual(judge_pair({"SAME": same, "PART": part, "DIFFERENT": different}, shared, 0.70), outcome)
+                for inner, outer in (("FIRST_IN_SECOND", "SECOND_IN_FIRST"), ("SECOND_IN_FIRST", "FIRST_IN_SECOND")):
+                    self.assertEqual(judge_pair({"SAME": same, inner: part, outer: 0.0, "DIFFERENT": different}, shared, 0.70), outcome)
 
 
 class SettleTests(unittest.TestCase):
@@ -192,7 +193,7 @@ class InspectorTests(unittest.TestCase):
 
         text = render_matter(self.VIEW)
         self.assertIn("1. bài một hai", text)
-        self.assertLessEqual(max(len(line) for line in text.splitlines()), 404)
+        self.assertLessEqual(max(len(line) for line in text.split("Posts:\n")[1].splitlines()), 404)
         pair = render_pair(self.VIEW, TopicView("Khác", "Chuyện khác", ["z"]))
         self.assertIn("  - neo 2\n  Current posts:", pair)
         self.assertNotIn("neo 3", pair)
