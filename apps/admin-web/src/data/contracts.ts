@@ -118,12 +118,12 @@ export interface TopicHidden { reason: HideReason; note: string; at: string }
 export interface TopicRemoval { reason: 'OFF_MATTER' | 'DUPLICATE'; into: string | null; at: string }
 /**
  * One check of the review step: MATTER asks whether the topic still holds its story, PAIR whether two topics are one.
- * `probabilities` are the LLM's, per answer; `other` is the other topic of a pair and `survivor` the one that was kept.
+ * `probabilities` are the LLM's, per answer; `other` is the other topic of a pair and `survivor` tells whether the topic asked about is the one a merge keeps, listed first in the question.
  */
 export interface TopicCheck {
   id: string; kind: 'MATTER' | 'PAIR'; at: string; outcome: 'KEPT' | 'REMOVED' | 'WATCH' | 'FAILED' | 'MERGED' | 'DIFFERENT' | 'UNSURE'; signals: string[];
   probabilities: Record<string, number> | null; sampled: number | null; posts: number | null; similarity: number | null; shared: number | null;
-  other: { id: string; name: string } | null; survivor: string | null; undone_at: string | null;
+  other: { id: string; name: string } | null; survivor: boolean; undone_at: string | null;
 }
 /** Per-platform observed engagement totals; views and interactions are null (never 0) when a platform reports none (plan v0.9.8 3.1). */
 export interface SourceEngagement { posts: number; posts_with_metrics: number; views: number | null; interactions: number | null }
@@ -137,6 +137,8 @@ export interface TopicDynamics { evaluated_at: string; window_hours: number; fir
   source_shares: Partial<Record<Source, number>>; top_channels: { channel: string; posts: number }[]; top_channels_share: number | null; engagement_change: null }
 /** One anonymized top comment sampled from a topic's evidence posts (plan v0.9.8 3.9, no author identity). */
 export interface TopicComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
+/** One part of a large topic, such as a team in a football season. `name` and `description` never change; `summary` is null until it has enough posts, and readers do not see it before. */
+export interface TopicFacet { id: string; name: string; description: string; summary: string | null; size: number; share: number; new_24h: number; last_seen_at: string | null; representative_ids: string[] }
 /**
  * A story followed across runs. `subject`, `matter`, the anchor posts, the name and the domain are its identity:
  * written once and then locked. `archived` marks topics of the pipeline before ADR-0056, kept for reading only.
@@ -147,6 +149,7 @@ export interface Topic {
   size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
   observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; deleted_events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
   embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
+  facets: TopicFacet[]; facets_other_size: number; facets_off_topic_size: number;
 }
 /** Why a trend ended: the topic cooled down, a user hid it, the review step removed or merged it, or the migration to ADR-0056 closed it. */
 export type TrendEndReason = 'COOLED_DOWN' | 'TOPIC_HIDDEN' | 'TOPIC_REMOVED' | 'TOPIC_MERGED' | 'ARCHIVED';
@@ -235,7 +238,7 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
  * One editable processing parameter. `visible_when` maps other keys to the value they must hold for the form to
  * show this field (ADR-0048).
  */
-export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'review' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'review' | 'facets' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
 /** A typed editable processing parameter, including a nonempty source selection. */
 export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */

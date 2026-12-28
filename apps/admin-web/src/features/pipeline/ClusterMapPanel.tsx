@@ -207,6 +207,7 @@ function clusterTitle(cluster?: ClusterMapCluster): string { return cluster?.top
 /** Why a cluster was dropped or skipped. */
 const decisionReasons: Record<string, string> = {
   NOT_VIETNAMESE: 'Most posts are not in Vietnamese.', ADVERTISING: 'The LLM judged it advertising.', NOT_ONE_STORY: 'The LLM found more than one story in it.',
+  STICKY: 'The LLM was not sure, but at least half of its posts already belonged to this topic.',
   LLM_FAILED: 'The LLM did not answer and the code rules were not met; the posts are judged again in the next run.',
 };
 

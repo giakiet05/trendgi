@@ -14,7 +14,7 @@ const answerText: Record<string, string> = {
   ON_MATTER: 'posts on topic',
   // Checks made before v0.9.24 asked one question about the whole sample.
   MORE_THAN_HALF: 'more than half on topic', THIRD_TO_HALF: 'a third to half on topic', UNDER_THIRD: 'under a third on topic',
-  SAME: 'same story', PART: 'one is part of the other', DIFFERENT: 'different stories',
+  SAME: 'same story', PART: 'one is part of the other', FIRST_IN_SECOND: 'this topic is part of the other', SECOND_IN_FIRST: 'the other is part of this topic', DIFFERENT: 'different stories',
 };
 
 /** Whole percent of a 0-1 share. */
@@ -24,6 +24,13 @@ function percent(value: number): string { return `${Math.round(value * 100)}%`; 
 export function likeliestAnswer(check: Pick<TopicCheck, 'probabilities'>): { answer: string; probability: number } | null {
   const best = Object.entries(check.probabilities ?? {}).sort((a, b) => b[1] - a[1])[0];
   return best ? { answer: best[0], probability: best[1] } : null;
+}
+
+/** Text of an answer, seen from the topic whose page shows it: the LLM read the surviving topic first. @param check Check. @param answer Answer code. */
+function answerLabel(check: Pick<TopicCheck, 'survivor'>, answer: string): string {
+  const swapped: Record<string, string> = { FIRST_IN_SECOND: 'SECOND_IN_FIRST', SECOND_IN_FIRST: 'FIRST_IN_SECOND' };
+  const seen = check.survivor ? answer : swapped[answer] ?? answer;
+  return answerText[seen] ?? answer;
 }
 
 /** Rows of the check history, newest first. */
@@ -40,7 +47,7 @@ export function CheckRows({ checks }: { checks: TopicCheck[] }) {
         <td className="nowrap">{date(check.at)}</td>
         <td>{check.kind === 'MATTER' ? t('Still its own story?') : <>{t('Same story as')} {check.other ? <Link to={`/admin/topics/${check.other.id}`}>{check.other.name}</Link> : '—'}</>}</td>
         <td><div className="badge-row"><Badge value={check.outcome}/>{check.undone_at && <small className="muted">{t('Undone {time}', { time: date(check.undone_at) })}</small>}</div></td>
-        <td>{best ? `${t(answerText[best.answer] ?? best.answer)} (${percent(best.probability)})` : <span className="muted">—</span>}</td>
+        <td>{best ? `${t(answerLabel(check, best.answer))} (${percent(best.probability)})` : <span className="muted">—</span>}</td>
         <td className="muted">{facts.length ? <Facts items={facts}/> : '—'}</td>
       </tr>;
     })}
@@ -61,7 +68,7 @@ export function RemovedNotice({ topic }: { topic: Pick<Topic, 'id' | 'removed'> 
   const t = useT(), action = useAnalyticsAction(), removed = topic.removed;
   if (!removed) return null;
   return <Panel title={removed.reason === 'DUPLICATE' ? 'Merged into another topic' : 'Taken down'}>
-    <p className="body-copy">{t(removed.reason === 'DUPLICATE' ? 'The review step found that this topic and an older one tell the same story. Its posts, trends and developments moved there.' : 'The review step found that most posts of this topic were no longer about its story. It is off every list and gets no new posts.')} {t('At {time}.', { time: date(removed.at) })}</p>
+    <p className="body-copy">{t(removed.reason === 'DUPLICATE' ? 'The review step found that this topic tells the same story as another one, or a part of it. Its posts, trends and developments moved there.' : 'The review step found that most posts of this topic were no longer about its story. It is off every list and gets no new posts.')} {t('At {time}.', { time: date(removed.at) })}</p>
     <div className="badge-row">
       {removed.into && <Link className="button secondary" to={`/admin/topics/${removed.into}`}>{t('Open the other topic')}</Link>}
       <Button variant="secondary" busy={action.isPending} title={t('Returns its posts and trends. The review step will leave it alone from then on.')} onClick={() => action.mutate(reinstateTopicAction(topic.id))}><RotateCcw size={13}/>{t('Bring back')}</Button>
