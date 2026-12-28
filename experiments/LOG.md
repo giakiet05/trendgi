@@ -360,6 +360,7 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 - [one-event-one-topic](one-event-one-topic/REPORT.md): câu chữ mới cho đặt tên, nối cụm và so cặp, đạt cả ba tiêu chí. Tên lỗi 2/68 (nửa dev 6/75), gộp nhầm 0/117, hai giải bóng đá không bị gộp. Lỗi mới: LLM thỉnh thoảng ghi sai năm, cần code chặn.
 - [topic-facets](topic-facets/REPORT.md): chia mảng nội dung trong topic lớn. Chưa đạt mốc 85: khớp nhãn đầu 83/100 và 79/100, nhưng chỉ 3/100 bài sai hẳn ở lượt topic chưa xem. 17/17 topic một chuyện không bị chia. Lộ ra topic cỡ vừa có 31% tới 61% bài lạc đề.
 - [benchmark-prod-v1](ground-truth/sets/benchmark-prod-v1/REPORT.md): đáp án mức sự kiện cho bộ prod (89 sự kiện) và bản 66k v3, Kiệt đã duyệt. Chấm lại: đúng một topic 55/89 ở `overhaul3-prod`, 65/89 ở `v0924-prod`; 66k v3 là 56/71 ở `v0924-66k`. Không đo được bỏ sót thật.
+- [writer-reasoning](writer-reasoning/REPORT.md): so DeepSeek không suy luận, `low`, `medium`. Tóm tắt mảng sai 4, 2, 3 trên 114 bản, không đáng bật. Tên topic mới có vấn đề 3, 1, 0 trên 24, có dấu hiệu nên bật `low` nhưng mẫu nhỏ. Chưa đổi code.
 - [one-event-matching](one-event-matching/REPORT.md): nối cụm với khóa mềm và tên đã gộp, đạt cả hai tiêu chí: 64/80 cụm trùng về đúng topic (vừa chạm mốc), nối nhầm 1/70. Số cụm lại đẻ topic trùng giảm từ 22 xuống 2 nhờ khóa mềm; dòng "Also covers" chưa thấy tác dụng. Prompt tóm tắt mảng chưa đạt: sai 3/27 sau một lần sửa, mốc 5%.
 
 ## Xếp hạng trend có tính tương tác (27/12/2026)
