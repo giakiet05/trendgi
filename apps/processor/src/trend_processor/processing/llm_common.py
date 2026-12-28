@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from trend_processor.config import LLMSettings
 
 # Retries of one LLM call on connection errors, timeouts, 429 and 5xx; a backtest series once stopped on one drop.
-LLM_MAX_RETRIES = 6
+LLM_MAX_RETRIES = 8
 OK, REFUSED, INCOMPLETE = "OK", "REFUSED", "INCOMPLETE"
 YES, NO = "YES", "NO"
 

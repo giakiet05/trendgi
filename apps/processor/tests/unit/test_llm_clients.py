@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import unittest
+from http.client import IncompleteRead
 from types import SimpleNamespace
 
+from openai import APIConnectionError, APIStatusError
 from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_clients import (
     GeminiDecisionsClient,
@@ -20,6 +22,7 @@ from trend_processor.processing.llm_clients import (
     build_llm_client,
 )
 from trend_processor.processing.llm_common import (
+    LLM_MAX_RETRIES,
     judgement_from,
     scoring_identity,
     writing_identity,
@@ -41,6 +44,19 @@ BASE_ENV = {
     "LLM_TIMEOUT_SECONDS": "120",
     "LLM_REANALYZE_JACCARD": "0.7",
 }
+
+
+def sdk_error(status: int, headers: dict[str, str] | None = None) -> Exception:
+    """Return an error answer as the OpenAI SDK raises it."""
+
+    response = SimpleNamespace(status_code=status, headers=headers or {}, request=None)
+    return APIStatusError("refused", response=response, body=None)
+
+
+def connection_error() -> Exception:
+    """Return a lost connection as the OpenAI SDK raises it."""
+
+    return APIConnectionError(request=None)
 
 
 def _question(name: str, *values: str) -> dict:
@@ -156,7 +172,8 @@ class RestDecisionsAdaptersTest(unittest.TestCase):
         res = client.create(model="gemini-decision-1", input="Sample evidence", questions=QUESTIONS)
 
         self.assertEqual(len(calls), 2)
-        self.assertEqual(sleeps, [1.0])
+        self.assertEqual(len(sleeps), 1)
+        self.assertTrue(1 <= sleeps[0] <= 1.25, sleeps)
         self.assertEqual(calls[0]["headers"]["x-goog-api-key"], "test-gemini-key")
         self.assertTrue(calls[0]["url"].endswith("/decisions"))
         self.assertEqual(calls[0]["body"]["model"], "gemini-decision-1")
@@ -216,6 +233,89 @@ class RestDecisionsAdaptersTest(unittest.TestCase):
         )
         with self.assertRaises(LLMProviderError):
             bad_client.create(model="jev-latest", input="x", questions=QUESTIONS[:1])
+
+
+class RetryTest(unittest.TestCase):
+    """A call is tried again while the error may pass, and spread out in time."""
+
+    @staticmethod
+    def jev(answers: list, sleeps: list[float]) -> JevDecisionsClient:
+        """Return a client whose transport gives the answers in order and raises the exceptions among them."""
+
+        def post(_url, _headers, _body, _timeout):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        return JevDecisionsClient(api_key="k", transport=post, sleep=sleeps.append, max_retries=LLM_MAX_RETRIES)
+
+    @staticmethod
+    def writer(error: Exception, failures: int, sleeps: list[float]) -> tuple[OpenAICompatResponsesClient, list[dict]]:
+        """Return a writer whose provider fails this many times first, and the requests it got."""
+
+        sent: list[dict] = []
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                sent.append(kwargs)
+                if len(sent) <= failures:
+                    raise error
+                return SimpleNamespace(choices=[], usage=None)
+
+        sdk = SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions()))
+        return OpenAICompatResponsesClient(api_key="k", base_url="https://x/v1", sdk_client=sdk, sleep=sleeps.append, max_retries=LLM_MAX_RETRIES), sent
+
+    def test_decisions_survive_every_passing_error(self) -> None:
+        """Rate limits, server errors, lost connections and cut answers are asked again."""
+
+        sleeps: list[float] = []
+        failures = [HttpResult(429, {}, ""), HttpResult(502, {}, ""), TimeoutError("slow"), ConnectionResetError("gone"),
+                    IncompleteRead(b""), HttpResult(200, {}, '{"answers": [')]
+        client = self.jev([*failures, HttpResult(200, {}, '{"answers": []}')], sleeps)
+        client.create(model="m", input="x", questions=[])
+        self.assertEqual(len(sleeps), len(failures))
+
+    def test_gives_up_after_minutes_of_rate_limit(self) -> None:
+        """Waits grow to a limit, last well over a minute in all, and the error then reaches the caller."""
+
+        sleeps: list[float] = []
+        with self.assertRaises(LLMProviderError) as caught:
+            self.jev([HttpResult(429, {}, "limit")] * 9, sleeps).create(model="m", input="x", questions=[])
+        self.assertEqual((caught.exception.status_code, len(sleeps)), (429, 8))
+        self.assertGreater(sum(sleeps), 80)
+        self.assertLessEqual(max(sleeps), 60)
+        with self.assertRaises(LLMProviderError):
+            self.jev([TimeoutError("slow")] * 9, []).create(model="m", input="x", questions=[])
+
+    def test_final_errors_are_not_repeated(self) -> None:
+        """A wrong key or request fails at once."""
+
+        sleeps: list[float] = []
+        with self.assertRaises(LLMProviderError):
+            self.jev([HttpResult(401, {}, "no")], sleeps).create(model="m", input="x", questions=[])
+        refused = sdk_error(401)
+        with self.assertRaises(type(refused)):
+            self.writer(refused, 1, sleeps)[0].parse(model="m", instructions="i", input="x", text_format=TopicBirth)
+        self.assertEqual(sleeps, [])
+
+    def test_writer_waits_like_decisions(self) -> None:
+        """The writer repeats the errors of the SDK, waits as long as the server asks, and keeps its answer format."""
+
+        for error, shortest in ((sdk_error(429, {"retry-after": "20"}), 20), (sdk_error(503), 0.75), (connection_error(), 0.75)):
+            sleeps: list[float] = []
+            client, sent = self.writer(error, 2, sleeps)
+            client.parse(model="m", instructions="i", input="x", text_format=TopicBirth)
+            self.assertEqual((len(sent), {request["response_format"]["type"] for request in sent}), (3, {"json_schema"}))
+            self.assertTrue(len(sleeps) == 2 and min(sleeps) >= shortest, sleeps)
+
+    def test_calls_refused_together_do_not_return_together(self) -> None:
+        """Each call waits its own time."""
+
+        sleeps: list[float] = []
+        for _ in range(20):
+            self.jev([HttpResult(429, {}, ""), HttpResult(200, {}, '{"answers": []}')], sleeps).create(model="m", input="x", questions=[])
+        self.assertGreater(len(set(sleeps)), 15)
 
 
 class OpenAICompatResponsesTest(unittest.TestCase):

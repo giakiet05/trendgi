@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import os
+import random
 import re
 import time
 import urllib.error
@@ -23,7 +24,8 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from http.client import HTTPException
+from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
@@ -31,12 +33,16 @@ from trend_processor.config import LLMSettings
 from trend_processor.processing.llm_common import NO, YES
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 GEMINI_DECISIONS_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 JEV_DECISIONS_DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 
 # 520-524 come from a proxy in front of the provider (Cloudflare) and pass like a 502.
-_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504, 520, 521, 522, 523, 524})
+_RETRYABLE_STATUS_CODES = frozenset({408, 409, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524})
+# Rate limits are counted per minute, so the eight retries of a call wait about three minutes in all.
+RETRY_WAIT_MAX_SECONDS = 40.0
+RETRY_AFTER_MAX_SECONDS = 60.0
 # Some gateways refuse the default agent of urllib.
 _USER_AGENT = "llm-decisions-client/1.0"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -45,6 +51,19 @@ _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNO
 
 class LLMProviderError(RuntimeError):
     """Raised when an external LLM Decisions or Response provider request fails."""
+
+    def __init__(self, message: str, *, status_code: int | None = None, headers: Mapping[str, str] | None = None, transient: bool = False) -> None:
+        """Wire the error.
+
+        Args:
+            message: What failed.
+            status_code: HTTP status of the answer, None when there was none.
+            headers: Headers of the answer, with lower-case names.
+            transient: The same request may succeed later although the status does not say so.
+        """
+
+        super().__init__(message)
+        self.status_code, self.headers, self.transient = status_code, headers, transient
 
 
 @dataclass(frozen=True)
@@ -321,16 +340,68 @@ def _default_http_post(url: str, headers: Mapping[str, str], body: bytes, timeou
 
 
 def _retry_delay_seconds(attempt: int, headers: Mapping[str, str] | None) -> float:
-    """Compute bounded retry delay, respecting Retry-After headers when valid."""
+    """Return how long to wait before the next attempt, spread at random.
 
-    if headers is not None:
-        header = str(headers.get("retry-after", "")).strip()
-        if header:
-            try:
-                return max(0.5, min(float(header), 30.0))
-            except ValueError:
-                pass
-    return min(1.5 * (2**attempt), 20.0)
+    Calls refused together would otherwise all come back together and be refused again.
+
+    Args:
+        attempt: Attempts that already failed, minus one.
+        headers: Headers of the answer; a valid `retry-after` is never undercut.
+
+    Returns:
+        Seconds to wait.
+    """
+
+    spread = random.random()  # noqa: S311
+    try:
+        asked = float((headers or {}).get("retry-after", ""))
+    except ValueError:
+        asked = -1.0
+    if asked >= 0:
+        return max(0.5, min(asked, RETRY_AFTER_MAX_SECONDS)) * (1 + spread / 4)
+    return min(1.5 * 2**attempt, RETRY_WAIT_MAX_SECONDS) * (0.5 + spread)
+
+
+def _is_transient(error: Exception) -> bool:
+    """Tell whether the same request may succeed later: rate limits, server errors, timeouts and lost connections."""
+
+    from openai import APIConnectionError
+
+    status = getattr(error, "status_code", None)
+    if status is not None:
+        return status in _RETRYABLE_STATUS_CODES
+    return isinstance(error, (OSError, HTTPException, APIConnectionError)) or getattr(error, "transient", False)
+
+
+def _with_retries(label: str, call: Callable[[], T], max_retries: int, sleep: Callable[[float], None]) -> T:
+    """Call a provider again until it answers, the error is final, or the retries are used up.
+
+    Args:
+        label: Provider name for the log.
+        call: One request.
+        max_retries: Attempts after the first.
+        sleep: Waits the given seconds.
+
+    Returns:
+        The answer of the first attempt that succeeds.
+
+    Raises:
+        Exception: The error of the last attempt.
+    """
+
+    attempt = 0
+    while True:
+        try:
+            return call()
+        except Exception as error:
+            if attempt >= max_retries or not _is_transient(error):
+                raise
+            headers = getattr(error, "headers", None) or getattr(getattr(error, "response", None), "headers", None)
+            delay = _retry_delay_seconds(attempt, headers)
+            attempt += 1
+            logger.warning("%s request failed (attempt %d/%d, HTTP %s, %s); retrying in %.1fs", label, attempt, max_retries + 1,
+                           getattr(error, "status_code", None), type(error).__name__, delay)
+        sleep(delay)
 
 
 class _RestDecisionsBase:
@@ -352,43 +423,33 @@ class _RestDecisionsBase:
         self._sleep = sleep
 
     def _post_json(self, url: str, headers: Mapping[str, str], body: Mapping[str, Any]) -> dict[str, Any]:
-        """POST JSON with retries on rate-limit (429), 5xx, and transient transport errors."""
+        """POST JSON and return the JSON object answered.
+
+        Raises:
+            LLMProviderError: The provider refused the request, or did not answer properly within the retries.
+        """
 
         encoded = json.dumps(dict(body), ensure_ascii=False).encode("utf-8")
-        last_error: Exception | None = None
-        for attempt in range(self._max_retries + 1):
-            try:
-                resp = self._transport(url, headers, encoded, self._timeout)
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                last_error = exc
-                if attempt >= self._max_retries:
-                    raise LLMProviderError(f"{self._provider_label} decisions request failed: {exc}") from exc
-                delay = _retry_delay_seconds(attempt, None)
-                logger.warning("%s decisions transport error (attempt %d/%d); retrying in %.1fs",
-                               self._provider_label, attempt + 1, self._max_retries + 1, delay)
-                self._sleep(delay)
-                continue
 
-            if resp.status_code in _RETRYABLE_STATUS_CODES and attempt < self._max_retries:
-                delay = _retry_delay_seconds(attempt, resp.headers)
-                logger.warning("%s decisions HTTP %d (attempt %d/%d); retrying in %.1fs",
-                               self._provider_label, resp.status_code, attempt + 1, self._max_retries + 1, delay)
-                self._sleep(delay)
-                continue
+        def post() -> dict[str, Any]:
+            """Send the request once."""
 
+            resp = self._transport(url, headers, encoded, self._timeout)
             if resp.status_code >= 400:
-                snippet = resp.body[:400].strip()
-                raise LLMProviderError(f"{self._provider_label} decisions HTTP {resp.status_code}: {snippet}")
-
+                raise LLMProviderError(f"{self._provider_label} decisions HTTP {resp.status_code}: {resp.body[:400].strip()}",
+                                       status_code=resp.status_code, headers=resp.headers)
             try:
                 parsed = json.loads(resp.body)
             except ValueError as exc:
-                raise LLMProviderError(f"{self._provider_label} decisions returned invalid JSON") from exc
+                raise LLMProviderError(f"{self._provider_label} decisions returned invalid JSON", transient=True) from exc
             if not isinstance(parsed, dict):
                 raise LLMProviderError(f"{self._provider_label} decisions returned non-object JSON")
             return parsed
 
-        raise LLMProviderError(f"{self._provider_label} decisions failed after retries: {last_error}")
+        try:
+            return _with_retries(self._provider_label, post, self._max_retries, self._sleep)
+        except (OSError, HTTPException) as exc:
+            raise LLMProviderError(f"{self._provider_label} decisions request failed: {exc}") from exc
 
 
 class GeminiDecisionsClient(_RestDecisionsBase):
@@ -512,16 +573,16 @@ class LogprobDecisionsClient:
     MIN_LETTER_MASS = 0.5
 
     def __init__(self, *, api_key: str, base_url: str, timeout_seconds: float = 120.0, max_retries: int = 4,
-                 sdk_client: Any | None = None) -> None:
-        """Wire the endpoint; tests inject `sdk_client`."""
+                 sdk_client: Any | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
+        """Wire the endpoint; tests inject `sdk_client` and `sleep`."""
 
         if sdk_client is None:
             if not api_key:
                 raise ValueError("LLM_DECISION_API_KEY is required when LLM_DECISION_PROVIDER=openai_compat")
             from openai import OpenAI
 
-            sdk_client = OpenAI(api_key=api_key, base_url=base_url.rstrip("/"), timeout=timeout_seconds, max_retries=max_retries)
-        self._sdk = sdk_client
+            sdk_client = OpenAI(api_key=api_key, base_url=base_url.rstrip("/"), timeout=timeout_seconds, max_retries=0)
+        self._sdk, self._max_retries, self._sleep = sdk_client, max_retries, sleep
 
     def create(self, *, model: str, input: str, questions: Sequence[Mapping[str, Any]]) -> DecisionResponse:
         """Answer every question about one text.
@@ -549,9 +610,10 @@ class LogprobDecisionsClient:
 
         choices = {chr(ord("A") + index): choice for index, choice in enumerate(question["choices"])}
         options = "\n".join(f"{letter}. {choice['value']}: {choice['description']}" for letter, choice in choices.items())
-        completion = self._sdk.chat.completions.create(
+        completion = _with_retries("openai_compat", lambda: self._sdk.chat.completions.create(
             model=model, temperature=0, max_tokens=1, logprobs=True, top_logprobs=20,
-            messages=[{"role": "user", "content": f"{text}\n\nQuestion: {question['instructions']}\n{options}\nAnswer with one letter only."}])
+            messages=[{"role": "user", "content": f"{text}\n\nQuestion: {question['instructions']}\n{options}\nAnswer with one letter only."}]),
+            self._max_retries, self._sleep)
         usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
         mass = dict.fromkeys(choices, 0.0)
         logprobs = completion.choices[0].logprobs if completion.choices else None
@@ -648,6 +710,7 @@ class OpenAICompatResponsesClient:
         timeout_seconds: float = 120.0,
         max_retries: int = 4,
         sdk_client: Any | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if sdk_client is None and not api_key:
             raise ValueError(
@@ -658,6 +721,7 @@ class OpenAICompatResponsesClient:
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout_seconds
         self._max_retries = max_retries
+        self._sleep = sleep
         self._sdk = sdk_client
         self._use_json_object = False
 
@@ -669,7 +733,8 @@ class OpenAICompatResponsesClient:
                 api_key=self._api_key,
                 base_url=self._base_url,
                 timeout=self._timeout,
-                max_retries=self._max_retries,
+                # `_with_retries` does it: the SDK gives up after some twenty seconds of waiting.
+                max_retries=0,
             )
         return self._sdk
 
@@ -704,7 +769,8 @@ class OpenAICompatResponsesClient:
         options = {"reasoning_effort": effort} if effort else {}
         sdk = self._get_sdk()
         schema = _strict_json_schema(text_format)
-        completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options)
+        completion = _with_retries("openai_compat", lambda: self._create_completion(
+            sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options), self._max_retries, self._sleep)
         usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
         choices = getattr(completion, "choices", None) or []
         if not choices:
