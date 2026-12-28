@@ -671,6 +671,13 @@ class CacheTests(unittest.TestCase):
         again = decode_review(encode_review(review))
         self.assertEqual((again.sentiment, again.risk, again.keywords), (review.sentiment, review.risk, review.keywords))
 
+    def test_run_chooses_the_effort(self) -> None:
+        """A run overrides the environment, reasoning gets a larger budget, and no choice changes nothing."""
+
+        self.assertIs(SETTINGS.with_effort(None), SETTINGS)
+        found = [(chosen.reasoning_effort, chosen.max_output_tokens) for chosen in map(SETTINGS.with_effort, ("none", "medium"))]
+        self.assertEqual(found, [("none", 4000), ("medium", 12000)])
+
     def test_models_never_share_answers(self) -> None:
         """Another model, prompt or call kind has another key; reasoning effort only matters for written calls."""
 

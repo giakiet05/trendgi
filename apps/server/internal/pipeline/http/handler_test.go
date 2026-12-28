@@ -428,8 +428,8 @@ func TestConfigRoutes(t *testing.T) {
 			visible[f["key"].(string)] = when
 		}
 	}
-	if len(visible) != 9 || visible["facets.max_facets"]["facets.enabled"] != "on" || visible["matching.regroup_min_cluster_size"]["matching.regroup_leftovers"] != "on" || visible["umap_neighbors"]["reduction"] != "umap" || visible["burst_alpha"]["burst_mode"] != "on" || visible["burst_window_hours"]["burst_mode"] != "on" {
-		t.Fatalf("visible_when must scope only the UMAP, burst, regroup and facet fields: %v", visible)
+	if len(visible) != 11 || visible["writing.topic_effort"]["analysis_mode"] != "full" || visible["facets.max_facets"]["facets.enabled"] != "on" || visible["matching.regroup_min_cluster_size"]["matching.regroup_leftovers"] != "on" || visible["umap_neighbors"]["reduction"] != "umap" || visible["burst_alpha"]["burst_mode"] != "on" || visible["burst_window_hours"]["burst_mode"] != "on" {
+		t.Fatalf("visible_when must scope only the UMAP, burst, regroup, facet and reasoning fields: %v", visible)
 	}
 	code, body = serve(t, service, http.MethodPut, "/api/v1/admin/pipeline/config", `{"expected_revision":3,"changes":{"min_cluster_size":120},"note":"tune"}`, nil)
 	if code != http.StatusOK || service.expected != 3 || service.changes["min_cluster_size"] != 120.0 || service.note != "tune" {

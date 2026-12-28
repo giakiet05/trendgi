@@ -94,9 +94,11 @@ func shownWhen(f ConfigField, key, value string) ConfigField {
 // ConfigFields lists the editable parameters with their accepted ranges, grouped as the form shows them.
 //
 // The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles never
-// invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment.
+// invalidates cached vectors of another profile. LLM providers and models stay in the Processor environment.
 var ConfigFields = []ConfigField{
 	choice("analysis_mode", groupAnalysis, "LLM", "full: the LLM filters clusters, recognises topics and writes them. none: no LLM call at all; topics continue by shared posts and keep a provisional name.", "full", "none"),
+	shownWhen(choice("writing.topic_effort", groupAnalysis, "Reasoning: topics", "How much the LLM reasons before it names and writes a topic. More costs more tokens and time. A change writes every current topic again in the next run.", "none", "low", "medium"), "analysis_mode", "full"),
+	shownWhen(choice("writing.facet_effort", groupAnalysis, "Reasoning: topic parts", "How much the LLM reasons before it names and summarizes the parts of a topic.", "none", "low", "medium"), "analysis_mode", "full"),
 	{Key: "data_sources", Group: groupData, Label: "Sources", Description: "Sources a run analyses. Select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
 	choice("discovery_scope", groupData, "Discovery scope", "all includes every discovery; seed_only leaves out posts found only through keyword search.", "all", "seed_only"),
 	field("cluster_window_hours", groupData, "Analysis window (hours)", "integer", "Posts published within this many hours are analysed; older ones are not stored when crawled.", 48, 336),

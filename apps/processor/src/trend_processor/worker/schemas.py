@@ -165,6 +165,15 @@ class FacetParameters(Closed):
     min_facet_posts: int = Field(default=10, ge=1, strict=True)
 
 
+class WritingParameters(Closed):
+    """How much the model that writes may reason before it answers; None keeps the effort of the worker's environment."""
+
+    # Identities, content and representative posts of topics. A new effort writes every current topic again.
+    topic_effort: Literal["none", "low", "medium"] | None = None
+    # Names and summaries of topic parts.
+    facet_effort: Literal["none", "low", "medium"] | None = None
+
+
 class TrendParameters(Closed):
     """Rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers 24 hours of publish time ending at T."""
 
@@ -227,6 +236,7 @@ class ProcessingParameters(Closed):
     review: ReviewParameters = Field(default_factory=ReviewParameters)
     trend: TrendParameters = Field(default_factory=TrendParameters)
     facets: FacetParameters = Field(default_factory=FacetParameters)
+    writing: WritingParameters = Field(default_factory=WritingParameters)
     # Separates topic spaces sharing one database (backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json; None keeps the worker default.

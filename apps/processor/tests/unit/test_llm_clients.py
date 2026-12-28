@@ -274,7 +274,9 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         )
         self.assertEqual(formats_seen, ["json_schema", "json_object", "json_object"])
 
-    def test_thinking_is_only_ever_turned_off(self) -> None:
+    def test_reasoning_effort_is_sent_as_asked(self) -> None:
+        """Every effort reaches the provider; only a call that names none leaves the choice to it."""
+
         sent: list[dict] = []
 
         class _FakeCompletions:
@@ -286,8 +288,8 @@ class OpenAICompatResponsesTest(unittest.TestCase):
                                               sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions())))
         for reasoning in ({"effort": "none"}, {"effort": "low"}, None):
             adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning=reasoning)
-        self.assertEqual([request.get("reasoning_effort") for request in sent], ["none", None, None])
-        self.assertNotIn("reasoning_effort", sent[1])
+        self.assertEqual([request.get("reasoning_effort") for request in sent], ["none", "low", None])
+        self.assertNotIn("reasoning_effort", sent[2])
 
     def test_clean_json_text_and_end_to_end_analyzers(self) -> None:
         self.assertEqual(_clean_json_text('Sure! {"a": 1} thanks'), '{"a": 1}')

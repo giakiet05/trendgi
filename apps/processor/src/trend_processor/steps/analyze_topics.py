@@ -451,6 +451,8 @@ class AnalyzeTopicsStep:
         self._picker: PostPicker | None = None
         self._facet_factory = facet_factory
         self._facets: FacetAnalyst | None = None
+        self._topic_llm: LLMSettings | None = None
+        self._facet_llm: LLMSettings | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics that got a cluster in this run.
@@ -474,10 +476,9 @@ class AnalyzeTopicsStep:
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
-        self._writer = self._writer or self._writer_factory(llm)
+        self._use_effort(llm.with_effort(params.writing.topic_effort), llm.with_effort(params.writing.facet_effort))
         self._reviewer = self._reviewer or self._reviewer_factory(llm)
         self._filter = self._filter or self._filter_factory(llm)
-        self._picker = self._picker or self._picker_factory(llm)
         run_id, target = context.run_id, self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
@@ -500,11 +501,23 @@ class AnalyzeTopicsStep:
                 if topic["_id"] not in gone and (written or params.topic_namespace is None or analysis.get("analyzed_run_id") == run_id):
                     counts["keyword_proposals_created"] += self._propose(db, topic, analysis, run_id, params.topic_namespace)
             self._review(db, [topic["_id"] for topic in topics if topic["_id"] not in gone], params, llm, cache, context, counts)
-            self._facets = self._facets or self._facet_factory(llm)
             self._divide(db, job_input, llm, cache, context, counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": dict(counts)})
         return StepResult(dict(counts), {"model": self._writer.identity.model, "decision_model": self._reviewer.identity.model,
                                          "identity_key": self._writer.identity.key})
+
+    def _use_effort(self, topic_llm: LLMSettings, facet_llm: LLMSettings) -> None:
+        """Build the layers that write, again when a run asks for another reasoning effort than the run before.
+
+        Args:
+            topic_llm: Settings for writing topics and picking their posts.
+            facet_llm: Settings for naming and summarizing topic parts.
+        """
+
+        if topic_llm != self._topic_llm:
+            self._writer, self._picker, self._topic_llm = self._writer_factory(topic_llm), self._picker_factory(topic_llm), topic_llm
+        if facet_llm != self._facet_llm:
+            self._facets, self._facet_llm = self._facet_factory(facet_llm), facet_llm
 
     def _divide(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext, counts: Counter[str]) -> None:
         """Bring the facets of large topics up to date, last because the posts of every topic are settled by then.

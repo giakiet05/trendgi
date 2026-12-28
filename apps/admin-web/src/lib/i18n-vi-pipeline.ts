@@ -114,6 +114,10 @@ export const VI_PIPELINE: Record<string, string> = {
   'Keep with topic: shared posts': 'Giữ ở chủ đề cũ: tỷ lệ bài', 'A cluster about to become a new topic joins an existing one when at least this share of its posts already belongs there and the LLM finds the same story possible. 1 almost turns the rule off.': 'Cụm sắp thành chủ đề mới sẽ nối vào chủ đề có sẵn khi từ tỷ lệ này số bài của cụm vốn đã thuộc chủ đề đó và LLM thấy có thể cùng câu chuyện. Đặt 1 thì gần như tắt luật này.',
   'Keep with topic: LLM probability': 'Giữ ở chủ đề cũ: xác suất LLM', 'The probability of being the same story that is enough in that case.': 'Xác suất cùng câu chuyện đủ dùng trong trường hợp đó.',
 
+  // Reasoning of the model that writes
+  'Reasoning: topics': 'Mức suy luận khi viết chủ đề', 'How much the LLM reasons before it names and writes a topic. More costs more tokens and time. A change writes every current topic again in the next run.': 'LLM suy luận bao nhiêu trước khi đặt tên và viết chủ đề. Mức cao hơn tốn thêm token và thời gian. Đổi mức này thì lần chạy sau viết lại mọi chủ đề đang có.',
+  'Reasoning: topic parts': 'Mức suy luận khi viết mảng', 'How much the LLM reasons before it names and summarizes the parts of a topic.': 'LLM suy luận bao nhiêu trước khi đặt tên và tóm tắt các mảng của chủ đề.',
+
   // Topic parts
   'Topic parts': 'Mảng nội dung', 'When a large event is divided into parts, such as the teams of a season, and how its posts are sorted into them.': 'Khi nào một sự kiện lớn được chia thành các mảng, ví dụ các đội trong một mùa giải, và bài của nó được xếp vào mảng ra sao.',
   'Parts of this large event. The LLM names and describes each part once, and the names stay.': 'Các phần của sự kiện lớn này. Tên và mô tả do LLM đặt một lần rồi giữ nguyên.',

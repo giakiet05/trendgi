@@ -127,16 +127,17 @@ func TestConfigGetsRulesAddedLater(t *testing.T) {
 	parameters.Review, parameters.Trend.EmergingRuns, parameters.MinClusterSize = model.ReviewParameters{}, 0, 50
 	parameters.Matching.RegroupLeftovers, parameters.Matching.RegroupMinClusterSize = "", 0
 	parameters.Matching.StickyMinClusterShare, parameters.Matching.StickyMinProbability, parameters.Facets = 0, 0, model.FacetParameters{}
+	parameters.Writing = model.WritingParameters{}
 	store.config = &model.ProcessingConfig{Revision: 3, Parameters: parameters}
 	current, err := h.service.GetConfig(context.Background())
 	if err != nil || current.Revision != 3 || current.Parameters.MinClusterSize != 50 || current.Parameters.Trend.EmergingRuns != 4 ||
 		current.Parameters.Review != model.DefaultProcessingParameters().Review || current.Parameters.Matching != model.DefaultProcessingParameters().Matching ||
-		current.Parameters.Facets != model.DefaultProcessingParameters().Facets {
+		current.Parameters.Facets != model.DefaultProcessingParameters().Facets || current.Parameters.Writing != model.DefaultProcessingParameters().Writing {
 		t.Fatalf("config = %+v, %v", current, err)
 	}
-	current, err = h.service.UpdateConfig(context.Background(), 3, map[string]any{"review.check_matter": "off", "facets.max_facets": 5.0, "matching.sticky_min_cluster_share": 1.0}, "")
+	current, err = h.service.UpdateConfig(context.Background(), 3, map[string]any{"review.check_matter": "off", "facets.max_facets": 5.0, "writing.topic_effort": "low", "matching.sticky_min_cluster_share": 1.0}, "")
 	if err != nil || current.Parameters.Review.CheckMatter != "off" || current.Parameters.Review.MergeDuplicates != "on" ||
-		current.Parameters.Facets.MaxFacets != 5 || current.Parameters.Facets.Enabled != "on" || current.Parameters.Matching.StickyMinClusterShare != 1 {
+		current.Parameters.Facets.MaxFacets != 5 || current.Parameters.Writing != (model.WritingParameters{TopicEffort: "low", FacetEffort: "none"}) || current.Parameters.Facets.Enabled != "on" || current.Parameters.Matching.StickyMinClusterShare != 1 {
 		t.Fatalf("switched off = %+v, %v", current.Parameters.Review, err)
 	}
 }

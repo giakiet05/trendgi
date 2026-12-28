@@ -691,7 +691,7 @@ class OpenAICompatResponsesClient:
             instructions: System instructions.
             input: User prompt containing evidence and scored Decisions verdicts.
             text_format: Pydantic model class to parse and validate.
-            reasoning: Only an effort of `none` is sent, to turn thinking off; other levels are not part of every provider.
+            reasoning: Its `effort` is sent as `reasoning_effort`. Leaving it out would let the provider choose, and DeepSeek reasons then.
             max_output_tokens: Mapped to `max_tokens`.
             store: Ignored for generic Chat Completions providers.
 
@@ -700,7 +700,8 @@ class OpenAICompatResponsesClient:
         """
 
         _ = store
-        options = {"reasoning_effort": "none"} if (reasoning or {}).get("effort") == "none" else {}
+        effort = (reasoning or {}).get("effort")
+        options = {"reasoning_effort": effort} if effort else {}
         sdk = self._get_sdk()
         schema = _strict_json_schema(text_format)
         completion = self._create_completion(sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options)
