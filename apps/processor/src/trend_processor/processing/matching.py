@@ -17,6 +17,8 @@ from trend_processor.worker.schemas import MatchingParameters
 JOINED, CREATED, DROPPED, SKIPPED = "JOINED", "CREATED", "DROPPED", "SKIPPED"
 # Why a cluster was dropped or skipped.
 NOT_VIETNAMESE, NOT_ONE_STORY, ADVERTISING, LLM_FAILED = "NOT_VIETNAMESE", "NOT_ONE_STORY", "ADVERTISING", "LLM_FAILED"
+# Why a cluster joined although the language model was not sure: most of its posts came from that topic.
+STICKY = "STICKY"
 TOPIC_NAMESPACE = uuid.UUID("6b9d2c1e-7a54-4c1b-9f0e-2d8a41c7e3b5")
 
 
@@ -76,7 +78,7 @@ class Decision:
     Attributes:
         action: `JOINED`, `CREATED`, `DROPPED` or `SKIPPED` (left for the next run).
         topic_id: Topic of a joined or created cluster.
-        reason: Why it was dropped or skipped.
+        reason: Why it was dropped or skipped; `STICKY` when it joined because most of its posts came from the topic.
         confirmed: The language model confirmed one story, so the topic may get a permanent identity.
     """
 
@@ -178,7 +180,20 @@ def decide_after_failure(proposals: Sequence[Proposal], params: MatchingParamete
     return Decision(JOINED, match.topic_id) if match else Decision(SKIPPED, reason=LLM_FAILED)
 
 
-def decide_with_llm(verdict: ClusterVerdict, proposals: Sequence[Proposal], new_id: str, params: MatchingParameters) -> Decision:
+def sticky_topic(verdict: ClusterVerdict, proposals: Sequence[Proposal], params: MatchingParameters) -> Proposal | None:
+    """Return the topic a cluster about to become a new one stays with, or None.
+
+    Clustering cuts a story differently in every run. When most posts of a cluster already belong to a topic and the
+    language model finds the same story at least possible, a second topic would only be a duplicate.
+    """
+
+    near = [entry for entry in proposals if entry.cluster_share >= params.sticky_min_cluster_share
+            and verdict.same.get(entry.topic_id, 0.0) >= params.sticky_min_probability]
+    return min(near, key=lambda entry: (-verdict.same[entry.topic_id], -entry.shared, -entry.similarity, entry.topic_id)) if near else None
+
+
+def decide_with_llm(verdict: ClusterVerdict, proposals: Sequence[Proposal], new_id: str, params: MatchingParameters, *,
+                    sticky: bool = True) -> Decision:
     """Decide a cluster from the language model's verdict.
 
     Args:
@@ -186,6 +201,8 @@ def decide_with_llm(verdict: ClusterVerdict, proposals: Sequence[Proposal], new_
         proposals: Topics it was compared with.
         new_id: ID to use for a new topic.
         params: Matching rules.
+        sticky: Let a cluster stay with the topic most of its posts came from; off for topics taken down, which must be
+            recognised for sure to come back.
 
     Returns:
         The decision; ties between topics go to the larger overlap.
@@ -201,6 +218,9 @@ def decide_with_llm(verdict: ClusterVerdict, proposals: Sequence[Proposal], new_
         return Decision(DROPPED, reason=NOT_ONE_STORY)
     if verdict.advertising >= params.llm_min_probability:
         return Decision(DROPPED, reason=ADVERTISING)
+    kept = sticky_topic(verdict, proposals, params) if sticky else None
+    if kept:
+        return Decision(JOINED, kept.topic_id, reason=STICKY, confirmed=True)
     return Decision(CREATED, new_id, confirmed=True)
 
 

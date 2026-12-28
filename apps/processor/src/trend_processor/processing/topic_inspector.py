@@ -18,20 +18,32 @@ from trend_processor.processing.llm_common import (
     yes_no_question,
 )
 
-PROMPT_VERSION = "topic-inspector-v2"
+PROMPT_VERSION = "topic-inspector-v3"
 POST_CHARS = 400
 PAIR_POSTS, PAIR_POST_CHARS = 10, 200
 ANCHORS_SHOWN, ANCHOR_CHARS = 2, 160
 # Share of the sample posts that are about the topic's matter; a post counts from this probability on.
 ON_MATTER, POST_COUNTS_FROM = "ON_MATTER", 0.5
-SAME, PART, DIFFERENT = "SAME", "PART", "DIFFERENT"
+SAME, DIFFERENT = "SAME", "DIFFERENT"
+# Which of the two topics is a part of the other.
+FIRST_IN_SECOND, SECOND_IN_FIRST = "FIRST_IN_SECOND", "SECOND_IN_FIRST"
 
 # Said once in the evidence, so the question about each post can stay short.
 MATTER_RULE = (
     "A post counts when it mentions or clearly refers to the same event, case, product, show or competition as the topic's "
-    "matter, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant, moment "
-    "or consequence of it. A post about a different event, case, product or competition that only shares the field does not "
-    "count."
+    "matter, whether it reports, reviews, jokes, sells, asks or reacts, and also when it covers another participant or moment "
+    "of it. When the matter is a named event with a limited time, everything taking place inside that event counts, but "
+    "something it only affects, such as ticket prices, traffic or days off, does not. When the matter is an incident or a "
+    "decision, what it leads to counts. A post about a different event, case, product or competition that only shares the "
+    "field does not count."
+)
+# Only a named event may hold another topic; a tension, a person or a field would otherwise swallow every incident around it.
+_INSIDE = (
+    "Topic {inner} takes place inside topic {outer}, and topic {outer} is a named event with a limited time, such as a holiday "
+    "of one year, a festival, a tournament, one season of a league or a show, an exhibition or a summit: topic {inner} is one "
+    "sport, match, team, exhibit, performance, performer, place, dish or incident of that event. Do not choose this when topic "
+    "{outer} is a person, a company, a conflict, a trend or a field, or when the event only affects topic {inner}, as with "
+    "ticket prices or days off."
 )
 PAIR_QUESTION = {
     "type": "choice",
@@ -45,13 +57,11 @@ PAIR_QUESTION = {
             "Both cover the same event, case, competition, show or matter as a whole, described in different words or at "
             "different stages, including its later developments and reactions."
         )},
-        {"value": PART, "description": (
-            "One is only a part of the other: a single sport, match, exhibit, performance or incident inside a larger "
-            "event that the other topic covers as a whole."
-        )},
+        {"value": FIRST_IN_SECOND, "description": _INSIDE.format(inner=1, outer=2)},
+        {"value": SECOND_IN_FIRST, "description": _INSIDE.format(inner=2, outer=1)},
         {"value": DIFFERENT, "description": (
-            "Different events, cases or people, even if the field, place or kind of event is the same and even if some "
-            "posts of one were wrongly placed in the other."
+            "Different events, cases or people, even if the field, place, person or kind of event is the same, even if one "
+            "led to the other, and even if some posts of one were wrongly placed in the other."
         )},
     ],
 }

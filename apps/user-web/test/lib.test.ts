@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createPublicApi, PublicApiError, type TopicPage } from '../src/lib/api.ts';
-import { sourceShares } from '../src/lib/chart.ts';
+import { facetShares, sourceShares } from '../src/lib/chart.ts';
 import { dayPath, parseDaySegment, parseMonth, parsePage, parseTopicSegment, topicPath } from '../src/lib/routes.ts';
 import { canonicalUrl, homeJsonLd, pageTitle, robotsTxt, sitemapXml, topicDescription, topicJsonLd } from '../src/lib/seo.ts';
 import { clip, domainName, domains, formatCompact, formatDate, formatDateTime, formatDuration, formatLongDate, formatNumber, rankMovement } from '../src/lib/text.ts';
@@ -81,6 +81,13 @@ describe('chart', () => {
     assert.equal(shares.length, 3);
     assert.deepEqual(sourceShares({}), []);
     assert.equal(sourceShares({ news: 3, tiktok: 1 })[0].source, 'news');
+  });
+
+  it('gives each part of a topic its percentage and names the rest', () => {
+    assert.deepEqual(facetShares([{ share: 0.6 }, { share: 0.25 }]), { percents: [60, 25], rest: 15 });
+    assert.deepEqual(facetShares([{ share: 1 / 3 }, { share: 1 / 3 }, { share: 1 / 3 }]), { percents: [34, 33, 33], rest: 0 });
+    assert.deepEqual(facetShares([{ share: 0.1 + 0.2 }, { share: 0.7 }]), { percents: [30, 70], rest: 0 });
+    assert.deepEqual(facetShares([]), { percents: [], rest: 100 });
   });
 });
 

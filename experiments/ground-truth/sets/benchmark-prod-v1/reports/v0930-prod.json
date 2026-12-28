@@ -1,0 +1,1819 @@
+{
+ "series": "v0930-prod",
+ "set": "benchmark-prod-v1",
+ "due_trends": {
+  "opened": 37,
+  "events": 37,
+  "share": 1.0,
+  "min_share": 0.8,
+  "met": true,
+  "not_opened": []
+ },
+ "all": {
+  "events": 89,
+  "one": 70,
+  "several": 1,
+  "merged": 8,
+  "missing": 10,
+  "extra_topics": 1,
+  "topics_created": 73,
+  "duplicate_trends": 0,
+  "due_trends": 37,
+  "due_trends_opened": 37,
+  "facets_met": 44,
+  "facets_checked": 49
+ },
+ "large": {
+  "events": 55,
+  "one": 51,
+  "several": 1,
+  "merged": 1,
+  "missing": 2,
+  "extra_topics": 1,
+  "topics_created": 54,
+  "duplicate_trends": 0,
+  "due_trends": 30,
+  "due_trends_opened": 30,
+  "facets_met": 32,
+  "facets_checked": 37
+ },
+ "forbidden_pairs_merged": 11,
+ "merged_events": [
+  {
+   "topic_id": "c7d502b4-e7de-53d4-8dd4-ff5208385760",
+   "name": "Đại án Shark Thủy và Egroup",
+   "removed": false,
+   "events": [
+    "egroup_trial",
+    "vu_linh_estate"
+   ],
+   "forbidden_pairs": []
+  },
+  {
+   "topic_id": "c64cf290-51e5-56c7-92c0-0d0900520553",
+   "name": "Người đàn ông cứu người trước mũi tàu ở Đà Nẵng",
+   "removed": false,
+   "events": [
+    "gatekeepers_rescue",
+    "than_nhon_rescue"
+   ],
+   "forbidden_pairs": [
+    [
+     "gatekeepers_rescue",
+     "than_nhon_rescue"
+    ]
+   ]
+  },
+  {
+   "topic_id": "9c3ab277-f9dd-5d04-9aa6-c9ca5a51131e",
+   "name": "Sân vận động VinFast – Trống Đồng",
+   "removed": false,
+   "events": [
+    "trong_dong_stadium",
+    "trump_tower"
+   ],
+   "forbidden_pairs": [
+    [
+     "trong_dong_stadium",
+     "trump_tower"
+    ]
+   ]
+  },
+  {
+   "topic_id": "1b752525-d194-54c3-b44b-8ec62310d558",
+   "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026",
+   "removed": false,
+   "events": [
+    "national_games",
+    "pickleball_vtv"
+   ],
+   "forbidden_pairs": [
+    [
+     "national_games",
+     "pickleball_vtv"
+    ]
+   ]
+  },
+  {
+   "topic_id": "b3e34a94-9400-5879-a809-4dcaed84a75a",
+   "name": "Em chồng nghi sát hại chị dâu và cháu ruột ở Đồng Nai",
+   "removed": false,
+   "events": [
+    "dong_nai_child",
+    "hung_em",
+    "le_van_luan",
+    "liang_jie_cai"
+   ],
+   "forbidden_pairs": [
+    [
+     "hung_em",
+     "le_van_luan"
+    ]
+   ]
+  },
+  {
+   "topic_id": "f254ecb2-cb80-5d70-8722-4102d4bbaf7d",
+   "name": "Nổ khí gas ở TP.HCM và Hà Nội",
+   "removed": false,
+   "events": [
+    "gas_vinh_ho",
+    "gas_xo_viet"
+   ],
+   "forbidden_pairs": [
+    [
+     "gas_vinh_ho",
+     "gas_xo_viet"
+    ]
+   ]
+  },
+  {
+   "topic_id": "9038fae6-cdae-5c67-9283-a37ef64aee11",
+   "name": "Tạm hoãn xuất cảnh do nợ thuế",
+   "removed": false,
+   "events": [
+    "identity_theft_firms",
+    "tax_exit_ban"
+   ],
+   "forbidden_pairs": [
+    [
+     "identity_theft_firms",
+     "tax_exit_ban"
+    ]
+   ]
+  },
+  {
+   "topic_id": "1b1d0955-0246-5aa3-a268-21c714b6013d",
+   "name": "Miss Grand International All Stars mùa 2",
+   "removed": false,
+   "events": [
+    "jolipoli",
+    "masked_singer",
+    "miss_grand"
+   ],
+   "forbidden_pairs": []
+  },
+  {
+   "topic_id": "5b53fe2a-1b5a-5df8-bacb-21e0a472aaf2",
+   "name": "Đợt không khí lạnh tràn về miền Bắc tháng 12/2026",
+   "removed": false,
+   "events": [
+    "el_nino",
+    "north_cold",
+    "north_heat"
+   ],
+   "forbidden_pairs": [
+    [
+     "el_nino",
+     "north_cold"
+    ],
+    [
+     "el_nino",
+     "north_heat"
+    ],
+    [
+     "north_cold",
+     "north_heat"
+    ]
+   ]
+  },
+  {
+   "topic_id": "f95cdd9b-36c6-5bfd-93c6-67cb4d5766ff",
+   "name": "2 Ngày 1 Đêm Mùa 5",
+   "removed": false,
+   "events": [
+    "mo_ngo",
+    "two_days_one_night"
+   ],
+   "forbidden_pairs": [
+    [
+     "mo_ngo",
+     "two_days_one_night"
+    ]
+   ]
+  },
+  {
+   "topic_id": "89e6190f-251a-5def-b4ac-87b42780e64f",
+   "name": "Phim Xóm Nhỏ",
+   "removed": false,
+   "events": [
+    "diu_dang_mau_nang",
+    "xom_nho"
+   ],
+   "forbidden_pairs": [
+    [
+     "diu_dang_mau_nang",
+     "xom_nho"
+    ]
+   ]
+  }
+ ],
+ "mixed_topics": [],
+ "live_topics_outside_list": 2,
+ "events": [
+  {
+   "event": "defence_expo",
+   "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026",
+   "state": "one",
+   "large": true,
+   "posts": 2264,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Triển lãm Quốc phòng quốc tế Việt Nam 2026"
+   ],
+   "facets": {
+    "met": false,
+    "missing": [
+     "Máy bay",
+     "Tên lửa và pháo"
+    ],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "egroup_trial",
+   "name": "Vụ án Shark Thủy và Egroup",
+   "state": "one",
+   "large": true,
+   "posts": 1018,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đại án Shark Thủy và Egroup"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "fed_december",
+   "name": "Cuộc họp Fed tháng 12/2026",
+   "state": "one",
+   "large": true,
+   "posts": 1007,
+   "should_open": true,
+   "found": 0.9742,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Fed họp chính sách lãi suất 8-9/12/2026"
+   ],
+   "facets": {
+    "met": false,
+    "missing": [],
+    "unexpected": [
+     "Quyết định và thông điệp lãi suất",
+     "Tỷ giá và đô la Mỹ",
+     "Dòng vốn và dòng tiền",
+     "Chứng khoán Việt Nam",
+     "Vàng và tài sản trú ẩn",
+     "Bối cảnh kinh tế và lạm phát",
+     "Điều hành chính sách tiền tệ Việt Nam",
+     "Lãnh đạo Fed và áp lực chính trị"
+    ]
+   }
+  },
+  {
+   "event": "national_games",
+   "name": "Đại hội Thể thao toàn quốc 2026",
+   "state": "one",
+   "large": true,
+   "posts": 994,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đại hội Thể thao toàn quốc lần thứ X năm 2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "dan_thy",
+   "name": "TikToker Đan Thy qua đời",
+   "state": "one",
+   "large": true,
+   "posts": 700,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "TikToker Đan Thy qua đời"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "miss_grand",
+   "name": "Miss Grand International All Stars mùa 2",
+   "state": "one",
+   "large": true,
+   "posts": 693,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 2,
+   "trend_topics": 1,
+   "live_names": [
+    "Miss Grand International All Stars mùa 2"
+   ],
+   "facets": null
+  },
+  {
+   "event": "nvidia_ceo",
+   "name": "Bê bối của CEO Nvidia Jensen Huang",
+   "state": "several",
+   "large": true,
+   "posts": 685,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 2,
+   "topics_created": 2,
+   "trend_topics": 1,
+   "live_names": [
+    "CEO NVIDIA Jensen Huang điều trần trước Quốc hội Mỹ",
+    "Biến động lãnh đạo tại Nvidia"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "quan_nha_haha",
+   "name": "Quán Nhà Haha",
+   "state": "one",
+   "large": true,
+   "posts": 634,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Quán Nhà Haha"
+   ],
+   "facets": null
+  },
+  {
+   "event": "supercar_mv",
+   "name": "MV SUPERCAR của Sơn Tùng M-TP",
+   "state": "one",
+   "large": true,
+   "posts": 618,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "MV Supercar của Sơn Tùng M-TP"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "tax_exit_ban",
+   "name": "Tạm hoãn xuất cảnh vì nợ thuế",
+   "state": "one",
+   "large": true,
+   "posts": 571,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Tạm hoãn xuất cảnh do nợ thuế"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "israel_government",
+   "name": "Gadi Eisenkot lập chính phủ mới ở Israel",
+   "state": "one",
+   "large": true,
+   "posts": 505,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đảng Yashar của Gadi Eisenkot thành lập chính phủ Israel"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "g20",
+   "name": "Hội nghị Thượng đỉnh G20 2026",
+   "state": "one",
+   "large": true,
+   "posts": 503,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Hội nghị Thượng đỉnh G20 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "than_nhon_rescue",
+   "name": "Ông Thân Nhơn cứu người trước mũi tàu hỏa ở Đà Nẵng",
+   "state": "one",
+   "large": true,
+   "posts": 445,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Người đàn ông cứu người trước mũi tàu ở Đà Nẵng"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "u17_world_cup",
+   "name": "FIFA U-17 World Cup 2026",
+   "state": "one",
+   "large": true,
+   "posts": 444,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "FIFA U.17 World Cup 2026"
+   ],
+   "facets": {
+    "met": false,
+    "missing": [
+     "Ý"
+    ],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "christmas",
+   "name": "Giáng sinh 2026",
+   "state": "one",
+   "large": true,
+   "posts": 405,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Giáng sinh 2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "bi_max_wedding",
+   "name": "Đám cưới Bi Max và Windy Baby",
+   "state": "one",
+   "large": true,
+   "posts": 391,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đám cưới Bi Max và Windy Baby"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "hormuz",
+   "name": "Căng thẳng Mỹ - Iran tại eo biển Hormuz",
+   "state": "one",
+   "large": true,
+   "posts": 363,
+   "should_open": true,
+   "found": 0.9174,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Căng thẳng Mỹ - Iran ở eo biển Hormuz"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "f16_crash",
+   "name": "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz",
+   "state": "one",
+   "large": true,
+   "posts": 362,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "premier_league",
+   "name": "Ngoại hạng Anh 2026/27",
+   "state": "one",
+   "large": true,
+   "posts": 359,
+   "should_open": "optional",
+   "found": 0.4708,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Ngoại hạng Anh 2026/27"
+   ],
+   "facets": {
+    "met": false,
+    "missing": [
+     "Manchester United"
+    ],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "truong_ngoc_anh",
+   "name": "Trương Ngọc Ánh bị truy tố",
+   "state": "one",
+   "large": true,
+   "posts": 339,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Trương Ngọc Ánh bị truy tố"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "north_cold",
+   "name": "Đợt không khí lạnh ở miền Bắc tháng 12/2026",
+   "state": "one",
+   "large": true,
+   "posts": 272,
+   "should_open": "optional",
+   "found": 0.9963,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đợt không khí lạnh tràn về miền Bắc tháng 12/2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "pho_day",
+   "name": "Ngày của Phở 2026",
+   "state": "one",
+   "large": true,
+   "posts": 263,
+   "should_open": true,
+   "found": 0.9696,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Ngày của Phở 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "traphaco",
+   "name": "Traphaco dùng phụ gia thực phẩm sản xuất thuốc",
+   "state": "one",
+   "large": true,
+   "posts": 259,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Thanh tra Chính phủ kết luận vi phạm quản lý, kinh doanh dược"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "hanoi_pavements",
+   "name": "Hà Nội đào vỉa hè cuối năm 2026",
+   "state": "one",
+   "large": true,
+   "posts": 254,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đào vỉa hè cuối năm ở Hà Nội"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "v_league",
+   "name": "V-League 2026/27",
+   "state": "one",
+   "large": true,
+   "posts": 254,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "LPBank V.League 1 2026/27"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "yen_khuong",
+   "name": "Ba nữ cán bộ xã Yên Khương xô xát tại công sở",
+   "state": "one",
+   "large": true,
+   "posts": 250,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Ba nữ cán bộ xã Yên Khương xô xát tại công sở ở Thanh Hóa"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "tran_thanh_man",
+   "name": "Trần Thanh Mẫn thăm Kazakhstan và Nga",
+   "state": "one",
+   "large": true,
+   "posts": 236,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Chủ tịch Quốc hội Trần Thanh Mẫn thăm Kazakhstan và Nga"
+   ],
+   "facets": {
+    "met": false,
+    "missing": [],
+    "unexpected": [
+     "Hoạt động tại Kazakhstan",
+     "Hoạt động tại Nga",
+     "Lịch trình chuyến đi"
+    ]
+   }
+  },
+  {
+   "event": "pickleball_vtv",
+   "name": "Pickleball VTV Cup 2026",
+   "state": "one",
+   "large": true,
+   "posts": 229,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Pickleball VTV Cup 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "kim_jong_un_china",
+   "name": "Kim Jong Un thăm Trung Quốc",
+   "state": "one",
+   "large": true,
+   "posts": 208,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Kim Jong-un thăm cấp nhà nước Trung Quốc"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "playleague",
+   "name": "PlayLeague 2026",
+   "state": "one",
+   "large": true,
+   "posts": 202,
+   "should_open": "optional",
+   "found": 0.4455,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "PlayLeague"
+   ],
+   "facets": null
+  },
+  {
+   "event": "two_days_one_night",
+   "name": "2 Ngày 1 Đêm Mùa 5",
+   "state": "one",
+   "large": true,
+   "posts": 202,
+   "should_open": "optional",
+   "found": 0.995,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "2 Ngày 1 Đêm Mùa 5"
+   ],
+   "facets": null
+  },
+  {
+   "event": "kim_sang_sik",
+   "name": "HLV Kim Sang-sik gia hạn hợp đồng với VFF",
+   "state": "one",
+   "large": true,
+   "posts": 200,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "VFF gia hạn hợp đồng với HLV Kim Sang-sik"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "champions_league",
+   "name": "UEFA Champions League 2026/27",
+   "state": "one",
+   "large": true,
+   "posts": 194,
+   "should_open": "optional",
+   "found": 0.701,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Champions League 2026/27"
+   ],
+   "facets": null
+  },
+  {
+   "event": "ukraine_talks",
+   "name": "Đàm phán hòa bình Nga - Ukraine 2026",
+   "state": "missing",
+   "large": true,
+   "posts": 193,
+   "should_open": "optional",
+   "found": 0.0363,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "pickleball_injury",
+   "name": "Người phụ nữ Hải Phòng gãy chân khi chơi pickleball",
+   "state": "one",
+   "large": true,
+   "posts": 161,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Người phụ nữ chấn thương nặng khi chơi pickleball ở Hải Phòng"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "trong_dong_stadium",
+   "name": "Thi công sân vận động Trống Đồng",
+   "state": "one",
+   "large": true,
+   "posts": 152,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Sân vận động VinFast – Trống Đồng"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "tra_on_case",
+   "name": "Vụ nữ sinh Vĩnh Long tử vong",
+   "state": "one",
+   "large": true,
+   "posts": 149,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Nữ sinh tử vong ở Vĩnh Long"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "gas_xo_viet",
+   "name": "Nổ khí gas trên đường Xô Viết Nghệ Tĩnh, TP.HCM",
+   "state": "one",
+   "large": true,
+   "posts": 147,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Nổ khí gas ở TP.HCM và Hà Nội"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "warren_buffett",
+   "name": "Warren Buffett qua đời",
+   "state": "one",
+   "large": true,
+   "posts": 147,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Warren Buffett qua đời"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "xom_nho",
+   "name": "Phim Xóm Nhỏ",
+   "state": "one",
+   "large": true,
+   "posts": 143,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Phim Xóm Nhỏ"
+   ],
+   "facets": null
+  },
+  {
+   "event": "tropical_depression",
+   "name": "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026",
+   "state": "one",
+   "large": true,
+   "posts": 136,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Áp thấp nhiệt đới trên Biển Đông tháng 12/2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "avengers",
+   "name": "Phim Avengers: Doomsday",
+   "state": "missing",
+   "large": true,
+   "posts": 131,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "can_nha",
+   "name": "Phim Căn Nhà Không Mái Che",
+   "state": "one",
+   "large": true,
+   "posts": 131,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Căn Nhà Không Mái Che"
+   ],
+   "facets": null
+  },
+  {
+   "event": "vn_us_trade",
+   "name": "Hiệp định Thương mại đối ứng Việt Nam - Hoa Kỳ",
+   "state": "one",
+   "large": true,
+   "posts": 121,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Hiệp định Thương mại đối ứng Việt Nam - Hoa Kỳ"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "pho_thin",
+   "name": "Tranh cãi giá Phở Thìn Lò Đúc",
+   "state": "one",
+   "large": true,
+   "posts": 119,
+   "should_open": true,
+   "found": 0.9832,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Tranh cãi giá phở tại Phở Thìn Lò Đúc"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "le_van_luan",
+   "name": "Vụ sát hại chị dâu và cháu ruột ở Đồng Nai",
+   "state": "one",
+   "large": true,
+   "posts": 116,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Em chồng nghi sát hại chị dâu và cháu ruột ở Đồng Nai"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "tieng_hat_ha_noi",
+   "name": "Tiếng hát Hà Nội 2026",
+   "state": "one",
+   "large": true,
+   "posts": 114,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Tiếng hát Hà Nội 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "bitcoin_quantum",
+   "name": "Bitcoin lao dốc vì lo ngại máy tính lượng tử",
+   "state": "one",
+   "large": true,
+   "posts": 113,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Bitcoin lao dốc vì lo ngại an ninh lượng tử"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "icontent",
+   "name": "Vietnam iContent 2026",
+   "state": "one",
+   "large": true,
+   "posts": 111,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Vietnam iContent 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "vinfuture",
+   "name": "VinFuture 2026",
+   "state": "one",
+   "large": true,
+   "posts": 111,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "VinFuture 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "jolipoli",
+   "name": "JoliPoli kỷ niệm 18 năm",
+   "state": "one",
+   "large": true,
+   "posts": 108,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Sinh nhật 18 năm JoliPoli và ra mắt Dear Jolie"
+   ],
+   "facets": null
+  },
+  {
+   "event": "north_heat",
+   "name": "Nắng nóng bất thường ở miền Bắc tháng 12/2026",
+   "state": "one",
+   "large": true,
+   "posts": 104,
+   "should_open": "optional",
+   "found": 0.9615,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Nắng nóng trái mùa tháng 12/2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "masked_singer",
+   "name": "Ca Sĩ Mặt Nạ 2026",
+   "state": "merged",
+   "large": true,
+   "posts": 103,
+   "should_open": "optional",
+   "found": 0.6019,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "resistance_80",
+   "name": "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến",
+   "state": "one",
+   "large": true,
+   "posts": 103,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Kỷ niệm 80 năm Ngày Toàn quốc kháng chiến"
+   ],
+   "facets": null
+  },
+  {
+   "event": "hau_hoang",
+   "name": "Hậu Hoàng điều trị ung thư máu",
+   "state": "one",
+   "large": true,
+   "posts": 101,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Hậu Hoàng điều trị bệnh"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "uprize",
+   "name": "Concert Hiện Diện của UPRIZE",
+   "state": "missing",
+   "large": false,
+   "posts": 99,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "tinh_khuc_ban_gio",
+   "name": "Phim Tình Khúc Bản Gió",
+   "state": "one",
+   "large": false,
+   "posts": 98,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Tình Khúc Bản Gió"
+   ],
+   "facets": null
+  },
+  {
+   "event": "ocop",
+   "name": "Festival OCOP Việt Nam 2026",
+   "state": "one",
+   "large": false,
+   "posts": 96,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Festival OCOP Việt Nam 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "techfest",
+   "name": "TECHFEST Việt Nam 2026",
+   "state": "missing",
+   "large": false,
+   "posts": 96,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "serbia_blast",
+   "name": "Nổ nhà máy Prva Iskra Baric ở Serbia",
+   "state": "one",
+   "large": false,
+   "posts": 95,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Nổ nhà máy chất nổ ở Serbia"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "atvncg",
+   "name": "Concert Anh Trai Vượt Ngàn Chông Gai 2026",
+   "state": "missing",
+   "large": false,
+   "posts": 92,
+   "should_open": "optional",
+   "found": 0.0217,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "hai_phong_shooting",
+   "name": "Phạm Hùng Cường nổ súng tại Hải Phòng",
+   "state": "missing",
+   "large": false,
+   "posts": 86,
+   "should_open": "optional",
+   "found": 0.0814,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "mo_ngo",
+   "name": "Mợ Ngố Khen Ngon mùa 2",
+   "state": "merged",
+   "large": false,
+   "posts": 82,
+   "should_open": "optional",
+   "found": 0.9634,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "ames",
+   "name": "Anh ngữ AMES đóng cửa hàng loạt",
+   "state": "one",
+   "large": false,
+   "posts": 77,
+   "should_open": "optional",
+   "found": 0.987,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Trung tâm Anh ngữ AMES đóng cửa"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "aic",
+   "name": "AIC 2026",
+   "state": "one",
+   "large": false,
+   "posts": 73,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "AIC 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "identity_theft_firms",
+   "name": "Mạo danh thông tin cá nhân để thành lập doanh nghiệp",
+   "state": "merged",
+   "large": false,
+   "posts": 72,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "jbl_fest",
+   "name": "JBL Fest 2026",
+   "state": "one",
+   "large": false,
+   "posts": 70,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "JBL Fest 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "v_concert",
+   "name": "V Concert 2026",
+   "state": "missing",
+   "large": false,
+   "posts": 69,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "gansu_quake",
+   "name": "Động đất ở Cam Túc tháng 12/2026",
+   "state": "one",
+   "large": false,
+   "posts": 66,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Động đất ở Cam Túc, Trung Quốc"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "kosmik",
+   "name": "KOSMIK Live Concert 2026",
+   "state": "one",
+   "large": false,
+   "posts": 64,
+   "should_open": true,
+   "found": 0.9844,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "KOSMIK Live Concert 2026"
+   ],
+   "facets": null
+  },
+  {
+   "event": "tang_duy_tan",
+   "name": "Tăng Duy Tân cầu hôn Bích Phương",
+   "state": "one",
+   "large": false,
+   "posts": 64,
+   "should_open": "optional",
+   "found": 0.4844,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Tăng Duy Tân cầu hôn Bích Phương"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "hcmc_council",
+   "name": "Kỳ họp thứ 8 HĐND TP.HCM khóa XI",
+   "state": "one",
+   "large": false,
+   "posts": 62,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Kỳ họp thứ 8 HĐND TP.HCM khóa XI nhiệm kỳ 2026-2031"
+   ],
+   "facets": null
+  },
+  {
+   "event": "trump_tower",
+   "name": "Dự án Trump Tower tại Hà Nội",
+   "state": "merged",
+   "large": false,
+   "posts": 58,
+   "should_open": "optional",
+   "found": 0.931,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "liang_jie_cai",
+   "name": "Đầu bếp Liang Jie Cai bị hành hung tử vong ở New York",
+   "state": "one",
+   "large": false,
+   "posts": 56,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Đầu bếp Trung Quốc bị đánh chết trên tàu điện ngầm New York"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "vu_linh_estate",
+   "name": "Tranh chấp di sản cố nghệ sĩ Vũ Linh",
+   "state": "merged",
+   "large": false,
+   "posts": 52,
+   "should_open": "optional",
+   "found": 0.8654,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "tram_cuu_ho",
+   "name": "Phim Trạm Cứu Hộ Trái Tim",
+   "state": "missing",
+   "large": false,
+   "posts": 50,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "tomorrowland",
+   "name": "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan 2026",
+   "state": "one",
+   "large": false,
+   "posts": 49,
+   "should_open": true,
+   "found": 0.9796,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Sơn Tùng M-TP biểu diễn tại Tomorrowland Thái Lan 2026"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "staff_cuts",
+   "name": "Tinh giản biên chế giai đoạn 2027-2031",
+   "state": "missing",
+   "large": false,
+   "posts": 48,
+   "should_open": "optional",
+   "found": 0.0208,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "tet_bonus",
+   "name": "Thưởng Tết 2027",
+   "state": "missing",
+   "large": false,
+   "posts": 48,
+   "should_open": "optional",
+   "found": 0.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "xin_chao_thu_7",
+   "name": "Xin Chào Thứ 7",
+   "state": "one",
+   "large": false,
+   "posts": 47,
+   "should_open": "optional",
+   "found": 0.9362,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Xin Chào Thứ 7"
+   ],
+   "facets": null
+  },
+  {
+   "event": "diu_dang_mau_nang",
+   "name": "Phim Dịu Dàng Màu Nắng",
+   "state": "merged",
+   "large": false,
+   "posts": 46,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "gatekeepers_rescue",
+   "name": "Nhân viên gác chắn cứu cụ ông trước mũi tàu",
+   "state": "one",
+   "large": false,
+   "posts": 46,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Hai nữ nhân viên gác chắn ở Nghệ An cứu người trước mũi tàu"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "mmlive",
+   "name": "Triệt phá đường dây livestream khiêu dâm MMLive",
+   "state": "one",
+   "large": false,
+   "posts": 46,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Đường dây livestream khiêu dâm trên MMLive"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "meta_outage",
+   "name": "Meta gặp sự cố diện rộng tháng 12/2026",
+   "state": "one",
+   "large": false,
+   "posts": 45,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Meta bị sập dịch vụ"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "phan_thiet_meal",
+   "name": "Bữa ăn 4,8 triệu đồng ở Phan Thiết",
+   "state": "one",
+   "large": false,
+   "posts": 45,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Bữa ăn 16 người ở Phan Thiết"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "dong_nai_child",
+   "name": "Bà nội bạo hành cháu 3 tuổi ở Đồng Nai",
+   "state": "one",
+   "large": false,
+   "posts": 44,
+   "should_open": true,
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 1,
+   "live_names": [
+    "Bà nội bị tố bạo hành cháu ở Đồng Nai"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "el_nino",
+   "name": "Siêu El Nino 2026",
+   "state": "merged",
+   "large": false,
+   "posts": 37,
+   "should_open": "optional",
+   "found": 0.3514,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  },
+  {
+   "event": "hung_em",
+   "name": "Nguyễn Văn Hùng Em sát hại vợ",
+   "state": "one",
+   "large": false,
+   "posts": 32,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 1,
+   "topics_created": 1,
+   "trend_topics": 0,
+   "live_names": [
+    "Nguyễn Văn Hùng Em bị tình nghi sát hại vợ"
+   ],
+   "facets": {
+    "met": true,
+    "missing": [],
+    "unexpected": []
+   }
+  },
+  {
+   "event": "gas_vinh_ho",
+   "name": "Nổ khí gas ở khu tập thể Vĩnh Hồ, Hà Nội",
+   "state": "merged",
+   "large": false,
+   "posts": 30,
+   "should_open": "optional",
+   "found": 1.0,
+   "live_topics": 0,
+   "topics_created": 0,
+   "trend_topics": 0,
+   "live_names": [],
+   "facets": null
+  }
+ ]
+}

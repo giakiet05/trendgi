@@ -144,7 +144,9 @@ type TopicRecord struct {
 	Dynamics   *PublicDynamics
 	// SelectedPosts are the representative posts the LLM picked, best first.
 	SelectedPosts []CuratedEvidenceRecord
-	Hidden        bool
+	// Facets are the parts readers see, most posts first.
+	Facets []FacetRecord
+	Hidden bool
 	// AbsorbedInto is the topic this one was merged into; its public links redirect there.
 	AbsorbedInto *string
 	// Domain is the effective domain: `domain_override`, then `domain`; nil when no LLM classified the topic.
@@ -187,6 +189,17 @@ type CuratedEvidenceRecord struct {
 	DocumentID   string
 	Source       string
 	DisplayTitle string
+}
+
+// FacetRecord is one part of a large topic stored on `topics.facets`.
+type FacetRecord struct {
+	ID          string   `bson:"id"`
+	Name        string   `bson:"name"`
+	Summary     *string  `bson:"summary"`
+	Size        int64    `bson:"size"`
+	Share       float64  `bson:"share"`
+	New24h      int64    `bson:"new_24h"`
+	DocumentIDs []string `bson:"representative_document_ids"`
 }
 
 // StoryEventRecord is one deduplicated dated development stored on `topics.events`.

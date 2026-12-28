@@ -13,6 +13,7 @@ from trend_processor.processing.matching import (
     LLM_FAILED,
     NOT_ONE_STORY,
     SKIPPED,
+    STICKY,
     CandidateTopic,
     ClusterVerdict,
     Proposal,
@@ -120,6 +121,19 @@ class WithLlmTests(unittest.TestCase):
 
         overlap = [proposal(cluster=0.9, topic_share=0.9, shared=90)]
         self.assertEqual(decide_with_llm(ClusterVerdict(0.9, 0, {"t": 0.1}), overlap, "new", RULES).topic_id, "new")
+
+    def test_a_cluster_stays_with_the_topic_its_posts_came_from(self) -> None:
+        """Half the posts and a probability of 0.40 keep a cluster that would become a topic; nothing else does."""
+
+        cases = [(0.50, 0.40, "t", STICKY), (0.49, 0.40, "new", None), (0.50, 0.39, "new", None), (0.50, 0.70, "t", None)]
+        for share, same, topic_id, reason in cases:
+            with self.subTest(share=share, same=same):
+                decision = decide_with_llm(ClusterVerdict(0.9, 0, {"t": same}), [proposal(cluster=share, shared=50)], "new", RULES)
+                self.assertEqual((decision.topic_id, decision.reason, decision.confirmed), (topic_id, reason, True))
+        held = [proposal(cluster=0.9, shared=90)]
+        self.assertEqual(decide_with_llm(ClusterVerdict(0.1, 0, {"t": 0.6}), held, "new", RULES).reason, NOT_ONE_STORY)
+        self.assertEqual(decide_with_llm(ClusterVerdict(0.9, 0.9, {"t": 0.6}), held, "new", RULES).reason, ADVERTISING)
+        self.assertEqual(decide_with_llm(ClusterVerdict(0.9, 0, {"t": 0.6}), held, "new", RULES, sticky=False).topic_id, "new")
 
     def test_ties_between_topics(self) -> None:
         """The higher probability wins, then the larger overlap."""

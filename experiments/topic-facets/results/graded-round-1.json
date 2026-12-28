@@ -1,0 +1,702 @@
+[
+{
+"n": 1,
+"key": "giangsinh",
+"id": "37f8d5d6-cd81-5334-92b6-a21fd042cc03",
+"label": "1",
+"got": "1"
+},
+{
+"n": 2,
+"key": "giangsinh",
+"id": "943cb7c8-674e-5666-919a-129634fcc58e",
+"label": "2",
+"got": "2"
+},
+{
+"n": 3,
+"key": "giangsinh",
+"id": "ec3f0887-50aa-566c-95f7-0fcd83ed0097",
+"label": "6",
+"got": "6"
+},
+{
+"n": 4,
+"key": "giangsinh",
+"id": "f2c1c47a-1c42-5fbc-935f-6e90abd69665",
+"label": "1",
+"got": "1"
+},
+{
+"n": 5,
+"key": "giangsinh",
+"id": "c7e0432f-c578-5870-bb7a-1ec95ffeb824",
+"label": "3",
+"got": "3"
+},
+{
+"n": 6,
+"key": "giangsinh",
+"id": "312278cf-d56b-5458-b05c-4d37843bdb3f",
+"label": "O/6/4",
+"got": "6"
+},
+{
+"n": 7,
+"key": "giangsinh",
+"id": "68029d20-dbbc-5aff-b8e3-da1040be4ea1",
+"label": "O/5",
+"got": "4"
+},
+{
+"n": 8,
+"key": "giangsinh",
+"id": "73b4810d-0acb-55c5-a6e5-c38dafd50a11",
+"label": "3",
+"got": "3"
+},
+{
+"n": 9,
+"key": "giangsinh",
+"id": "9ae64ea1-c3fe-57a7-bba4-e595cca37670",
+"label": "3",
+"got": "4"
+},
+{
+"n": 10,
+"key": "giangsinh",
+"id": "1aad2d40-adee-52be-a84d-bdf1294eb2b0",
+"label": "3",
+"got": "3"
+},
+{
+"n": 11,
+"key": "giangsinh",
+"id": "c555c8ab-57dc-5aab-9c14-836e58602c31",
+"label": "5/1",
+"got": "2"
+},
+{
+"n": 12,
+"key": "giangsinh",
+"id": "38fad2c9-e430-5f27-a999-5f63d62b513d",
+"label": "X",
+"got": "X"
+},
+{
+"n": 13,
+"key": "giangsinh",
+"id": "0ad7ff45-5165-50fe-8391-b5e147830fbd",
+"label": "3",
+"got": "4"
+},
+{
+"n": 14,
+"key": "giangsinh",
+"id": "e7cc3021-b5fa-51ce-8325-9c7e2d804f47",
+"label": "O/3/5",
+"got": "3"
+},
+{
+"n": 15,
+"key": "giangsinh",
+"id": "54e6b525-fdca-5f52-9539-32651eacf5f4",
+"label": "O/5",
+"got": "5"
+},
+{
+"n": 16,
+"key": "giangsinh",
+"id": "cecd4576-f4ac-5df9-80a0-bfc06fb914c7",
+"label": "5/O",
+"got": "5"
+},
+{
+"n": 17,
+"key": "giangsinh",
+"id": "70b60bae-ada8-5ce2-87d7-8bbff16c23b5",
+"label": "5/4",
+"got": "O"
+},
+{
+"n": 18,
+"key": "giangsinh",
+"id": "025992b1-5940-5398-a067-a3985c111e35",
+"label": "X",
+"got": "X"
+},
+{
+"n": 19,
+"key": "giangsinh",
+"id": "8d7bfd8a-559e-5d56-82cc-b2d087960f3f",
+"label": "3/4",
+"got": "3"
+},
+{
+"n": 20,
+"key": "giangsinh",
+"id": "2469907b-16a2-5055-8b87-b34889e48eab",
+"label": "5",
+"got": "5"
+},
+{
+"n": 21,
+"key": "giangsinh",
+"id": "347d0f96-f784-5dcb-9b03-84245cba4df3",
+"label": "5/3/2",
+"got": "3"
+},
+{
+"n": 22,
+"key": "giangsinh",
+"id": "876b1fee-3d67-5986-9b34-9251613a1d9a",
+"label": "5",
+"got": "5"
+},
+{
+"n": 23,
+"key": "giangsinh",
+"id": "2d6813f6-db64-59c5-9e82-566bb2090178",
+"label": "6",
+"got": "6"
+},
+{
+"n": 24,
+"key": "giangsinh",
+"id": "d32b552b-fff4-5e9c-9f74-9a877363e3b9",
+"label": "O",
+"got": "O"
+},
+{
+"n": 25,
+"key": "giangsinh",
+"id": "0664d310-8e70-52e5-b31b-806540ce223a",
+"label": "1/2/5",
+"got": "2"
+},
+{
+"n": 26,
+"key": "giangsinh",
+"id": "fd7df43d-43fc-516d-90eb-9fbe5ccf527d",
+"label": "3",
+"got": "3"
+},
+{
+"n": 27,
+"key": "giangsinh",
+"id": "e7859164-7e91-5c01-870b-219def55cd8b",
+"label": "6",
+"got": "6"
+},
+{
+"n": 28,
+"key": "giangsinh",
+"id": "f5a08e3c-828a-5496-84dc-e9a289651719",
+"label": "6/O",
+"got": "6"
+},
+{
+"n": 29,
+"key": "giangsinh",
+"id": "91d81f45-6e4e-55da-828c-14c15c9d0dc8",
+"label": "5",
+"got": "5"
+},
+{
+"n": 30,
+"key": "giangsinh",
+"id": "60606365-5595-5d32-a538-8392535660ce",
+"label": "5",
+"got": "5"
+},
+{
+"n": 31,
+"key": "giangsinh",
+"id": "bae0cd75-3db1-5d32-a192-d3108732f339",
+"label": "5",
+"got": "O"
+},
+{
+"n": 32,
+"key": "giangsinh",
+"id": "76748ba3-1274-5631-b8df-e9bdabdb08f9",
+"label": "O/5/6",
+"got": "O"
+},
+{
+"n": 33,
+"key": "giangsinh",
+"id": "a0131ee1-0a7c-5df9-a9bb-fde13f1f73b6",
+"label": "5",
+"got": "5"
+},
+{
+"n": 34,
+"key": "giangsinh",
+"id": "a47dda84-46fa-5ece-bba3-625857722c31",
+"label": "1",
+"got": "1"
+},
+{
+"n": 35,
+"key": "giangsinh",
+"id": "ad416d36-e62b-57c9-b88b-9f3adbf28d9d",
+"label": "1/5",
+"got": "1"
+},
+{
+"n": 36,
+"key": "giangsinh",
+"id": "f2e59b0f-068a-53d2-8c40-6344942462ad",
+"label": "5",
+"got": "5"
+},
+{
+"n": 37,
+"key": "giangsinh",
+"id": "b412670d-ecfd-58aa-a5c7-77083c416830",
+"label": "3",
+"got": "3"
+},
+{
+"n": 38,
+"key": "giangsinh",
+"id": "22717b81-d3e6-552b-b703-6409a86a9771",
+"label": "1/5",
+"got": "1"
+},
+{
+"n": 39,
+"key": "giangsinh",
+"id": "9c8684fa-071e-57e6-b92b-feb4d36304f4",
+"label": "5/6/O",
+"got": "6"
+},
+{
+"n": 40,
+"key": "giangsinh",
+"id": "2941580b-0753-5eae-9510-29db214cf8e1",
+"label": "O/6/4",
+"got": "4"
+},
+{
+"n": 41,
+"key": "nha",
+"id": "3744729f-c43b-51d4-84d8-fd35b0e6b103",
+"label": "1",
+"got": "1"
+},
+{
+"n": 42,
+"key": "nha",
+"id": "7ef5bd2a-ccab-56c5-89c4-f324b3c95ea7",
+"label": "1",
+"got": "1"
+},
+{
+"n": 43,
+"key": "nha",
+"id": "c79a3efe-21f5-5e9a-a176-9e285d595329",
+"label": "1",
+"got": "1"
+},
+{
+"n": 44,
+"key": "nha",
+"id": "c88df1b4-c88d-5eca-940d-f68bdd47deaa",
+"label": "1",
+"got": "1"
+},
+{
+"n": 45,
+"key": "nha",
+"id": "321fcfbb-d2a8-5963-80b9-234e93a0a660",
+"label": "1",
+"got": "1"
+},
+{
+"n": 46,
+"key": "nha",
+"id": "607c4a4e-affd-5c46-8e6a-de9ac5329b5a",
+"label": "1",
+"got": "1"
+},
+{
+"n": 47,
+"key": "nha",
+"id": "f7ffd439-a8a2-5a44-85bd-826730e3e44e",
+"label": "1",
+"got": "1"
+},
+{
+"n": 48,
+"key": "nha",
+"id": "dc257972-2239-503f-9f7f-95767ced5e8f",
+"label": "1",
+"got": "1"
+},
+{
+"n": 49,
+"key": "nha",
+"id": "a2a52bd8-0024-58dc-b4cc-c3eea9582895",
+"label": "1/2/O",
+"got": "1"
+},
+{
+"n": 50,
+"key": "nha",
+"id": "e7706a8c-881b-5ac5-9923-7ef529352855",
+"label": "1",
+"got": "1"
+},
+{
+"n": 51,
+"key": "nha",
+"id": "d6aa5915-dde6-59cf-9c52-6153c8a667a2",
+"label": "1",
+"got": "1"
+},
+{
+"n": 52,
+"key": "nha",
+"id": "c4861f0c-a5a3-57b6-8dc6-8d72f5c57027",
+"label": "1",
+"got": "1"
+},
+{
+"n": 53,
+"key": "nha",
+"id": "eeacfbe0-b3a6-5024-a59f-b5e24d65b25a",
+"label": "1",
+"got": "1"
+},
+{
+"n": 54,
+"key": "nha",
+"id": "afdf05f4-2270-59a7-b2e0-3fc9e3ac2124",
+"label": "1",
+"got": "1"
+},
+{
+"n": 55,
+"key": "nha",
+"id": "6797eb48-6380-5853-a9cb-08dab00ecfc2",
+"label": "1",
+"got": "1"
+},
+{
+"n": 56,
+"key": "nha",
+"id": "00c90275-00ef-5b24-b10a-2234dc1be2c9",
+"label": "1",
+"got": "1"
+},
+{
+"n": 57,
+"key": "nha",
+"id": "fcfaca72-366a-5ff3-b4f8-3c63d87bde0e",
+"label": "1",
+"got": "1"
+},
+{
+"n": 58,
+"key": "nha",
+"id": "29e69b9d-a881-5e18-8ee1-a552d0cd40fb",
+"label": "1",
+"got": "1"
+},
+{
+"n": 59,
+"key": "nha",
+"id": "348b84cf-a284-59f0-92cf-33cbdf041a57",
+"label": "O/X/4",
+"got": "4"
+},
+{
+"n": 60,
+"key": "nha",
+"id": "73d1c9ad-cf3b-549c-9e00-d013debc6159",
+"label": "O/3/1",
+"got": "1"
+},
+{
+"n": 61,
+"key": "daihoi",
+"id": "27f9a140-75e5-5808-94b0-dc3dbfc570a3",
+"label": "X",
+"got": "4"
+},
+{
+"n": 62,
+"key": "daihoi",
+"id": "6c595a4f-9975-5600-a1ed-58a6ea7a385d",
+"label": "X",
+"got": "5"
+},
+{
+"n": 63,
+"key": "daihoi",
+"id": "a9a5df5f-2bdd-5a70-ab38-2f47dd31e044",
+"label": "X",
+"got": "X"
+},
+{
+"n": 64,
+"key": "daihoi",
+"id": "acbcdb15-a266-50e8-a994-6ffa9244df96",
+"label": "O",
+"got": "O"
+},
+{
+"n": 65,
+"key": "daihoi",
+"id": "e07f036c-531d-5d77-88ba-4f7d656a073b",
+"label": "X",
+"got": "X"
+},
+{
+"n": 66,
+"key": "daihoi",
+"id": "21165201-ad97-57f9-8a85-f9bde6c4bc67",
+"label": "3",
+"got": "3"
+},
+{
+"n": 67,
+"key": "daihoi",
+"id": "4af3bf79-f579-5bc3-aae7-032de5779daf",
+"label": "O",
+"got": "O"
+},
+{
+"n": 68,
+"key": "daihoi",
+"id": "ce8685e1-7aae-5c6a-8e3e-e9eb7d437c9c",
+"label": "1",
+"got": "1"
+},
+{
+"n": 69,
+"key": "daihoi",
+"id": "d533bb07-a04b-5d27-890c-553dfdadd1b7",
+"label": "O",
+"got": "O"
+},
+{
+"n": 70,
+"key": "daihoi",
+"id": "be7ed26d-8246-52f2-85c0-0d564b07f67f",
+"label": "6",
+"got": "6"
+},
+{
+"n": 71,
+"key": "daihoi",
+"id": "8c5a5a35-0b07-59c8-b0ad-fe6b4a5fbaf3",
+"label": "X",
+"got": "X"
+},
+{
+"n": 72,
+"key": "daihoi",
+"id": "c4205288-7746-5a2e-ab16-62528ffe07b9",
+"label": "X",
+"got": "X"
+},
+{
+"n": 73,
+"key": "daihoi",
+"id": "bb0d0753-7ffc-5c51-b360-84fdea77ec60",
+"label": "X",
+"got": "X"
+},
+{
+"n": 74,
+"key": "daihoi",
+"id": "ffb96f35-4026-5f27-a279-f91495b80b17",
+"label": "O",
+"got": "O"
+},
+{
+"n": 75,
+"key": "daihoi",
+"id": "a4b9e4c8-9876-5c05-85e2-b954a34f138d",
+"label": "4",
+"got": "4"
+},
+{
+"n": 76,
+"key": "daihoi",
+"id": "c9461fb6-d291-571c-bfd1-51d462fa3991",
+"label": "O",
+"got": "O"
+},
+{
+"n": 77,
+"key": "daihoi",
+"id": "932de814-b0ad-5ae7-b343-28a4c5deb2b9",
+"label": "X",
+"got": "X"
+},
+{
+"n": 78,
+"key": "daihoi",
+"id": "5082b26b-f1cc-5207-9f61-59050cc03c89",
+"label": "7",
+"got": "7"
+},
+{
+"n": 79,
+"key": "daihoi",
+"id": "00eb2304-af63-53e5-8cc8-d7b5b1e291d6",
+"label": "X",
+"got": "X"
+},
+{
+"n": 80,
+"key": "daihoi",
+"id": "d3413b7c-ad89-5024-b001-2fbc2f93b151",
+"label": "X",
+"got": "X"
+},
+{
+"n": 81,
+"key": "daihoi",
+"id": "19a4b48e-0edd-5d1d-a3b9-4cf2af55f7b3",
+"label": "X",
+"got": "X"
+},
+{
+"n": 82,
+"key": "daihoi",
+"id": "23e783dc-fdf4-57c1-8f34-6eadd6e06369",
+"label": "X",
+"got": "X"
+},
+{
+"n": 83,
+"key": "daihoi",
+"id": "61428e7c-1837-5fa1-a889-e84a41bf1b3f",
+"label": "4",
+"got": "4"
+},
+{
+"n": 84,
+"key": "daihoi",
+"id": "1fb4e6b2-84ff-5347-b5ea-be94414ec3e3",
+"label": "7",
+"got": "7"
+},
+{
+"n": 85,
+"key": "daihoi",
+"id": "9626532d-478f-50c5-a2df-2ebd6eaf2fbc",
+"label": "4",
+"got": "4"
+},
+{
+"n": 86,
+"key": "daihoi",
+"id": "02f086f0-2bec-58c4-8884-00df4c6ab900",
+"label": "5/O/7",
+"got": "5"
+},
+{
+"n": 87,
+"key": "daihoi",
+"id": "ee9f4d68-2bf3-5047-95ac-93454d209593",
+"label": "3",
+"got": "3"
+},
+{
+"n": 88,
+"key": "daihoi",
+"id": "a4430549-36d8-5915-8cb4-eafd787943d3",
+"label": "7",
+"got": "7"
+},
+{
+"n": 89,
+"key": "daihoi",
+"id": "ea930919-93ec-5f2b-acb0-3142e8e48ceb",
+"label": "X",
+"got": "X"
+},
+{
+"n": 90,
+"key": "daihoi",
+"id": "6aa5ca87-c28f-5a69-9b04-5e1c616fb55d",
+"label": "3",
+"got": "3"
+},
+{
+"n": 91,
+"key": "daihoi",
+"id": "470faddb-6d45-5344-8da5-f7147e9cca2d",
+"label": "X",
+"got": "X"
+},
+{
+"n": 92,
+"key": "daihoi",
+"id": "84dfc7d8-0c95-5439-bbc6-0611dc60c802",
+"label": "X",
+"got": "X"
+},
+{
+"n": 93,
+"key": "daihoi",
+"id": "55a8c3ff-0fd0-5a39-895e-b732f51d5099",
+"label": "1",
+"got": "1"
+},
+{
+"n": 94,
+"key": "daihoi",
+"id": "75b992e3-3c43-5e23-817b-cb3dccac2855",
+"label": "7",
+"got": "7"
+},
+{
+"n": 95,
+"key": "daihoi",
+"id": "778afbcc-3c6c-5e5f-a549-58d3fab7a173",
+"label": "6",
+"got": "6"
+},
+{
+"n": 96,
+"key": "daihoi",
+"id": "7ed0460c-e35e-5b1a-9e29-66c23184dea8",
+"label": "2",
+"got": "2"
+},
+{
+"n": 97,
+"key": "daihoi",
+"id": "ad652d9a-1ed8-5caa-9d91-3e726f56857e",
+"label": "X",
+"got": "X"
+},
+{
+"n": 98,
+"key": "daihoi",
+"id": "dad1ce46-6a1a-554d-abeb-ac59935752c5",
+"label": "O",
+"got": "O"
+},
+{
+"n": 99,
+"key": "daihoi",
+"id": "18b8d921-0972-5a08-ae0b-5743358ee4bf",
+"label": "X",
+"got": "X"
+},
+{
+"n": 100,
+"key": "daihoi",
+"id": "fd7bee61-0020-5c48-9deb-28b195b05bdc",
+"label": "X",
+"got": "X"
+}
+]

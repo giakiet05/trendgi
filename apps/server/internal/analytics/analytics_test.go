@@ -185,6 +185,8 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 		"domain": "ECONOMY", "confirmed": true, "created_at": t1, "last_seen_at": t3, "size": int32(26), "clusters": int32(1),
 		"representative_document_ids": bson.A{"doc-1"}, "sample_document_ids": bson.A{"doc-2", "doc-missing"}, "anchor_document_ids": bson.A{"doc-1"},
 		"sources": bson.M{"news": int32(20), "tiktok": int32(6)}, "last_run_id": "run-3", "lifecycle_status": "ACTIVE",
+		"facets": bson.A{bson.M{"id": "f1", "name": "Vàng miếng", "description": "Bài về vàng miếng", "summary": nil, "size": int32(20), "share": 0.8, "new_24h": int32(3),
+			"last_seen_at": t2, "representative_document_ids": bson.A{"doc-7", "doc-missing"}}}, "facets_other_size": int32(5), "facets_state": bson.M{"off_topic_size": int32(1)},
 		"dynamics": bson.M{"posts": int32(26), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(4)}}},
 		"events": bson.A{bson.M{"date": "2026-11-04", "text": "Giá SJC vượt 150 triệu.", "major": true, "first_seen_run_id": "run-1", "first_seen_at": t1},
 			bson.M{"date": nil, "text": "Ngân hàng tăng bán vàng.", "major": false, "first_seen_run_id": "run-2", "first_seen_at": t2}},
@@ -214,7 +216,7 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	insert("trends", bson.M{"_id": "trend-a", "namespace": nil, "topic_id": "topic-a", "status": "FALLING", "started_at": t2, "updated_at": t3, "observed_at": t3,
 		"posts_24h": 44, "previous_posts_24h": 4, "channels_24h": 12, "sources_24h": bson.M{"news": 44}, "peak_posts": 60, "peak_at": t2, "low_streak": 0,
 		"open_reason": "confirmed", "open_threshold": 40, "ended_at": nil, "end_reason": nil})
-	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"})
+	insert("item_documents", bson.M{"_id": "doc-1", "content_item_id": "item-1"}, bson.M{"_id": "doc-2", "content_item_id": "item-1"}, bson.M{"_id": "doc-7", "content_item_id": "item-7"})
 	insert("item_comments", bson.M{"_id": "item-1", "source": "news", "status": "SUCCESS", "items": bson.A{
 		bson.M{"external_id": "c1", "text": "ít", "likes": 1}, bson.M{"external_id": "c2", "text": "nhiều", "likes": 9}}})
 	insert("item_observations",
@@ -258,6 +260,17 @@ func TestSnapshotReadsProcessorCollections(t *testing.T) {
 	}
 	if posts := analysis.SelectedPosts; len(posts) != 1 || posts[0].ItemID != "item-1" || posts[0].DisplayTitle != "Vàng lên" {
 		t.Fatalf("selected posts = %+v", posts)
+	}
+	// The list keeps the numbers of a part but leaves its posts to the topic page.
+	if facets := topic.Facets; len(facets) != 1 || facets[0].Description != "Bài về vàng miếng" || facets[0].Summary != nil || facets[0].Size != 20 || facets[0].Share != 0.8 ||
+		facets[0].New24h != 3 || *facets[0].LastSeenAt != format(t2) || len(facets[0].RepresentativeIDs) != 0 || topic.FacetsOtherSize != 5 || topic.FacetsOffTopicSize != 1 {
+		t.Fatalf("facets = %+v", facets)
+	}
+	if detail, err := repository.snapshot(ctx, "", "topic-a", ""); err != nil || !slices.Equal(detail.Topics[0].Facets[0].RepresentativeIDs, []string{"item-7"}) {
+		t.Fatalf("facet posts = %+v, %v", detail.Topics, err)
+	}
+	if other := snapshot.Topics[1]; other.Facets == nil || len(other.Facets) != 0 {
+		t.Fatalf("a topic without parts must give an empty list: %+v", other.Facets)
 	}
 	if events := topic.Events; len(events) != 2 || *events[0].Date != "2026-11-04" || !events[0].Major || events[0].FirstSeenAt != format(t1) || events[1].Date != nil {
 		t.Fatalf("events = %+v", events)

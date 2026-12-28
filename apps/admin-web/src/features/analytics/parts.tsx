@@ -14,6 +14,11 @@ function observedMetrics(item: Item): [string, number][] {
   return entries.filter((entry): entry is [string, number] => entry[1] != null);
 }
 
+/** Items of the given IDs, in that order; missing ones are left out. */
+export function itemsOf(items: Item[], ids: string[]): Item[] {
+  return ids.map(id => items.find(item => item.id === id)).filter((item): item is Item => Boolean(item));
+}
+
 /**
  * Show posts as cards with their opening text, author and only the metrics that were observed.
  * @param titles Titles to show instead of the post's own, per item ID.

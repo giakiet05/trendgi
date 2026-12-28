@@ -43,26 +43,41 @@ export function buildStory(events: StoryEvent[], trends: Pick<Trend, 'id' | 'sta
 /** What the buttons of a development do; without them the timeline is read-only. */
 type EventActions = { busy: boolean; onEdit: (event: StoryEvent) => void; onDelete: (event: StoryEvent) => void; onRestore: (event: StoryEvent) => void };
 
-/** One row of the story timeline. @param entry Development or trend change. @param actions Buttons shown on a development. */
-function StoryRow({ entry, actions }: { entry: StoryEntry; actions: EventActions }) {
+/** What happened on one Vietnamese calendar day. */
+export type StoryDay = { day: string; entries: StoryEntry[] };
+
+/**
+ * Gather the story by Vietnamese calendar day, as readers see it on the public site. Within a day the major developments
+ * come first, then the others, then the trend changes.
+ * @param entries Entries, oldest first.
+ * @returns Days, oldest first.
+ */
+export function groupByDay(entries: StoryEntry[]): StoryDay[] {
+  const days = new Map<string, StoryEntry[]>(), rank = (entry: StoryEntry) => entry.kind !== 'event' ? 2 : entry.event.major ? 0 : 1;
+  for (const entry of entries) {
+    const day = new Date(entry.at + VN_OFFSET_MS).toISOString().slice(0, 10);
+    days.set(day, [...days.get(day) ?? [], entry]);
+  }
+  return [...days].map(([day, held]) => ({ day, entries: held.sort((a, b) => rank(a) - rank(b)) }));
+}
+
+/** One development or trend change inside its day. @param entry Development or trend change. @param actions Buttons shown on a development. */
+function StoryItem({ entry, actions }: { entry: StoryEntry; actions: EventActions }) {
   const t = useT();
-  if (entry.kind === 'event') return <li className="development-row event">
-    <span className="development-when">{entry.event.date ? dayText(entry.event.date) : t('Undated')}</span>
-    <span className={`development-dot ${entry.event.major ? 'milestone' : ''}`} aria-hidden="true"/>
+  if (entry.kind !== 'event') return <li className="development-item status">
+    <span className="badge-row">{entry.kind === 'opened' ? <Badge value="EMERGING">{t('Trend opened')}</Badge> : <TrendStatusBadge trend={entry.trend}/>}<small className="muted">{date(entry.time)}</small></span>
+  </li>;
+  const { event } = entry, marks = [entry.isNew && <strong className="development-new">{t('New')}</strong>, event.original && <strong>{t('Edited')}</strong>, !event.date && t('Undated')];
+  return <li className="development-item">
     <div className="development-body">
-      <p>{entry.event.major ? <strong>{entry.event.text}</strong> : entry.event.text}</p>
-      <small className="muted"><Facts items={[entry.isNew && <strong className="development-new">{t('New')}</strong>, entry.event.original && <strong>{t('Edited')}</strong>, t('Recorded {time}', { time: date(entry.event.first_seen_at) })]}/></small>
+      <p title={t('Recorded {time}', { time: date(event.first_seen_at) })}>{event.major ? <strong>{event.text}</strong> : event.text}</p>
+      {marks.some(Boolean) && <small className="muted"><Facts items={marks}/></small>}
     </div>
     <div className="development-actions">
-      {entry.event.original && <Button variant="ghost" className="icon-button" title={t('Use the recorded version')} aria-label={t('Use the recorded version')} disabled={actions.busy} onClick={() => actions.onRestore(entry.event)}><RotateCcw size={14}/></Button>}
-      <Button variant="ghost" className="icon-button" title={t('Edit')} aria-label={t('Edit development')} disabled={actions.busy} onClick={() => actions.onEdit(entry.event)}><Pencil size={14}/></Button>
-      <Button variant="ghost" className="icon-button danger-icon" title={t('Delete')} aria-label={t('Delete development')} disabled={actions.busy} onClick={() => actions.onDelete(entry.event)}><Trash2 size={14}/></Button>
+      {event.original && <Button variant="ghost" className="icon-button" title={t('Use the recorded version')} aria-label={t('Use the recorded version')} disabled={actions.busy} onClick={() => actions.onRestore(event)}><RotateCcw size={14}/></Button>}
+      <Button variant="ghost" className="icon-button" title={t('Edit')} aria-label={t('Edit development')} disabled={actions.busy} onClick={() => actions.onEdit(event)}><Pencil size={14}/></Button>
+      <Button variant="ghost" className="icon-button danger-icon" title={t('Delete')} aria-label={t('Delete development')} disabled={actions.busy} onClick={() => actions.onDelete(event)}><Trash2 size={14}/></Button>
     </div>
-  </li>;
-  return <li className="development-row status">
-    <span className="development-when">{date(entry.time)}</span>
-    <span className="development-dot status" aria-hidden="true"/>
-    <div className="development-body badge-row">{entry.kind === 'opened' ? <Badge value="EMERGING">{t('Trend opened')}</Badge> : <TrendStatusBadge trend={entry.trend}/>}</div>
   </li>;
 }
 
@@ -98,17 +113,21 @@ function EventDialog({ event, busy, error, onSave, onClose }: { event: StoryEven
  * @param trends Trends of the topic.
  */
 export function StoryPanel({ topic, trends }: { topic: Pick<Topic, 'id' | 'events' | 'deleted_events' | 'archived' | 'removed' | 'reanalyze_requested_at'>; trends: Trend[] }) {
-  const t = useT(), [newest, setNewest] = useState(true), story = buildStory(topic.events, trends);
+  const t = useT(), [newest, setNewest] = useState(true), story = groupByDay(buildStory(topic.events, trends));
   const change = useAnalyticsAction(), [editing, setEditing] = useState<StoryEvent | null>(null), [changed, setChanged] = useState(false);
   const done = { onSuccess: () => { setChanged(true); setEditing(null); } };
   const actions: EventActions = { busy: change.isPending, onEdit: event => { change.reset(); setEditing(event); },
     onDelete: event => change.mutate(deleteEventAction(topic.id, event), done), onRestore: event => change.mutate(restoreEventAction(topic.id, event), done) };
-  const entries = newest ? [...story].reverse() : story;
+  const days = newest ? [...story].reverse() : story;
   return <Panel title="Development" description="What happened in this story, each development once, with the times its trends opened and ended. Bold: major developments."
-    action={entries.length > 1 ? <Button variant="secondary" onClick={() => setNewest(!newest)}><ArrowDownUp size={13}/>{t(newest ? 'Newest first' : 'Oldest first')}</Button> : undefined}>
+    action={days.length > 1 ? <Button variant="secondary" onClick={() => setNewest(!newest)}><ArrowDownUp size={13}/>{t(newest ? 'Newest first' : 'Oldest first')}</Button> : undefined}>
     {changed && !topic.archived && !topic.removed && <Notice><p>{t('The summary was written before this change and may still tell the old version.')}</p><ReanalyzeTopic topic={topic}/></Notice>}
     {!editing && <ErrorBox error={change.error}/>}
-    {entries.length ? <ol className="development-list">{entries.map(entry => <StoryRow key={entry.key} entry={entry} actions={actions}/>)}</ol>
+    {days.length ? <ol className="development-list">{days.map(({ day, entries }) => <li key={day} className="development-row">
+      <span className="development-when">{dayText(day)}</span>
+      <span className={`development-dot ${entries.some(entry => entry.kind === 'event' && entry.event.major) ? 'milestone' : ''}`} aria-hidden="true"/>
+      <ul className="development-day">{entries.map(entry => <StoryItem key={entry.key} entry={entry} actions={actions}/>)}</ul>
+    </li>)}</ol>
       : <Empty title="No development yet" description="Developments appear after the LLM analyzes this topic."/>}
     {topic.deleted_events.length > 0 && <details className="tech-details"><summary>{t('Deleted developments ({count})', { count: topic.deleted_events.length })}</summary>
       <ul className="clean-list deleted-developments">{topic.deleted_events.map(event => <li key={event.id}>

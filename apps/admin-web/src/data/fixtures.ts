@@ -77,7 +77,7 @@ export function createDemoState(clock = new Date()): DemoState {
   const topics: Topic[] = names.map((name, index) => ({ id: topicIds[index], name, name_override: null, subject: index === 11 ? null : name, matter: index === 11 ? null : `Thảo luận quanh ${name.toLocaleLowerCase('vi')}`,
     domain: index === 11 ? null : domains[index], domain_override: null, confirmed: index !== 11, archived: false, created_at: at(200 + index * 3), last_seen_at: at(index * .1), lifecycle_status: 'ACTIVE',
     size: 0, sources: {}, clusters: 1, daily: dailyOf(index), representative_ids: [], sample_ids: [], anchor_ids: [], observations: demoObservations(index, trendIds[index], at), analysis: demoAnalysis(name, index, at(index * .1)),
-    events: index === 11 ? [] : demoEvents(name, at), deleted_events: [], hidden: null, removed: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [] }));
+    events: index === 11 ? [] : demoEvents(name, at), deleted_events: [], hidden: null, removed: null, reanalyze_requested_at: null, embedding_model: 'demo', engagement: null, dynamics: null, top_comments: [], facets: [], facets_kind: 'NOT_ASKED', facets_other_size: 0, facets_off_topic_size: 0 }));
   const items = names.flatMap((name, index) => Array.from({ length: 6 }, (_, i) => {
     const source: Source = sources[(index + i) % 4];
     return { id: uuid(), source, title: i % 3 === 0 ? null : `${name}: góc nhìn ${i + 1}`, text: `Nội dung minh họa về ${name.toLocaleLowerCase('vi')}. Một góc nhìn từ cộng đồng với các câu chuyện, trải nghiệm và thảo luận liên quan. Đây là data tổng hợp dành cho bản demo, không phải bài đăng đã được thu thập.`,
@@ -96,6 +96,15 @@ export function createDemoState(clock = new Date()): DemoState {
     topic.anchor_ids = topic.analysis ? members.slice(0, 2) : [];
     if (topic.analysis) topic.analysis.selected_posts = members.slice(0, 2).map((id, order) => ({ item_id: id, source: items.find(item => item.id === id)!.source, display_title: `${topic.name}: bài tiêu biểu ${order + 1}` }));
   }
+  // Only the first topic is large enough to have parts; the last one still waits for its summary.
+  const large = topics[0], sized = (share: number) => Math.round(large.size * share);
+  large.facets_kind = 'EVENT';
+  large.facets = [
+    { name: 'Trải nghiệm', summary: 'Nhiều người kể lại trải nghiệm của mình và chia sẻ hình ảnh.', share: .3 },
+    { name: 'Chi phí', summary: 'Giá cả được bàn nhiều nhất, có ý kiến cho là cao hơn năm trước.', share: .5 },
+    { name: 'An toàn', summary: null, share: .05 },
+  ].map((part, index) => ({ ...part, id: uuid(), description: `Bài về ${part.name.toLocaleLowerCase('vi')}`, size: sized(part.share), new_24h: 3 - index, last_seen_at: at(index), representative_ids: part.summary ? large.representative_ids.slice(index, index + 1) : [] }));
+  large.facets_other_size = large.size - large.facets.reduce((sum, facet) => sum + facet.size, 0);
   const trends: Trend[] = topics.flatMap((topic, index) => {
     const id = trendIds[index], status = trendStates[index];
     if (!id || !status) return [];

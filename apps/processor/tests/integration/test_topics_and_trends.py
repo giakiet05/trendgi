@@ -10,8 +10,11 @@ from uuid import uuid7
 
 from scenario import DAY, SOURCES, Scenario, T
 from trend_processor.steps.base import JobCancelled
+from trend_processor.storage.topic_checks import restore_checks
 
 RUN = timedelta(hours=6)
+# Small enough to divide the topics of these tests.
+FACETS = {"min_topic_posts": 40, "posts_per_call": 10, "min_facet_posts": 5}
 
 
 @unittest.skipUnless(os.environ.get("PROCESSOR_INTEGRATION") == "1", "needs MongoDB from docker-compose.test.yml")
@@ -470,6 +473,8 @@ class TopicsAndTrendsTests(unittest.TestCase):
         outcome = world.run(**settings)
         counts = outcome.counts("MATCH_TOPICS")
         self.assertEqual((counts["regroup_clusters"], counts["regroup_asked"], counts["topics_created"]), (3, 2, 3))
+        self.assertEqual((counts["regroup_created"], counts["regroup_joined"], counts["regroup_dropped"]), (2, 0, 0))
+        self.assertGreaterEqual(counts["regroup_documents"], 135)
         for story in ("vang", "bao", "vleague"):
             self.assertEqual(len(world.trends(world.topic(story)["_id"])), 1, story)
         off = self.db["topics"].find_one({"namespace": "off"})
@@ -477,6 +482,26 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual(self.db["run_documents"].count_documents({"run_id": outcome.run_id, "regroup_label": {"$exists": True}}), 90)
         later = world.run(T + RUN, **settings).counts("MATCH_TOPICS")
         self.assertEqual((later["topics_created"], later["topics_matched"]), (0, 3))
+
+    def test_leftovers_can_join_a_topic_born_in_the_same_run(self) -> None:
+        """A cluster found in the leftovers continues the topic the first clustering just created, and that topic is not counted as an old one."""
+
+        world = self.world
+        world.model.one_story = {"vang", "bao"}
+        posts = world.posts("vang", 70)
+        # Both sit in one mixed cluster at first, which is dropped; the leftovers show them apart.
+        posts += world.posts("bao", 45)
+        world.posts("vleague", 45)
+        settings = {"min_cluster_size": 60, "matching": {"regroup_leftovers": "on", "regroup_min_cluster_size": 40}}
+        outcome = world.run(**settings)
+        counts = outcome.counts("MATCH_TOPICS")
+        self.assertEqual((counts["topics_created"], counts["clusters_joined"], counts["topics_matched"], counts["topics_returned"]), (2, 1, 0, 0))
+        topic = world.topic("vang")
+        self.assertEqual((topic["clusters"], len(world.trends(topic["_id"]))), (2, 1))
+        placed = {row["document_id"]: row["topic_id"] for row in self.db["run_documents"].find({"run_id": outcome.run_id})}
+        self.assertEqual({placed[document_id] for document_id in posts}, {topic["_id"]})
+        later = world.run(T + RUN, **settings).counts("MATCH_TOPICS")
+        self.assertEqual((later["topics_created"], later["topics_matched"]), (0, 2))
 
     def test_regrouping_can_be_repeated(self) -> None:
         """A second attempt of the run, and a series copying its clusters, start again from the first clustering only."""
@@ -628,6 +653,353 @@ class TopicsAndTrendsTests(unittest.TestCase):
         self.assertEqual((review["topics_checked"], review["topics_removed"], review["pairs_compared"]), (1, 0, 0))
         self.assertEqual(self.db["topics"].count_documents({"removed": {"$ne": None}}), 0)
 
+    def test_the_wider_topic_survives_a_merge_even_when_younger(self) -> None:
+        """An event that turns up after one of its parts takes the part in: its posts, trend and developments move over."""
+
+        world = self.world
+        world.model.parts = {"vang-sjc": "vang"}
+        world.posts("vang-sjc", 45)
+        world.run()
+        part = world.topic("vang-sjc")
+        trend = world.trends(part["_id"])[0]
+        world.posts("vang", 45, at=T + RUN, spread_hours=5)
+        world.run(T + RUN, review={"merge_duplicates": "off"})
+        whole = world.topic("vang")
+        outcome = world.run(T + 2 * RUN)
+        self.assertEqual(outcome.counts("REVIEW_TOPICS")["pairs_merged"], 1)
+        kept, gone = (self.db["topics"].find_one({"_id": topic["_id"]}) for topic in (whole, part))
+        self.assertEqual((kept.get("removed"), kept["name"], kept["size"], gone["removed"]["into"]), (None, whole["name"], 90, whole["_id"]))
+        self.assertEqual(self.db["topic_assignments"].count_documents({"topic_id": whole["_id"], "moved_from": part["_id"]}), 45)
+        moved = next(row for row in world.trends(whole["_id"]) if row["status"] != "ENDED")
+        self.assertEqual((moved["_id"], moved["started_at"], world.trends(part["_id"])), (trend["_id"], T, []))
+        self.assertTrue({event["text"] for event in part["events"]} <= {event["text"] for event in kept["events"]})
+        check = self.db["topic_checks"].find_one({"kind": "PAIR", "outcome": "MERGED"})
+        self.assertEqual((check["topic_id"], check["other_topic_id"], check["probabilities"]["SECOND_IN_FIRST"]), (whole["_id"], part["_id"], 0.95))
+
+    def test_a_topic_takes_in_several_parts_in_one_run(self) -> None:
+        """Every part ends up in the one event with all its posts, and taking the run back returns each of them."""
+
+        world, names = self.world, ("vang-ban2", "vang-sjc", "vang-cuoi")
+        world.model.parts = dict.fromkeys(names, "vang")
+        for story in ("vang", *names):
+            world.posts(story, 40)
+        world.run()
+        topics = {story: world.topic(story) for story in ("vang", *names)}
+        before = world.snapshot()
+        run_id = str(uuid7())
+        outcome = world.run(T + RUN, run_id=run_id, until="MATCH_TOPICS")
+        matched = world.snapshot()
+        world.handlers()["REVIEW_TOPICS"](world.job(T + RUN), world.context(run_id))
+        kept = self.db["topics"].find_one({"_id": topics["vang"]["_id"]})
+        self.assertEqual((kept["size"], self.db["topic_assignments"].count_documents({"topic_id": kept["_id"]})), (160, 160))
+        self.assertEqual({self.db["topics"].find_one({"_id": topics[story]["_id"]})["removed"]["into"] for story in names}, {kept["_id"]})
+        restore_checks(self.db, run_id)
+        self.assertEqual({name: world.snapshot()[name] for name in ("topics", "topic_assignments", "trends")},
+                         {name: matched[name] for name in ("topics", "topic_assignments", "trends")})
+        self.assertEqual((outcome.counts("MATCH_TOPICS")["topics_matched"], len(before["topics"])), (4, 4))
+
+    def test_merged_names_help_the_next_match(self) -> None:
+        """The judge reads the names a topic took in, and stops reading them once the merge is taken back."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.posts("vang-ban2", 45)
+        world.run()
+        young = world.topic("vang-ban2")
+        run_id = str(uuid7())
+        world.run(T + RUN, run_id=run_id)
+        old = world.topic("vang")["_id"] if world.topic("vang").get("removed") is None else young["_id"]
+        gone = self.db["topics"].find_one({"removed.into": old})
+        world.run(T + 2 * RUN)
+        self.assertEqual(world.model.merged_read, {old: [gone["name"]]})
+        self.db["topics"].update_one({"_id": gone["_id"]}, {"$unset": {"removed": ""}})
+        world.run(T + 3 * RUN)
+        self.assertEqual(world.model.merged_read, {})
+
+    def test_a_cluster_stays_with_the_topic_its_posts_came_from(self) -> None:
+        """A doubtful judge does not turn known posts into a second topic; new posts still make one."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.run()
+        topic = world.topic("vang")
+        self.db["llm_analysis_cache"].delete_many({"kind": "cluster"})
+        world.model.recognise = False
+        world.model.doubt = 0.5
+        world.posts("bao", 45, at=T + RUN, spread_hours=5)
+        run_id = str(uuid7())
+        outcome = world.run(T + RUN, run_id=run_id)
+        self.assertEqual((outcome.counts("MATCH_TOPICS")["clusters_sticky"], world.topic("vang")["_id"]), (1, topic["_id"]))
+        decision = self.db["run_clusters"].find_one({"run_id": run_id, "decision.topic_id": topic["_id"]})["decision"]
+        self.assertEqual((decision["action"], decision["reason"]), ("JOINED", "STICKY"))
+        self.assertNotEqual(world.topic("bao")["_id"], topic["_id"])
+
+    def test_a_new_wording_asks_different_pairs_once_more(self) -> None:
+        """An answer to an earlier version of the question, or without one, does not count; the new one does."""
+
+        world = self.world
+        world.posts("hauhoang-lyhon", 45)
+        world.posts("hauhoang-phim", 45)
+        world.posts("bao", 45)
+        world.run()
+        world.run(T + RUN)
+        self.db["topic_checks"].update_many({"kind": "PAIR"}, {"$unset": {"prompt_version": ""}})
+        self.assertEqual(world.run(T + 2 * RUN).counts("REVIEW_TOPICS")["pairs_different"], 1)
+        self.assertEqual(world.run(T + 3 * RUN).counts("REVIEW_TOPICS")["pairs_compared"], 0)
+
+    def alive(self) -> list[dict]:
+        """Return the topics with an identity that were not merged or taken down."""
+
+        return list(self.db["topics"].find({"removed": None, "matter": {"$ne": None}}).sort("_id", 1))
+
+    def test_new_topics_with_one_name_become_one_at_once(self) -> None:
+        """The same name merges without a question, in the run that named both, with all posts and one trend."""
+
+        world = self.world
+        world.model.titles = {"vang": "Giá vàng", "bao": "giá  Vàng"}
+        world.posts("vang", 45)
+        world.posts("bao", 45)
+        counts = world.run().counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["name_pairs_compared"], counts["name_pairs_merged"], world.model.calls["same"]), (1, 1, 0))
+        [kept] = self.alive()
+        self.assertEqual((kept["size"], self.db["topic_assignments"].count_documents({"topic_id": kept["_id"]})), (90, 90))
+        self.assertEqual([trend["status"] for trend in self.db["trends"].find()], ["EMERGING"])
+        check = self.db["topic_checks"].find_one({"kind": "NAME"})
+        self.assertEqual((check["outcome"], check["signals"], check["probabilities"]), ("MERGED", ["IDENTICAL_NAME"], {}))
+        # The cluster judge knows the merged story from now on. Nothing new is named, so the names are not read again.
+        world.model.one_story = {"vang", "bao"}
+        self.assertEqual((world.run(T + RUN).counts("ANALYZE_TOPICS")["names_searched"], world.model.calls["search"]), (0, 1))
+
+    def test_a_new_topic_joins_an_older_one_of_its_name(self) -> None:
+        """The older topic keeps its place and the only open trend, although the search also returned numbers that do not exist."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        old, trend = world.topic("vang")["_id"], self.db["trends"].find_one()["_id"]
+        world.model.one_name, world.model.bad_numbers = [{"vang", "bao"}], True
+        world.posts("bao", 45, at=T + RUN, spread_hours=5)
+        counts = world.run(T + RUN).counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["name_pairs_merged"], [topic["_id"] for topic in self.alive()]), (1, [old]))
+        self.assertEqual([row["_id"] for row in self.db["trends"].find({"status": {"$ne": "ENDED"}})], [trend])
+
+    def test_a_group_of_names_ends_in_the_widest_topic(self) -> None:
+        """Four topics of one run end in one, without chains; the widest stays although it was born last."""
+
+        world, parts = self.world, ("vang", "bao", "vleague")
+        world.posts("vang", 45)
+        world.run()
+        world.model.one_name, world.model.parts = [{*parts, "u17"}], dict.fromkeys(parts, "u17")
+        for story in ("bao", "vleague", "u17"):
+            world.posts(story, 45, at=T + RUN, spread_hours=5)
+        counts = world.run(T + RUN).counts("ANALYZE_TOPICS")
+        [kept] = self.alive()
+        self.assertEqual((counts["name_pairs_merged"], kept["subject"]), (3, "u17"))
+        self.assertEqual({row["removed"]["into"] for row in self.db["topics"].find({"removed": {"$ne": None}})}, {kept["_id"]})
+        self.assertEqual(self.db["topic_assignments"].count_documents({"topic_id": kept["_id"]}), 180)
+
+    def test_names_of_different_stories_are_asked_about_once(self) -> None:
+        """A pair told apart stays apart and is not asked about again, even when another topic is new."""
+
+        world = self.world
+        world.model.one_name, world.model.doubt = [{"vang", "bao"}], 0.0
+        world.posts("vang", 45)
+        world.posts("bao", 45)
+        world.run()
+        self.assertEqual((len(self.alive()), world.model.calls["same"]), (2, 1))
+        world.posts("vleague", 45, at=T + RUN, spread_hours=5)
+        world.run(T + RUN)
+        self.assertEqual((len(self.alive()), world.model.calls["same"], world.model.calls["search"]), (3, 1, 2))
+
+    def test_a_narrow_matter_is_written_again(self) -> None:
+        """The matter changes and the name stays; one that is still narrow is kept and counted."""
+
+        for never, still in ((False, 0), (True, 1)):
+            with self.subTest(never=never):
+                world = self.world
+                namespace = f"never-{never}"
+                world.model.narrow, world.model.never_wide = {"vang"}, never
+                if not never:
+                    world.posts("vang", 45)
+                self.db["llm_analysis_cache"].delete_many({})
+                counts = world.run(topic_namespace=namespace).counts("ANALYZE_TOPICS")
+                topic = self.db["topics"].find_one({"namespace": namespace, "subject": "vang"})
+                self.assertEqual((topic["matter"], topic["name"]), ("Rộng vang", "Tên vang (45)"))
+                self.assertEqual((counts["matters_widened"], counts["matters_still_narrow"]), (1, still))
+
+    def test_a_merge_widens_the_matter_and_can_be_taken_back(self) -> None:
+        """The surviving matter is compared with both names; repeating or taking back the run returns the old one."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        world.model.one_name, world.model.narrow = [{"vang", "bao"}], {"vang"}
+        world.posts("bao", 45, at=T + RUN, spread_hours=5)
+        run_id = str(uuid7())
+        world.run(T + RUN, run_id=run_id)
+        [kept] = self.alive()
+        self.assertEqual((kept["matter"], world.model.compared_names[-1]), ("Rộng vang", "Tên vang (45); Tên bao (45)"))
+        expected = world.snapshot()
+        world.run(T + RUN, run_id=run_id)
+        self.assertEqual(world.snapshot(), expected)
+        for name in ("ANALYZE_TOPICS", "DETECT_TRENDS", "UPDATE_TRENDS"):
+            world.handlers()[name](world.job(T + RUN), world.context(run_id))
+        self.assertEqual(world.snapshot(), expected)
+        restore_checks(self.db, run_id)
+        self.assertEqual(sorted(topic["matter"] for topic in self.alive()), ["Chuyện bao", "Chuyện vang"])
+
+    def test_names_a_user_decided_on_are_only_reported(self) -> None:
+        """A renamed topic is neither merged nor rewritten; the suspicion is recorded for the admin."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run()
+        self.db["topics"].update_one({"subject": "vang"}, {"$set": {"name_override": "Tên bao (45)"}})
+        world.model.narrow = {"vang"}
+        world.posts("bao", 45, at=T + RUN, spread_hours=5)
+        counts = world.run(T + RUN).counts("ANALYZE_TOPICS")
+        self.assertEqual((counts["name_pairs_held"], counts["name_pairs_merged"], len(self.alive())), (1, 0, 2))
+        self.assertEqual(self.db["topic_checks"].find_one({"kind": "NAME"})["outcome"], "HELD")
+        self.assertEqual(world.topic("vang")["matter"], "Chuyện vang")
+
+    def test_failed_name_calls_are_repeated_by_the_next_run(self) -> None:
+        """The run ends without them, and the same topics are compared once the provider is back."""
+
+        for failing, counter in (("search", "name_searches_failed"), ("same", "name_pairs_failed")):
+            with self.subTest(failing=failing):
+                world = self.world
+                self.db.client.drop_database(self.db.name)
+                world.crawled.clear()
+                world.model.one_name, world.model.fail_names = [{"vang", "bao"}], {failing, "covers"}
+                world.posts("vang", 45)
+                world.posts("bao", 45)
+                counts = world.run().counts("ANALYZE_TOPICS")
+                self.assertEqual((counts[counter], counts["matter_fits_failed"], len(self.alive())), (1, 2, 2))
+                world.model.fail_names = set()
+                self.assertEqual(world.run(T + RUN, review={"merge_duplicates": "off"}).counts("ANALYZE_TOPICS")["name_pairs_merged"], 1)
+
+    def test_the_name_check_can_be_switched_off(self) -> None:
+        """Without it two topics may carry one name."""
+
+        world = self.world
+        world.model.titles = {"vang": "Giá vàng", "bao": "Giá vàng"}
+        world.posts("vang", 45)
+        world.posts("bao", 45)
+        world.run(review={"merge_same_names": "off"})
+        self.assertEqual((len(self.alive()), world.model.calls["search"]), (2, 0))
+
+    def facet_sum(self, topic: dict) -> int:
+        """Return the posts of a topic by its facet numbers, after checking that no post carries a facet of another topic."""
+
+        rows = list(self.db["topic_assignments"].find({"topic_id": topic["_id"]}))
+        known = {facet["id"] for facet in topic["facets"]} | {f"{topic['_id']}:OTHER", f"{topic['_id']}:OFF_TOPIC"}
+        self.assertLessEqual({row.get("facet_id") for row in rows}, known)
+        state = topic["facets_state"]
+        total = sum(facet["size"] for facet in topic["facets"]) + topic["facets_other_size"] + state["off_topic_size"] + state["unsorted_size"]
+        self.assertEqual(total, len(rows))
+        return total
+
+    def test_a_large_topic_is_divided_once(self) -> None:
+        """Every post is counted once, a third part is added for the posts that fit none, and later runs only sort new posts."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.posts("bao", 30)
+        counts = world.run(facets=FACETS).counts("ANALYZE_TOPICS")
+        topic = world.topic("vang")
+        self.assertEqual((self.facet_sum(topic), counts["facet_topics"], counts["facet_calls_failed"], counts.get("facets_failed", 0)), (60, 1, 0, 0))
+        self.assertEqual([(facet["name"], facet["summary"]) for facet in topic["facets"]],
+                         [("Phần một", "Chuyện của Phần một"), ("Phần hai", "Chuyện của Phần hai"), ("Phần ba", "Chuyện của Phần ba")])
+        self.assertAlmostEqual(sum(facet["share"] for facet in topic["facets"]), 1, places=2)
+        self.assertEqual((topic["facets_other_size"], topic["facets_state"]["off_topic_size"]), (0, 3))
+        self.assertTrue(all(1 <= len(facet["representative_document_ids"]) <= 3 and facet["new_24h"] == facet["size"] for facet in topic["facets"]))
+        self.assertNotIn("facets", world.topic("bao"))
+        calls = world.model.calls.copy()
+        world.posts("vang", 20, at=T + RUN, spread_hours=5)
+        later = world.run(T + RUN, facets=FACETS).counts("ANALYZE_TOPICS")
+        after = world.topic("vang")
+        self.assertEqual((self.facet_sum(after), later["facet_posts_sorted"]), (80, 20))
+        self.assertEqual((world.model.calls["plan"], world.model.calls["sort"] - calls["sort"]), (calls["plan"], 2))
+        self.assertEqual([(facet["id"], facet["name"], facet["description"]) for facet in after["facets"]],
+                         [(facet["id"], facet["name"], facet["description"]) for facet in topic["facets"]])
+
+    def test_facets_after_a_merge(self) -> None:
+        """Posts that come from another topic are sorted again, and taking the merge back leaves none with a foreign facet."""
+
+        world = self.world
+        world.posts("vang", 45)
+        world.run(facets=FACETS)
+        old = world.topic("vang")["_id"]
+        world.posts("vang-ban2", 45, at=T + RUN, spread_hours=5)
+        world.run(T + RUN, facets=FACETS, review={"merge_duplicates": "off"})
+        self.assertEqual([self.facet_sum(world.topic(story)) for story in ("vang", "vang-ban2")], [45, 45])
+        run_id = str(uuid7())
+        world.run(T + 2 * RUN, run_id=run_id, facets=FACETS)
+        self.assertEqual(self.facet_sum(self.db["topics"].find_one({"_id": old})), 90)
+        merge = self.db["topic_checks"].find_one({"run_id": run_id, "outcome": "MERGED"})
+        restore_checks(self.db, run_id)
+        world.run(T + 3 * RUN, facets=FACETS, review={"merge_duplicates": "off"})
+        self.assertEqual([self.facet_sum(self.db["topics"].find_one({"_id": merge[key]})) for key in ("topic_id", "other_topic_id")], [45, 45])
+
+    def test_a_single_incident_is_not_divided_or_asked_every_run(self) -> None:
+        """An incident is asked about once, and again only when the topic doubled."""
+
+        world = self.world
+        world.model.same_field = True
+        world.posts("vang", 50)
+        world.run(facets=FACETS)
+        self.assertEqual((world.topic("vang")["facets"], world.model.calls["plan"], world.model.calls["sort"]), ([], 3, 0))
+        self.assertEqual(world.topic("vang")["facets_state"]["kind"], "INCIDENT")
+        world.posts("vang", 20, at=T + RUN, spread_hours=5)
+        world.run(T + RUN, facets=FACETS)
+        self.assertEqual(world.model.calls["plan"], 3)
+        self.assertEqual(world.topic("vang")["facets_state"]["kind"], "INCIDENT")
+        world.posts("vang", 30, at=T + 2 * RUN, spread_hours=5)
+        world.run(T + 2 * RUN, facets=FACETS)
+        self.assertEqual(world.model.calls["plan"], 6)
+
+    def test_failed_facet_calls_keep_what_is_there(self) -> None:
+        """The run finishes, the facets stay, and the posts that could not be sorted are sorted by the next run."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.run(facets=FACETS)
+        before = world.topic("vang")
+        world.posts("vang", 20, at=T + RUN, spread_hours=5)
+        world.model.fail_facets = {"plan", "sort", "summary"}
+        outcome = world.run(T + RUN, facets=FACETS)
+        during = world.topic("vang")
+        self.assertEqual((outcome.counts("ANALYZE_TOPICS")["facet_calls_failed"], outcome.counts("UPDATE_TRENDS") is not None), (2, True))
+        self.assertEqual([(facet["id"], facet["size"], facet["summary"]) for facet in during["facets"]],
+                         [(facet["id"], facet["size"], facet["summary"]) for facet in before["facets"]])
+        self.assertEqual(during["facets_state"]["unsorted_size"], 20)
+        world.model.fail_facets = set()
+        world.run(T + 2 * RUN, facets=FACETS)
+        self.assertEqual((self.facet_sum(world.topic("vang")), world.topic("vang")["facets_state"]["unsorted_size"]), (80, 0))
+
+    def test_failed_planning_is_told_apart_and_asked_again(self) -> None:
+        """A topic nobody could divide says so, and the next run settles it."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.model.fail_facets = {"plan"}
+        world.run(facets=FACETS)
+        self.assertEqual((world.topic("vang")["facets"], world.topic("vang")["facets_state"]["kind"]), ([], "UNANSWERED"))
+        world.model.fail_facets = set()
+        world.run(T + RUN, facets=FACETS)
+        self.assertEqual((len(world.topic("vang")["facets"]), world.topic("vang")["facets_state"]["kind"]), (3, "EVENT"))
+
+    def test_facets_can_be_switched_off(self) -> None:
+        """Nothing is asked, and facets made earlier stay as they were."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.run(facets=FACETS)
+        before, calls = world.topic("vang")["facets"], world.model.calls["sort"]
+        world.posts("vang", 20, at=T + RUN, spread_hours=5)
+        world.run(T + RUN, facets={**FACETS, "enabled": "off"})
+        self.assertEqual((world.topic("vang")["facets"], world.model.calls["sort"]), (before, calls))
+
     def history(self) -> str:
         """Build two runs with every kind of change: joined, new, merged, taken down, back and gone again, back for good.
 
@@ -642,12 +1014,13 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.posts("u17", 45)
         world.posts("hauhoang-lyhon", 45)
         world.on_matter(vleague=0.4, u17=0.2, hauhoang_lyhon=0.2)
-        world.run()
+        world.run(facets=FACETS)
         world.on_matter(vleague=0.2, u17=0.2)
         world.posts("vang", 20, at=T + RUN, spread_hours=5)
         world.posts("bao", 45, at=T + RUN, spread_hours=5)
         run_id = str(uuid7())
-        world.run(T + RUN, run_id=run_id)
+        world.run(T + RUN, run_id=run_id, facets=FACETS)
+        self.assertEqual(self.db["topics"].count_documents({"removed": None, "facets.0": {"$exists": True}}), 3)
         return run_id
 
     def test_repeating_each_step_changes_nothing(self) -> None:
@@ -656,9 +1029,9 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world, run_id = self.world, self.history()
         expected = world.snapshot()
         self.assertEqual({row["outcome"] for row in expected["topic_checks"].values() if row["run_id"] == run_id}, {"KEPT", "REMOVED", "MERGED"})
-        world.run(T + RUN, run_id=run_id)
+        world.run(T + RUN, run_id=run_id, facets=FACETS)
         self.assertEqual(world.snapshot(), expected)
-        job = world.job(T + RUN)
+        job = world.job(T + RUN, facets=FACETS)
         for step in world.handlers().values():
             step(job, world.context(run_id))
             step(job, world.context(run_id))
@@ -669,7 +1042,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
 
         world, run_id = self.world, self.history()
         expected = world.snapshot()
-        job = world.job(T + RUN)
+        job = world.job(T + RUN, facets=FACETS)
         cancelled = 0
         for name in list(world.handlers()):
             for stop_at in range(1, 30):
@@ -680,7 +1053,7 @@ class TopicsAndTrendsTests(unittest.TestCase):
                     cancelled += 1
                     continue
                 break
-            world.run(T + RUN, run_id=run_id)
+            world.run(T + RUN, run_id=run_id, facets=FACETS)
             self.assertEqual(world.snapshot(), expected, name)
         self.assertGreater(cancelled, 8)
 

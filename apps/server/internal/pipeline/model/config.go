@@ -79,6 +79,7 @@ const (
 	groupClustering = "clustering"
 	groupMatching   = "matching"
 	groupReview     = "review"
+	groupFacets     = "facets"
 	groupTrendOpen  = "trend_open"
 	groupTrendClose = "trend_close"
 	groupOutage     = "outage"
@@ -93,9 +94,11 @@ func shownWhen(f ConfigField, key, value string) ConfigField {
 // ConfigFields lists the editable parameters with their accepted ranges, grouped as the form shows them.
 //
 // The encoder is chosen by embedding profile: vectors are keyed by encoder identity, so switching profiles never
-// invalidates cached vectors of another profile. LLM provider settings stay in the Processor environment.
+// invalidates cached vectors of another profile. LLM providers and models stay in the Processor environment.
 var ConfigFields = []ConfigField{
 	choice("analysis_mode", groupAnalysis, "LLM", "full: the LLM filters clusters, recognises topics and writes them. none: no LLM call at all; topics continue by shared posts and keep a provisional name.", "full", "none"),
+	shownWhen(choice("writing.topic_effort", groupAnalysis, "Reasoning: topics", "How much the LLM reasons before it names and writes a topic. More costs more tokens and time. A change writes every current topic again in the next run.", "none", "low", "medium"), "analysis_mode", "full"),
+	shownWhen(choice("writing.facet_effort", groupAnalysis, "Reasoning: topic parts", "How much the LLM reasons before it names and summarizes the parts of a topic.", "none", "low", "medium"), "analysis_mode", "full"),
 	{Key: "data_sources", Group: groupData, Label: "Sources", Description: "Sources a run analyses. Select at least one.", Kind: "multiselect", Options: []string{"threads", "tiktok", "youtube", "news", "facebook"}},
 	choice("discovery_scope", groupData, "Discovery scope", "all includes every discovery; seed_only leaves out posts found only through keyword search.", "all", "seed_only"),
 	field("cluster_window_hours", groupData, "Analysis window (hours)", "integer", "Posts published within this many hours are analysed; older ones are not stored when crawled.", 48, 336),
@@ -120,10 +123,12 @@ var ConfigFields = []ConfigField{
 	field("matching.llm_min_probability", groupMatching, "LLM probability", "number", "Probability needed to call a cluster one story, an advertisement, or the same story as a topic.", 0.51, 1),
 	field("matching.min_cluster_share", groupMatching, "Shared posts of the cluster", "number", "Without the LLM: share of the cluster that must already belong to the topic.", 0.01, 1),
 	field("matching.min_topic_share", groupMatching, "Shared posts of the topic", "number", "Without the LLM: share of the topic's posts in the window the cluster must hold.", 0, 1),
+	field("matching.sticky_min_cluster_share", groupMatching, "Keep with topic: shared posts", "number", "A cluster about to become a new topic joins an existing one when at least this share of its posts already belongs there and the LLM finds the same story possible. 1 almost turns the rule off.", 0.01, 1),
+	field("matching.sticky_min_probability", groupMatching, "Keep with topic: LLM probability", "number", "The probability of being the same story that is enough in that case.", 0.01, 1),
 	choice("matching.regroup_leftovers", groupMatching, "Regroup leftovers", "Cluster outliers and dropped clusters once more and ask the LLM about those hot enough to open a trend. Needs the LLM.", "off", "on"),
 	shownWhen(field("matching.regroup_min_cluster_size", groupMatching, "Regroup cluster size", "integer", "Minimum cluster size of that second pass.", 10, 1000), "matching.regroup_leftovers", "on"),
 	choice("review.check_matter", groupReview, "Check topics", "Ask the LLM whether a topic still is about the matter it was created for, and take it down when it is not.", "on", "off"),
-	choice("review.merge_duplicates", groupReview, "Merge duplicates", "Ask the LLM whether two topics are one story, and merge the younger into the older when they are.", "on", "off"),
+	choice("review.merge_duplicates", groupReview, "Merge duplicates", "Ask the LLM whether two topics are one story or one is part of the other, and merge them when they are. The wider topic stays; when neither is wider, the older one stays.", "on", "off"),
 	field("review.new_topic_runs", groupReview, "New topic (runs)", "integer", "A topic seen in fewer runs than this is checked as soon as its main cluster is dropped.", 1, 100),
 	field("review.dropped_runs", groupReview, "Dropped runs", "integer", "An older topic is checked after its main cluster was dropped in this many runs in a row.", 1, 100),
 	field("review.recheck_runs", groupReview, "Check every (runs)", "integer", "Every topic is checked in the run that creates it and then once per this many runs; 1 checks it in every run. A trend only opens when the latest check passed.", 1, 1000),
@@ -131,6 +136,14 @@ var ConfigFields = []ConfigField{
 	field("review.llm_min_probability", groupReview, "LLM probability", "number", "Probability needed to take a topic down or to merge two topics.", 0.51, 1),
 	field("review.pair_min_similarity", groupReview, "Compare from similarity", "number", "Two topics are compared when their posts are this alike.", 0.01, 1),
 	field("review.pair_min_shared", groupReview, "Compare from shared posts", "number", "Two topics are also compared when they held this share of posts in common.", 0.01, 1),
+	choice("review.merge_same_names", groupReview, "Merge topics with one name", "Right after new topics are named, let the LLM find names that tell of one story and merge those topics in the same run. Needs the LLM.", "on", "off"),
+	shownWhen(field("review.name_min_probability", groupReview, "One name: LLM probability", "number", "Probability needed to merge two topics because of their names. The same name merges without a question.", 0.51, 1), "review.merge_same_names", "on"),
+	choice("facets.enabled", groupFacets, "Divide large topics", "Let the LLM name the parts of a large event and sort its posts into them. Needs the LLM.", "on", "off"),
+	shownWhen(field("facets.min_topic_posts", groupFacets, "Posts to divide", "integer", "A topic with fewer posts has no parts.", 20, 100000), "facets.enabled", "on"),
+	shownWhen(field("facets.max_facets", groupFacets, "Most parts", "integer", "Most parts one topic can have.", 2, 12), "facets.enabled", "on"),
+	shownWhen(field("facets.max_other_share", groupFacets, "Posts in no part", "number", "Above this share of posts in no part, the LLM is asked for more parts.", 0.01, 1), "facets.enabled", "on"),
+	shownWhen(field("facets.posts_per_call", groupFacets, "Posts per call", "integer", "Posts the LLM sorts in one call.", 1, 50), "facets.enabled", "on"),
+	shownWhen(field("facets.min_facet_posts", groupFacets, "Posts to show a part", "integer", "A part is summarized and shown from this many posts, and summarized again after this many new ones.", 1, 100000), "facets.enabled", "on"),
 	field("trend.open_min_posts", groupTrendOpen, "Posts to open", "integer", "Posts in 24 hours a topic needs to open a trend.", 1, 100000),
 	field("trend.open_min_channels", groupTrendOpen, "Channels to open", "integer", "Different channels in the same 24 hours.", 1, 1000),
 	field("trend.open_min_sources", groupTrendOpen, "Sources to open", "integer", "Different platforms in the same 24 hours.", 1, 5),

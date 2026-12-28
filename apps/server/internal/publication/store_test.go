@@ -52,8 +52,12 @@ func TestMongoStore(t *testing.T) {
 			"analysis": bson.M{"summary": "Tóm tắt", "development": "Diễn biến", "entities": bson.A{"SJC"}, "risk": "HIGH", "risk_reason": "Tin chưa kiểm chứng", "sentiment": "NEUTRAL",
 				"marketing": bson.M{"stance": "RIDE", "rationale": "Vì", "actions": bson.A{"Làm"}}, "social_management": bson.M{"stance": "WATCH", "actions": nil},
 				"selected_posts": bson.A{bson.M{"document_id": "doc-2", "source": "tiktok", "display_title": "Tiêu đề"}}},
-			"events":          bson.A{bson.M{"date": "2026-12-05", "text": "Lập đỉnh", "major": true, "first_seen_at": t1}, bson.M{"text": " "}},
-			"dynamics":        bson.M{"posts": int32(9), "window_hours": int32(6), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(9)}}, "top_channels": bson.A{"secret"}},
+			"events":   bson.A{bson.M{"date": "2026-12-05", "text": "Lập đỉnh", "major": true, "first_seen_at": t1}, bson.M{"text": " "}},
+			"dynamics": bson.M{"posts": int32(9), "window_hours": int32(6), "first_post_at": t1, "windows": bson.A{bson.M{"start": t1, "posts": int32(9)}}, "top_channels": bson.A{"secret"}},
+			"facets": bson.A{
+				bson.M{"id": "f-small", "name": "Vàng nhẫn", "description": "d", "summary": "Nhẫn tăng.", "size": int32(12), "share": 0.2, "new_24h": int32(2), "representative_document_ids": bson.A{"doc-1"}},
+				bson.M{"id": "f-new", "name": "Vàng miếng", "description": "d", "summary": nil, "size": int32(4), "share": 0.1, "new_24h": int32(4), "representative_document_ids": bson.A{}},
+				bson.M{"id": "f-large", "name": "Vàng thế giới", "description": "d", "summary": "Lập đỉnh.", "size": int32(40), "share": 0.7, "new_24h": int32(9), "representative_document_ids": bson.A{"doc-2"}}},
 			"domain_override": bson.M{"value": "DRAMA"}, "hidden": bson.M{"reason": "SPAM", "at": t1}},
 		bson.M{"_id": "live-plain", "namespace": nil, "name": "Bài đầu tiên", "created_at": t1, "last_seen_at": t2, "lifecycle_status": "ACTIVE", "domain": "SPORTS", "hidden": nil},
 		bson.M{"_id": "live-archived-with-trend", "name": "old", "created_at": t1, "last_seen_at": t1, "lifecycle_status": "ARCHIVED", "archived_model": true,
@@ -136,6 +140,11 @@ func TestMongoStore(t *testing.T) {
 		*active.Risk != "HIGH" || *active.RiskReason != "Tin chưa kiểm chứng" || *active.Subject != "vàng" || !slices.Equal(active.DocumentIDs, []string{"doc-1", "doc-2"}) || len(active.Events) != 1 ||
 		len(active.SelectedPosts) != 1 || *active.Guidance.Marketing.Stance != "RIDE" || active.Guidance.SocialManagement.Actions == nil || active.Dynamics.Posts != 9 {
 		t.Fatalf("active topic = %+v", active)
+	}
+	// The largest part comes first, and one without a summary is not shown yet.
+	if facets := active.Facets; len(facets) != 2 || facets[0].ID != "f-large" || facets[0].Size != 40 || facets[0].New24h != 9 || facets[1].ID != "f-small" ||
+		*facets[1].Summary != "Nhẫn tăng." || !slices.Equal(facets[1].DocumentIDs, []string{"doc-1"}) {
+		t.Fatalf("facets = %+v", facets)
 	}
 	if plain := byID["live-plain"]; plain.Hidden || plain.Written() || *plain.Domain != "SPORTS" || plain.Guidance != nil || plain.Dynamics != nil {
 		t.Fatalf("a null hidden field and missing analysis = %+v", plain)

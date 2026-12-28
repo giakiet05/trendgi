@@ -1,0 +1,26 @@
+---
+/**
+ * Posts as links to their platform: source, channel, title and publication day.
+ * @param posts Posts in reading order.
+ */
+import type { Evidence } from '../lib/api.ts';
+import { formatDate } from '../lib/text.ts';
+import { asSourceKey, sourceLabelsVi, sourcePalette } from '@thesis/ui/palette';
+
+interface Props { posts: Evidence[] }
+const { posts } = Astro.props;
+---
+<div class="posts">
+  {posts.map(post => {
+    const key = asSourceKey(post.source);
+    return <a href={post.url} target="_blank" rel="nofollow noopener">
+      <span style="flex:1;min-width:0">
+        <span class="post-head"><span class="source-tag" style={key ? `--source:${sourcePalette[key]}` : undefined}>{key ? sourceLabelsVi[key] : post.source}</span><span class="muted">{post.channel}</span></span>
+        <p class="post-title">{post.title ?? 'Bài viết không có tiêu đề'}</p>
+        <span class="facts">
+          {post.published_at && <span>Đăng ngày {formatDate(post.published_at)}</span>}
+        </span>
+      </span>
+    </a>;
+  })}
+</div>

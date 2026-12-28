@@ -2,6 +2,7 @@ package publication
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +82,34 @@ func TestTopicUsesCuratedSelectedEvidenceAndDisplayTitle(t *testing.T) {
 	}
 	if page.Evidence[1].Title == nil || *page.Evidence[1].Title != "Tiêu đề LLM cho bài Facebook" {
 		t.Fatalf("titleless facebook post should receive LLM display_title, got %v", page.Evidence[1].Title)
+	}
+}
+
+// TestTopicFacets shows every part with its own posts, and gives a title to posts without one.
+func TestTopicFacets(t *testing.T) {
+	store := newFixture()
+	store.evidence = []EvidenceRecord{
+		{DocumentID: "doc-news", ItemID: "i1", Source: "news", URL: "https://vnexpress.net/1", Title: strPtr("Bản tin gốc")},
+		{DocumentID: "doc-fb", ItemID: "i2", Source: "facebook", URL: "https://facebook.com/post/2", AnalysisText: "Đội  bóng\nthắng"},
+		{DocumentID: "doc-tt", ItemID: "i3", Source: "tiktok", URL: "https://tiktok.com/3", AnalysisText: strings.Repeat("dài lắm ", 40)},
+	}
+	store.topics[1].Facets = []FacetRecord{
+		{ID: "f1", Name: "Bóng đá", Summary: strPtr("Đội tuyển thắng."), Size: 30, Share: 0.6, New24h: 5, DocumentIDs: []string{"doc-fb", "doc-gone", "doc-news"}},
+		{ID: "f2", Name: "Bơi lội", Summary: strPtr("Có kỷ lục."), Size: 20, Share: 0.4, DocumentIDs: []string{"doc-tt"}},
+	}
+	page, err := newTestService(t, store).Topic(context.Background(), "bbbb2222")
+	if err != nil || len(page.Facets) != 2 {
+		t.Fatalf("facets = %+v, %v", page.Facets, err)
+	}
+	first, second := page.Facets[0], page.Facets[1]
+	if first.Name != "Bóng đá" || first.Summary != "Đội tuyển thắng." || first.Posts != 30 || first.Share != 0.6 || first.New24h != 5 ||
+		len(first.Evidence) != 2 || *first.Evidence[0].Title != "Đội bóng thắng" || *first.Evidence[1].Title != "Bản tin gốc" {
+		t.Fatalf("first part = %+v", first)
+	}
+	if title := *second.Evidence[0].Title; !strings.HasSuffix(title, "lắm…") && !strings.HasSuffix(title, "dài…") || len([]rune(title)) > titleRunes+1 {
+		t.Fatalf("a long text must be cut at a word: %q", title)
+	}
+	if other, err := newTestService(t, newFixture()).Topic(context.Background(), "bbbb2222"); err != nil || other.Facets == nil || len(other.Facets) != 0 {
+		t.Fatalf("a topic without parts must give an empty list: %+v, %v", other.Facets, err)
 	}
 }
