@@ -238,9 +238,10 @@ class MatchTopicsStep:
             counts[{JOINED: "clusters_joined", DROPPED: "clusters_dropped", SKIPPED: "clusters_skipped"}.get(decision.action, "topics_created")] += 1
             if decision.reason:
                 counts[f"clusters_{decision.reason.lower()}"] += 1
-        counts["topics_matched"] = len({case.decision.topic_id for case in cases if case.decision.action == JOINED})
-        counts["topics_returned"] = sum(bool(stored[topic_id].get("removed")) for topic_id in
-                                        {case.decision.topic_id for case in cases if case.decision.action == JOINED})
+        # A cluster of the leftovers may join a topic born earlier in this very run, which is not an older topic matched again.
+        matched = {case.decision.topic_id for case in cases if case.decision.action == JOINED} & stored.keys()
+        counts["topics_matched"] = len(matched)
+        counts["topics_returned"] = sum(bool(stored[topic_id].get("removed")) for topic_id in matched)
         logger.info("topics matched", extra={"run_id": run_id, "step": "MATCH_TOPICS", "counts": dict(counts), "llm": llm is not None})
         return StepResult(dict(counts), {"llm": llm.effective_model if llm else None})
 

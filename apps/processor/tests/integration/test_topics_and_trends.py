@@ -478,6 +478,26 @@ class TopicsAndTrendsTests(unittest.TestCase):
         later = world.run(T + RUN, **settings).counts("MATCH_TOPICS")
         self.assertEqual((later["topics_created"], later["topics_matched"]), (0, 3))
 
+    def test_leftovers_can_join_a_topic_born_in_the_same_run(self) -> None:
+        """A cluster found in the leftovers continues the topic the first clustering just created, and that topic is not counted as an old one."""
+
+        world = self.world
+        world.model.one_story = {"vang", "bao"}
+        posts = world.posts("vang", 70)
+        # Both sit in one mixed cluster at first, which is dropped; the leftovers show them apart.
+        posts += world.posts("bao", 45)
+        world.posts("vleague", 45)
+        settings = {"min_cluster_size": 60, "matching": {"regroup_leftovers": "on", "regroup_min_cluster_size": 40}}
+        outcome = world.run(**settings)
+        counts = outcome.counts("MATCH_TOPICS")
+        self.assertEqual((counts["topics_created"], counts["clusters_joined"], counts["topics_matched"], counts["topics_returned"]), (2, 1, 0, 0))
+        topic = world.topic("vang")
+        self.assertEqual((topic["clusters"], len(world.trends(topic["_id"]))), (2, 1))
+        placed = {row["document_id"]: row["topic_id"] for row in self.db["run_documents"].find({"run_id": outcome.run_id})}
+        self.assertEqual({placed[document_id] for document_id in posts}, {topic["_id"]})
+        later = world.run(T + RUN, **settings).counts("MATCH_TOPICS")
+        self.assertEqual((later["topics_created"], later["topics_matched"]), (0, 2))
+
     def test_regrouping_can_be_repeated(self) -> None:
         """A second attempt of the run, and a series copying its clusters, start again from the first clustering only."""
 
