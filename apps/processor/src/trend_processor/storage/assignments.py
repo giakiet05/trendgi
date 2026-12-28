@@ -96,11 +96,13 @@ def write_assignments(db: Database, documents: Sequence[EligibleDocument], place
         for document, row_id in zip(chunk, ids, strict=True):
             topic_id = placed[document.id]
             previous = {key: value for key, value in stored.get(row_id, {}).items() if key not in ("_id", "before")} or None
+            # A post that stays in its topic stays in its facet; without this every run would sort all posts again.
+            facet = {"facet_id": previous["facet_id"]} if previous and previous["topic_id"] == topic_id and previous.get("facet_id") else {}
             current.append(ReplaceOne({"_id": row_id}, {
                 "namespace": namespace, "document_id": document.id, "content_item_id": document.content_item_id,
                 "source": document.source, "published_at": document.published_at, "topic_id": topic_id,
                 "assigned_by": BY_CLUSTER, "run_id": run_id, "evaluated_at": evaluated_at,
-                "cluster_topic_id": topic_id, "cluster_run_id": run_id, "before": previous}, upsert=True))
+                "cluster_topic_id": topic_id, "cluster_run_id": run_id, **facet, "before": previous}, upsert=True))
             per_run.append(UpdateOne({"_id": f"{run_id}:{document.id}"}, {"$set": {
                 "topic_id": topic_id, "assigned_by": BY_CLUSTER}}))
         db[ASSIGNMENTS].bulk_write(current, ordered=False)

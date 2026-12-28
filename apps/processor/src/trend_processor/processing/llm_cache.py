@@ -18,15 +18,23 @@ from trend_processor.processing.event_filter import EventVerdict, EventVerdicts
 from trend_processor.processing.llm_common import OK
 from trend_processor.processing.matching import ClusterVerdict
 from trend_processor.processing.post_picker import PostPicks
+from trend_processor.processing.topic_facets import (
+    FacetName,
+    FacetPlan,
+    FacetSorting,
+    FacetSummaries,
+)
 from trend_processor.processing.topic_inspector import Inspection
 from trend_processor.processing.topic_review import KeywordVerdict, ReviewResult
 from trend_processor.processing.topic_writer import Identity, Writing
 
 CLUSTER_KIND, WRITING_KIND, REVIEW_KIND = "cluster", "topic_writing", "topic_review"
 MATTER_KIND, PAIR_KIND, EVENT_KIND, PICK_KIND = "topic_matter", "topic_pair", "topic_events", "topic_posts"
+FACET_PLAN_KIND, FACET_SORT_KIND, FACET_SUMMARY_KIND = "facet_plan", "facet_sorting", "facet_summaries"
 ZERO_USAGE = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
 
-ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts, PostPicks)
+ResultT = TypeVar("ResultT", JudgeResult, Writing, ReviewResult, Inspection, EventVerdicts, PostPicks,
+                  FacetPlan, FacetSorting, FacetSummaries)
 
 
 class CacheStore(Protocol):
@@ -139,6 +147,42 @@ def decode_picks(data: Mapping[str, object]) -> PostPicks:
     """Rebuild the picked posts; usage is zero because no tokens were spent."""
 
     return PostPicks(OK, tuple((position, title) for position, title in data["picks"]), dict(ZERO_USAGE))
+
+
+def encode_facet_plan(result: FacetPlan) -> dict | None:
+    """Encode proposed facets; None when the answer is refused or incomplete."""
+
+    return {"kind": result.kind, "facets": [asdict(facet) for facet in result.facets]} if result.status == OK else None
+
+
+def decode_facet_plan(data: Mapping[str, object]) -> FacetPlan:
+    """Rebuild proposed facets; usage is zero because no tokens were spent."""
+
+    return FacetPlan(OK, data["kind"], tuple(FacetName(**facet) for facet in data["facets"]), dict(ZERO_USAGE))
+
+
+def encode_facet_sorting(result: FacetSorting) -> dict | None:
+    """Encode where the posts of one call went, in order."""
+
+    return {"places": list(result.places)}
+
+
+def decode_facet_sorting(data: Mapping[str, object]) -> FacetSorting:
+    """Rebuild where the posts went; usage is zero because no tokens were spent."""
+
+    return FacetSorting(tuple(data["places"]), dict(ZERO_USAGE))
+
+
+def encode_facet_summaries(result: FacetSummaries) -> dict | None:
+    """Encode facet summaries as `(position, text)` pairs; None when the answer is refused or incomplete."""
+
+    return {"summaries": [list(entry) for entry in result.summaries.items()]} if result.status == OK else None
+
+
+def decode_facet_summaries(data: Mapping[str, object]) -> FacetSummaries:
+    """Rebuild facet summaries; usage is zero because no tokens were spent."""
+
+    return FacetSummaries(OK, {position: text for position, text in data["summaries"]}, dict(ZERO_USAGE))
 
 
 class AnalysisCache:

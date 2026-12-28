@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import asdict, dataclass, field, replace
@@ -59,6 +60,7 @@ from trend_processor.processing.post_picker import (
 from trend_processor.processing.review_rules import NEW_TOPIC, REMOVED
 from trend_processor.processing.sampling import pick
 from trend_processor.processing.timeline import DISPLAY_TZ, free_places
+from trend_processor.processing.topic_facets import FacetAnalyst, LLMFacetAnalyst
 from trend_processor.processing.topic_inspector import (
     LLMTopicInspector,
     TopicInspector,
@@ -88,7 +90,8 @@ from trend_processor.processing.topic_writer import (
     render_posts,
 )
 from trend_processor.processing.trend_rules import OPEN_STATUSES
-from trend_processor.steps.base import StepContext, StepResult
+from trend_processor.steps.base import JobCancelled, StepContext, StepResult
+from trend_processor.steps.facets import FACET_COUNTERS, FacetUpdater
 from trend_processor.steps.matter_check import CHECK_COUNTERS, add_usage, check_matters
 from trend_processor.storage.comments import comments_for_items
 from trend_processor.storage.mongo import COMMENTS, DOCUMENTS, OBSERVATIONS, connect
@@ -123,8 +126,9 @@ MAX_ANCHORS = 3
 # `analysis.review_status` before the review answered; FAILED is tried again by the next run, a refusal is final.
 PENDING, FAILED = "PENDING", "FAILED"
 # Flaws worth writing a topic again for, worst first. They come and go between equal calls, so the same call is repeated.
-MISSING_EVENT, FEW_ACTIONS = "MISSING_EVENT", "FEW_ACTIONS"
+WRONG_YEAR, MISSING_EVENT, FEW_ACTIONS = "WRONG_YEAR", "MISSING_EVENT", "FEW_ACTIONS"
 MAX_REWRITES = 2
+_YEARS = re.compile(r"(?<!\d)((?:19|20)\d{2})(?:\s*[/–-]\s*((?:19|20)\d{2}|\d{2})(?![\d/–-]))?(?!\d)")
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
@@ -160,6 +164,33 @@ def writing_reason(topic: Mapping, identity_key: str, run_id: str, members: Call
     return "members changed" if jaccard(members(analysis.get("analyzed_run_id")), members(run_id)) < threshold else None
 
 
+def years_in(text: str) -> set[int]:
+    """Return the years a text names; a season written `2026/27` or `2026-2027` names both of its years."""
+
+    years = set()
+    for first, second in _YEARS.findall(text):
+        years.add(int(first))
+        if len(second) == 4:
+            years.add(int(second))
+        elif second and int(second) == (int(first) + 1) % 100:
+            # Anything else after the year is a month.
+            years.add(int(first) + 1)
+    return years
+
+
+def has_wrong_year(evidence: TopicEvidence, identity: Identity) -> bool:
+    """Tell whether an identity names a year neither the posts nor the calendar give.
+
+    A model without a year in the posts sometimes writes the one it knows best ("Giáng sinh 2025" in December 2026). An
+    identity is permanent, and a topic of the wrong year is never matched or merged with the right one.
+    """
+
+    known = {year for text in (*(post.text for post in evidence.posts), *(comment.text for comment in evidence.comments)) for year in years_in(text)}
+    if evidence.latest_day:
+        known.add(int(evidence.latest_day[:4]))
+    return bool(years_in(f"{identity.name}\n{identity.subject}\n{identity.matter}") - known)
+
+
 def flaws_of(evidence: TopicEvidence, result: Writing, verdicts: EventVerdicts | None, min_probability: float,
              *, needs_event: bool = False) -> tuple[str, ...]:
     """Return what is wrong enough with a writing to write it again.
@@ -172,20 +203,21 @@ def flaws_of(evidence: TopicEvidence, result: Writing, verdicts: EventVerdicts |
         needs_event: An earlier attempt left a happening out, so an answer without events cannot have repaired it.
 
     Returns:
-        `MISSING_EVENT` when a writing that needs an event, as the first of a topic does, has none, or the summary tells a major happening no event
-        states; `FEW_ACTIONS` when either audience has fewer than five suggestions.
+        `WRONG_YEAR` when a new identity names a year nothing it read gives; `MISSING_EVENT` when a writing that needs an
+        event, as the first of a topic does, has none, or the summary tells a major happening no event states; `FEW_ACTIONS` when either audience has fewer than five suggestions.
     """
 
     empty = (needs_event or evidence.identity is None) and not new_events(evidence, result)
     missing = empty or (verdicts is not None and verdicts.missing >= min_probability)
     few = any(len(result.content[audience]["actions"]) < MAX_ACTIONS for audience in ("marketing", "social_management"))
-    return tuple(name for name, found in ((MISSING_EVENT, missing), (FEW_ACTIONS, few)) if found)
+    year = result.identity is not None and has_wrong_year(evidence, result.identity)
+    return tuple(name for name, found in ((WRONG_YEAR, year), (MISSING_EVENT, missing), (FEW_ACTIONS, few)) if found)
 
 
-def flaw_rank(flaws: Sequence[str]) -> tuple[bool, bool]:
-    """Order writings by their flaws: a missing event is worse than any number of missing suggestions."""
+def flaw_rank(flaws: Sequence[str]) -> tuple[bool, bool, bool]:
+    """Order writings by their flaws: a wrong year stays forever, and a missing event is worse than missing suggestions."""
 
-    return MISSING_EVENT in flaws, FEW_ACTIONS in flaws
+    return WRONG_YEAR in flaws, MISSING_EVENT in flaws, FEW_ACTIONS in flaws
 
 
 def new_events(evidence: TopicEvidence, result: Writing) -> list[dict]:
@@ -392,7 +424,8 @@ class AnalyzeTopicsStep:
                  reviewer_factory: Callable[[LLMSettings], TopicReviewer] = LLMTopicReviewer,
                  inspector_factory: Callable[[LLMSettings], TopicInspector] = LLMTopicInspector,
                  filter_factory: Callable[[LLMSettings], EventFilter] = LLMEventFilter,
-                 picker_factory: Callable[[LLMSettings], PostPicker] = LLMPostPicker) -> None:
+                 picker_factory: Callable[[LLMSettings], PostPicker] = LLMPostPicker,
+                 facet_factory: Callable[[LLMSettings], FacetAnalyst] = LLMFacetAnalyst) -> None:
         """Wire dependencies.
 
         Args:
@@ -402,6 +435,7 @@ class AnalyzeTopicsStep:
             inspector_factory: Builds the inspector of new topics; tests inject a fake.
             filter_factory: Builds the filter of new events; tests inject a fake.
             picker_factory: Builds the picker of representative posts; tests inject a fake.
+            facet_factory: Builds the model layer that divides large topics; tests inject a fake.
         """
 
         self._settings = settings
@@ -415,6 +449,8 @@ class AnalyzeTopicsStep:
         self._filter: EventFilter | None = None
         self._picker_factory = picker_factory
         self._picker: PostPicker | None = None
+        self._facet_factory = facet_factory
+        self._facets: FacetAnalyst | None = None
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
         """Analyze the topics that got a cluster in this run.
@@ -434,7 +470,7 @@ class AnalyzeTopicsStep:
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
             "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "post_picks_failed",
             "topics_rewritten", "topics_still_flawed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
-            "keyword_proposals_reviewed", *CHECK_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "keyword_proposals_reviewed", *CHECK_COUNTERS, *FACET_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
@@ -464,9 +500,25 @@ class AnalyzeTopicsStep:
                 if topic["_id"] not in gone and (written or params.topic_namespace is None or analysis.get("analyzed_run_id") == run_id):
                     counts["keyword_proposals_created"] += self._propose(db, topic, analysis, run_id, params.topic_namespace)
             self._review(db, [topic["_id"] for topic in topics if topic["_id"] not in gone], params, llm, cache, context, counts)
+            self._facets = self._facets or self._facet_factory(llm)
+            self._divide(db, job_input, llm, cache, context, counts)
         logger.info("topics analyzed", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "counts": dict(counts)})
         return StepResult(dict(counts), {"model": self._writer.identity.model, "decision_model": self._reviewer.identity.model,
                                          "identity_key": self._writer.identity.key})
+
+    def _divide(self, db: Database, job_input: JobInput, llm: LLMSettings, cache: AnalysisCache, context: StepContext, counts: Counter[str]) -> None:
+        """Bring the facets of large topics up to date, last because the posts of every topic are settled by then.
+
+        Facets only add to a topic, so an error here is logged and never fails the run.
+        """
+
+        try:
+            FacetUpdater(db, self._facets, llm, cache, job_input.parameters, job_input.evaluated_at, context, counts).run()
+        except JobCancelled:
+            raise
+        except Exception as error:
+            counts["facets_failed"] += 1
+            logger.error("facets not updated", exc_info=error, extra={"run_id": context.run_id, "step": "ANALYZE_TOPICS"})
 
     def _write(self, db: Database, topics: list[dict], job_input: JobInput, llm: LLMSettings, cache: AnalysisCache,
                context: StepContext, counts: Counter[str]) -> list[tuple[dict, dict, bool]]:

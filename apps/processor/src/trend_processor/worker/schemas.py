@@ -119,6 +119,10 @@ class MatchingParameters(Closed):
     llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
     min_cluster_share: float = Field(default=0.70, gt=0, le=1)
     min_topic_share: float = Field(default=0.25, ge=0, le=1)
+    # A cluster about to become a topic stays with the one this share of its posts came from, when the LLM finds the same
+    # story at least this likely. A share of 1 all but switches the rule off.
+    sticky_min_cluster_share: float = Field(default=0.50, gt=0, le=1)
+    sticky_min_probability: float = Field(default=0.40, gt=0, le=1)
     # Cluster outliers and dropped clusters once more and ask about those hot enough to open a trend; needs the LLM.
     regroup_leftovers: Literal["on", "off"] = "on"
     regroup_min_cluster_size: int = Field(default=40, ge=10, strict=True)
@@ -143,8 +147,22 @@ class ReviewParameters(Closed):
     llm_sample_posts: int = Field(default=30, ge=5, le=100, strict=True)
     llm_min_probability: float = Field(default=0.70, gt=0.5, le=1)
     # Two topics are compared when their centered mean vectors are this alike or they held this share of posts in common.
-    pair_min_similarity: float = Field(default=0.85, gt=0, le=1)
+    pair_min_similarity: float = Field(default=0.70, gt=0, le=1)
     pair_min_shared: float = Field(default=0.30, gt=0, le=1)
+
+
+class FacetParameters(Closed):
+    """Rules for dividing large topics into facets, at the end of ANALYZE_TOPICS."""
+
+    enabled: Literal["on", "off"] = "on"
+    # A smaller topic has no facets.
+    min_topic_posts: int = Field(default=200, ge=20, strict=True)
+    max_facets: int = Field(default=8, ge=2, le=12, strict=True)
+    # Above this share of posts in no facet, the LLM is asked for more facets.
+    max_other_share: float = Field(default=0.20, gt=0, le=1)
+    posts_per_call: int = Field(default=20, ge=1, le=50, strict=True)
+    # Posts a facet needs before it gets a summary and is shown, and new posts it needs before the next summary.
+    min_facet_posts: int = Field(default=10, ge=1, strict=True)
 
 
 class TrendParameters(Closed):
@@ -208,6 +226,7 @@ class ProcessingParameters(Closed):
     matching: MatchingParameters = Field(default_factory=MatchingParameters)
     review: ReviewParameters = Field(default_factory=ReviewParameters)
     trend: TrendParameters = Field(default_factory=TrendParameters)
+    facets: FacetParameters = Field(default_factory=FacetParameters)
     # Separates topic spaces sharing one database (backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json; None keeps the worker default.

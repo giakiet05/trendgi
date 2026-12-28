@@ -139,7 +139,7 @@ def joined_fields(keep: Mapping, drop: Mapping) -> dict:
 
 
 def merge_topics(db: Database, keep: Mapping, drop: Mapping, row: dict) -> None:
-    """Merge the younger of two topics into the older one.
+    """Merge one topic into another.
 
     The row is written first with everything needed to take the merge back, so an attempt that stops halfway is
     repaired by the next one.
@@ -175,12 +175,49 @@ def merge_topics(db: Database, keep: Mapping, drop: Mapping, row: dict) -> None:
             "status": ENDED, "end_reason": TOPIC_MERGED, "ended_at": now, "ended_run_id": run_id, "merged_into": survivor["_id"]}})
 
 
-def different_pairs(db: Database, namespace: str | None, evaluated_at: datetime) -> set[frozenset[str]]:
-    """Return the pairs already judged different before T; they are never asked again."""
+def different_pairs(db: Database, namespace: str | None, evaluated_at: datetime, prompt_version: str) -> set[frozenset[str]]:
+    """Return the pairs the current question already judged different before T; they are never asked again.
 
-    rows = db[TOPIC_CHECKS].find({"namespace": namespace, "kind": PAIR, "outcome": DIFFERENT, "evaluated_at": {"$lt": evaluated_at}},
+    An answer to an earlier wording does not count, so those pairs are asked once more.
+    """
+
+    rows = db[TOPIC_CHECKS].find({"namespace": namespace, "kind": PAIR, "outcome": DIFFERENT, "prompt_version": prompt_version,
+                                  "evaluated_at": {"$lt": evaluated_at}},
                                  projection={"topic_id": 1, "other_topic_id": 1})
     return {frozenset((row["topic_id"], row["other_topic_id"])) for row in rows}
+
+
+def merged_names(db: Database, topic_ids: Sequence[str], evaluated_at: datetime, limit: int) -> dict[str, list[str]]:
+    """Return the names of the topics merged into each topic, directly or through another one.
+
+    Read from the merges themselves, so undoing one makes the topic forget the name as well.
+
+    Args:
+        db: Processor database.
+        topic_ids: Surviving topics.
+        evaluated_at: Evaluation time T; replaying a past T must not see later merges.
+        limit: Most names per topic; the topics with most posts come first.
+
+    Returns:
+        Names per topic ID; topics nothing was merged into are absent.
+    """
+
+    owner = {topic_id: topic_id for topic_id in topic_ids}
+    found: dict[str, list[Mapping]] = {}
+    frontier = list(owner)
+    while frontier:
+        rows = [row for row in db[TOPICS].find({"removed.into": {"$in": frontier}, "removed.at": {"$lte": evaluated_at}},
+                                               projection={"name": 1, "name_override": 1, "size": 1, "removed.into": 1}) if row["_id"] not in owner]
+        for row in rows:
+            owner[row["_id"]] = owner[row["removed"]["into"]]
+            found.setdefault(owner[row["_id"]], []).append(row)
+        frontier = [row["_id"] for row in rows]
+    names = {}
+    for topic_id, rows in found.items():
+        ordered = sorted(rows, key=lambda row: (-(row.get("size") or 0), row["_id"]))
+        distinct = {name.casefold(): name for name in reversed([row.get("name_override") or row.get("name") or "" for row in ordered]) if name}
+        names[topic_id] = list(reversed(distinct.values()))[:limit]
+    return names
 
 
 def runs_seen(db: Database, topic_ids: Sequence[str], evaluated_at: datetime) -> dict[str, int]:
