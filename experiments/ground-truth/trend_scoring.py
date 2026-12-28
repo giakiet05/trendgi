@@ -251,9 +251,13 @@ def load_expectations(path: Path) -> dict:
             raise ValueError(f"expectation {name} has invalid tier {entry['tier']!r}")
         lifecycle = entry.get("lifecycle")
         if lifecycle is not None:
-            waves = lifecycle.get("expected_waves")
-            if waves is not None and (not isinstance(waves, list) or len(waves) != 2 or waves[0] > waves[1]):
-                raise ValueError(f"expectation {name} has invalid lifecycle.expected_waves {waves!r}")
+            for field in ("expected_waves", "expected_trends"):
+                bounds = lifecycle.get(field)
+                if bounds is not None and (not isinstance(bounds, list) or len(bounds) != 2 or bounds[0] > bounds[1]):
+                    raise ValueError(f"expectation {name} has invalid lifecycle.{field} {bounds!r}")
+        for facet in (entry.get("topic_analysis") or {}).get("required_facets") or ():
+            if not facet.get("name") or not facet.get("patterns"):
+                raise ValueError(f"expectation {name} has an incomplete required facet {facet!r}")
     for field in ("x_points", "y_false_positives"):
         if field not in table:
             raise ValueError(f"expectations lack {field}")
@@ -470,6 +474,19 @@ def check_expectations(entry: Mapping, expectation: Mapping, *, detection_measur
             lo, hi = wave_bounds
             checks.append({"check": "waves", "target": f"{lo}..{hi}", "value": max_wave,
                            "met": (lo <= max_wave <= hi) if detection_measured else None})
+        trend_bounds = lifecycle_rule.get("expected_trends")
+        if trend_bounds is not None:
+            # An event that opened no trend already fails detection, so only an actual trend is judged here.
+            per_topic = lc.get("trends_per_topic")
+            checks.append({"check": "trends_per_topic", "target": f"{trend_bounds[0]}..{trend_bounds[1]}", "value": per_topic,
+                           "met": (trend_bounds[0] <= per_topic <= trend_bounds[1]) if detection_measured and per_topic is not None else None})
+    required = (expectation.get("topic_analysis") or {}).get("required_facets")
+    if required:
+        names = entry.get("facet_names")
+        missing = [facet["name"] for facet in required
+                   if not any(re.search(pattern, name, re.IGNORECASE) for name in names or () for pattern in facet["patterns"])]
+        checks.append({"check": "facets", "target": ", ".join(facet["name"] for facet in required),
+                       "value": None if names is None else list(names), "met": None if names is None else not missing})
     return checks
 
 
@@ -482,7 +499,7 @@ def lifecycle_summary(profiles: Sequence[Mapping], label: str) -> dict:
 
     Returns:
         `trend_count` (topics with a trend on the label, so two of them are duplicates), `max_wave` (hot periods of one
-        topic, None without a trend), and `statuses`.
+        topic, None without a trend), `trends_per_topic` (most trends stored on one topic, None without a trend), and `statuses`.
     """
 
     tracking = [profile for profile in profiles if profile["tracked_label"] == label]
@@ -490,7 +507,8 @@ def lifecycle_summary(profiles: Sequence[Mapping], label: str) -> dict:
     # Before the overhaul one trend counted its waves; since then every hot period of a topic is its own trend.
     waves = [max(profile.get("wave") or 0, periods[profile["topic_id"]]) for profile in tracking]
     statuses = [profile["status"] for profile in tracking if profile.get("status") is not None]
-    return {"trend_count": len(periods), "max_wave": max(waves) if waves else None, "statuses": statuses}
+    return {"trend_count": len(periods), "max_wave": max(waves) if waves else None,
+            "trends_per_topic": max(periods.values()) if periods else None, "statuses": statuses}
 
 
 def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], *,
@@ -522,6 +540,8 @@ def trend_profiles(trends: Sequence[StoredTrend], labels: Mapping[str, TrendLabe
         tracked, tracked_share = tracked_label(counts, Counter(row.label for row in present))
         extra_id = _match_title_patterns(trend.title, extra_events) if tracked is None else None
         neg_id = _match_title_patterns(trend.title, negative_controls) if tracked is None and extra_id is None else None
+        if extra_id is not None:
+            noise_share = None  # The labels call every extra event noise, so the share would only repeat that.
         is_fp = None if not members else (tracked is None and extra_id is None)
         profile = {"trend_id": trend.trend_id, "topic_id": trend.topic_id, "opened_at": format_iso_utc(trend.created_at),
                    "title": trend.title, "labeled": len(members), "majority": majority, "noise_share": noise_share,
@@ -563,7 +583,8 @@ def run_summary(run: RunResult, labels: Mapping[str, TrendLabel]) -> dict:
 
 
 def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], trends: Sequence[StoredTrend] | None,
-                 expectations: Mapping, *, extra_events: Sequence[Mapping] = ()) -> dict:
+                 expectations: Mapping, *, extra_events: Sequence[Mapping] = (),
+                 facets: Mapping[str, Sequence[str]] | None = None) -> dict:
     """Score a series of runs against the trend labels and the expectation table.
 
     Args:
@@ -572,6 +593,7 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
         trends: Stored trends of the series namespace, or None when detection cannot be measured.
         expectations: Output of `load_expectations`.
         extra_events: Optional list from `load_known_extra_events` (excluded from false positives).
+        facets: Facet names per topic, or None when the series ran without content facets.
 
     Returns:
         Report with per-label scores and checks, core expectations met, optional micro-events summary,
@@ -597,6 +619,8 @@ def score_series(labels: Mapping[str, TrendLabel], runs: Sequence[RunResult], tr
         entry["onset"] = format_iso_utc(onsets[name])
         entry["detection"] = detection(profiles, name, onsets[name])
         entry["lifecycle"] = lifecycle_summary(profiles, name)
+        if facets is not None and entry["main_topic"] is not None:
+            entry["facet_names"] = list(facets.get(entry["main_topic"], ()))
         entry["checks"] = check_expectations(entry, exp, detection_measured=measured)
         judged = [check for check in entry["checks"] if check["met"] is not None]
         entry["met"] = sum(check["met"] for check in judged)

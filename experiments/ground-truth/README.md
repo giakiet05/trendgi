@@ -362,6 +362,11 @@ present document without a topic assignment is unclustered), `unsure` documents 
   all checks loses one, false positives up by at most Y (`x_points`, `y_false_positives`).
 - `sets/benchmark-66k-v2` holds the same posts with the reviewed labels used since v0.9.14; its reports are not
   comparable with those of `trend-labels-20261127`.
+- `sets/benchmark-66k-v3` keeps those labels and follows the ten topic rules: names of whole events, `expected_trends`
+  (trends one topic may open) instead of `expected_waves`, more `known_extra_events`, and `required_facets`, which is
+  not measured for a series that ran without facets. Scores of v2 and v3 are not comparable.
+- `sets/benchmark-prod-v1` covers the prod window, which has no label per post. `evaluate_events.py` scores a series
+  against its list of events: topics per event, duplicate trends, forbidden merges. See its `REPORT.md`.
 - Since the pipeline overhaul a topic that heats up again opens a new trend. Several trends of one topic that track
   the same label count as one detection, and each trend that tracks nothing is one false positive.
 - `--kept-only` leaves out the posts FILTER_OFF_QUERY excluded. Without it they count as unclustered, which lowers
