@@ -1,0 +1,22 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Run có topic mới vừa được đặt tên", fillcolor="#f1f5f9", color="#64748b"]
+  search [label="1. LLM TÌM TÊN NGHI TRÙNG (RESPONSES API, 1 lời gọi)\lĐọc tên mọi topic còn cụm trong 7 ngày,\lchỉ giữ cặp có ít nhất một topic mới\l", fillcolor="#fed7aa", color="#ea580c"]
+  ask [label="3. LLM SO TỪNG CẶP (DECISIONS API)\lCùng câu hỏi với phần B của bước 10\l", fillcolor="#fed7aa", color="#ea580c"]
+  widen [label="5. MÔ TẢ CÒN BAO HẾT CÁC TÊN VỪA GỘP KHÔNG?\l- LLM chấm (DECISIONS API)\l- Hẹp hơn thì LLM viết lại mô tả (RESPONSES API)\l", fillcolor="#fed7aa", color="#ea580c"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  equal [label="2. Hai tên\ngiống hệt?"]
+  sure [label="4. Chắc từ 0,70\nlà một chuyện?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12"]
+  merge [label="GỘP, GIỮ TOPIC RỘNG HƠN\nTên topic được giữ không đổi", fillcolor="#bbf7d0", color="#16a34a"]
+  apart [label="ĐỂ RIÊNG", fillcolor="#e2e8f0", color="#64748b"]
+  start -> search -> equal
+  equal -> merge [label="  Đúng"]
+  equal -> ask [label="  Không"]
+  ask -> sure
+  sure -> merge [label="  Có"]
+  sure -> apart [label="  Không"]
+  merge -> widen
+}

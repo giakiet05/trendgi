@@ -1,6 +1,6 @@
 # Topic matching
 
-> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
+> Thiết kế ngày 23/12/2026, bổ sung tới 28/12/2026. **Đang chạy, bản v0.9.30.** Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
 
 **Tóm tắt.** Matching cũ chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Giờ hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn cách cũ.
 
@@ -92,12 +92,20 @@ Bước này có hơn 10 tham số và nhiều lớp vá lên nhau: ưu tiên b�
 ### Nguyên tắc
 
 1. **Danh tính gốc của topic không đổi.** Chuyện khác thì tạo topic mới.
-2. **Chuyện riêng có cụm riêng thì có topic riêng.** U17 World Cup không vào "Bóng đá". Cùng lĩnh vực không phải lý do để nối.
+2. **Một sự kiện có tên là một topic.** Trận đấu thuộc mùa giải, nhưng U17 World Cup không vào "Bóng đá", vì bóng đá không phải sự kiện. Cùng lĩnh vực không phải lý do để nối. Luật đầy đủ: [topic-rules.md](topic-rules.md).
 3. **Mảnh vỡ của cùng một chuyện vào chung một topic.**
 4. **Topic mới chỉ sinh từ cụm là một chuyện.** Bỏ chủ đề chung và cụm lẫn lộn ngay tại bước này. Topic lỡ sinh sai do [bước review](review-topics.md) gỡ.
 5. **Càng ít bước LLM càng tốt**, và phải chạy được khi tắt LLM.
 
 ### Luồng mới
+
+Bước này gồm ba phần chạy nối tiếp:
+
+1. **Xét cụm chính** từ `CLUSTER_DOCUMENTS`.
+2. **[Gom lại bài sót](#gom-lại-phần-bị-bỏ).**
+3. **Xét cụm vừa gom,** cùng câu hỏi và cùng luật với phần 1.
+
+Phần 2 không nằm ở bước gom cụm, vì nó cần biết cụm nào vừa bị loại ở phần 1.
 
 ![Luồng topic matching mới](images/topic-matching-proposed.png)
 
@@ -127,6 +135,17 @@ Một lời gọi Decisions API cho mỗi cụm, đọc 30 bài ngẫu nhiên v�
 **Thứ tự xét** (đổi ngày 24/12/2026): câu "cùng chuyện với topic cũ nào" xét **trước**, rồi mới tới "một chuyện" và "quảng cáo". Cụm chắc từ 70% là cùng chuyện với topic cũ thì nối luôn, kể cả khi câu "một chuyện" thấp. Lý do: Halloween và biểu tình Pháp là chuyện thật, nhưng câu "một chuyện" dao động giữa các run nên cụm của chúng bị bỏ qua và topic mất bài. Topic nối theo đường này sai thì [bước review](review-topics.md) gỡ.
 
 **Chuyện rộng có tên riêng và thời gian thì được làm topic,** ví dụ "Halloween 2026". "Tin bóng đá" thì không, vì không có tên riêng hay thời gian.
+
+**Thế nào là cùng chuyện** (đổi ở v0.9.29, [ADR-0060](../adr/0060-one-event-one-topic.md)): thứ diễn ra bên trong một sự kiện có tên thì tính, thứ chỉ chịu ảnh hưởng của nó thì không. Hệ quả của một sự việc thì tính.
+
+**Khóa mềm** (thêm ở v0.9.29): cụm đã được chấm là một chuyện, không phải quảng cáo và sắp thành topic mới, thì vẫn về topic cũ khi có đủ hai điều:
+
+- Từ 50% số bài của cụm đang thuộc topic đó.
+- LLM cho "cùng chuyện" từ 0,40.
+
+Lý do: ngưỡng 70% hụt một chút là đẻ topic trùng, trong khi phần lớn bài đã nằm sẵn ở topic cũ. Thử trên 80 cụm từng đẻ topic trùng: 64 cụm về đúng topic, không có khóa mềm thì 44 ([số đo](../../experiments/one-event-matching/REPORT.md)). Topic đã bị gỡ không được hưởng luật này.
+
+**Nhớ tên đã gộp** (thêm ở v0.9.29): topic từng nhận topic khác thì LLM đọc thêm dòng "Also covers" gồm tối đa 5 tên đã gộp. Danh sách đọc từ dấu gộp có sẵn, nên hoàn tác gộp thì tự mất.
 
 **Ranh giới quảng cáo:** bỏ khi phần lớn bài do bên bán, nhãn hàng hoặc đối tác đăng để mời mua. Giữ khi báo chí hoặc công chúng bàn về thương hiệu, như Shark Thủy hay một vụ tẩy chay.
 

@@ -1,12 +1,12 @@
 # Đại tu pipeline, lần 1
 
-So sánh cách cũ và cách mới của từng bước pipeline. Viết ngày 23/12/2026 để bàn trước khi code, cập nhật ngày 27/12/2026 theo code trên `dev`. Mỗi bước một file, đặt theo tên bước. Các [plan phát hành](../v0.9.21-plan.md) chỉ link tới đây.
+So sánh cách cũ và cách mới của từng bước pipeline. Viết ngày 23/12/2026 để bàn trước khi code, cập nhật ngày 28/12/2026 theo code v0.9.30. Mỗi bước một file, đặt theo tên bước. Các [plan phát hành](../v0.9.21-plan.md) chỉ link tới đây.
 
-Mỗi file trả lời: trước đại tu chạy thế nào, kẹt ở đâu, giờ chạy thế nào, còn gì chưa chắc. Mục và ảnh ghi "trước đại tu" (`-current`) là cách cũ, đã bỏ; ảnh `-proposed` là cách đang chạy. Riêng [EXTRACT_OCR](extract-ocr.md) và [FILTER_OFF_QUERY](filter-off-query.md) giữ nguyên nên chỉ có ảnh `-current`. Quyết định cuối cùng nằm ở [ADR-0056](../adr/0056-topic-centred-pipeline.md); kết quả làm và đo ở [goal-report.md](goal-report.md).
+Mỗi file trả lời: trước đại tu chạy thế nào, kẹt ở đâu, giờ chạy thế nào, còn gì chưa chắc. Mục và ảnh ghi "trước đại tu" (`-current`) là cách cũ, đã bỏ; ảnh `-proposed` là cách đang chạy. Riêng [EXTRACT_OCR](extract-ocr.md) và [FILTER_OFF_QUERY](filter-off-query.md) giữ nguyên nên chỉ có ảnh `-current`. Quyết định cuối cùng nằm ở [ADR-0056](../adr/0056-topic-centred-pipeline.md), phần thêm ở v0.9.29 và v0.9.30 nằm ở ADR [0060](../adr/0060-one-event-one-topic.md), [0061](../adr/0061-facets-inside-topics.md), [0062](../adr/0062-merge-same-names-and-widen-matter.md); kết quả làm và đo ở [goal-report.md](goal-report.md).
 
 Tiến độ từng bước: [checklist.md](checklist.md). Kế hoạch làm toàn bộ: [goal.md](goal.md). Đợt sửa thứ hai: [goal-2.md](goal-2.md), [kết quả](goal-2-report.md). Đợt sửa thứ ba: [goal-3.md](goal-3.md), [kết quả](goal-3-report.md).
 
-**Muốn xem nhanh toàn bộ luật đang chạy: [rules.md](rules.md).**
+**Muốn xem nhanh toàn bộ luật đang chạy: [rules.md](rules.md).** Topic phải như thế nào: [topic-rules.md](topic-rules.md).
 
 ## Thêm sau thiết kế ban đầu
 
@@ -29,6 +29,11 @@ Thiết kế chốt ngày 23/12/2026. Những phần dưới đây thêm trong l
 | 27/12 | [Lời gọi riêng chọn bài tiêu biểu](topic-analysis.md#bài-tiêu-biểu) | `ANALYZE_TOPICS` |
 | 27/12 | [Người dùng sửa, xóa diễn biến](topic-analysis.md#người-dùng-sửa-diễn-biến) | Server, `ANALYZE_TOPICS` |
 | 27/12 | [Hàng đợi cào theo từng target](../adr/0057-per-target-crawl-queue.md) | Scraper, ngoài pipeline |
+| 28/12, v0.9.29 | [Một sự kiện lớn, một topic](topic-rules.md): đặt tên theo cả sự kiện, là một phần thì gộp, giữ topic rộng hơn | `REVIEW_TOPICS`, `ANALYZE_TOPICS` |
+| 28/12, v0.9.29 | [Khóa mềm và nhớ tên đã gộp](topic-matching.md#nhánh-a-bật-llm) | `MATCH_TOPICS` |
+| 28/12, v0.9.29 | [Mảng nội dung](topic-analysis.md#mảng-nội-dung) trong topic lớn | `ANALYZE_TOPICS` |
+| 28/12, v0.9.30 | [Gộp topic trùng tên](topic-analysis.md#gộp-topic-trùng-tên) ngay trong run | `ANALYZE_TOPICS` |
+| 28/12, v0.9.30 | [Mô tả bao hết tên](topic-analysis.md#mô-tả-bao-hết-tên) | `ANALYZE_TOPICS` |
 
 ## Quy ước
 

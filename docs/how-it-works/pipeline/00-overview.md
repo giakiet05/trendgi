@@ -25,7 +25,7 @@ Run 06:00 ngày 15/12/2026 trong backtest v0.9.24:
 | Cụm được LLM nhận là một chuyện | 58 cụm, 14.265 bài |
 | Trend đang mở sau run | 29 trend, và 4 trend vừa kết thúc |
 
-28 run của backtest này mất từ 36 tới 121 giây, ở giữa là 88 giây. Thời gian đó **chưa tính** đọc Kafka, làm sạch và làm vector, vì vector đã có sẵn.
+Ở backtest v0.9.30, mỗi run mất từ 1,6 tới 4,3 phút. Thời gian đó **chưa tính** đọc Kafka, làm sạch và làm vector, vì vector đã có sẵn.
 
 ## Từng bước
 
@@ -39,9 +39,9 @@ Run 06:00 ngày 15/12/2026 trong backtest v0.9.24:
 | 6 | [`EMBED_DOCUMENTS`](06-embed-documents.md) | Đổi bài thành vector | |
 | 7 | [`FILTER_OFF_QUERY`](07-filter-off-query.md) | Loại bài lạc từ khóa | |
 | 8 | [`CLUSTER_DOCUMENTS`](08-cluster-documents.md) | Gom bài gần nghĩa thành cụm | |
-| 9 | [`MATCH_TOPICS`](09-match-topics.md) | Cụm này là topic cũ, topic mới, hay nên bỏ | Có |
+| 9 | [`MATCH_TOPICS`](09-match-topics.md) | Cụm này là topic cũ, topic mới, hay nên bỏ. Gom lại bài sót một lần | Có |
 | 10 | [`REVIEW_TOPICS`](10-review-topics.md) | Gỡ topic sai, gộp topic trùng | Có |
-| 11 | [`ANALYZE_TOPICS`](11-analyze-topics.md) | Viết nội dung cho người đọc | Có |
+| 11 | [`ANALYZE_TOPICS`](11-analyze-topics.md) | Viết nội dung cho người đọc, gộp topic trùng tên, chia mảng cho sự kiện lớn | Có |
 | 12 | [`DETECT_TRENDS`](12-detect-trends.md) | Mở trend cho topic đang nóng | |
 | 13 | [`UPDATE_TRENDS`](13-update-trends.md) | Gắn nhãn và kết thúc trend | |
 
@@ -62,5 +62,6 @@ Run 06:00 ngày 15/12/2026 trong backtest v0.9.24:
 ## Ý tưởng chính
 
 - **Code tìm, LLM xét, code quyết.** Code gom hàng chục nghìn bài. LLM chỉ đọc vài chục bài mẫu để hiểu nội dung. Ngưỡng và hành động nằm trong code.
-- **Danh tính topic khóa từ đầu,** để topic không trôi sang chuyện khác.
+- **Một sự kiện lớn là một topic.** Trận đấu thuộc về mùa giải, môn thi thuộc về đại hội. Bên trong, topic được chia thành mảng.
+- **Danh tính topic không đổi sang chuyện khác.** Tên khóa từ đầu, mô tả chỉ được mở cho rộng bằng tên.
 - **Tắt LLM vẫn chạy được,** chỉ là kết quả lẫn hơn và không có nội dung viết.

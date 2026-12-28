@@ -28,7 +28,7 @@ Trong 28 topic: 25 topic thiếu bài, 1 topic chưa đạt lần soát, 1 topic
 ![Mở trend](images/12-detect-trends.png)
 
 - **Ô 1.** Đếm theo **giờ đăng bài**, không theo giờ cào, nên cào trễ không tạo ra trend giả.
-- **Ô 3.** Topic vừa sinh có thể trùng một topic cũ mà bước 9 không nhận ra. Đợi một run để [bước 10](10-review-topics.md) so xong thì không có trend trùng.
+- **Ô 3.** Topic vừa sinh có thể trùng một topic cũ mà bước 9 không nhận ra. Trùng tên thì [bước 11](11-analyze-topics.md#gộp-topic-trùng-tên) đã gộp rồi, còn lại là ca trùng mà tên khác nhau. Đợi một run để [bước 10](10-review-topics.md) so xong thì không có trend trùng.
 - **Topic từng có trend** mà nóng lại thì mở trend mới, không mở lại trend cũ.
 
 **Khi tắt LLM** thì không có ô 2 và ô 3. Thay vào đó tỉ trọng của topic trong 24 giờ phải gấp ít nhất 1,5 lần trung bình 3 ngày trước, để chặn chủ đề ngày nào cũng nhiều bài.
@@ -70,7 +70,7 @@ Trong 28 topic: 25 topic thiếu bài, 1 topic chưa đạt lần soát, 1 topic
 
 **Sao không dùng mô hình phát hiện đột biến như Kleinberg hay z-score?** Nhóm từng dùng điểm kiểu z-score so với 3 ngày trước. Cách đó hụt chuyện nóng dần và nhạy với giờ cào lệch giữa các nguồn, nên đã đổi sang ngưỡng dễ giải thích hơn.
 
-**Có đo kết quả chưa?** Backtest cuối: 12/12 sự kiện lớn của bộ 66k có trend. Trên dữ liệu prod, 8 trong 64 trend mở ra bị lẫn chuyện, đọc chặt là 9 ([số đo](../../../experiments/v0924-backtest/REPORT.md)). Cả hai bộ đều đã xem khi chỉnh luật, nên chưa phải kiểm tra độc lập.
+**Có đo kết quả chưa?** Bộ 66k: 12/12 sự kiện lớn có trend, đo ở v0.9.24 ([số đo](../../../experiments/v0924-backtest/REPORT.md)). Trên dữ liệu prod ở v0.9.30: 37/37 sự kiện nên mở trend đã mở, không có trend trùng, 8 trong 49 trend bị lẫn chuyện khi đọc chặt ([số đo](../../../experiments/v0930-backtest/REPORT.md)). Cả hai bộ đều đã xem khi chỉnh luật, nên chưa phải kiểm tra độc lập.
 
 ## Code
 

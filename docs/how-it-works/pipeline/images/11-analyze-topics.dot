@@ -6,12 +6,17 @@ digraph {
   isnew [label="1. Chưa từng\nđược viết?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   need [label="2. Bài đổi nhiều,\nhoặc có người yêu cầu?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   reuse [label="DÙNG LẠI BẢN CŨ", fillcolor="#e2e8f0", color="#64748b"]
-  full [label="3A. LLM VIẾT LẦN ĐẦU (RESPONSES API)\l- Danh tính gốc, tên, lĩnh vực: khóa từ đây\l- Và mọi phần của ô 3B\l", fillcolor="#fed7aa", color="#ea580c"]
+  full [label="3A. LLM VIẾT LẦN ĐẦU (RESPONSES API)\l- Danh tính gốc, tên, lĩnh vực\l- Và mọi phần của ô 3B\l", fillcolor="#fed7aa", color="#ea580c"]
   update [label="3B. LLM CẬP NHẬT (RESPONSES API)\l- Tóm tắt 3 câu, từ khóa, nhân vật\l- Diễn biến mới\l- Gợi ý cho marketing và quản lý dư luận\l", fillcolor="#fed7aa", color="#ea580c"]
-  events [label="4. LLM LỌC DIỄN BIẾN (DECISIONS API)\lBỏ ý đã kể hoặc chỉ là nhận định.\lThiếu việc lớn thì viết lại, tối đa 2 lần\l", fillcolor="#fed7aa", color="#ea580c"]
-  picks [label="5. LLM CHỌN BÀI TIÊU BIỂU (RESPONSES API)\lTối đa 3 bài mỗi nền tảng\l", fillcolor="#fed7aa", color="#ea580c"]
-  review [label="6. LLM CHẤM (DECISIONS API)\lDuyệt từ khóa, cảm xúc chủ đạo, mức rủi ro.\lTopic mới thì soát trước như bước 10\l", fillcolor="#fed7aa", color="#ea580c"]
-  done [label="LƯU VÀO TOPIC", fillcolor="#bbf7d0", color="#16a34a"]
+  events [label="4. LLM LỌC DIỄN BIẾN (DECISIONS API)\lBỏ ý đã kể hoặc chỉ là nhận định.\lSai năm, thiếu việc lớn, thiếu gợi ý: viết lại, tối đa 2 lần\l", fillcolor="#fed7aa", color="#ea580c"]
+  fit [label="5. TOPIC MỚI: MÔ TẢ CÓ BAO HẾT TÊN KHÔNG?\l- LLM chấm (DECISIONS API)\l- Hẹp hơn tên: LLM viết lại mô tả (RESPONSES API)\l", fillcolor="#fed7aa", color="#ea580c"]
+  picks [label="6. LLM CHỌN BÀI TIÊU BIỂU (RESPONSES API)\lTối đa 3 bài mỗi nền tảng, rồi lưu\l", fillcolor="#fed7aa", color="#ea580c"]
+  all [label="ĐÃ VIẾT XONG MỌI TOPIC CỦA RUN", fillcolor="#f1f5f9", color="#64748b"]
+  check [label="7. LLM SOÁT TOPIC MỚI (DECISIONS API)\lNhư phần A của bước 10, sai chuyện thì gỡ\l", fillcolor="#fed7aa", color="#ea580c"]
+  names [label="8. LLM TÌM VÀ GỘP TOPIC TRÙNG TÊN\l(RESPONSES API tìm, DECISIONS API xác nhận)\lChỉ chạy khi run có topic mới\l", fillcolor="#fed7aa", color="#ea580c"]
+  review [label="9. LLM CHẤM (DECISIONS API)\lDuyệt từ khóa, cảm xúc chủ đạo, mức rủi ro\l", fillcolor="#fed7aa", color="#ea580c"]
+  facets [label="10. LLM CHIA MẢNG NỘI DUNG\l(RESPONSES API đặt tên, DECISIONS API xếp bài)\lChỉ với sự kiện lớn, từ 200 bài\l", fillcolor="#fed7aa", color="#ea580c"]
+  done [label="XONG\nSang DETECT_TRENDS", fillcolor="#bbf7d0", color="#16a34a"]
   start -> isnew
   isnew -> full [label="  Đúng"]
   isnew -> need [label="  Không"]
@@ -19,5 +24,7 @@ digraph {
   need -> reuse [label="  Không"]
   full -> events
   update -> events
-  events -> picks -> review -> done
+  events -> fit -> picks -> all
+  reuse -> all
+  all -> check -> names -> review -> facets -> done
 }

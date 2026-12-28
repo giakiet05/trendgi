@@ -1,6 +1,6 @@
 # TrendGi chạy như thế nào
 
-Giải thích hệ thống **đang chạy**, theo code trên `dev` ngày 27/12/2026. Mỗi file là một bước, có flowchart, ví dụ thật, lý do và câu hỏi hay bị hỏi.
+Giải thích hệ thống **đang chạy**, theo code bản v0.9.30, lên prod ngày 28/12/2026. Mỗi file là một bước, có flowchart, ví dụ thật, lý do và câu hỏi hay bị hỏi.
 
 ![Toàn hệ thống](images/system.png)
 
@@ -20,5 +20,5 @@ Giải thích hệ thống **đang chạy**, theo code trên `dev` ngày 27/12/2
 ## Quy ước
 
 - **Màu trong flowchart:** xanh dương là code, cam là LLM, vàng là rẽ nhánh, xanh lá là kết quả, xám là bỏ qua.
-- **Ví dụ thật** lấy từ run cuối của backtest v0.9.24, mốc 06:00 ngày 15/12/2026. Backtest chạy trước vài luật thêm ngày 27/12; chỗ nào khác luật hiện tại thì file có ghi.
+- **Ví dụ thật** lấy từ run cuối của backtest v0.9.24, mốc 06:00 ngày 15/12/2026. Backtest đó chạy trước các luật thêm ở v0.9.25 tới v0.9.30; chỗ nào khác luật hiện tại thì file có ghi. Số đo mới nhất lấy từ backtest v0.9.30.
 - **Lịch sử thay đổi,** cách cũ và các phương án đã bàn nằm ở [pipeline-overhaul-1](../pipeline-overhaul-1/README.md).

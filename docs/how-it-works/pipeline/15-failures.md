@@ -11,7 +11,10 @@
 | Một bước báo lỗi | Run dừng, giữ các bước đã xong. Bấm chạy lại thì tiếp từ bước hỏng |
 | Modal (GPU) lỗi | Vector đã nhận được lưu rồi, chạy lại chỉ làm phần thiếu |
 | Một lời gọi LLM lỗi | Tự thử lại vài lần. Vẫn lỗi thì giữ nguyên hiện trạng, run sau hỏi lại |
-| Tắt hẳn LLM | Vẫn nối topic và mở trend bằng luật đếm bài. Không gỡ, không gộp, không viết nội dung |
+| Kiểm mô tả của topic mới lỗi | Giữ mô tả cũ, topic vẫn dùng được |
+| Tìm topic trùng tên lỗi | Tên giống hệt vẫn gộp. Phần còn lại run sau so lại |
+| Chia mảng lỗi | Chỉ ghi log, run vẫn xong. Mảng giữ như cũ, run sau làm tiếp |
+| Tắt hẳn LLM | Vẫn nối topic và mở trend bằng luật đếm bài. Không gỡ, không gộp, không viết nội dung, không chia mảng |
 | Một nguồn cào sập | [Nương tay](13-update-trends.md#khi-một-nguồn-bị-sập): không cho trend kết thúc oan |
 | Tới giờ mà run trước chưa xong | Đợi run trước xong rồi mới chạy |
 | Server tắt qua vài giờ hẹn | Chỉ chạy lượt gần nhất, không chạy bù từng lượt |
@@ -20,7 +23,7 @@
 
 - **Đầu vào đã chốt** ở [bước 1](01-seal-input.md): cùng khoảng bài, cùng mốc thời gian.
 - **Mã của topic mới tính từ mã run và số cụm,** nên chạy lại không sinh topic thứ hai.
-- **Trước khi ghi lại, topic được trả về trạng thái trước run,** nên không bị cộng hai lần.
+- **Trước khi ghi lại, topic được trả về trạng thái trước run,** nên không bị cộng hai lần. Lần gộp, mô tả đã mở rộng và mảng của run đó cũng được trả lại.
 - **Câu trả lời của LLM được lưu đệm.** Đầu vào giống hệt thì dùng lại, không tốn tiền lần nữa.
 
 ## Giới hạn

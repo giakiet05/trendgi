@@ -1,8 +1,8 @@
 # Các lời gọi LLM
 
-**Tóm tắt.** Pipeline có 8 loại lời gọi, chia hai kiểu. **Decisions API** nhận câu hỏi có sẵn lựa chọn và trả xác suất, dùng để chấm. **Responses API** viết ra JSON theo khuôn, dùng để viết.
+**Tóm tắt.** Pipeline có 15 loại lời gọi, chia hai kiểu. **Decisions API** nhận câu hỏi có sẵn lựa chọn và trả xác suất, dùng để chấm. **Responses API** viết ra JSON theo khuôn, dùng để viết.
 
-| Kiểu | Model đã thử trong backtest cuối | Vì sao tách |
+| Kiểu | Model đang dùng | Vì sao tách |
 |---|---|---|
 | Decisions | Jev 1.16 | Cần xác suất để đặt ngưỡng. Không viết chữ nên không bịa được |
 | Responses | DeepSeek V4.1 Flash | Cần viết tiếng Việt |
@@ -13,14 +13,23 @@
 |---|---|---|---|---|
 | 1 | Cụm này cùng chuyện với topic nào? Có phải một chuyện? Có phải quảng cáo? | Decisions | 30 bài, 3 topic cũ | [Bước 9](09-match-topics.md), mỗi cụm |
 | 2 | Từng bài có đúng chuyện gốc của topic không? | Decisions | Danh tính, 30 bài | [Bước 10](10-review-topics.md), mỗi topic |
-| 3 | Hai topic này là một, là một phần của nhau, hay khác chuyện? | Decisions | Danh tính và 10 bài mỗi bên | Bước 10, mỗi cặp nghi trùng |
+| 3 | Hai topic này là một, cái nào nằm trong cái nào, hay khác chuyện? | Decisions | Danh tính và 10 bài mỗi bên | Bước 10, mỗi cặp nghi trùng |
 | 4 | Viết danh tính, tên, lĩnh vực và nội dung | Responses | Tối đa 18 bài, 30 bình luận | [Bước 11](11-analyze-topics.md), topic mới |
 | 5 | Cập nhật nội dung | Responses | 3 bài gần tâm, 15 bài chưa đọc | Bước 11, khi bài đổi nhiều |
 | 6 | Diễn biến này đã kể chưa? Có phải nhận định? Có thiếu việc lớn? | Decisions | Diễn biến cũ, mới và tóm tắt | Sau lời gọi 4 hoặc 5 |
 | 7 | Chọn bài tiêu biểu | Responses | 10 bài mỗi nền tảng | Sau khi viết xong |
-| 8 | Duyệt từ khóa? Cảm xúc? Rủi ro? | Decisions | 18 bài và tóm tắt | Cuối bước 11 |
+| 8 | Duyệt từ khóa? Cảm xúc? Rủi ro? | Decisions | 18 bài và tóm tắt | Gần cuối bước 11 |
+| 9 | Mô tả có rộng bằng tên không? | Decisions | Tên và danh tính | [Topic vừa đặt tên](11-analyze-topics.md#mô-tả-phải-bao-hết-tên), hoặc vừa nhận gộp |
+| 10 | Viết lại mô tả cho rộng bằng tên | Responses | Tên, danh tính và vài bài | Khi lời gọi 9 nói là hẹp |
+| 11 | Những tên nào kể cùng một chuyện? | Responses | Chỉ danh sách tên | [Run có topic mới](11-analyze-topics.md#gộp-topic-trùng-tên) |
+| 12 | Hai topic có tên giống nhau này có là một? | Decisions | Tên, danh tính và 10 bài mỗi bên | Mỗi cặp lời gọi 11 tìm ra |
+| 13 | Đây là sự kiện lớn hay một sự việc? Gồm những mảng nào? | Responses | 80 bài, hỏi 3 lượt | [Topic từ 200 bài](11-analyze-topics.md#mảng-nội-dung) chưa có mảng |
+| 14 | Bài này thuộc mảng nào? | Decisions | 20 bài mỗi lời gọi | Bài mới của topic có mảng |
+| 15 | Tóm tắt từng mảng | Responses | 5 bài mới nhất và 5 bài nhiều tương tác | Mảng có từ 10 bài mới |
 
-Prompt đầy đủ kèm đầu vào, đầu ra mẫu: [llm-calls.md của pipeline-overhaul-1](../../pipeline-overhaul-1/llm-calls.md). Số thứ tự ở file đó khác bảng này.
+Các lời gọi viết đang chạy ở mức suy luận `none` để tiết kiệm. Mức này chỉnh được trên trang cấu hình.
+
+Prompt kèm đầu vào, đầu ra mẫu của lời gọi 1 tới 8: [llm-calls.md của pipeline-overhaul-1](../../pipeline-overhaul-1/llm-calls.md). Số thứ tự ở file đó khác bảng này. Prompt của lời gọi 9 tới 15 nằm ở [topic_names.py](../../../apps/processor/src/trend_processor/processing/topic_names.py) và [topic_facets.py](../../../apps/processor/src/trend_processor/processing/topic_facets.py).
 
 ## Ví dụ một câu trả lời
 
@@ -34,7 +43,12 @@ Lời gọi 1 cho cụm U-17 World Cup ở run 06:00 ngày 15/12/2026:
 
 ## Tốn bao nhiêu
 
-28 run trên dữ liệu prod, tức 7 ngày: 26,3 triệu token vào, 2,09 triệu token ra, **tối đa khoảng 1,9 USD** theo giá niêm yết ([số đo](../../../experiments/v0924-backtest/REPORT.md)). Số này đo trước khi thêm lời gọi 6 và 7, nên hiện tại cao hơn một chút.
+28 run trên dữ liệu prod, tức 7 ngày:
+
+| Bản | Chi phí | Ghi chú |
+|---|---:|---|
+| v0.9.29 | khoảng 4,3 USD | [Số đo](../../../experiments/v0929-backtest/REPORT.md) |
+| v0.9.30 | khoảng 2,3 USD | Có thể thấp hơn vì dùng lại câu trả lời đã lưu ([số đo](../../../experiments/v0930-backtest/REPORT.md)) |
 
 ## Hội đồng có thể hỏi
 

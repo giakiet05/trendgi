@@ -2,14 +2,17 @@ digraph {
   graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
   node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
-  start [label="Mọi cụm của lần 1 đã xét xong", fillcolor="#f1f5f9", color="#64748b"]
-  pool [label="1. LẤY PHẦN CÒN LẠI\l- Bài không vào cụm nào\l- Bài của cụm \"không phải một chuyện\"\l"]
-  group [label="2. GOM LẠI NHƯ LẦN 1, CỤM TỪ 40 BÀI\lTrừ tâm, UMAP, HDBSCAN\l"]
-  worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="3. Đủ nóng để mở trend,\nhoặc giữ từ 25% số bài\ncủa một topic cũ?"]
-  judge [label="4. XÉT NHƯ CỤM CỦA LẦN 1 (DECISIONS API)\lCùng câu hỏi, cùng luật. So thêm với\ltopic vừa tạo trong run này\l", fillcolor="#fed7aa", color="#ea580c"]
+  start [label="Các cụm từ CLUSTER_DOCUMENTS (từ 100 bài)", fillcolor="#f1f5f9", color="#64748b"]
+  first [label="PHẦN 1. XÉT CỤM CHÍNH (DECISIONS API)\lMỗi cụm một lời gọi: nối, tạo mới hay bỏ\l", fillcolor="#fed7aa", color="#ea580c"]
+  group [label="PHẦN 2. GOM LẠI BÀI SÓT, CỤM TỪ 40 BÀI\l- Bài không vào cụm nào\l- Bài của cụm \"không phải một chuyện\"\l- Trừ tâm, UMAP, HDBSCAN như lần 1\l"]
+  worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="Đủ nóng để mở trend,\nhoặc giữ từ 25% số bài\ncủa một topic cũ?"]
+  judge [label="PHẦN 3. XÉT CỤM VỪA GOM (DECISIONS API)\lCùng câu hỏi, cùng luật với phần 1.\lSo thêm với topic vừa tạo trong run này\l", fillcolor="#fed7aa", color="#ea580c"]
   out [label="ĐỂ NGOÀI, KHÔNG ĐẾM\nRun sau gom lại từ đầu", fillcolor="#e2e8f0", color="#64748b"]
   done [label="NỐI HOẶC TẠO TOPIC", fillcolor="#bbf7d0", color="#16a34a"]
-  start -> pool -> group -> worth
+  start -> first
+  first -> done [label="  Được nhận"]
+  first -> group [label="  Bài sót"]
+  group -> worth
   worth -> out [label="  Không"]
   worth -> judge [label="  Có"]
   judge -> out [label="  Bị bỏ"]

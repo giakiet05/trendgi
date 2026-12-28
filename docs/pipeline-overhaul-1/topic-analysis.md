@@ -1,8 +1,8 @@
 # Phân tích topic
 
-> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau [`REVIEW_TOPICS`](review-topics.md) và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
+> Thiết kế ngày 23/12/2026, bổ sung tới 28/12/2026. **Đang chạy, bản v0.9.30.** Bước trong pipeline: `ANALYZE_TOPICS`, nằm sau [`REVIEW_TOPICS`](review-topics.md) và trước [`DETECT_TRENDS`](detect-trends.md). Bước này nhận luôn phần nội dung của `ANALYZE_TRENDS`, bước đó bị bỏ.
 
-**Tóm tắt.** Bước 9 đã lo việc "cụm này có đáng thành topic không", nên bước này chỉ còn viết nội dung. Topic mới được viết danh tính gốc, tên và lĩnh vực **một lần rồi khóa cứng**; về sau chỉ cập nhật nội dung. Mọi nội dung, kể cả diễn biến, cảm xúc và rủi ro, đều thuộc về topic; trend chỉ là số liệu tăng trưởng. Mỗi lần viết thường tốn 4 lời gọi LLM: viết, lọc diễn biến, chọn bài tiêu biểu, chấm cảm xúc và rủi ro. Topic mới thêm 1 lời gọi soát.
+**Tóm tắt.** Bước 9 đã lo việc "cụm này có đáng thành topic không", nên bước này chỉ còn viết nội dung. Topic mới được đặt tên và lĩnh vực **một lần rồi khóa**; mô tả gốc chỉ được mở rộng cho bằng tên; về sau chỉ cập nhật nội dung. Mọi nội dung, kể cả diễn biến, cảm xúc và rủi ro, đều thuộc về topic; trend chỉ là số liệu tăng trưởng. Mỗi lần viết thường tốn 4 lời gọi LLM: viết, lọc diễn biến, chọn bài tiêu biểu, chấm cảm xúc và rủi ro. Topic mới thêm lời gọi soát, kiểm mô tả và so tên. Sự kiện lớn thêm lời gọi chia mảng.
 
 ## 1. Bước này làm gì
 
@@ -35,7 +35,9 @@ Bước 12 trước đại tu:
 
 Prompt, đầu vào và đầu ra mẫu: [llm-calls.md](llm-calls.md), lời gọi 2, 3, 4, 5, 7 và 8.
 
-Bốn phần thêm sau thiết kế ban đầu, đều ngày 27/12/2026: [chỉ đọc bài chưa đọc](#đọc-bài-nào), [lọc diễn biến](#lọc-diễn-biến-và-viết-lại), [chọn bài tiêu biểu](#bài-tiêu-biểu), [người dùng sửa diễn biến](#người-dùng-sửa-diễn-biến).
+Ba phần thêm ngày 28/12/2026: [mô tả bao hết tên](#mô-tả-bao-hết-tên), [gộp topic trùng tên](#gộp-topic-trùng-tên), [mảng nội dung](#mảng-nội-dung).
+
+Bốn phần thêm ngày 27/12/2026: [chỉ đọc bài chưa đọc](#đọc-bài-nào), [lọc diễn biến](#lọc-diễn-biến-và-viết-lại), [chọn bài tiêu biểu](#bài-tiêu-biểu), [người dùng sửa diễn biến](#người-dùng-sửa-diễn-biến).
 
 ### Danh tính gốc
 
@@ -45,13 +47,52 @@ Bốn phần thêm sau thiết kế ban đầu, đều ngày 27/12/2026: [chỉ 
 | Sự việc chính (`matter`) | Một câu trung tính, vẫn đúng khi có diễn biến mới | Giải bóng đá U17 thế giới năm 2026 tại Qatar, gồm các trận đấu, kết quả và danh hiệu |
 | Bài neo | Vài bài tiêu biểu lúc topic ra đời, do code chọn | |
 
-LLM viết hai trường đầu ở lần phân tích đầu tiên. Từ đó chỉ matching đọc, không bước nào ghi đè. Viết trung tính để tin đồn, xác nhận hay bác bỏ đều khớp cùng một topic.
+LLM viết hai trường đầu ở lần phân tích đầu tiên. Từ đó `subject` không đổi, còn `matter` chỉ được [mở rộng cho bằng tên](#mô-tả-bao-hết-tên). Viết trung tính để tin đồn, xác nhận hay bác bỏ đều khớp cùng một topic.
+
+### Mô tả bao hết tên
+
+Thêm ở v0.9.30 ([ADR-0062](../adr/0062-merge-same-names-and-widen-matter.md)). Bước 9 và 10 so bài với `matter`, không so với tên. Ở backtest v0.9.29, topic "Ngoại hạng Anh 2026/27" có mô tả chỉ nói trận Man City gặp Chelsea, nên cụm Manchester United bị coi là chuyện khác và đẻ topic trùng tên.
+
+1. **LLM chấm** mô tả có rộng bằng tên không. Từ 0,50 là đủ.
+2. **Hẹp hơn thì LLM viết lại riêng `matter`.** Tên và đối tượng giữ nguyên. Mô tả mới nêu một năm chưa có trong tên hay danh tính cũ thì bỏ.
+3. **Chấm lại một lần.** Vẫn hẹp thì giữ bản mới và ghi cảnh báo.
+
+Chạy ở hai lúc: topic vừa được đặt tên, trước khi lưu; và topic vừa nhận topic khác vì trùng tên, khi đó so với tên của nó cộng các tên vừa gộp. Lời gọi lỗi thì giữ mô tả cũ.
+
+### Gộp topic trùng tên
+
+![Gộp topic trùng tên](../how-it-works/pipeline/images/11-same-names.png)
+
+Thêm ở v0.9.30. Chạy khi run có topic mới, sau khi topic mới đã được [soát](review-topics.md#phần-a-gỡ-topic-sai).
+
+- **So với ai:** topic có danh tính, chưa bị gỡ, có cụm trong 7 ngày và cùng mô hình embedding. Chỉ xét cặp có ít nhất một topic chưa từng được so tên.
+- **Trùng nguyên tên** (bỏ qua hoa thường và khoảng trắng) thì gộp luôn, kể cả khi lời gọi tìm bị lỗi.
+- **Tên gần giống** thì hỏi cùng bốn đáp án của [phần B](review-topics.md#phần-b-gộp-topic-trùng), chắc từ 0,70 mới gộp.
+- **Nhiều topic trùng nhau** thì gộp thẳng vào một topic.
+- **Có topic người dùng đã sửa tay** thì không gộp, ghi `HELD`.
+- **Lời gọi lỗi** thì run sau so lại.
+
+Mọi cặp đều ghi vào `topic_checks` với `kind = NAME`, khôi phục được như mọi lần gộp khác. Khôi phục thì mô tả cũng về bản trước.
+
+### Mảng nội dung
+
+![Chia mảng nội dung](../how-it-works/pipeline/images/11-facets.png)
+
+Thêm ở v0.9.29 ([ADR-0061](../adr/0061-facets-inside-topics.md)). Chỉ dành cho sự kiện có tên từ 200 bài.
+
+- **Mảng nằm trong topic,** không phải topic con: không có trend, không xếp hạng, không tham gia nối hay gộp.
+- **Tên và mô tả mảng khóa** sau lần đặt đầu, không nêu giai đoạn. Chỉ thêm mảng, không sửa mảng cũ.
+- **Mỗi bài xếp một lần.** Bài không hợp mảng nào vào "Khác", bài sai chuyện vào "Lạc đề". Hai nhóm này đếm riêng.
+- **Mọi con số do code đếm.** Tỉ lệ tính trên bài đúng chủ đề, không tính bài lạc đề.
+- **Topic không có mảng** được hỏi lại khi số bài gấp đôi.
+
+Số đo xếp bài: khớp nhãn chính 83 và 79 trên 100 ở hai lượt, dưới mốc 85, Kiệt đã xem và cho qua ([REPORT](../../experiments/topic-facets/REPORT.md)).
 
 ### Cái gì cố định, cái gì cập nhật
 
 | Cố định từ lần đầu | Cập nhật khi bài đổi nhiều |
 |---|---|
-| Danh tính gốc, tên, lĩnh vực | Tóm tắt, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
+| Đối tượng chính, tên, lĩnh vực. Mô tả gốc chỉ được mở rộng | Tóm tắt, từ khóa tìm kiếm, nhân vật, bài tiêu biểu, gợi ý, cảm xúc, rủi ro |
 
 Riêng **dòng thời gian diễn biến**, pipeline chỉ nối thêm, không sửa câu đã ghi. Chỉ người dùng sửa được.
 
@@ -91,8 +132,8 @@ LLM viết hay ghi lại việc cũ bằng câu khác, ghi nhận định chung,
 | Ý này chỉ là nhận định? | Bỏ ý đó |
 | Tóm tắt có nói việc lớn mà chưa ý nào ghi? | Viết lại |
 
-- **Còn viết lại khi** lần viết đầu không có diễn biến nào, hoặc một nhóm thiếu đủ 5 hành động.
-- **Viết lại tối đa 2 lần,** rồi lấy bản ít lỗi nhất. Thiếu việc lớn bị coi là nặng hơn thiếu hành động.
+- **Còn viết lại khi** lần viết đầu không có diễn biến nào, một nhóm thiếu đủ 5 hành động, hoặc danh tính ghi năm không có trong bài nào.
+- **Viết lại tối đa 2 lần,** rồi lấy bản ít lỗi nhất. Sai năm nặng nhất, rồi tới thiếu việc lớn, cuối cùng là thiếu hành động.
 - **Đủ 5 ý trong ngày** thì chỉ bước ngoặt mới vào được, thay ý phụ cũ nhất. Luật này do code chặn. Cả dòng thời gian giữ tối đa 60 ý.
 - **Lời gọi lọc lỗi** thì giữ nguyên các ý, không mất bài viết.
 
@@ -169,7 +210,9 @@ Tính cho một topic có trend và 3 từ khóa, mỗi lần viết:
 | Chấm từ khóa, cảm xúc, rủi ro | 6 | 1 | 1 |
 | **Tổng** | **10** | **2** | **4** |
 
-- Topic mới thêm 1 lời gọi [soát](review-topics.md#phần-a-gỡ-topic-sai).
+- Topic mới thêm 1 lời gọi [soát](review-topics.md#phần-a-gỡ-topic-sai) và 1 lời gọi kiểm mô tả; mô tả hẹp thì thêm 2.
+- Run có topic mới thêm 1 lời gọi tìm tên trùng, và 1 lời gọi cho mỗi cặp nghi trùng.
+- Topic chia mảng thêm 3 lời gọi đề xuất ở lần đầu, 1 lời gọi cho mỗi 20 bài mới, và 1 lời gọi tóm tắt.
 - Mỗi lần viết lại vì lỗi thêm 2 lời gọi: viết và lọc.
 - Bản viết không có diễn biến mới thì không gọi lọc.
 - Topic không phải viết lại thì thường không tốn lời gọi nào ở bước này.
@@ -190,8 +233,8 @@ Tính cho một topic có trend và 3 từ khóa, mỗi lần viết:
 
 ## 6. Đánh đổi và rủi ro
 
-- **Tên khóa sớm có thể hẹp,** ví dụ "Vé concert BIGBANG". Từ v0.9.28, prompt có luật cụ thể và 17 ví dụ: tên dính giai đoạn giảm từ 31 xuống 2 trên 68 topic ([REPORT](../../experiments/topic-identity-prompt/REPORT.md)).
-- **Danh tính viết sai ở lần đầu thì sai mãi,** và kéo theo matching sai. Bước [soát topic](review-topics.md) gỡ được topic lệch, nhưng không sửa được danh tính.
+- **Tên khóa sớm có thể hẹp,** ví dụ "Vé concert BIGBANG". Từ v0.9.28, prompt có luật cụ thể kèm ví dụ. Bản v0.9.29 còn 2 tên lỗi trên 68 topic ([REPORT](../../experiments/one-event-one-topic/REPORT.md)).
+- **Tên đặt sai ở lần đầu thì sai mãi,** tới khi người dùng sửa. Mô tả hẹp hơn tên thì tự sửa được, còn mô tả sang chuyện khác thì chỉ có bước [soát topic](review-topics.md) gỡ cả topic.
 - **Mất xác suất của lĩnh vực.** Mốc hiện tại bằng Decisions là đúng 91,5% trên 141 topic ([REPORT](../../experiments/topic-domain/REPORT.md)).
 - **Tóm tắt và diễn biến có thể chậm.** Có tình tiết lớn nhưng ít bài mới thì chưa đủ mức 70% để viết lại.
 - **Lời gọi viết ôm nhiều việc,** chất lượng có thể giảm. Chọn bài tiêu biểu đã tách ra vì lý do này.

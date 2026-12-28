@@ -1,6 +1,6 @@
 # Review topic
 
-> Thêm ngày 24/12/2026, sau thiết kế ban đầu. **Đang chạy trên `dev`.** Bước `REVIEW_TOPICS`, nằm sau [`MATCH_TOPICS`](topic-matching.md) và trước [`ANALYZE_TOPICS`](topic-analysis.md). Phần A đổi lại cùng ngày trong [đợt sửa thứ ba](goal-3.md). Kết quả đo: [goal-3-report.md](goal-3-report.md).
+> Thêm ngày 24/12/2026, sau thiết kế ban đầu. **Đang chạy, bản v0.9.30.** Phần B đổi luật ở v0.9.29 ([ADR-0060](../adr/0060-one-event-one-topic.md)). Bước `REVIEW_TOPICS`, nằm sau [`MATCH_TOPICS`](topic-matching.md) và trước [`ANALYZE_TOPICS`](topic-analysis.md). Phần A đổi lại cùng ngày trong [đợt sửa thứ ba](goal-3.md). Kết quả đo: [goal-3-report.md](goal-3-report.md).
 
 **Tóm tắt.** Bước này trả lời hai câu: topic nào không còn đúng chuyện gốc, và hai topic nào thật ra là một. Mọi topic được hỏi ở mọi run, kể cả run tạo ra nó. Code chọn cặp cần so, LLM quyết, không chắc thì chưa làm gì.
 
@@ -50,18 +50,21 @@ Không có phần này thì "Binance bị hack" bị gỡ rồi tạo lại ba l
 
 ### Phần B: gộp topic trùng
 
-**Tìm cặp:** hai vector trung bình giống nhau từ 0,85 sau khi trừ tâm, **hoặc** từng chung ít nhất 30% số bài của topic nhỏ hơn. Cần cả hai cách, vì hai nửa của cùng một concert chỉ giống nhau 0,63 nhưng đã đổi qua lại một phần ba số bài. Topic đang "theo dõi" cũng được so. Bỏ qua cặp LLM đã nói là khác chuyện.
+**Tìm cặp:** hai vector trung bình giống nhau từ 0,70 sau khi trừ tâm, **hoặc** từng chung ít nhất 30% số bài của topic nhỏ hơn. Cần cả hai cách, vì hai nửa của cùng một concert chỉ giống nhau 0,63 nhưng đã đổi qua lại một phần ba số bài. Topic đang "theo dõi" cũng được so. Bỏ qua cặp LLM đã nói là khác chuyện.
 
-**Câu hỏi:** hai topic là cùng một chuyện, một cái là phần của cái kia, hay khác chuyện? Cần chắc từ 70%.
+**Câu hỏi** có bốn đáp án: cùng một chuyện, topic 1 nằm trong topic 2, topic 2 nằm trong topic 1, khác chuyện. "Nằm trong" chỉ dùng khi topic lớn là **sự kiện có tên và có thời hạn**, như một mùa giải hay một dịp lễ của một năm. Một người, một xung đột hay một lĩnh vực thì không chứa chuyện khác.
 
-| Trả lời | Chung từ nửa số bài của topic nhỏ hơn | Chung ít hơn |
-|---|---|---|
-| Cùng một chuyện | Gộp | Gộp |
-| Một phần của nhau | Gộp | Để riêng, run sau hỏi lại |
-| Khác chuyện | Để riêng, không hỏi lại | Để riêng, không hỏi lại |
-| Không chắc | Để riêng, run sau hỏi lại | Để riêng, run sau hỏi lại |
+| Trả lời | Xử lý |
+|---|---|
+| Ba đáp án đầu cộng lại từ 70% | Gộp, không cần chung nhiều bài |
+| Khác chuyện từ 70% | Để riêng, không hỏi lại. Đổi câu hỏi thì được hỏi lại một lần |
+| Không bên nào tới 70% | Để riêng, run sau hỏi lại |
 
-**Gộp vào topic ra đời trước.** Mỗi topic tối đa một lần gộp trong một run.
+**Giữ topic rộng hơn,** dù nó sinh sau. Không rõ bên nào rộng hơn thì giữ topic ra đời trước.
+
+**Một topic nhận được nhiều topic trong một run.** Topic vừa bị gộp thì thôi, topic vừa nhận thêm thì chưa bị gộp tiếp. Nhờ vậy không có chuỗi gộp dây chuyền trong một run.
+
+**Topic mới trùng tên** được gộp sớm hơn, ngay trong run nó sinh ra: [gộp trùng tên](topic-analysis.md#gộp-topic-trùng-tên).
 
 | Thứ được chuyển | Cách chuyển |
 |---|---|
@@ -89,6 +92,8 @@ Mọi con số ở trên chỉnh được trong nhóm "Kiểm tra chủ đề" c
 | Đo độ lệch giữa bài hiện tại và bài neo để biết topic lạc chuyện | Số đo không tách được topic sai với topic đúng. Thay bằng hỏi mọi run |
 | Gỡ khi dưới một nửa số bài đúng chuyện | Gỡ oan iPhone Duo, Binance, Olympia, Đại hội |
 | Hỏi "cùng một chuyện không?" với hai đáp án | Gộp nhầm chuyện con vào chuyện lớn 3/69 cặp. Thêm đáp án "một phần" còn 0/69 |
+| Là một phần thì chỉ gộp khi chung từ nửa số bài (trước v0.9.29) | Môn thi và cả đại hội thường ít bài chung, nên cứ để riêng mãi. Bỏ ở v0.9.29 |
+| Luôn giữ topic ra đời trước | Topic con sinh trước thì tên hẹp hơn nội dung: "Bóng chuyền tại Đại hội" nuốt cả Đại hội |
 
 ## 5. Giới hạn
 

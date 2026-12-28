@@ -13,7 +13,7 @@
 
 ## 2. Ví dụ thật
 
-Run 06:00 ngày 15/12/2026. Phần A soát 48 topic đang có, tất cả đều đạt. Phần B so 5 cặp:
+Run 06:00 ngày 15/12/2026, trong backtest v0.9.24. Phần A soát 48 topic đang có, tất cả đều đạt. Phần B so 5 cặp:
 
 | Cặp topic | Chung bài | LLM trả lời | Kết quả |
 |---|---:|---|---|
@@ -22,6 +22,8 @@ Run 06:00 ngày 15/12/2026. Phần A soát 48 topic đang có, tất cả đều
 | Hai topic Nhà thờ Đức Bà thắp đèn Giáng sinh | 81% | Cùng chuyện 0,90 | Gộp |
 | "Áp thấp nhiệt đới trên Biển Đông", "Siêu El Nino mạnh nhất lịch sử" | 18% | Khác chuyện 1,00 | Để riêng, không hỏi lại |
 | "Jensen Huang điều trần trước Quốc hội Mỹ", "NVIDIA cắt lương CEO Jensen Huang" | 95% | Khác chuyện 0,65 | Chưa chắc, run sau hỏi lại |
+
+Lần chạy này dùng câu hỏi cũ. Theo luật hiện tại, topic Nhà thờ Đức Bà thắp đèn là một phần của "Giáng sinh 2026", và các bước của vụ Jensen Huang là cùng một chuyện.
 
 Topic vừa tạo "Giáng sinh 2026 trang trí rực rỡ khắp nơi" chỉ có 30% bài đúng chuyện nên bị gỡ ngay.
 
@@ -40,7 +42,11 @@ Topic vừa tạo "Giáng sinh 2026 trang trí rực rỡ khắp nơi" chỉ có
 ![So cặp topic](images/10-review-pairs.png)
 
 - **Ô 1.** Cần cả hai cách tìm. Hai nửa của cùng một concert có thể ít giống nhau về nghĩa nhưng lại đổi bài qua lại.
-- **Ô 3.** "Một phần" là chuyện con trong chuyện lớn, như môn bóng chuyền trong Đại hội Thể thao. Chỉ gộp khi hai bên đã dùng chung từ nửa số bài.
+- **Ô 2.** "Nằm trong" là chuyện con trong sự kiện lớn, như môn bóng chuyền trong Đại hội Thể thao. Chỉ sự kiện có tên và có thời hạn mới chứa được chuyện khác.
+- **Ô 3.** Là một phần thì cũng gộp, không cần chung nhiều bài. Topic rộng hơn được giữ, dù nó sinh sau. Nhờ vậy tên không hẹp hơn nội dung.
+- **Một topic nhận được nhiều topic con trong một run.** Topic vừa nhận thêm thì chưa bị gộp tiếp vào topic khác, để run sau so lại với nội dung mới.
+
+**Khác gì bước gộp trùng tên ở [bước 11](11-analyze-topics.md#gộp-topic-trùng-tên)?** Bước đó so **tên**, chạy ngay khi topic mới có tên. Phần B so **bài**, chạy ở run sau, nên bắt được cả ca trùng mà tên không gợi ra nhau.
 
 ## 4. Các con số
 
@@ -48,7 +54,7 @@ Topic vừa tạo "Giáng sinh 2026 trang trí rực rỡ khắp nơi" chỉ có
 |---|---|---|
 | 30 bài | Số bài LLM đọc khi soát | Có |
 | Một nửa, một phần ba | Mức đạt và mức gỡ | Không |
-| 0,85 và 30% | Khi nào đem hai topic ra so | Có |
+| 0,70 và 30% | Khi nào đem hai topic ra so | Có |
 | 0,70 | LLM phải chắc từ mức này mới gộp | Có |
 | 10 bài | Ít hơn thì chưa soát | Không |
 
@@ -56,14 +62,15 @@ Topic vừa tạo "Giáng sinh 2026 trang trí rực rỡ khắp nơi" chỉ có
 
 - **Không soát thì lỗi sống mãi.** Trước khi có bước này, topic "Harry Kane đoạt Quả bóng Vàng" chỉ có 94 trên 657 bài đúng chuyện mà vẫn giữ trend tới hết chuỗi thử.
 - **Gỡ ở mức một phần ba, không phải một nửa.** Gỡ ở một nửa thì mất oan vài chuyện thật đang lẫn trong cụm rộng, như vụ Binance bị hack.
-- **Có đáp án "một phần"** vì chỉ hỏi "cùng hay khác" thì gộp nhầm 3 trên 69 cặp, thêm đáp án này thì còn 0.
+- **Hỏi cái nào nằm trong cái nào** để biết giữ topic rộng hơn. Trước đây luôn giữ topic cũ hơn, nên "Bóng chuyền tại Đại hội" từng nuốt cả tin chung của Đại hội.
+- **Hạ mức đem so từ 0,85 xuống 0,70** để topic con gặp được topic lớn. Thử trên 117 cặp khác chuyện: không cặp nào bị gộp nhầm ([số đo](../../../experiments/one-event-one-topic/REPORT.md)).
 - **Không xóa dữ liệu.** Gỡ hay gộp đều khôi phục được trên admin, và máy không đụng vào topic người dùng đã sửa tay.
 
 ## 6. Giới hạn
 
 - LLM sai mà rất tự tin thì bước này cũng sai theo.
-- Backtest cuối gộp 81 lần cho 179 topic. Topic trùng còn nhiều, chỉ là được dọn sau ([số đo](../../../experiments/v0924-backtest/REPORT.md)).
-- Có lúc gộp quá rộng: "Bóng chuyền tại Đại hội" nuốt cả tin chung của Đại hội, nên tên hẹp hơn nội dung. Từ v0.9.28, prompt đặt tên theo cả sự kiện ngay từ đầu để tránh ca này.
+- Topic trùng còn phải đợi run sau giờ rất ít: 81 trên 179 topic ở backtest v0.9.24, 11 trên 89 ở v0.9.29, và 0 ở v0.9.30 vì đã gộp theo tên từ trước ([số đo](../../../experiments/v0930-backtest/REPORT.md)).
+- Trend vẫn có thể lẫn chuyện: đọc chặt là 8 trên 49 trend ở backtest v0.9.30.
 - Tắt LLM thì cả bước bị bỏ qua.
 
 ## 7. Hội đồng có thể hỏi

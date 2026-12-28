@@ -18,12 +18,15 @@ digraph {
   gone [label="GỠ TOPIC"]
 
   node [fillcolor="#fed7aa", color="#ea580c"]
-  full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API)\l- Danh tính gốc, tên, lĩnh vực: viết một lần, khóa cứng\l- Mọi nội dung của ô 5B\l"]
+  full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API)\l- Danh tính gốc, tên, lĩnh vực: tên khóa từ đây\l- Mọi nội dung của ô 5B\l- Mô tả hẹp hơn tên thì viết lại mô tả\l  (DECISIONS API chấm, RESPONSES API viết)\l"]
   update [label="5B. LLM CẬP NHẬT (RESPONSES API)\l- Tóm tắt 3 câu, từ khóa tìm kiếm, nhân vật\l- Diễn biến chưa ghi\l- 5 gợi ý cho marketing, 5 cho quản lý dư luận\l"]
-  events [label="6. LLM LỌC DIỄN BIẾN (DECISIONS API)\l- Bỏ ý đã kể hoặc chỉ là nhận định\l- Thiếu việc lớn, hoặc thiếu gợi ý: viết lại, tối đa 2 lần\l"]
+  events [label="6. LLM LỌC DIỄN BIẾN (DECISIONS API)\l- Bỏ ý đã kể hoặc chỉ là nhận định\l- Sai năm, thiếu việc lớn, thiếu gợi ý: viết lại, tối đa 2 lần\l"]
   picks [label="7. LLM CHỌN BÀI TIÊU BIỂU (RESPONSES API)\lTối đa 3 bài mỗi nền tảng, kèm tiêu đề\l"]
   check [label="9. LLM SOÁT TOPIC MỚI (DECISIONS API)\lTừng bài trong 30 bài mẫu có đúng chuyện gốc không?\lDưới 1/3 số bài đúng thì gỡ ngay\l"]
   review [label="10. LLM CHẤM (DECISIONS API)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
+
+  names [label="9B. LLM GỘP TOPIC TRÙNG TÊN\l(RESPONSES API tìm, DECISIONS API xác nhận)\lChỉ chạy khi run có topic mới\l"]
+  facets [label="11. LLM CHIA MẢNG, SỰ KIỆN TỪ 200 BÀI\l(RESPONSES API đặt tên, DECISIONS API xếp bài)\l"]
 
   node [fillcolor="#bfdbfe", color="#2563eb"]
   save [label="8. LƯU VÀO TOPIC\lNối diễn biến mới vào dòng thời gian, tối đa 5 ý mỗi ngày.\lKhông sửa diễn biến cũ. Lưu lịch sử phân tích\l"]
@@ -42,8 +45,8 @@ digraph {
   update -> events
   events -> picks -> save -> fresh
   fresh -> check [label="  Đúng"]
-  fresh -> review [label="  Không"]
+  fresh -> names [label="  Không"]
   check -> gone [label="  Sai chuyện"]
-  check -> review [label="  Còn lại"]
-  review -> done
+  check -> names [label="  Còn lại"]
+  names -> review -> facets -> done
 }

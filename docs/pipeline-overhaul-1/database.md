@@ -22,10 +22,10 @@ Hai điểm nghẽn khác: `trends` có 49 trường vì vừa giữ số liệu
 |---|---|
 | `content_items` | Bỏ `topic_membership` |
 | `item_documents` | Vẫn giữ mỗi phiên bản luật làm sạch một dòng; bỏ kết quả tách từ và các trường ghi lại quá trình làm sạch |
-| `topic_assignments` | Mỗi bài một dòng trong mỗi `namespace`, thay vì một dòng mỗi run |
+| `topic_assignments` | Mỗi bài một dòng trong mỗi `namespace`, thay vì một dòng mỗi run. Từ 28/12/2026 có `facet_id` |
 | `run_documents` | Thêm `topic_id` để vẫn xem được kết quả nối topic của từng run; tự xóa sau 7 ngày |
 | `run_clusters`, `run_cluster_maps` | Tự xóa sau 7 ngày, trừ run được ghim |
-| `topics` | Thêm `subject`, `matter`, bài neo; bỏ khóa tên, từ khóa cụm, nhãn sự kiện/chủ đề chung và vài trường tạm. Từ 27/12/2026 có `event_edits`: [diễn biến người dùng sửa hoặc xóa](topic-analysis.md#người-dùng-sửa-diễn-biến) |
+| `topics` | Từ 28/12/2026 có `facets` ([mảng nội dung](topic-analysis.md#mảng-nội-dung)) và `names_compared_run_id`. Thêm `subject`, `matter`, bài neo; bỏ khóa tên, từ khóa cụm, nhãn sự kiện/chủ đề chung và vài trường tạm. Từ 27/12/2026 có `event_edits`: [diễn biến người dùng sửa hoặc xóa](topic-analysis.md#người-dùng-sửa-diễn-biến) |
 | `topic_analyses` | Nhận diễn biến, cảm xúc, rủi ro; bỏ các nhãn không còn hỏi LLM và các con số %. Lưu thêm diễn biến bị lọc, số lần viết lại và các bài đã đọc |
 | `topic_observations` | Nhận lịch sử của trend qua `trend_id` và nhãn trạng thái. Từ 27/12/2026 có `interactions` để [xếp hạng](detect-trends.md#9-xếp-hạng-trend) |
 | `trends` | Còn khoảng 20 trường số liệu và trạng thái |
