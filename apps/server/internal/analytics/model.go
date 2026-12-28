@@ -107,6 +107,10 @@ type Topic struct {
 	DeletedEvents []StoryEvent `json:"deleted_events"`
 	// Facets are the parts of a large topic, in the order they were named; empty for topics that have none.
 	Facets []TopicFacet `json:"facets"`
+	// FacetsKind tells what came of looking for parts: EVENT (divided), INCIDENT (a single story), UNSETTLED (the LLM
+	// answers did not settle it), UNANSWERED (the LLM calls failed) or NOT_ASKED (never looked at, mostly for having too few
+	// posts). It is null for topics looked at before the outcome was stored.
+	FacetsKind *string `json:"facets_kind"`
 	// FacetsOtherSize counts posts about the topic that fit none of its parts, FacetsOffTopicSize those not about it.
 	FacetsOtherSize    int64 `json:"facets_other_size"`
 	FacetsOffTopicSize int64 `json:"facets_off_topic_size"`

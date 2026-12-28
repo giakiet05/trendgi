@@ -119,6 +119,10 @@ export const VI_PIPELINE: Record<string, string> = {
   'Reasoning: topic parts': 'Mức suy luận khi viết mảng', 'How much the LLM reasons before it names and summarizes the parts of a topic.': 'LLM suy luận bao nhiêu trước khi đặt tên và tóm tắt các mảng của chủ đề.',
 
   // Topic parts
+  'Event': 'Sự kiện nhiều phần', 'Incident': 'Chuyện đơn', 'a single story, so it is not divided.': 'chỉ là một câu chuyện nên không chia mảng.',
+  'Not looked at for parts yet, usually because it has too few posts.': 'Chưa được xét chia mảng, thường vì chưa đủ số bài.',
+  'The LLM answers did not agree on how to divide this topic.': 'Các lần hỏi LLM không thống nhất cách chia mảng.',
+  'The LLM did not answer. The next run asks again.': 'LLM chưa trả lời được. Run sau sẽ hỏi lại.',
   'Topic parts': 'Mảng nội dung', 'When a large event is divided into parts, such as the teams of a season, and how its posts are sorted into them.': 'Khi nào một sự kiện lớn được chia thành các mảng, ví dụ các đội trong một mùa giải, và bài của nó được xếp vào mảng ra sao.',
   'Parts of this large event. The LLM names and describes each part once, and the names stay.': 'Các phần của sự kiện lớn này. Tên và mô tả do LLM đặt một lần rồi giữ nguyên.',
   'Too few posts for a summary. Readers do not see this part yet.': 'Chưa đủ bài để tóm tắt. Người đọc chưa thấy mảng này.', 'posts in 24 hours': 'bài trong 24 giờ', 'Newest post': 'Bài mới nhất lúc',

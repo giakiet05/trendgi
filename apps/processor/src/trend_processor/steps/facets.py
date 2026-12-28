@@ -36,6 +36,7 @@ from trend_processor.processing.topic_facets import (
     OTHER,
     PLAN_POSTS,
     PLAN_ROUNDS,
+    UNANSWERED,
     FacetAnalyst,
     FacetName,
     PlanInput,
@@ -49,6 +50,7 @@ from trend_processor.processing.topic_facets import (
     render_plan,
     render_sort,
     render_summaries,
+    settle_kind,
 )
 from trend_processor.steps.base import StepContext
 from trend_processor.steps.matter_check import add_usage, load_texts
@@ -202,7 +204,7 @@ class FacetUpdater:
                 posts = topic_posts(self._db, topic_id)
                 works.append(TopicWork(topic, posts, facets=[dict(facet) for facet in topic.get("facets") or []],
                                        places={post["document_id"]: post.get("facet_id") or "" for post in posts},
-                                       state={key: value for key, value in (topic.get("facets_state") or {}).items() if key in ("planned_size", "extended_size")}))
+                                       state={key: value for key, value in (topic.get("facets_state") or {}).items() if key in ("planned_size", "extended_size", "kind")}))
         return works
 
     def _call(self, kind: str, identity_key: str, evidence: str, call: Callable, encode: Callable, decode: Callable, topic_id: str):
@@ -277,12 +279,15 @@ class FacetUpdater:
                 work.plans.append(result)
         for work in works:
             if len(work.plans) * 2 <= PLAN_ROUNDS:
-                # Too few answers to go by; the next run asks again.
+                # Too few answers to go by; the next run asks again and an earlier outcome still stands.
+                if first:
+                    work.state.setdefault("kind", UNANSWERED)
                 logger.warning("facets not planned", extra={"run_id": self._context.run_id, "step": STEP, "topic_id": work.id, "answers": len(work.plans)})
                 continue
             if first:
                 chosen = choose_facets(work.plans, self._rules.max_facets)
                 work.state["planned_size"] = len(work.posts)
+                work.state["kind"] = settle_kind(work.plans, chosen)
             else:
                 chosen = choose_more_facets(work.plans, work.names, self._rules.max_facets - len(work.facets))
                 work.state["extended_size"] = len(work.groups()[1])

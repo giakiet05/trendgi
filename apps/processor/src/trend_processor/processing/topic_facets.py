@@ -38,6 +38,8 @@ SUMMARY_POST_CHARS = 300
 MIN_FACETS = 2
 NAME_MAX_CHARS, DESCRIPTION_MAX_CHARS, SUMMARY_MAX_CHARS = 60, 300, 400
 EVENT, INCIDENT = "EVENT", "INCIDENT"
+# Outcomes of asking for the parts of a topic besides the two kinds: the answers settled nothing, or too few came back.
+UNSETTLED, UNANSWERED = "UNSETTLED", "UNANSWERED"
 OTHER, OFF_TOPIC = "OTHER", "OFF_TOPIC"
 FACET_NAMESPACE = uuid.UUID("5b0c7a52-6f0e-4d0b-9a63-2f4d5f1c8e17")
 
@@ -319,6 +321,22 @@ def choose_facets(plans: Sequence[FacetPlan], limit: int) -> list[FacetName]:
         return []
     chosen = _usable(min(events, key=lambda facets: sum(is_broken(facet.name) for facet in facets)), (), limit)
     return chosen if len(chosen) >= MIN_FACETS else []
+
+
+def settle_kind(plans: Sequence[FacetPlan], chosen: Sequence[FacetName]) -> str:
+    """Tell why a topic was divided or not. It only explains the choice of `choose_facets` and never changes it.
+
+    Args:
+        plans: Complete answers.
+        chosen: What `choose_facets` made of them.
+
+    Returns:
+        `EVENT` when the topic was divided, `INCIDENT` when most answers call it a single story, else `UNSETTLED`.
+    """
+
+    if chosen:
+        return EVENT
+    return INCIDENT if sum(plan.kind == INCIDENT for plan in plans) * 2 > len(plans) else UNSETTLED
 
 
 def choose_more_facets(plans: Sequence[FacetPlan], existing: Sequence[FacetName], limit: int) -> list[FacetName]:

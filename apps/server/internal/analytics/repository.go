@@ -107,7 +107,9 @@ type storedTopic struct {
 	Facets                    []storedFacet       `bson:"facets"`
 	FacetsOtherSize           int64               `bson:"facets_other_size"`
 	FacetsState               struct {
-		OffTopicSize int64 `bson:"off_topic_size"`
+		OffTopicSize int64  `bson:"off_topic_size"`
+		PlannedSize  int64  `bson:"planned_size"`
+		Kind         string `bson:"kind"`
 	} `bson:"facets_state"`
 }
 
@@ -131,6 +133,20 @@ func (t storedTopic) facetDocuments() []string {
 		documents = append(documents, facet.RepresentativeDocumentIDs...)
 	}
 	return documents
+}
+
+// facetsKind explains why the topic has parts or not; nil when an older run looked at it without storing the outcome.
+func (t storedTopic) facetsKind() *string {
+	kind := t.FacetsState.Kind
+	switch {
+	case len(t.Facets) > 0:
+		kind = "EVENT"
+	case kind == "" && t.FacetsState.PlannedSize == 0:
+		kind = "NOT_ASKED"
+	case kind == "":
+		return nil
+	}
+	return &kind
 }
 
 // topicFacets converts the stored parts for the API; documents without a known item are left out.
@@ -446,7 +462,7 @@ func topicView(topic storedTopic, itemOf map[string]string) Topic {
 		Observations:      []TopicObservation{}, Analysis: analysis, Events: shown, DeletedEvents: deleted,
 		Hidden: topicHidden(topic.Hidden), Removed: topicRemoval(topic.Removed), ReanalyzeRequestedAt: optionalTime(topic.ReanalyzeRequestedAt), EmbeddingModel: topic.EmbeddingModel,
 		Engagement: engagementSummary(topic.Engagement, itemOf), Dynamics: jsonFields(topic.Dynamics), TopComments: []PostComment{},
-		Facets: topicFacets(topic.Facets, itemOf), FacetsOtherSize: topic.FacetsOtherSize, FacetsOffTopicSize: topic.FacetsState.OffTopicSize}
+		Facets: topicFacets(topic.Facets, itemOf), FacetsKind: topic.facetsKind(), FacetsOtherSize: topic.FacetsOtherSize, FacetsOffTopicSize: topic.FacetsState.OffTopicSize}
 }
 
 // trendView maps a stored trend and its topic to the API shape, without its observations.

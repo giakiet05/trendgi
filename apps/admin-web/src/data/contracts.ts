@@ -138,6 +138,8 @@ export interface TopicDynamics { evaluated_at: string; window_hours: number; fir
 /** One anonymized top comment sampled from a topic's evidence posts (plan v0.9.8 3.9, no author identity). */
 export interface TopicComment { id: string; item_id: string; source: Source; text: string; likes: number | null; published_at: string | null; url: string }
 /** One part of a large topic, such as a team in a football season. `name` and `description` never change; `summary` is null until it has enough posts, and readers do not see it before. */
+/** What came of looking for the parts of a topic; null for topics looked at before this was stored. */
+export type FacetsKind = 'EVENT' | 'INCIDENT' | 'UNSETTLED' | 'UNANSWERED' | 'NOT_ASKED';
 export interface TopicFacet { id: string; name: string; description: string; summary: string | null; size: number; share: number; new_24h: number; last_seen_at: string | null; representative_ids: string[] }
 /**
  * A story followed across runs. `subject`, `matter`, the anchor posts, the name and the domain are its identity:
@@ -149,7 +151,7 @@ export interface Topic {
   size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
   observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; deleted_events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
   embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
-  facets: TopicFacet[]; facets_other_size: number; facets_off_topic_size: number;
+  facets: TopicFacet[]; facets_kind: FacetsKind | null; facets_other_size: number; facets_off_topic_size: number;
 }
 /** Why a trend ended: the topic cooled down, a user hid it, the review step removed or merged it, or the migration to ADR-0056 closed it. */
 export type TrendEndReason = 'COOLED_DOWN' | 'TOPIC_HIDDEN' | 'TOPIC_REMOVED' | 'TOPIC_MERGED' | 'ARCHIVED';

@@ -1,19 +1,30 @@
-import { Facts, Panel } from '../../components/ui';
-import type { Item, Topic } from '../../data/contracts';
+import { Badge, Facts, Panel } from '../../components/ui';
+import type { FacetsKind, Item, Topic } from '../../data/contracts';
 import { date, number } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { EvidenceCards, itemsOf } from '../analytics/parts';
 
+/** Why a topic has no parts, one line each. */
+const noPartsReasons: Record<Exclude<FacetsKind, 'EVENT' | 'INCIDENT'>, string> = {
+  NOT_ASKED: 'Not looked at for parts yet, usually because it has too few posts.',
+  UNSETTLED: 'The LLM answers did not agree on how to divide this topic.',
+  UNANSWERED: 'The LLM did not answer. The next run asks again.',
+};
+
 /**
- * Panel with the parts of a large topic, largest first, and the posts that fit none of them.
- * @param topic Topic with its parts; the panel is left out when it has none.
+ * Panel with the parts of a large topic, largest first, and the posts that fit none of them, or one line telling why it has none.
+ * @param topic Topic with its parts; the panel is left out when it has none and the reason is unknown.
  * @param items Posts loaded with the topic.
  */
-export function TopicPartsPanel({ topic, items }: { topic: Pick<Topic, 'facets' | 'facets_other_size' | 'facets_off_topic_size'>; items: Item[] }) {
+export function TopicPartsPanel({ topic, items }: { topic: Pick<Topic, 'facets' | 'facets_kind' | 'facets_other_size' | 'facets_off_topic_size'>; items: Item[] }) {
   const t = useT();
-  if (!topic.facets.length) return null;
+  const kind = topic.facets_kind;
+  if (!topic.facets.length) {
+    if (!kind || kind === 'EVENT') return null;
+    return <Panel title="Topic parts"><p className="body-copy">{kind === 'INCIDENT' ? <><strong>{t('Incident')}</strong>{': '}{t('a single story, so it is not divided.')}</> : t(noPartsReasons[kind])}</p></Panel>;
+  }
   const facets = [...topic.facets].sort((a, b) => b.size - a.size);
-  return <Panel title="Topic parts" description="Parts of this large event. The LLM names and describes each part once, and the names stay.">
+  return <Panel title="Topic parts" description="Parts of this large event. The LLM names and describes each part once, and the names stay." action={<Badge value="NEUTRAL">{t('Event')}</Badge>}>
     <ul className="topic-parts">{facets.map(facet => {
       const share = Math.round(facet.share * 100), posts = itemsOf(items, facet.representative_ids);
       return <li key={facet.id}>

@@ -806,9 +806,11 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.posts("vang", 50)
         world.run(facets=FACETS)
         self.assertEqual((world.topic("vang")["facets"], world.model.calls["plan"], world.model.calls["sort"]), ([], 3, 0))
+        self.assertEqual(world.topic("vang")["facets_state"]["kind"], "INCIDENT")
         world.posts("vang", 20, at=T + RUN, spread_hours=5)
         world.run(T + RUN, facets=FACETS)
         self.assertEqual(world.model.calls["plan"], 3)
+        self.assertEqual(world.topic("vang")["facets_state"]["kind"], "INCIDENT")
         world.posts("vang", 30, at=T + 2 * RUN, spread_hours=5)
         world.run(T + 2 * RUN, facets=FACETS)
         self.assertEqual(world.model.calls["plan"], 6)
@@ -831,6 +833,18 @@ class TopicsAndTrendsTests(unittest.TestCase):
         world.model.fail_facets = set()
         world.run(T + 2 * RUN, facets=FACETS)
         self.assertEqual((self.facet_sum(world.topic("vang")), world.topic("vang")["facets_state"]["unsorted_size"]), (80, 0))
+
+    def test_failed_planning_is_told_apart_and_asked_again(self) -> None:
+        """A topic nobody could divide says so, and the next run settles it."""
+
+        world = self.world
+        world.posts("vang", 60)
+        world.model.fail_facets = {"plan"}
+        world.run(facets=FACETS)
+        self.assertEqual((world.topic("vang")["facets"], world.topic("vang")["facets_state"]["kind"]), ([], "UNANSWERED"))
+        world.model.fail_facets = set()
+        world.run(T + RUN, facets=FACETS)
+        self.assertEqual((len(world.topic("vang")["facets"]), world.topic("vang")["facets_state"]["kind"]), (3, "EVENT"))
 
     def test_facets_can_be_switched_off(self) -> None:
         """Nothing is asked, and facets made earlier stay as they were."""

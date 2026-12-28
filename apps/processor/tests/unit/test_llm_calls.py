@@ -84,6 +84,7 @@ from trend_processor.processing.topic_facets import (
     count_places,
     facet_id,
     render_summaries,
+    settle_kind,
 )
 from trend_processor.processing.topic_review import (
     LLMTopicReviewer,
@@ -489,6 +490,15 @@ class FacetTests(unittest.TestCase):
         event, incident = self.plan("Arsenal", "Chelsea"), self.plan(kind="INCIDENT")
         self.assertEqual(self.names(choose_facets([incident, event, event], 8)), ["Arsenal", "Chelsea"])
         self.assertEqual((choose_facets([incident, event], 8), choose_facets([self.plan("Arsenal")] * 3, 8), choose_facets([], 8)), ([], [], []))
+
+    def test_the_outcome_is_explained(self) -> None:
+        """A divided topic is an event, a majority for a single story an incident, and anything else is not settled."""
+
+        event, incident = self.plan("Arsenal", "Chelsea"), self.plan(kind="INCIDENT")
+        for plans, kind in (([incident, event, event], "EVENT"), ([incident, incident, event], "INCIDENT"), ([incident, event], "UNSETTLED"),
+                            ([self.plan("Arsenal")] * 3, "UNSETTLED")):
+            with self.subTest(kind=kind):
+                self.assertEqual(settle_kind(plans, choose_facets(plans, 8)), kind)
 
     def test_broken_names_are_never_kept(self) -> None:
         """The list with the fewest wins; a phase, a result or an empty heading never becomes a permanent name."""

@@ -27,8 +27,23 @@ describe('parts of a large topic', () => {
     expect(screen.getAllByText('Too few posts for a summary. Readers do not see this part yet.')).toHaveLength(1);
   });
 
-  it('is left out for a topic without parts', () => {
-    show({ facets: [] });
+  it.each([
+    ['INCIDENT', 'Incident: a single story, so it is not divided.'],
+    ['NOT_ASKED', 'Not looked at for parts yet, usually because it has too few posts.'],
+    ['UNSETTLED', 'The LLM answers did not agree on how to divide this topic.'],
+    ['UNANSWERED', 'The LLM did not answer. The next run asks again.'],
+  ] as const)('tells in one line why a topic has no parts: %s', (facets_kind, line) => {
+    show({ facets: [], facets_kind });
+    expect(screen.getByText('Topic parts').closest('section')).toHaveTextContent(line);
+  });
+
+  it('calls a divided topic an event', () => {
+    show();
+    expect(screen.getByText('Event')).toBeInTheDocument();
+  });
+
+  it('is left out when nobody knows why a topic has no parts', () => {
+    show({ facets: [], facets_kind: null });
     expect(screen.queryByText('Topic parts')).toBeNull();
   });
 });
