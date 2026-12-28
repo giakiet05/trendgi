@@ -33,9 +33,10 @@ func TestProtectedMediaKeysFollowOpenTrends(t *testing.T) {
 	}
 	insert("trends", bson.M{"_id": "open", "topic_id": "hot", "status": "FALLING"}, bson.M{"_id": "closed", "topic_id": "cold", "status": "ENDED"})
 	insert("topics",
-		bson.M{"_id": "hot", "representative_document_ids": bson.A{"d1"}, "analysis": bson.M{"selected_posts": bson.A{bson.M{"document_id": "d2"}}}},
+		bson.M{"_id": "hot", "representative_document_ids": bson.A{"d1"}, "analysis": bson.M{"selected_posts": bson.A{bson.M{"document_id": "d2"}}},
+			"facets": bson.A{bson.M{"id": "f", "representative_document_ids": bson.A{"d4"}}}},
 		bson.M{"_id": "cold", "representative_document_ids": bson.A{"d3"}})
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 4; i++ {
 		insert("item_documents", bson.M{"_id": fmt.Sprintf("d%d", i), "content_item_id": fmt.Sprintf("i%d", i)})
 		insert("item_observations", bson.M{"content_item_id": fmt.Sprintf("i%d", i),
 			"content": bson.M{"media": bson.A{bson.M{"storage": bson.M{"object_key": fmt.Sprintf("k%d", i)}}, bson.M{"storage": nil}}}})
@@ -45,7 +46,7 @@ func TestProtectedMediaKeysFollowOpenTrends(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, err := store.ProtectedMediaKeys(ctx)
-	if err != nil || len(keys) != 2 || !keys["k1"] || !keys["k2"] {
+	if err != nil || len(keys) != 3 || !keys["k1"] || !keys["k2"] || !keys["k4"] {
 		t.Fatalf("keys = %v, %v", keys, err)
 	}
 }

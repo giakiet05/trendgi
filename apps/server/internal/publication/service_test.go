@@ -423,7 +423,7 @@ var allowedKeys = map[string]bool{
 	"engagement": true, "views_total": true, "interactions_total": true, "posts_total": true, "posts_with_metrics": true, "by_source": true, "posts": true, "views": true,
 	"risk": true, "risk_reason": true, "guidance": true, "marketing": true, "social_management": true, "stance": true, "rationale": true, "actions": true,
 	"dynamics": true, "window_hours": true, "first_post_at": true, "first_source": true, "channels": true, "outside_seed_share": true, "top_channels_share": true, "source_shares": true, "windows": true, "start": true, "new_channels": true,
-	"daily": true, "counts": true, "lifecycle": true,
+	"daily": true, "counts": true, "lifecycle": true, "facets": true, "share": true, "new_24h": true,
 	"previous_evaluated_at": true, "entries": true, "page": true, "pages": true, "total": true, "date": true, "updated_at": true,
 	// Source keys appear as map keys under "sources".
 	"news": true, "tiktok": true, "youtube": true, "facebook": true, "threads": true,
@@ -451,6 +451,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 	store.topics[1].Risk = ptr("MEDIUM")
 	store.evidence[1].Followers = ptr(int64(500_000))
 	store.topics[1].Publication = &Publication{Mode: ModeApproved, By: "admin@example.com", HiddenReason: ptr("internal note")}
+	store.topics[1].Facets = []FacetRecord{{ID: "facet-1", Name: "Phần một", Summary: ptr("Tóm tắt"), Size: 3, Share: 1, New24h: 1, DocumentIDs: []string{"doc-1"}}}
 	service := newTestService(t, store)
 	ranking, _ := service.HotRanking(ctx, "", "")
 	page, _ := service.Topic(ctx, "bbbb2222")
@@ -462,7 +463,7 @@ func TestPublicResponsesOnlyContainAllowlistedKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range []string{"admin@example.com", "internal note", "publication", "doc-1"} {
+		for _, secret := range []string{"admin@example.com", "internal note", "publication", "doc-1", "facet-1"} {
 			if strings.Contains(string(raw), secret) {
 				t.Errorf("%s response leaks %q", name, secret)
 			}

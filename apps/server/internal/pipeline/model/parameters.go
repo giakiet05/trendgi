@@ -18,6 +18,10 @@ type MatchingParameters struct {
 	// RegroupLeftovers is "on" or "off"; the worker default applies when an older snapshot has none.
 	RegroupLeftovers      string `bson:"regroup_leftovers,omitempty" json:"regroup_leftovers,omitempty"`
 	RegroupMinClusterSize int64  `bson:"regroup_min_cluster_size,omitempty" json:"regroup_min_cluster_size,omitempty"`
+	// StickyMinClusterShare and StickyMinProbability keep a cluster with the topic its posts came from; both must hold.
+	// The worker defaults apply when an older snapshot has none.
+	StickyMinClusterShare float64 `bson:"sticky_min_cluster_share,omitempty" json:"sticky_min_cluster_share,omitempty"`
+	StickyMinProbability  float64 `bson:"sticky_min_probability,omitempty" json:"sticky_min_probability,omitempty"`
 }
 
 // ReviewParameters are the rules of REVIEW_TOPICS: which topics and pairs the LLM checks again after matching.
@@ -33,6 +37,19 @@ type ReviewParameters struct {
 	LLMMinProbability float64 `bson:"llm_min_probability" json:"llm_min_probability"`
 	PairMinSimilarity float64 `bson:"pair_min_similarity" json:"pair_min_similarity"`
 	PairMinShared     float64 `bson:"pair_min_shared" json:"pair_min_shared"`
+}
+
+// FacetParameters are the rules for dividing large topics into parts, at the end of ANALYZE_TOPICS.
+type FacetParameters struct {
+	// Enabled is "on" or "off".
+	Enabled       string `bson:"enabled" json:"enabled"`
+	MinTopicPosts int64  `bson:"min_topic_posts" json:"min_topic_posts"`
+	MaxFacets     int64  `bson:"max_facets" json:"max_facets"`
+	// MaxOtherShare is the share of posts in no part above which the LLM is asked for more parts.
+	MaxOtherShare float64 `bson:"max_other_share" json:"max_other_share"`
+	PostsPerCall  int64   `bson:"posts_per_call" json:"posts_per_call"`
+	// MinFacetPosts is what a part needs before it gets a summary and is shown, and before the summary is written again.
+	MinFacetPosts int64 `bson:"min_facet_posts" json:"min_facet_posts"`
 }
 
 // TrendParameters are the rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers the 24 hours before T.
@@ -83,6 +100,8 @@ type ProcessingParameters struct {
 	// Review is left out of snapshots written before REVIEW_TOPICS existed; the worker then applies its defaults.
 	Review ReviewParameters `bson:"review,omitempty" json:"review,omitzero"`
 	Trend  TrendParameters  `bson:"trend" json:"trend"`
+	// Facets is left out of snapshots written before topics had parts; the worker then applies its defaults.
+	Facets FacetParameters `bson:"facets,omitempty" json:"facets,omitzero"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
@@ -103,12 +122,13 @@ func DefaultProcessingParameters() ProcessingParameters {
 		ClusterSelectionMethod: "eom", Reduction: "umap", BurstMode: "off", BurstAlpha: 0.01, BurstWindowHours: 48,
 		Matching: MatchingParameters{VietnameseMinShare: 0.30, LanguageSamplePosts: 100, CandidateTopics: 3, LLMSamplePosts: 30,
 			LLMMinProbability: 0.70, MinClusterShare: 0.70, MinTopicShare: 0.25,
-			RegroupLeftovers: "on", RegroupMinClusterSize: 40},
+			RegroupLeftovers: "on", RegroupMinClusterSize: 40, StickyMinClusterShare: 0.50, StickyMinProbability: 0.40},
 		Review: ReviewParameters{CheckMatter: "on", MergeDuplicates: "on", NewTopicRuns: 4, DroppedRuns: 4, RecheckRuns: 1, LLMSamplePosts: 30,
-			LLMMinProbability: 0.70, PairMinSimilarity: 0.85, PairMinShared: 0.30},
+			LLMMinProbability: 0.70, PairMinSimilarity: 0.70, PairMinShared: 0.30},
 		Trend: TrendParameters{OpenMinPosts: 40, OpenMinChannels: 10, OpenMinSources: 3, UnconfirmedMinGrowth: 1.5,
 			GrowthBaselineDays: 3, CloseBelowPosts: 20, CloseAfterRuns: 8, EmergingRuns: 4, DirectionMinChange: 0.10, OutageAfterHours: 12,
 			OutageMaxVolumeRatio: 0.30, OutageBaselineDays: 6, OutageIgnoreAfterDays: 7, OutagePostsDiscount: 5, OutageMinOpenPosts: 30},
+		Facets:            FacetParameters{Enabled: "on", MinTopicPosts: 200, MaxFacets: 8, MaxOtherShare: 0.20, PostsPerCall: 20, MinFacetPosts: 10},
 		KeywordReviewMode: "MANUAL",
 	}
 }
@@ -127,6 +147,15 @@ func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) 
 	}
 	if p.Matching.RegroupMinClusterSize == 0 {
 		p.Matching.RegroupMinClusterSize = defaults.Matching.RegroupMinClusterSize
+	}
+	if p.Matching.StickyMinClusterShare == 0 {
+		p.Matching.StickyMinClusterShare = defaults.Matching.StickyMinClusterShare
+	}
+	if p.Matching.StickyMinProbability == 0 {
+		p.Matching.StickyMinProbability = defaults.Matching.StickyMinProbability
+	}
+	if p.Facets == (FacetParameters{}) {
+		p.Facets = defaults.Facets
 	}
 	if p.Trend.EmergingRuns == 0 {
 		p.Trend.EmergingRuns = defaults.Trend.EmergingRuns

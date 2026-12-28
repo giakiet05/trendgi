@@ -164,6 +164,17 @@ type PublicComment struct {
 	URL         string  `json:"url"`
 }
 
+// PublicFacet is one part of a large topic, such as a team in a football season.
+type PublicFacet struct {
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	// Posts counts its posts; Share is that over all posts about the topic; New24h counts the latest day's.
+	Posts    int64            `json:"posts"`
+	Share    float64          `json:"share"`
+	New24h   int64            `json:"new_24h"`
+	Evidence []PublicEvidence `json:"evidence"`
+}
+
 // PublicTopic is the topic page.
 type PublicTopic struct {
 	PublicTopicCard
@@ -181,7 +192,9 @@ type PublicTopic struct {
 	Evidence   []PublicEvidence       `json:"evidence"`
 	Comments   []PublicComment        `json:"comments"`
 	Related    []PublicTopicLink      `json:"related"`
-	RedirectTo *PublicTopicLink       `json:"redirect_to"`
+	// Facets are the parts of a large topic, most posts first; empty for topics that have none.
+	Facets     []PublicFacet    `json:"facets"`
+	RedirectTo *PublicTopicLink `json:"redirect_to"`
 }
 
 // ArchiveFilter filters and sorts the public Explore / Archive listing.

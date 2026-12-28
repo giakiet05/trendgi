@@ -42,7 +42,7 @@ type TopicCheck struct {
 	Posts      *int64   `json:"posts"`
 	Similarity *float64 `json:"similarity"`
 	Shared     *float64 `json:"shared"`
-	// Other is the second topic of a pair; Survivor tells whether this topic is the older one, which survives a merge.
+	// Other is the second topic of a pair; Survivor tells whether this topic is the one that survives a merge: the wider of the two, or the older.
 	Other    *CheckedTopic `json:"other"`
 	Survivor bool          `json:"survivor"`
 	// UndoneAt is set after an admin brought the topic back.
