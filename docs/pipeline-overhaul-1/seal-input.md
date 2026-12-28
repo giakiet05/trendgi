@@ -1,6 +1,6 @@
 # Chốt đầu vào của run
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `SEAL_INPUT`, bước đầu tiên.
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `SEAL_INPUT`, bước đầu tiên.
 
 **Tóm tắt.** Bước này chốt run sẽ xử lý đúng những bài nào và lấy "bây giờ" là lúc nào. Giữ nguyên cơ chế, chỉ ghi thêm giờ cào thành công gần nhất của từng nguồn để nhận ra nguồn sập.
 
@@ -8,9 +8,9 @@
 
 Scraper vẫn đẩy bài vào Kafka trong lúc pipeline chạy. Không chốt thì mỗi bước có thể thấy một tập bài khác nhau, và chạy lại sẽ ra kết quả khác.
 
-## 2. Đang chạy thế nào
+## 2. Trước đại tu
 
-![Luồng chốt đầu vào hiện tại](images/seal-input-current.png)
+![Luồng chốt đầu vào trước đại tu](images/seal-input-current.png)
 
 - **Điểm đọc chỉ tiến khi cả run hoàn tất.** Run hỏng thì run sau đọc lại từ chỗ cũ; bước 2 bỏ qua bài đã lưu.
 - **Chạy lại từ bước lỗi** dùng đúng khoảng bản ghi và mốc thời gian đã chốt.
@@ -34,7 +34,7 @@ Ghi giờ cào thành công gần nhất của từng nguồn vào run. Luật [
 
 Ghi ở đây để chạy lại vẫn ra cùng kết quả, dù nguồn đã sống lại trong lúc đó.
 
-## 5. Còn phải lo khi code
+## 5. Trường hợp thiếu giờ cào
 
 - Run đánh giá tại một mốc quá khứ không dùng giờ cào hiện tại được. Bộ dữ liệu thử không có thông tin này thì coi như mọi nguồn đều sống.
 - Run cũ chưa có trường này cũng coi như mọi nguồn đều sống.

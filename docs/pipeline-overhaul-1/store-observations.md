@@ -1,12 +1,12 @@
 # Lưu bài vào database
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `STORE_OBSERVATIONS`, ngay sau [chốt đầu vào](seal-input.md).
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `STORE_OBSERVATIONS`, ngay sau [chốt đầu vào](seal-input.md).
 
 **Tóm tắt.** Bước này chép bài từ Kafka vào database. Giữ nguyên cơ chế, thêm một luật: bài không có giờ đăng, đã quá 7 ngày lúc cào, của bot hoặc là bài trả lời Threads thì bỏ luôn, không lưu.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Luồng lưu bài hiện tại](images/store-observations-current.png)
+![Luồng lưu bài trước đại tu](images/store-observations-current.png)
 
 - **Lưu từng lần cào nguyên bản.** Một bài cào 3 lần có 3 dòng, nên còn lịch sử tương tác và xử lý lại được khi đổi luật làm sạch.
 - **Mỗi bài có thêm một dòng tóm tắt,** tính lại từ mọi lần cào. Vì vậy bài cào nhiều lần vẫn chỉ đếm là một bài.
@@ -54,7 +54,7 @@ Hiện thêm máy vẫn chưa giúp được nhiều:
 Chưa có số đo nào cho thấy Spark có lợi ở bước này:
 
 - **Bài báo ISCI 2026** của nhóm dùng Spark để xử lý theo lô trên 5.305 bài, không đo tốc độ. Phần đo thông lượng, độ trễ, bộ nhớ và thời gian chạy Spark để ở hướng phát triển.
-- **Lần đo ngày 07/12/2026** là cho Valley Carve, không phải bước này: 16.000 bài, một máy 23,6 giây, Spark hai máy 400,8 giây ([báo cáo](../plans/spark-report.md)).
+- **Lần đo ngày 07/12/2026** là cho Valley Carve, không phải bước này: 16.000 bài, một máy 23,6 giây, Spark hai máy 400,8 giây.
 
 Cách sửa bàn ở mục 17 và 19 của [checklist](checklist.md).
 
@@ -94,8 +94,8 @@ Bước này đọc tới đâu ghi tới đó, nên dữ liệu lớn thường
 
 Độ trễ tới homeserver cao bất thường, có thể do wifi; nên cắm dây trước khi đo. Chưa đo băng thông.
 
-## 5. Còn phải lo khi code
+## 5. Các điểm phải lo khi code
 
 - Bài đã lưu từ trước giữ nguyên; có dọn hay không thì bàn riêng.
-- Luật sửa giờ đăng nằm ở tương lai đang viết lặp ở bước này và bước tạo văn bản, nên gộp làm một.
-- Bộ đếm phải tách "bỏ vì quá cũ" khỏi "bản ghi hỏng", để không báo động nhầm.
+- **Đã làm:** luật sửa giờ đăng nằm ở tương lai dùng chung một hàm cho bước này và bước tạo văn bản.
+- **Đã làm:** bộ đếm tách bài bị bỏ (`skipped_…`, theo lý do và nguồn) khỏi bản ghi hỏng (`rejected_…`).

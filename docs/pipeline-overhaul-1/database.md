@@ -1,16 +1,16 @@
 # Database
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Mục 16 của [checklist](checklist.md).
+> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Mục 16 của [checklist](checklist.md).
 
-**Tóm tắt.** Giữ MongoDB. Không gộp các bảng bài viết. Bỏ hai bảng nội dung và số liệu riêng của trend, không chép "bài thuộc topic nào" theo từng run nữa, và chi tiết của run thật tự xóa sau 7 ngày. Từ 44 còn 43 bảng, trong đó 12 bảng chính.
+**Tóm tắt.** Giữ MongoDB. Không gộp các bảng bài viết. Bỏ hai bảng nội dung và số liệu riêng của trend, không chép "bài thuộc topic nào" theo từng run nữa, và chi tiết của run thật tự xóa sau 7 ngày. Đại tu đưa từ 44 còn 43 bảng. Hàng đợi cào thêm 3 bảng, nên giờ là 46, trong đó 13 bảng chính ở sơ đồ dưới.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Dung lượng và quan hệ hiện tại](images/database-current.png)
+![Dung lượng và quan hệ trước đại tu](images/database-current.png)
 
 Database local 6,2 GB (23/12/2026). `run_documents`, `topic_assignments` và `run_cluster_maps` chiếm 82%, vì chép lại dữ liệu theo từng run và không tự dọn. Máy local có 1.368 run, phần lớn là chạy thử, nên nặng hơn prod ở phần này.
 
-Hai điểm nghẽn khác: `trends` có 49 trường vì vừa giữ số liệu vừa giữ nội dung; "bài thuộc topic nào" nằm ở cả `topic_assignments` lẫn `content_items`.
+Hai điểm nghẽn khác: `trends` có 49 trường vì vừa giữ số liệu vừa giữ nội dung; "bài thuộc topic nào" từng nằm ở cả `topic_assignments` lẫn `content_items`.
 
 ## 2. Hướng mới (đã chốt)
 
@@ -25,12 +25,14 @@ Hai điểm nghẽn khác: `trends` có 49 trường vì vừa giữ số liệu
 | `topic_assignments` | Mỗi bài một dòng trong mỗi `namespace`, thay vì một dòng mỗi run |
 | `run_documents` | Thêm `topic_id` để vẫn xem được kết quả nối topic của từng run; tự xóa sau 7 ngày |
 | `run_clusters`, `run_cluster_maps` | Tự xóa sau 7 ngày, trừ run được ghim |
-| `topics` | Thêm `subject`, `matter`, bài neo; bỏ khóa tên, từ khóa cụm, nhãn sự kiện/chủ đề chung và vài trường tạm |
-| `topic_analyses` | Nhận diễn biến, cảm xúc, rủi ro; bỏ các nhãn không còn hỏi LLM và các con số % |
-| `topic_observations` | Nhận lịch sử của trend qua `trend_id`, trạng thái và hướng tăng/giảm |
+| `topics` | Thêm `subject`, `matter`, bài neo; bỏ khóa tên, từ khóa cụm, nhãn sự kiện/chủ đề chung và vài trường tạm. Từ 27/12/2026 có `event_edits`: [diễn biến người dùng sửa hoặc xóa](topic-analysis.md#người-dùng-sửa-diễn-biến) |
+| `topic_analyses` | Nhận diễn biến, cảm xúc, rủi ro; bỏ các nhãn không còn hỏi LLM và các con số %. Lưu thêm diễn biến bị lọc, số lần viết lại và các bài đã đọc |
+| `topic_observations` | Nhận lịch sử của trend qua `trend_id` và nhãn trạng thái. Từ 27/12/2026 có `interactions` để [xếp hạng](detect-trends.md#9-xếp-hạng-trend) |
 | `trends` | Còn khoảng 20 trường số liệu và trạng thái |
 | `trend_observations`, `trend_analyses` | **Bỏ** |
 | `topic_checks` | **Mới** (24/12/2026): mỗi lần [bước review](review-topics.md) hỏi LLM là một dòng |
+| `scraper_crawl_states` | **Mới** (27/12/2026): giờ hẹn cào của từng target, tự xóa sau 30 ngày không cập nhật ([ADR-0057](../adr/0057-per-target-crawl-queue.md)) |
+| `scraper_queue_sources`, `scraper_queue_settings` | **Mới** (27/12/2026): hàng đợi cào của từng nguồn và cấu hình chung |
 
 Các bảng khác giữ nguyên.
 
@@ -58,13 +60,15 @@ Postgres hợp hơn về khóa ngoại và truy vấn nối bảng, nhưng đổ
 
 Bảng tăng mãi, quá nặng hoặc được tìm riêng thì để collection riêng; dữ liệu ít, có giới hạn, hay đọc cùng nhau thì lồng vào.
 
-## 6. Khi code
+## 6. Các điểm phải lo khi code
+
+> Danh sách lúc thiết kế, giữ làm hồ sơ.
 
 - Server, trang admin và trang public đang đọc tên, diễn biến, đợt sóng và điểm của trend; phải sửa cùng lúc.
 - `title_override` của trend là dữ liệu người dùng nhập, phải đối chiếu với `name_override` của topic trước khi bỏ.
 - Sao lưu trước khi chuyển dữ liệu prod.
 
-## 7. Chưa chốt
+## 7. Hai việc từng để ngỏ
 
-- Topic và trend cũ: lưu trữ chỉ để xem, hay chuyển đổi.
-- Điểm trend (`score`): tính lại theo công thức mới, hay bỏ và xếp theo số bài 24 giờ.
+- **Topic và trend cũ:** lưu trữ chỉ để xem ([ADR-0056](../adr/0056-topic-centred-pipeline.md)).
+- **Điểm trend:** tính lúc hiển thị, không lưu ([ADR-0058](../adr/0058-three-part-trend-ranking.md)). Database chỉ giữ số tương tác của từng run.

@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài vừa cào ở run này", fillcolor="#f1f5f9", color="#64748b"]
+  on [label="1. OCR có bật?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  off [label="BỎ QUA BƯỚC NÀY\nMặc định là vậy", fillcolor="#e2e8f0", color="#64748b"]
+  seen [label="2. Ảnh này đã\nđọc chữ rồi?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  run [label="3. ĐỌC CHỮ TRÊN GPU\lPaddle tìm vùng chữ, VietOCR đọc tiếng Việt\l"]
+  done [label="Bước 4 ghép chữ này vào văn bản", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> on
+  on -> off [label="  Tắt"]
+  on -> seen [label="  Bật"]
+  seen -> run [label="  Chưa"]
+  seen -> done [label="  Rồi, dùng lại"]
+  run -> done
+}

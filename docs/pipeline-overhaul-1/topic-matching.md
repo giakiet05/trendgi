@@ -1,8 +1,8 @@
 # Topic matching
 
-> 23/12/2026. Luồng chính **đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
+> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `MATCH_TOPICS`, nằm sau gom cụm và trước `ANALYZE_TOPICS`.
 
-**Tóm tắt.** Matching hiện chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Hướng mới: hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn hiện tại.
+**Tóm tắt.** Matching cũ chỉ đếm bài trùng, không đọc nội dung. Vì vậy một topic có thể đổi sang chuyện khác mà vẫn giữ ID. Giờ hỏi LLM một lần cho mỗi cụm để bỏ cụm không phải một chuyện, bỏ quảng cáo, và quyết định cụm có thuộc topic cũ hay không. Tắt LLM thì vẫn chạy được bằng bài trùng, với luật chặt hơn cách cũ.
 
 ## 1. Bước này làm gì
 
@@ -15,11 +15,13 @@ Mỗi run gom cụm lại từ đầu trên bài của 7 ngày gần nhất. C�
 | Phải chịu được | Cụm bị vỡ, bị lẫn nhiều chuyện, hoặc biến mất vài run |
 | Không lo | Đặt tên, tóm tắt, topic có phải trend không |
 
-## 2. Cơ chế hiện tại
+## 2. Trước đại tu
 
-![Cơ chế topic matching hiện tại](images/topic-matching-current.png)
+![Cơ chế topic matching trước đại tu](images/topic-matching-current.png)
 
 Cam là LLM, xanh dương là code, vàng là điểm rẽ nhánh, xanh lá là kết quả.
+
+Các số và tên code trong mục này là của cách cũ, phần lớn không còn trong code.
 
 - **Topic cũ được xét** là topic xuất hiện trong 30 ngày gần nhất và dùng cùng mô hình embedding.
 - **Ô 3** ghép một-một: mỗi topic chỉ được một cụm giữ ID.
@@ -28,7 +30,7 @@ Cam là LLM, xanh dương là code, vàng là điểm rẽ nhánh, xanh lá là 
 - **Ô 6** là chỗ topic đổi nghĩa: mô tả của topic luôn bị thay bằng mô tả của cụm mới.
 - **Ô 7** cần ít nhất 50% bài đã sang một topic khác và độ gần nghĩa từ 0,93. Topic vẫn có thể được nối lại ở run sau.
 
-Các số trên là mặc định trong [compose.yaml](../../deploy/compose.yaml); cấu hình đang chạy sửa được trên trang quản trị. Code: [matching.py](../../apps/processor/src/trend_processor/processing/matching.py), [match_topics.py](../../apps/processor/src/trend_processor/steps/match_topics.py). Quyết định cũ: [ADR-0018](../adr/0018-topic-matching-by-shared-items.md), [0024](../adr/0024-topic-split-join-lifecycle-general-hysteresis.md), [0026](../adr/0026-topic-merge-guard.md), [0042](../adr/0042-two-scale-density-valley-graph-clustering.md), [0044](../adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md).
+Quyết định cũ: [ADR-0018](../adr/0018-topic-matching-by-shared-items.md), [0024](../adr/0024-topic-split-join-lifecycle-general-hysteresis.md), [0026](../adr/0026-topic-merge-guard.md), [0042](../adr/0042-two-scale-density-valley-graph-clustering.md), [0044](../adr/0044-split-anchors-absorbed-topics-and-same-run-drift-end.md).
 
 **Điểm tốt nên giữ:** chạy lại cho cùng kết quả, không tốn LLM, và đa số topic ổn định. Đo 6 run prod liền nhau, 90–94% bài giữ đúng topic giữa hai run ([số đo](../../experiments/topic-run-stability/REPORT.md)).
 
@@ -99,7 +101,7 @@ Bước này có hơn 10 tham số và nhiều lớp vá lên nhau: ưu tiên b�
 
 ![Luồng topic matching mới](images/topic-matching-proposed.png)
 
-**Bước 0, bỏ cụm tiếng nước ngoài.** Code đếm số bài có chữ đặc trưng tiếng Việt trong tối đa 100 bài; dưới 30% thì bỏ cụm. Luật này có sẵn ở `ANALYZE_TOPICS`, chuyển lên đây để khỏi tốn LLM.
+**Bước 0, bỏ cụm tiếng nước ngoài.** Code đếm số bài có chữ đặc trưng tiếng Việt trong tối đa 100 bài; dưới 30% thì bỏ cụm. Luật này trước nằm ở `ANALYZE_TOPICS`, chuyển lên đây để khỏi tốn LLM.
 
 **Bước 1, code tìm topic cũ có thể khớp**, theo hai cách:
 
@@ -152,7 +154,7 @@ Bỏ mốc 30 ngày: topic nào cũng được xét để nối lại. "Lưu tr�
 
 > 25/12/2026: **mặc định bật** (`matching.regroup_leftovers`) sau khi chuỗi 59 run đạt đủ tiêu chí ([kết quả](goal-3-report.md#bật-gom-lại-phần-bị-bỏ)). Cần bật LLM.
 
-Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi các cụm chính đã xét xong, code gom thêm một lần phần còn lại.
+Chuyện nhỏ hay chìm trong cụm tạp rồi bị bỏ cùng cụm đó. Khi các cụm chính đã xét xong, code gom thêm một lần phần còn lại: bài ngoài mọi cụm và bài của cụm "không phải một chuyện". Cụm bị bỏ vì quảng cáo hoặc tiếng nước ngoài thì không gom lại. Cụm con chỉ cần từ 40 bài.
 
 ![Gom lại phần bị bỏ](images/regroup-proposed.png)
 
@@ -176,9 +178,9 @@ Bài không nằm trong cụm nào thì không thuộc topic nào và không đ�
 
 Số bài của topic nguội sẽ thấp hơn thực tế.
 
-### Khác gì so với hiện tại
+### Khác gì so với trước đại tu
 
-| | Hiện tại | Bật LLM | Tắt LLM |
+| | Trước đại tu | Bật LLM | Tắt LLM |
 |---|---|---|---|
 | Quyết định nối | Trùng ≥ 20% cụm và ≥ 25% topic | LLM đọc nội dung | Trùng ≥ 70% cụm và ≥ 25% topic |
 | Chủ đề chung, quảng cáo | Thành topic | Bị bỏ | Thành topic |
@@ -218,24 +220,21 @@ Chi phí khoảng 3.700 token mỗi cụm, tức khoảng 0,03 USD cho một run
 - **LLM sai mà rất tự tin.** Cụm nhiều vụ cứu người được chấm "một chuyện" 0,98 vì có vụ ông Thân Nhơn nổi bật. Đây là một trong hai lần nối nhầm; lần kia vào topic chung "Bóng đá", loại sẽ không được tạo nữa khi bật LLM.
 - **Tắt LLM thì dễ vỡ topic hơn.** Mảnh nhỏ hoặc ít trùng bài thành topic mới. U17 World Cup chỉ trùng 63% nên sẽ bị tách.
 
-## 8. Chưa chốt
+## 8. Các việc từng để ngỏ
 
-| Việc | Ghi chú |
+| Việc | Cách đang làm |
 |---|---|
-| Tin đồn và xác nhận là một hay hai topic | Danh tính gốc đã chốt viết trung tính, nên nghiêng về một topic. Tên cũng khóa cứng, nên phải đúng cho cả hai trường hợp |
-| Một cụm chứa hai chuyện lớn | Nhánh A sẽ bỏ cả cụm. Cần quyết định có giữ luật trả bài (ô 5 hiện tại) hay không |
-| Bài của topic khi cụm biến mất một run | Hướng đã duyệt: bài ở lại topic cũ trừ khi một chuyện riêng khác nhận. Phải đo trước, vì khóa cứng từng bài đã từng hỏng |
-| Topic chung và topic lẫn đang có sẵn | Cần cách chuyển đổi, và cách xử lý khi bật lại LLM sau một thời gian tắt |
-| Mức 25% của B2 | Lấy từ luật hiện tại, chưa đo cùng mức 70% |
+| Tin đồn và xác nhận là một hay hai topic | Một topic, vì danh tính gốc viết trung tính |
+| Một cụm chứa hai chuyện lớn | Cụm bị bỏ vì không phải một chuyện, rồi bài của nó được [gom lại](#gom-lại-phần-bị-bỏ) |
+| Bài của topic khi cụm biến mất một run | Không đếm ở run đó. Trend chịu được, vì phải 8 run liền mới đóng |
+| Topic có từ trước đại tu | Lưu trữ chỉ để xem, không nối tiếp ([ADR-0056](../adr/0056-topic-centred-pipeline.md)) |
+| Mức 25% của B2 | Giữ 25%, vẫn chưa đo cùng mức 70% |
 
-## 9. Trước khi code
+## 9. Tiêu chí đặt ra trước khi code
 
-Danh tính gốc đã chốt: đối tượng chính, sự việc chính và bài neo, viết một lần ở [bước 10](topic-analysis.md).
+> Giữ làm hồ sơ. Kết quả ở [goal-report.md](goal-report.md), [goal-2-report.md](goal-2-report.md) và [goal-3-report.md](goal-3-report.md). Riêng tiêu chí về bài lẻ không còn áp dụng từ v0.9.24, vì hệ thống không gắn bài lẻ nữa.
 
-1. Kiệt duyệt nhãn của 58 cụm và 29 cụm quảng cáo.
-2. Đo cách chọn 3 topic có tính bài trùng. Số đo hiện tại chỉ chọn theo độ gần nghĩa.
-3. Phát lại cả chuỗi run qua luồng mới. Đến giờ mới chấm từng cụm rời, **chưa chạy nối tiếp nhiều run**.
-4. Đo lại nếu bước gom cụm đổi thuật toán, vì mọi số ở đây lấy từ cụm của Valley Carve.
+Các việc phải làm lúc đó: Kiệt duyệt nhãn của 58 cụm và 29 cụm quảng cáo, đo cách chọn 3 topic có tính bài trùng, phát lại cả chuỗi run, và đo lại trên cụm của HDBSCAN.
 
 **Đạt khi:**
 

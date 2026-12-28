@@ -1,12 +1,12 @@
 # Theo dõi và kết thúc trend
 
-> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
+> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Bước mới `UPDATE_TRENDS`, tách ra từ `EVALUATE_TRENDS`, chạy sau [mở trend](detect-trends.md).
 
-**Tóm tắt.** Trend nguội xuống **dưới 20 bài trong 24 giờ ở 8 run liền** (2 ngày) thì kết thúc. Trend mới mở mang nhãn **mới nổi** trong 4 run đầu (1 ngày), sau đó là đang tăng hoặc đang giảm. Đường số bài thuộc về topic nên không đứt khi trend kết thúc.
+**Tóm tắt.** Trend nguội xuống **dưới 20 bài trong 24 giờ ở 8 run liền** (2 ngày) thì kết thúc. Trend mới mở mang nhãn **mới nổi** trong 4 run đầu (1 ngày), sau đó là đang tăng hoặc đang giảm. Đang mất bài thì ghi đang giảm ngay, không đợi hết 4 run. Đường số bài thuộc về topic nên không đứt khi trend kết thúc.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Vòng đời trend hiện tại](images/trend-lifecycle-current.png)
+![Vòng đời trend trước đại tu](images/trend-lifecycle-current.png)
 
 ## 2. Điểm nghẽn
 
@@ -19,10 +19,13 @@
 ![Vòng đời trend mới](images/trend-lifecycle-proposed.png)
 
 1. Xét trend đã mở từ trước run này. Đếm bài 24 giờ gần nhất và 24 giờ liền trước, theo **giờ đăng bài**, tính lùi từ mốc thời gian của run. Cao hơn đỉnh cũ thì ghi đỉnh mới, chỉ để hiển thị.
-2. Người dùng ẩn topic, hoặc [bước review](review-topics.md) gỡ topic, thì kết thúc trend.
+2. Người dùng ẩn topic, hoặc [bước review](review-topics.md) gỡ topic hay gộp nó vào topic khác, thì kết thúc trend.
 3. Dưới 20 bài ở 8 run liền thì kết thúc. Lên lại từ 20 trong lúc đó thì đếm lại từ đầu, vẫn là trend cũ.
-4. Trend chưa đủ 4 run thì là **mới nổi**. Đây là trend thật, đã qua đủ luật mở; nhãn chỉ nói là chưa đủ dữ liệu để bàn chiều hướng.
-5. Còn lại: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ. Riêng 0 bài mà không có nguồn nào sập thì luôn là đang giảm.
+4. Dưới 20 bài mà không có nguồn nào sập thì là **đang giảm**. Ít bài tới mức đó thì tăng từ 0 lên 2 bài chỉ là nhiễu.
+5. Trong 4 run đầu là **mới nổi**, trừ khi giảm từ 10% thì ghi **đang giảm**. Mới nổi là trend thật, đã qua đủ luật mở; nhãn chỉ nói là chưa đủ dữ liệu để bàn chiều hướng.
+6. Từ run thứ 5: tăng từ 10% là **đang tăng**, giảm từ 10% là **đang giảm**, chênh ít hơn thì giữ nhãn cũ. Đang mới nổi mà chênh ít thì thành đang tăng.
+
+Luật 4 và phần "trừ khi" của luật 5 thêm ngày 27/12/2026. Trước đó một trend đang mất bài vẫn mang nhãn mới nổi suốt ngày đầu.
 
 Trend đã kết thúc không mở lại. Topic nóng lại thì mở trend mới; bùng lại khi chưa nguội thì vẫn là trend cũ.
 
@@ -46,7 +49,7 @@ Mỗi run cách nhau 6 giờ. Chỉ có một luật cho chuyện nguội: dư�
 
 Hệ thống chỉ thấy bài cào được, nên nguồn sập trông giống chuyện nguội. Hướng đã chốt: nhãn chỉ tính trên nguồn còn sống, chưa cho trend kết thúc, và biểu đồ đánh dấu khoảng thiếu dữ liệu. Sập quá 7 ngày thì tính như bình thường để trend không mở mãi.
 
-Khi [mở trend](detect-trends.md), mỗi nguồn sập giảm ngưỡng 5 bài, thấp nhất còn 30. Mức 30% để nhận ra nguồn ít bài đã chốt nhưng chưa đo, phải đo trước khi code.
+Khi [mở trend](detect-trends.md), mỗi nguồn sập giảm ngưỡng 5 bài, thấp nhất còn 30. Mức 30% để nhận ra nguồn ít bài đang dùng nhưng chưa đo.
 
 Bảng dưới đo với luật đóng ở 2 run, trước khi đổi thành 8 run.
 
@@ -91,8 +94,10 @@ Mức 10 không cắt vụn nhưng giữ trend đã nguội lâu hơn. Với m�
 
 ## 7. Ảnh hưởng tới phần khác
 
-Server, thông báo, trang quản trị và trang public đang đọc các trạng thái cũ. Trend cũ trong database cần được chuyển sang trạng thái mới.
+Server, thông báo, trang quản trị và trang public từng đọc các trạng thái cũ, nên đã sửa cùng lúc. Trend có từ trước đại tu được lưu trữ, chỉ để xem ([ADR-0056](../adr/0056-topic-centred-pipeline.md)).
 
-## 8. Trước khi code
+## 8. Tiêu chí đặt ra trước khi code
+
+> Giữ làm hồ sơ. Kết quả ở [goal-report.md](goal-report.md).
 
 Phát lại chuỗi 66k cùng luồng mở trend. **Đạt khi** mỗi sự kiện lớn không bị cắt thành nhiều trend nếu chưa thật sự nguội.

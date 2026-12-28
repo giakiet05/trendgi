@@ -1,6 +1,6 @@
 # Review topic
 
-> 24/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1`. Bước `REVIEW_TOPICS`, nằm sau [`MATCH_TOPICS`](topic-matching.md) và trước [`ANALYZE_TOPICS`](topic-analysis.md). Phần A đổi lại cùng ngày trong [đợt sửa thứ ba](goal-3.md). Kết quả đo: [goal-3-report.md](goal-3-report.md).
+> Thêm ngày 24/12/2026, sau thiết kế ban đầu. **Đang chạy trên `dev`.** Bước `REVIEW_TOPICS`, nằm sau [`MATCH_TOPICS`](topic-matching.md) và trước [`ANALYZE_TOPICS`](topic-analysis.md). Phần A đổi lại cùng ngày trong [đợt sửa thứ ba](goal-3.md). Kết quả đo: [goal-3-report.md](goal-3-report.md).
 
 **Tóm tắt.** Bước này trả lời hai câu: topic nào không còn đúng chuyện gốc, và hai topic nào thật ra là một. Mọi topic được hỏi ở mọi run, kể cả run tạo ra nó. Code chọn cặp cần so, LLM quyết, không chắc thì chưa làm gì.
 

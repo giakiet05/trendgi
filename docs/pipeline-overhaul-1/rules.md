@@ -1,6 +1,6 @@
 # Toàn bộ luật của hệ thống
 
-> 24/12/2026, theo mã trên nhánh `refactor/pipeline-overhaul-1`. Mỗi luật một câu. Lý do và số đo nằm ở file của từng bước. Số nào có dấu ⚙ thì chỉnh được trên trang cấu hình.
+> 27/12/2026, theo code trên `dev`. Mỗi luật một câu. Lý do và số đo nằm ở file của từng bước. Số nào có dấu ⚙ thì chỉnh được trên trang cấu hình.
 
 ## Bảy con số cần nhớ
 
@@ -8,7 +8,7 @@
 |---|---|
 | **7 ngày** ⚙ | Cửa sổ phân tích: bài cũ hơn không được dùng |
 | **100 bài** ⚙ | Cụm nhỏ nhất |
-| **30 bài** ⚙ | Số bài LLM đọc mỗi khi chấm |
+| **30 bài** ⚙ | Số bài LLM đọc khi chấm cụm hoặc soát topic |
 | **70%** ⚙ | LLM phải chắc từ mức này mới tính là "có" |
 | **40 bài, 10 kênh, 3 nguồn** ⚙ | Mở trend, đếm trong 24 giờ |
 | **Dưới 20 bài, 8 run liền** ⚙ | Đóng trend |
@@ -79,8 +79,14 @@ Xét từng cụm, **dừng ở dòng đầu tiên đúng**:
 | Danh tính gốc, tên, lĩnh vực | Viết một lần, khóa cứng. Chỉ người dùng đổi được tên và lĩnh vực |
 | Tên | Viết như người ta kể: "Binance bị hack" |
 | Tóm tắt | 3 câu, khoảng 70 từ |
+| Đọc gì | 3 bài gần tâm và tối đa 15 bài chưa từng đọc. Bài đã đọc chỉ dùng cho tóm tắt |
 | Diễn biến | Chỉ nối thêm, tối đa 5 mục mỗi ngày; ngày đã đủ thì bước ngoặt mới thay mục phụ cũ nhất |
-| Khi nào viết lại | Bài chung với lần viết trước dưới 70%, hoặc có người yêu cầu, hoặc đổi model |
+| Lọc diễn biến | LLM chấm từng mục mới: đã kể rồi hoặc chỉ là nhận định, chắc từ 70% ⚙ thì bỏ |
+| Gợi ý hành động | Đúng 5 hành động cho marketing, 5 cho quản lý dư luận |
+| Bài tiêu biểu | Tối đa 3 bài mỗi nền tảng, LLM chọn trong 10 bài nhiều tương tác nhất |
+| Khi nào viết lại | Bài chung với lần viết trước dưới 70%, hoặc có người yêu cầu, hoặc đổi model hay prompt |
+
+Topic chưa được LLM xác nhận là một chuyện thì chưa viết gì.
 
 ## 6. Mở trend: `DETECT_TRENDS`
 
@@ -88,7 +94,7 @@ Topic chưa có trend mở thì phải qua **cả ba**:
 
 1. **Đủ nóng**: 40 bài, 10 kênh, 3 nguồn trong 24 giờ.
 2. **Đủ sạch**: đạt ở lần soát gần nhất.
-3. **Không nghi trùng**: topic vừa sinh trong run mà giống một topic cũ (đủ mức để đem so cặp ở mục 5) thì đợi run sau so xong. Không giống ai thì mở luôn. Tắt gộp topic hoặc tắt LLM thì bỏ điều kiện này.
+3. **Không nghi trùng**: topic vừa sinh trong run mà giống một topic cũ (đủ mức để đem so cặp ở mục 4) thì đợi run sau so xong. Không giống ai thì mở luôn. Tắt gộp topic hoặc tắt LLM thì bỏ điều kiện này.
 
 Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 
@@ -96,9 +102,12 @@ Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 
 | Nhãn | Khi nào |
 |---|---|
-| Mới nổi | 4 run đầu ⚙, trừ khi đang giảm từ 10% ⚙ thì ghi Hạ nhiệt |
-| Đang tăng / đang giảm | Số bài 24 giờ đổi từ 10% ⚙ so với 24 giờ trước; ít hơn thì giữ nhãn cũ |
+| Đang giảm | Dưới 20 bài ⚙ trong 24 giờ, hoặc giảm từ 10% ⚙ so với 24 giờ trước. Áp dụng ngay từ run đầu |
+| Mới nổi | 4 run đầu ⚙, khi không rơi vào dòng trên |
+| Đang tăng | Từ run thứ 5, tăng từ 10% ⚙. Đổi ít hơn thì giữ nhãn cũ |
 | Kết thúc | Dưới 20 bài ở 8 run liền, hoặc topic bị ẩn, bị gỡ, bị gộp |
+
+**Thứ hạng** = 50% số bài 24 giờ + 25% lượt tương tác + 25% số bài 7 ngày, mỗi phần tính theo logarit so với trend lớn nhất đang mở. Topic được ghim đứng đầu. Thứ hạng không ảnh hưởng tới mở hay đóng trend.
 
 ## 8. Khi có thứ hỏng
 
@@ -112,7 +121,8 @@ Trend cũ không mở lại. Topic nóng lại thì mở trend mới.
 
 ## 9. Quyền của người dùng
 
-- Ẩn, đổi tên, đổi lĩnh vực, khôi phục hoặc bỏ trend: máy không gỡ và không gộp topic đó nữa.
+- Ẩn, đổi tên, đổi lĩnh vực, sửa hoặc xóa diễn biến, khôi phục hoặc bỏ trend: máy không gỡ và không gộp topic đó nữa.
+- Diễn biến đã sửa hoặc xóa thì bản gốc không tự quay lại, và hoàn tác được.
 - Bỏ một trend thì topic không mở trend mới trong 7 ngày.
 - Trang công khai: topic lĩnh vực **Drama luôn chờ duyệt**. Trend rủi ro cao thì theo quy tắc đang chọn.
 

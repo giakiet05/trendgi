@@ -1,0 +1,22 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Khoảng bản ghi đã chốt ở bước 1", fillcolor="#f1f5f9", color="#64748b"]
+  read [label="1. SPARK ĐỌC KAFKA\lThiếu bản ghi nào thì báo lỗi\l"]
+  valid [label="2. Đúng khuôn, và\ncó giờ đăng?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  fresh [label="3. Lúc cào, bài đã\nđăng quá 7 ngày?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  junk [label="4. Bài của bot, hoặc bài\ntrả lời trên Threads?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  dup [label="5. Lần cào này\nđã lưu rồi?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  rej [label="BỎ, KHÔNG LƯU\nĐếm theo nguồn và lý do", fillcolor="#e2e8f0", color="#64748b"]
+  skip [label="KHÔNG LƯU LẠI", fillcolor="#e2e8f0", color="#64748b"]
+  store [label="6. LƯU LẦN CÀO VÀ BÌNH LUẬN\lNguyên bản, không bao giờ sửa\l"]
+  sum [label="7. TÍNH LẠI THÔNG TIN CỦA BÀI\lGiờ đăng, lần đầu và lần cuối thấy, số lần cào\l"]
+  done [label="XONG", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> read -> valid
+  valid -> rej [label="  Không"]; valid -> fresh [label="  Có"]
+  fresh -> rej [label="  Đúng"]; fresh -> junk [label="  Chưa"]
+  junk -> rej [label="  Đúng"]; junk -> dup [label="  Không"]
+  dup -> skip [label="  Rồi"]; dup -> store [label="  Chưa"]
+  store -> sum -> done
+}

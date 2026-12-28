@@ -1,0 +1,18 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các topic còn lại sau phần A", fillcolor="#f1f5f9", color="#64748b"]
+  pair [label="1. TÌM CẶP NGHI TRÙNG\lGần nghĩa từ 0,85, hoặc từng chung 30% số bài\l"]
+  ask [label="2. LLM SO HAI TOPIC (DECISIONS API, 1 lời gọi mỗi cặp)\lCùng một chuyện, một cái là phần của cái kia,\lhay khác chuyện?\l", fillcolor="#fed7aa", color="#ea580c"]
+  same [label="3. Cùng một chuyện,\nhoặc là một phần và\nchung từ nửa số bài?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  sure [label="4. Chắc chắn\nkhác chuyện?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  merge [label="GỘP VÀO TOPIC RA ĐỜI TRƯỚC\nChuyển bài, diễn biến, trend. Link cũ dẫn về", fillcolor="#bbf7d0", color="#16a34a"]
+  apart [label="ĐỂ RIÊNG\nKhông hỏi lại", fillcolor="#e2e8f0", color="#64748b"]
+  later [label="ĐỂ RIÊNG\nRun sau hỏi lại", fillcolor="#e2e8f0", color="#64748b"]
+  start -> pair -> ask -> same
+  same -> merge [label="  Có"]
+  same -> sure [label="  Không"]
+  sure -> apart [label="  Có"]
+  sure -> later [label="  Không"]
+}
