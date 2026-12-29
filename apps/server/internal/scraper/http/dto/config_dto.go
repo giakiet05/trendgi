@@ -70,6 +70,7 @@ type runtimeOverridesPayload struct {
 	TargetDelaySeconds    *float64 `json:"target_delay_seconds,omitempty"`
 	TargetDelayMinSeconds *float64 `json:"target_delay_min_seconds,omitempty"`
 	TargetDelayMaxSeconds *float64 `json:"target_delay_max_seconds,omitempty"`
+	CaptchaReloadRounds   *int     `json:"captcha_reload_rounds,omitempty"`
 	WorkerCount           *int     `json:"worker_count,omitempty"`
 	ItemLimitPerFeed      *int     `json:"item_limit_per_feed,omitempty"`
 }
@@ -206,6 +207,7 @@ func (p runtimeOverridesPayload) toModel() *model.RuntimeOverrides {
 		TargetDelaySeconds:    p.TargetDelaySeconds,
 		TargetDelayMinSeconds: p.TargetDelayMinSeconds,
 		TargetDelayMaxSeconds: p.TargetDelayMaxSeconds,
+		CaptchaReloadRounds:   p.CaptchaReloadRounds,
 		WorkerCount:           p.WorkerCount,
 		ItemLimitPerFeed:      p.ItemLimitPerFeed,
 	}
@@ -255,6 +257,7 @@ func newRuntimeOverridesPayload(overrides *model.RuntimeOverrides) *runtimeOverr
 		TargetDelaySeconds:    overrides.TargetDelaySeconds,
 		TargetDelayMinSeconds: overrides.TargetDelayMinSeconds,
 		TargetDelayMaxSeconds: overrides.TargetDelayMaxSeconds,
+		CaptchaReloadRounds:   overrides.CaptchaReloadRounds,
 		WorkerCount:           overrides.WorkerCount,
 		ItemLimitPerFeed:      overrides.ItemLimitPerFeed,
 	}
