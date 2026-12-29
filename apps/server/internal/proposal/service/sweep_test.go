@@ -344,3 +344,18 @@ func TestSweepDefault24HourTTLArchivesAndRestoredProposalResetsTTL(t *testing.T)
 		t.Fatal("12h keyword must remain active")
 	}
 }
+
+func TestActiveTopicKeywordsCountsLikeTheCap(t *testing.T) {
+	stopped := capKeyword("stopped", "topic-1", "đã dừng", 1)
+	stopped.IsActive = false
+	user := capKeyword("user", "topic-1", "người dùng thêm", 1)
+	user.Origin = scrapermodel.KeywordOrigin{Type: scrapermodel.KeywordOriginUser}
+	sweeper := newTestSweeper(t, nil, &fakePending{}, &fakeLifecycle{items: []scrapermodel.ScraperKeyword{
+		capKeyword("threads", "topic-1", "bão số 3", 1), capKeyword("tiktok", "topic-1", "bão số 3", 1),
+		capKeyword("other", "topic-2", "lũ quét", 1), stopped, user,
+	}}, &fakeActivity{})
+	count, err := sweeper.ActiveTopicKeywords(context.Background())
+	if err != nil || count != 2 {
+		t.Fatalf("count = %d, err = %v, want 2: sources count once, stopped and user keywords do not", count, err)
+	}
+}

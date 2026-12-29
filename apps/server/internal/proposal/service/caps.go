@@ -18,6 +18,18 @@ func (s *Service) WithCaps(policies PolicyStore, keywords LifecycleKeywords) *Se
 	return s
 }
 
+// activeTopicQueries returns the distinct queries that count toward the system-wide topic keyword cap: a query
+// crawled on several sources counts once, and keywords added by users do not count.
+func activeTopicQueries(keywords []scrapermodel.ScraperKeyword) map[string]bool {
+	queries := map[string]bool{}
+	for _, keyword := range keywords {
+		if keyword.IsActive && topicOf(keyword) != "" {
+			queries[keyword.Query] = true
+		}
+	}
+	return queries
+}
+
 // enforceCaps checks the caps for approving a proposal and turns off the topic queries it replaces.
 //
 // chosen lists active queries of the proposal's topic the admin picked to replace; they are replaced even when
@@ -39,7 +51,7 @@ func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposa
 	if err != nil {
 		return fmt.Errorf("list keywords: %w", err)
 	}
-	global := map[string]bool{}
+	global := activeTopicQueries(keywords)
 	ownSince := map[string]time.Time{}
 	own := map[string][]scrapermodel.ScraperKeyword{}
 	for _, keyword := range keywords {
@@ -47,7 +59,6 @@ func (s *Service) enforceCaps(ctx context.Context, proposal model.KeywordProposa
 		if !keyword.IsActive || topicID == "" {
 			continue
 		}
-		global[keyword.Query] = true
 		if topicID != proposal.TopicID {
 			continue
 		}

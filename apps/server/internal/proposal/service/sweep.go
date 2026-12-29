@@ -93,6 +93,16 @@ func (s *Sweeper) Policy(ctx context.Context) (model.Policy, error) {
 	return policy, nil
 }
 
+// ActiveTopicKeywords returns how many topic keywords count toward the policy's `max_topic_keywords`, by the same
+// rule approvals use.
+func (s *Sweeper) ActiveTopicKeywords(ctx context.Context) (int, error) {
+	keywords, err := s.keywords.FindAll(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("list keywords: %w", err)
+	}
+	return len(activeTopicQueries(keywords)), nil
+}
+
 // UpdatePolicy validates and stores a policy at the expected revision.
 func (s *Sweeper) UpdatePolicy(ctx context.Context, expected int64, policy model.Policy) (model.Policy, error) {
 	if err := policy.Validate(); err != nil {
