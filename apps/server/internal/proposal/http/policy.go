@@ -18,11 +18,14 @@ type PolicyService interface {
 	Policy(context.Context) (model.Policy, error)
 	// UpdatePolicy validates and stores a policy at the expected revision.
 	UpdatePolicy(context.Context, int64, model.Policy) (model.Policy, error)
+	// ActiveTopicKeywords counts the topic keywords in use, compared with `max_topic_keywords`.
+	ActiveTopicKeywords(context.Context) (int, error)
 }
 
-// PolicyResponse is the JSON shape of the keyword policy.
+// PolicyResponse is the JSON shape of the keyword policy with the number of topic keywords in use.
 type PolicyResponse struct {
 	model.Policy
+	ActiveTopicKeywords int `json:"active_topic_keywords"`
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -109,9 +112,16 @@ func (r policyRequest) policy() (model.Policy, error) {
 	}, nil
 }
 
-// newPolicyResponse formats the policy timestamp like the other proposal responses.
-func newPolicyResponse(policy model.Policy) PolicyResponse {
-	return PolicyResponse{Policy: policy, UpdatedAt: policy.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+// writePolicy answers with the policy, its formatted timestamp and the topic keywords in use.
+func (h *Handler) writePolicy(c *gin.Context, policy model.Policy) {
+	active, err := h.policies.ActiveTopicKeywords(c.Request.Context())
+	if err != nil {
+		h.writeError(c, "count active topic keywords failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, PolicyResponse{
+		Policy: policy, ActiveTopicKeywords: active, UpdatedAt: policy.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	})
 }
 
 // GetPolicy returns the keyword policy.
@@ -121,7 +131,7 @@ func (h *Handler) GetPolicy(c *gin.Context) {
 		h.writeError(c, "read keyword policy failed", err)
 		return
 	}
-	httpserver.WriteSuccess(c, http.StatusOK, newPolicyResponse(policy))
+	h.writePolicy(c, policy)
 }
 
 // UpdatePolicy replaces the keyword policy with compare-and-set on `expected_revision`.
@@ -149,5 +159,5 @@ func (h *Handler) UpdatePolicy(c *gin.Context) {
 		h.writeError(c, "update keyword policy failed", err)
 		return
 	}
-	httpserver.WriteSuccess(c, http.StatusOK, newPolicyResponse(stored))
+	h.writePolicy(c, stored)
 }
