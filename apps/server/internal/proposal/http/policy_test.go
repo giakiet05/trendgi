@@ -29,6 +29,9 @@ func (f *fakePolicyService) UpdatePolicy(_ context.Context, expected int64, poli
 	return policy, nil
 }
 
+// ActiveTopicKeywords returns a fixed count.
+func (f *fakePolicyService) ActiveTopicKeywords(context.Context) (int, error) { return 7, nil }
+
 func TestPolicyRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -42,7 +45,7 @@ func TestPolicyRoutes(t *testing.T) {
 	}
 	status, payload := do(t, router, http.MethodGet, "/api/v1/admin/keyword-proposals/policy", "")
 	data := payload["data"].(map[string]any)
-	if status != http.StatusOK || data["keyword_ttl_hours"].(float64) != 24 || data["action"] != "ARCHIVE" || data["auto_approve"] != false || data["auto_approve_min_score"].(float64) != 80 {
+	if status != http.StatusOK || data["keyword_ttl_hours"].(float64) != 24 || data["action"] != "ARCHIVE" || data["auto_approve"] != false || data["auto_approve_min_score"].(float64) != 80 || data["active_topic_keywords"].(float64) != 7 {
 		t.Fatalf("GET policy = %d %v", status, payload)
 	}
 	body := `{"proposal_ttl_hours":12,"expire_proposals_when_topic_inactive":true,"keyword_ttl_hours":48,"user_keyword_default_ttl_hours":72,"keyword_after_topic_inactive_hours":24,
@@ -50,7 +53,7 @@ func TestPolicyRoutes(t *testing.T) {
 		"sweep_enabled":true,"auto_approve":true,"auto_approve_min_score":85,"auto_approve_sources":["facebook","tiktok"],"expected_revision":0}`
 	status, payload = do(t, router, http.MethodPut, "/api/v1/admin/keyword-proposals/policy", body)
 	data = payload["data"].(map[string]any)
-	if status != http.StatusOK || data["revision"].(float64) != 1 || data["action"] != "NOTIFY" || data["auto_approve"] != true || data["auto_approve_min_score"].(float64) != 85 {
+	if status != http.StatusOK || data["revision"].(float64) != 1 || data["action"] != "NOTIFY" || data["auto_approve"] != true || data["auto_approve_min_score"].(float64) != 85 || data["active_topic_keywords"].(float64) != 7 {
 		t.Fatalf("PUT policy = %d %v", status, payload)
 	}
 	status, _ = do(t, router, http.MethodPut, "/api/v1/admin/keyword-proposals/policy", body)
