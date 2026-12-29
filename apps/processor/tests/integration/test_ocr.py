@@ -161,7 +161,7 @@ class OcrIntegrationTests(unittest.TestCase):
             self.db[ITEMS].insert_one({"_id": item, "source": "facebook", "external_id": external, "last_seen_at": NOW})
             self.db[MEDIA_OCR].insert_one({"_id": ocr_id(digest, key), "sha256": digest, "status": "success",
                                            "text": f"Hotline 0983 663 092\nCẦU VÀNG ĐÓN {index} NGÀN KHÁCH"})
-        signatures = channel_ocr_signatures(self.db[OBSERVATIONS], self.db[MEDIA_OCR], page_items[:1], key)
+        signatures = channel_ocr_signatures(self.db[OBSERVATIONS], self.db[MEDIA_OCR], page_items[:1], key, 500)
         self.assertEqual(signatures, {"facebook:page-x": frozenset({"hotline 0983 663 092"})})
         counts = next(build_partition(page_items, target=self.settings.mongo, version="v3", run_id="build-fb",
                                       signatures={}, ocr_identity_key=key, ocr_signatures=signatures))

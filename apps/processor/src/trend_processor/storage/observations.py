@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
+from typing import Protocol
 
+from pymongo import DESCENDING
 from pymongo.collection import Collection
 from pymongo.errors import BulkWriteError
 
 from trend_processor.offsets import OffsetRange
 from trend_processor.preprocessing.cleaning import (
+    CHANNEL_HASHTAG_MIN_ITEMS,
     channel_key,
     ocr_lines,
     signature_hashtags,
@@ -23,7 +27,17 @@ from trend_processor.storage.ocr import item_images, ocr_text, stored_ocr
 
 _LOOKUP_BATCH = 1000
 
+# Channels whose recent posts are held in memory at once.
+_CHANNEL_GROUP = 50
+
 _DUPLICATE_KEY = 11000
+
+
+class Attempt(Protocol):
+    """Runs a repeatable MongoDB operation and returns its result."""
+
+    def __call__[T](self, operation: Callable[[], T]) -> T:
+        """Run the operation, possibly more than once."""
 
 
 def insert_observations(collection: Collection, documents: Sequence[dict]) -> tuple[int, int]:
@@ -92,37 +106,84 @@ def observations_by_item(collection: Collection, item_ids: Sequence[str]) -> dic
     return dict(grouped)
 
 
-def _channel_observations(collection: Collection, item_ids: Sequence[str], projection: dict) -> dict[str, list[dict]]:
-    """Load every stored observation of the channels that published one of the given items.
+def _direct[T](operation: Callable[[], T]) -> T:
+    """Run a MongoDB operation once, without waiting out an outage."""
+
+    return operation()
+
+
+def _item_channels(collection: Collection, item_ids: Sequence[str]) -> set[tuple[str, str, str]]:
+    """Return `(source, author field, author value)` of the channels that published the items.
+
+    The field is the identifier `channel_key` uses, so signatures cover exactly that channel.
+    """
+
+    channels: set[tuple[str, str, str]] = set()
+    for row in collection.find({"content_item_id": {"$in": list(item_ids)}}, projection={"source": 1, "author": 1}):
+        if channel_key(row["source"], row.get("author")) is None:
+            continue
+        author = row["author"]
+        field, value = ("author.external_id", author["external_id"]) if author.get("external_id") else ("author.username", author["username"])
+        channels.add((row["source"], field, value))
+    return channels
+
+
+def _newest_posts(collection: Collection, channel: tuple[str, str, str], posts: int) -> list[str]:
+    """Return the latest observation ID of a channel's newest items, read from the channel index alone.
+
+    Args:
+        collection: `item_observations`.
+        channel: `(source, author field, author value)`.
+        posts: Most items to return.
+
+    Returns:
+        One observation ID per item; empty when the channel has too few items for a signature.
+    """
+
+    source, field, value = channel
+    newest: dict[str, str] = {}
+    with collection.find({"source": source, field: value}, projection={"content_item_id": 1}).sort("collected_at", DESCENDING).batch_size(posts) as cursor:
+        for row in cursor:
+            newest.setdefault(row["content_item_id"], row["_id"])
+            if len(newest) == posts:
+                break
+    return list(newest.values()) if len(newest) >= CHANNEL_HASHTAG_MIN_ITEMS else []
+
+
+def _channel_observations(collection: Collection, item_ids: Sequence[str], posts: int, projection: dict,
+                          attempt: Attempt) -> Iterator[dict[str, list[dict]]]:
+    """Yield recent observations of the channels that published one of the given items, a group of channels at a time.
+
+    Only the newest `posts` items of a channel count, each by its latest observation. A channel's whole history grew
+    with every crawl and overloaded MongoDB (plan v0.9.31).
 
     Args:
         collection: `item_observations`.
         item_ids: Items about to be built.
+        posts: Most items to read per channel.
         projection: Fields to load besides `source`, `author` and `content_item_id`.
+        attempt: Runs each repeatable read, e.g. waiting out an outage.
 
-    Returns:
-        Observations grouped by content item ID, across all items of those channels.
+    Yields:
+        Observations grouped by content item ID; no channel is split between groups.
     """
 
     channels: set[tuple[str, str, str]] = set()
     for chunk in chunked(item_ids, _LOOKUP_BATCH):
-        for row in collection.find({"content_item_id": {"$in": chunk}}, projection={"source": 1, "author": 1}):
-            if channel_key(row["source"], row.get("author")) is None:
-                continue
-            author = row.get("author") or {}
-            # Query by the same identifier channel_key uses, so signatures cover exactly that channel.
-            field, value = ("author.external_id", author["external_id"]) if author.get("external_id") else ("author.username", author["username"])
-            channels.add((row["source"], field, value))
-    grouped: dict[str, list[dict]] = defaultdict(list)
-    for chunk in chunked(sorted(channels), _LOOKUP_BATCH):
-        clauses = [{"source": source, field: value} for source, field, value in chunk]
-        for row in collection.find({"$or": clauses}, projection={"source": 1, "author": 1, "content_item_id": 1, **projection}):
-            grouped[row["content_item_id"]].append(row)
-    return grouped
+        channels |= attempt(partial(_item_channels, collection, chunk))
+    fields = {"source": 1, "author": 1, "content_item_id": 1, **projection}
+    for group in chunked(sorted(channels), _CHANNEL_GROUP):
+        ids = [found for channel in group for found in attempt(partial(_newest_posts, collection, channel, posts))]
+        grouped: dict[str, list[dict]] = defaultdict(list)
+        for chunk in chunked(ids, _LOOKUP_BATCH):
+            for row in attempt(lambda chunk=chunk: list(collection.find({"_id": {"$in": chunk}}, projection=fields))):
+                grouped[row["content_item_id"]].append(row)
+        if grouped:
+            yield grouped
 
 
-def channel_ocr_signatures(collection: Collection, media_ocr: Collection, item_ids: Sequence[str],
-                           identity_key: str) -> dict[str, frozenset[str]]:
+def channel_ocr_signatures(collection: Collection, media_ocr: Collection, item_ids: Sequence[str], identity_key: str,
+                           posts: int, attempt: Attempt = _direct) -> dict[str, frozenset[str]]:
     """Compute the OCR lines each channel prints on most of its images (watermarks, hotlines, page names).
 
     Like hashtag signatures, a line counts when it appears in at least `CHANNEL_HASHTAG_SHARE` of the channel's
@@ -133,40 +194,49 @@ def channel_ocr_signatures(collection: Collection, media_ocr: Collection, item_i
         media_ocr: `media_ocr`.
         item_ids: Items about to be built.
         identity_key: OCR identity whose stored results are read.
+        posts: Newest items to read per channel.
+        attempt: Runs each repeatable read, e.g. waiting out an outage.
 
     Returns:
         Signature lines (case folded) per channel key; channels without a signature are omitted.
     """
 
-    grouped = _channel_observations(collection, item_ids, {"collected_at": 1, "kafka": 1, "content.media": 1})
-    latest = {item_id: latest_observation(history) for item_id, history in grouped.items()}
-    images = {item_id: item_images(observation) for item_id, observation in latest.items()}
-    texts = stored_ocr(media_ocr, [image.sha256 for found in images.values() for image in found], identity_key)
-    lines_by_channel: dict[str, list[set[str]]] = defaultdict(list)
-    for item_id, observation in latest.items():
-        key = channel_key(observation["source"], observation.get("author"))
-        lines = ocr_lines(ocr_text(images[item_id], texts))
-        if key is not None and lines:
-            lines_by_channel[key].append(lines)
-    signatures = {key: signature_hashtags(sets) for key, sets in lines_by_channel.items()}
-    return {key: lines for key, lines in signatures.items() if lines}
+    signatures: dict[str, frozenset[str]] = {}
+    for grouped in _channel_observations(collection, item_ids, posts, {"collected_at": 1, "kafka": 1, "content.media": 1}, attempt):
+        latest = {item_id: latest_observation(history) for item_id, history in grouped.items()}
+        images = {item_id: item_images(observation) for item_id, observation in latest.items()}
+        hashes = [image.sha256 for found in images.values() for image in found]
+        texts = attempt(partial(stored_ocr, media_ocr, hashes, identity_key))
+        lines_by_channel: dict[str, list[set[str]]] = defaultdict(list)
+        for item_id, observation in latest.items():
+            key = channel_key(observation["source"], observation.get("author"))
+            lines = ocr_lines(ocr_text(images[item_id], texts))
+            if key is not None and lines:
+                lines_by_channel[key].append(lines)
+        signatures.update({key: lines for key, sets in lines_by_channel.items() if (lines := signature_hashtags(sets))})
+    return signatures
 
 
-def channel_signatures(collection: Collection, item_ids: Sequence[str]) -> dict[str, frozenset[str]]:
+def channel_signatures(collection: Collection, item_ids: Sequence[str], posts: int, attempt: Attempt = _direct) -> dict[str, frozenset[str]]:
     """Compute signature hashtags of every channel that published one of the given items.
 
-    A channel's signature is derived from all of its stored items, not only the selected ones,
-    so a small ingest batch still recognises the channel's habitual hashtags.
+    A channel's signature is derived from its newest stored items, not only the selected ones, so a small ingest
+    batch still recognises the channel's habitual hashtags.
 
     Args:
         collection: `item_observations`.
         item_ids: Items about to be built.
+        posts: Newest items to read per channel.
+        attempt: Runs each repeatable read, e.g. waiting out an outage.
 
     Returns:
         Signature hashtags per channel key; channels without a signature are omitted.
     """
 
-    return signatures_from_observations(_channel_observations(collection, item_ids, {"content.text": 1, "content.tags": 1}))
+    signatures: dict[str, frozenset[str]] = {}
+    for grouped in _channel_observations(collection, item_ids, posts, {"content.text": 1, "content.tags": 1}, attempt):
+        signatures.update(signatures_from_observations(grouped))
+    return signatures
 
 
 INTERACTION_FIELDS = ("likes", "comments", "shares", "reposts", "quotes", "saves")
