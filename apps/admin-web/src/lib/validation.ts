@@ -3,13 +3,13 @@ import type { RuntimeValues, Schedule, SeedInput, Source } from '../data/contrac
 
 export const overrideFields: Record<Source, string[]> = {
   threads: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_seconds'],
-  tiktok: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds'],
+  tiktok: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds', 'captcha_reload_rounds'],
   youtube: ['seed_item_limit', 'keyword_item_limit', 'comments_per_target', 'comments_per_post', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'request_timeout_seconds', 'target_delay_seconds'],
   news: ['request_timeout_seconds', 'worker_count', 'item_limit_per_feed'],
   facebook: ['seed_item_limit', 'keyword_item_limit', 'seed_timeout_seconds', 'keyword_timeout_seconds', 'poll_timeout_seconds', 'target_delay_min_seconds', 'target_delay_max_seconds'],
 };
 export const fieldLabels: Record<string, string> = {
-  seed_item_limit: 'Items per seed', keyword_item_limit: 'Items per keyword', comments_per_target: 'Posts with comments per target (K)', comments_per_post: 'Comments per post (N)', seed_timeout_seconds: 'Seed timeout (seconds)', keyword_timeout_seconds: 'Keyword timeout (seconds)', poll_timeout_seconds: 'Run timeout (seconds)', request_timeout_seconds: 'Request timeout (seconds)', target_delay_seconds: 'Target delay (seconds)', target_delay_min_seconds: 'Minimum delay (seconds)', target_delay_max_seconds: 'Maximum delay (seconds)', worker_count: 'Worker count', item_limit_per_feed: 'Items per RSS feed',
+  seed_item_limit: 'Items per seed', keyword_item_limit: 'Items per keyword', comments_per_target: 'Posts with comments per target (K)', comments_per_post: 'Comments per post (N)', seed_timeout_seconds: 'Seed timeout (seconds)', keyword_timeout_seconds: 'Keyword timeout (seconds)', poll_timeout_seconds: 'Run timeout (seconds)', request_timeout_seconds: 'Request timeout (seconds)', target_delay_seconds: 'Target delay (seconds)', target_delay_min_seconds: 'Minimum delay (seconds)', target_delay_max_seconds: 'Maximum delay (seconds)', captcha_reload_rounds: 'Page reloads after failed captchas', worker_count: 'Worker count', item_limit_per_feed: 'Items per RSS feed',
 };
 export const collectionOptionFields: Record<Source, string[]> = {
   threads: ['download_images'], tiktok: ['download_images', 'fetch_transcript'],
@@ -41,6 +41,11 @@ export function parseOverrides(source: Source, values: Record<string, string>): 
     const value = Number(raw);
     const delay = field.includes('delay');
     const integer = field.endsWith('_limit') || field === 'worker_count' || field === 'item_limit_per_feed' || field === 'comments_per_target' || field === 'comments_per_post';
+    if (field === 'captcha_reload_rounds') {
+      if (!Number.isInteger(value) || value < 0 || value > 10) invalid(`runtime_overrides.${field}`, 'Enter a whole number from 0 to 10.');
+      parsed[field] = value;
+      continue;
+    }
     if (!Number.isFinite(value) || (delay ? value < 0 : value <= 0) || (integer && !Number.isInteger(value))) invalid(`runtime_overrides.${field}`, integer ? 'Enter a positive integer.' : delay ? 'Enter a non-negative number.' : 'Enter a positive number.');
     parsed[field] = value;
   }

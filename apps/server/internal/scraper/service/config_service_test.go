@@ -215,6 +215,7 @@ func TestRuntimeOverrideSourceCapabilities(t *testing.T) {
 		{"target_delay_seconds", model.RuntimeOverrides{TargetDelaySeconds: testPointer(0.0)}, []model.Source{model.SourceThreads, model.SourceYouTube}},
 		{"target_delay_min_seconds", model.RuntimeOverrides{TargetDelayMinSeconds: testPointer(0.0)}, []model.Source{model.SourceTikTok}},
 		{"target_delay_max_seconds", model.RuntimeOverrides{TargetDelayMaxSeconds: testPointer(0.0)}, []model.Source{model.SourceTikTok}},
+		{"captcha_reload_rounds", model.RuntimeOverrides{CaptchaReloadRounds: testPointer(0)}, []model.Source{model.SourceTikTok}},
 		{"worker_count", model.RuntimeOverrides{WorkerCount: testPointer(1)}, []model.Source{model.SourceNews}},
 		{"item_limit_per_feed", model.RuntimeOverrides{ItemLimitPerFeed: testPointer(1)}, []model.Source{model.SourceNews}},
 	}
@@ -271,6 +272,14 @@ func TestRuntimeOverrideRejectsInvalidNumbers(t *testing.T) {
 				requireInvalidReplacement(t, field.source, 1, replacement, "runtime_overrides."+field.name)
 			})
 		}
+	}
+
+	for _, value := range []int{-1, maxCaptchaReloadRounds + 1} {
+		t.Run("captcha_reload_rounds", func(t *testing.T) {
+			replacement := validTestReplacement()
+			replacement.RuntimeOverrides = &model.RuntimeOverrides{CaptchaReloadRounds: &value}
+			requireInvalidReplacement(t, model.SourceTikTok, 1, replacement, "runtime_overrides.captcha_reload_rounds")
+		})
 	}
 
 	numberFields := []struct {

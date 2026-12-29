@@ -450,15 +450,26 @@ class SolverBrowserTests(unittest.TestCase):
         page.route("**/*", answer)
         return page, requests
 
-    def solve(self, page: Any, api: FakeApi, attempts: int = 2, settle: float = 10, reload: Any = None) -> bool:
-        """Run the solver with a short budget and a container-visibility challenge probe (page or frames)."""
+    def solve(self, page: Any, api: FakeApi, attempts: int = 2, settle: float = 10, reload: Any = None,
+              reload_rounds: int = 0, missed_probes: tuple[int, ...] = ()) -> bool:
+        """Run the solver with a short budget and a container-visibility challenge probe (page or frames).
+
+        ``missed_probes`` numbers the probes, from 1, that wrongly report no challenge.
+        """
+
+        probes = 0
 
         def present() -> bool:
-            """Report a challenge container in the page or any of its frames."""
+            """Report a challenge container in the page or any of its frames, except on a missed probe."""
 
+            nonlocal probes
+            probes += 1
+            if probes in missed_probes:
+                return False
             return any(visible(frame, ".captcha-verify-container, .captcha-disable-scroll", 0.1) for frame in page.frames)
 
-        return solve_challenge(page, api, Deadline.after(60), attempts, present, low, settle, reload)
+        return solve_challenge(page, api, Deadline.after(60), attempts, present, low, settle, reload,
+                               reload_rounds)
 
     def test_expired_panel_is_refreshed_then_solved(self) -> None:
         """Press the panel's own refresh button first and answer the challenge it brings."""
@@ -628,6 +639,40 @@ class SolverBrowserTests(unittest.TestCase):
         stdout = json.loads(JsonFormatter().format(settled))
         self.assertEqual((stdout["captcha_kind"], stdout["in_frame"]), ("rotate_v2", False))
         self.assertGreaterEqual(stdout["settle_seconds"], 0.5)
+
+    def test_challenge_missed_by_one_probe_while_rendering_is_still_solved(self) -> None:
+        """Look again when one probe misses a rendering challenge (production, 29/12/2026) instead of giving up."""
+
+        delayed = ('<style id="delay">#inner{display:none}</style>' + ROTATE_V2 +
+                   "<script>setTimeout(() => document.getElementById('delay').remove(), 2500);</script>")
+        page = self.load(delayed, 90)
+        api = FakeApi(angle=90)
+        with self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertTrue(self.solve(page, api, attempts=1, missed_probes=(1,)))
+        self.assertEqual(len(api.calls), 1)
+        ended = next(record for record in logs.records if record.getMessage() == "captcha_settle_ended")
+        self.assertEqual(json.loads(JsonFormatter().format(ended))["error_code"], "CAPTCHA_NOT_VISIBLE")
+
+    def test_failed_attempts_reload_the_page_for_a_new_challenge(self) -> None:
+        """Answer the challenge of a reloaded page after every attempt on the first one was rejected."""
+
+        page, requests = self.load_pages([ROTATE_V2, ROTATE_V2.replace("window.expected", "180")])
+        api = FakeApi(angle=180)
+        with self.assertLogs("scraper.tiktok", logging.INFO) as logs:
+            self.assertTrue(self.solve(page, api, reload=lambda: page.goto(page.url), reload_rounds=1))
+        self.assertEqual((len(api.calls), len(requests)), (3, 1))
+        self.assertIn("captcha_page_reloaded", [record.getMessage() for record in logs.records])
+
+    def test_reloads_are_bounded(self) -> None:
+        """Give up after the allowed reloads; without a round the page is never reloaded."""
+
+        for rounds, calls in ((0, 1), (1, 2)):
+            with self.subTest(rounds=rounds):
+                page, requests = self.load_pages([ROTATE_V2])
+                api = FakeApi(angle=180)
+                self.assertFalse(self.solve(page, api, attempts=1, reload=lambda page=page: page.goto(page.url),
+                                            reload_rounds=rounds))
+                self.assertEqual((len(api.calls), len(requests)), (calls, rounds))
 
     def test_in_page_solver_measures_the_located_challenge(self) -> None:
         """Measure the layout already located instead of re-locating it, which can miss on a slow page."""

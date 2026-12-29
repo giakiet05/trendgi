@@ -46,7 +46,7 @@ function OverrideFields({ fields, overrides, defaults, saved, onChange }: {
   fields: string[]; overrides: Record<string, string>; defaults?: RuntimeValues; saved: RuntimeValues | null; onChange: (values: Record<string, string>) => void;
 }) {
   return <div className="form-grid">{fields.map(field => <Field key={field} label={fieldLabels[field]} hint={overrideHint(saved?.[field], defaults?.[field], value => runtimeValue(value, field))}>
-    <input type="number" min={field.includes('delay') ? 0 : undefined} step={field.endsWith('_limit') || field === 'worker_count' || field === 'item_limit_per_feed' ? '1' : 'any'}
+    <input type="number" min={field.includes('delay') || field === 'captcha_reload_rounds' ? 0 : undefined} step={field.endsWith('_limit') || field === 'worker_count' || field === 'captcha_reload_rounds' || field === 'item_limit_per_feed' ? '1' : 'any'}
       placeholder={defaults?.[field] === undefined ? 'Unavailable' : String(defaults[field])} value={overrides[field] || ''} onChange={event => onChange({ ...overrides, [field]: event.target.value })}/>
   </Field>)}</div>;
 }

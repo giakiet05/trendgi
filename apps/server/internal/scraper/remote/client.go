@@ -76,6 +76,7 @@ type optionsPayload struct {
 	TargetDelaySeconds    *float64 `json:"target_delay_seconds,omitempty"`
 	TargetDelayMinSeconds *float64 `json:"target_delay_min_seconds,omitempty"`
 	TargetDelayMaxSeconds *float64 `json:"target_delay_max_seconds,omitempty"`
+	CaptchaReloadRounds   *int     `json:"captcha_reload_rounds,omitempty"`
 	WorkerCount           *int     `json:"worker_count,omitempty"`
 	ItemLimitPerFeed      *int     `json:"item_limit_per_feed,omitempty"`
 }
@@ -100,6 +101,7 @@ func (c *Client) Submit(ctx context.Context, source model.Source, commandID stri
 	if v := input.Options; v != nil {
 		payload.Options = &optionsPayload{SeedItemLimit: v.SeedItemLimit, KeywordItemLimit: v.KeywordItemLimit, SeedTimeoutSeconds: v.SeedTimeoutSeconds, KeywordTimeoutSeconds: v.KeywordTimeoutSeconds, PollTimeoutSeconds: v.PollTimeoutSeconds, RequestTimeoutSeconds: v.RequestTimeoutSeconds, TargetDelaySeconds: v.TargetDelaySeconds, TargetDelayMinSeconds: v.TargetDelayMinSeconds, TargetDelayMaxSeconds: v.TargetDelayMaxSeconds, WorkerCount: v.WorkerCount, ItemLimitPerFeed: v.ItemLimitPerFeed}
 		payload.Options.DownloadImages = v.DownloadImages
+		payload.Options.CaptchaReloadRounds = v.CaptchaReloadRounds
 		payload.Options.FetchTranscript = v.FetchTranscript
 		payload.Options.FetchComments = v.FetchComments
 		payload.Options.CommentsPerTarget = v.CommentsPerTarget

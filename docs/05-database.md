@@ -2114,6 +2114,7 @@ Nil fields use the scraper's environment defaults and are omitted from BSON.
 | `target_delay_seconds` | `double` | O | — | — | — | Fixed delay between source targets in seconds, where supported. |
 | `target_delay_min_seconds` | `double` | O | — | — | — | Minimum randomized inter-target delay in seconds. |
 | `target_delay_max_seconds` | `double` | O | — | — | — | Maximum randomized inter-target delay in seconds. |
+| `captcha_reload_rounds` | `int32/int64` | O | — | — | — | TikTok page reloads after every captcha attempt failed, 0 to 10. |
 | `worker_count` | `int32/int64` | O | — | — | — | Source worker concurrency override. |
 | `item_limit_per_feed` | `int32/int64` | O | — | — | — | Maximum articles consumed from one RSS feed. |
 

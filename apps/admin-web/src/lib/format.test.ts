@@ -20,6 +20,11 @@ describe('source admission forms',()=>{
     expect(()=>parseOverrides('youtube',{fetch_transcript:'1'})).toThrow();
   });
   it.each([['news',{worker_count:'0'}],['news',{item_limit_per_feed:'1.2'}],['threads',{seed_item_limit:'Infinity'}],['threads',{worker_count:'1'}],['tiktok',{target_delay_min_seconds:'4',target_delay_max_seconds:'2'}]] as const)('rejects unsupported or invalid %s overrides',(source,values)=>{expect(()=>parseOverrides(source,{...values})).toThrow();});
+  it('accepts zero captcha reloads and rejects values out of range',()=>{
+    expect(parseOverrides('tiktok',{captcha_reload_rounds:'0'})).toEqual({captcha_reload_rounds:0});
+    for(const value of ['-1','11','1.5'])expect(()=>parseOverrides('tiktok',{captcha_reload_rounds:value})).toThrow();
+    expect(()=>parseOverrides('threads',{captcha_reload_rounds:'1'})).toThrow();
+  });
   it('requires valid schedule fields',()=>{const schedule={is_enabled:false,timezone:'Asia/Ho_Chi_Minh',anchor_time:'06:00',interval_minutes:30};expect(()=>validateSchedule(schedule)).not.toThrow();for(const delta of [{timezone:'Local'},{timezone:'not/a-zone'},{anchor_time:'25:00'},{interval_minutes:0}])expect(()=>validateSchedule({...schedule,...delta})).toThrow();});
   it('normalizes handles and requires platform-specific configuration',()=>{
     expect(validateSeed('threads',{target_key:' @EXAMPLE ',display_name:' Example ',is_active:true,channel_config:null}).target_key).toBe('example');
