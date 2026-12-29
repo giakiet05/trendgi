@@ -124,7 +124,34 @@ func (s *Service) ListBacktests(ctx context.Context) ([]model.BacktestSeries, er
 	if s.options.Backtests == nil {
 		return []model.BacktestSeries{}, nil
 	}
-	return s.options.Backtests.List(ctx)
+	all, err := s.options.Backtests.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return all, s.addWorkedTimes(ctx, all)
+}
+
+// addWorkedTimes sets how long the runs of each series ran, with one read for all of them.
+func (s *Service) addWorkedTimes(ctx context.Context, all []model.BacktestSeries) error {
+	ids := []string{}
+	for _, series := range all {
+		ids = append(ids, series.RunIDs...)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	times, err := s.runs.WorkedTimes(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		series := &all[i]
+		series.Worked = model.Worked{}
+		for _, id := range series.RunIDs {
+			series.Worked = series.Plus(times[id])
+		}
+	}
+	return nil
 }
 
 // GetBacktest returns one series; ErrBacktestNotFound when it does not exist.
@@ -132,7 +159,13 @@ func (s *Service) GetBacktest(ctx context.Context, id string) (model.BacktestSer
 	if s.options.Backtests == nil {
 		return model.BacktestSeries{}, model.ErrBacktestNotFound
 	}
-	return s.options.Backtests.FindByID(ctx, id)
+	series, err := s.options.Backtests.FindByID(ctx, id)
+	if err != nil {
+		return series, err
+	}
+	one := []model.BacktestSeries{series}
+	err = s.addWorkedTimes(ctx, one)
+	return one[0], err
 }
 
 // ControlBacktest pauses, resumes or cancels a series; cancelling also cancels its active run.

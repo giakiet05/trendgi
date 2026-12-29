@@ -64,6 +64,8 @@ type BacktestSeries struct {
 	UpdatedAt  time.Time       `bson:"updated_at" json:"updated_at"`
 	FinishedAt *time.Time      `bson:"finished_at" json:"finished_at"`
 	Revision   int64           `bson:"revision" json:"-"`
+	// Worked sums the running time of the series' runs; it is read with the series and never stored.
+	Worked `bson:"-"`
 }
 
 // Total returns how many evaluation times the series has.

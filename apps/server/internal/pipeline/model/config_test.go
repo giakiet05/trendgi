@@ -248,7 +248,7 @@ func TestWorkerInputMatchesTheClosedSchema(t *testing.T) {
 	for _, want := range []string{`"query_relevance_min":0.21`, `"min_cluster_size":100`, `"llm_min_probability":0.7`, `"open_min_posts":40`, `"burst_mode":"off"`,
 		`"pair_min_similarity":0.7`, `"merge_same_names":"on"`, `"name_min_probability":0.7`, `"sticky_min_cluster_share":0.5`, `"sticky_min_probability":0.4`,
 		`"facets":{"enabled":"on","min_topic_posts":200,"max_facets":8,"max_other_share":0.2,"posts_per_call":20,"min_facet_posts":10}`,
-		`"writing":{"topic_effort":"none","facet_effort":"none"}`} {
+		`"writing":{"topic_effort":"none","facet_effort":"none"}`, `"documents":{"channel_history_posts":500,"mongo_wait_minutes":10}`} {
 		if !strings.Contains(string(encoded), want) {
 			t.Errorf("missing %s: %s", want, encoded)
 		}
@@ -257,9 +257,9 @@ func TestWorkerInputMatchesTheClosedSchema(t *testing.T) {
 	old.Review, old.Trend.EmergingRuns = ReviewParameters{}, 0
 	old.Matching.RegroupLeftovers, old.Matching.RegroupMinClusterSize = "", 0
 	old.Matching.StickyMinClusterShare, old.Matching.StickyMinProbability, old.Facets = 0, 0, FacetParameters{}
-	old.Writing = WritingParameters{}
+	old.Writing, old.Documents = WritingParameters{}, DocumentParameters{}
 	if encoded, err := json.Marshal(old); err != nil || strings.Contains(string(encoded), "review\":") || strings.Contains(string(encoded), "emerging") ||
-		strings.Contains(string(encoded), "regroup") || strings.Contains(string(encoded), "sticky") || strings.Contains(string(encoded), "facets") || strings.Contains(string(encoded), "writing") {
+		strings.Contains(string(encoded), "regroup") || strings.Contains(string(encoded), "sticky") || strings.Contains(string(encoded), "facets") || strings.Contains(string(encoded), "writing") || strings.Contains(string(encoded), "documents") {
 		t.Errorf("rules missing in an old snapshot are left to the worker: %s, %v", encoded, err)
 	}
 	earlier := DefaultProcessingParameters()

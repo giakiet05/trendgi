@@ -74,6 +74,7 @@ func choice(key, group, label, description string, options ...string) ConfigFiel
 const (
 	groupAnalysis   = "analysis"
 	groupData       = "data"
+	groupDocuments  = "documents"
 	groupKeywords   = "keywords"
 	groupEmbedding  = "embedding"
 	groupClustering = "clustering"
@@ -103,6 +104,8 @@ var ConfigFields = []ConfigField{
 	choice("discovery_scope", groupData, "Discovery scope", "all includes every discovery; seed_only leaves out posts found only through keyword search.", "all", "seed_only"),
 	field("cluster_window_hours", groupData, "Analysis window (hours)", "integer", "Posts published within this many hours are analysed; older ones are not stored when crawled.", 48, 336),
 	field("query_relevance_min", groupData, "Search relevance", "number", "Smallest similarity between a search result and its keyword, after removing what all posts share. -1 keeps every result.", -1, 1),
+	field("documents.channel_history_posts", groupDocuments, "Channel posts to compare", "integer", "Newest posts of a channel that are read to find the hashtags it puts on most of them. Those hashtags are removed from its posts. More posts load the database more.", 5, 10000),
+	field("documents.mongo_wait_minutes", groupDocuments, "Wait for the database (minutes)", "integer", "How long building documents waits when the database stops answering, before the run fails. 0 fails at once.", 0, 60),
 	choice("keyword_review_mode", groupKeywords, "Keyword review", "MANUAL: admins decide proposals alone. LLM_ASSISTED: the LLM scores each new proposal and admins still decide (ADR-0034).", "MANUAL", "LLM_ASSISTED"),
 	choice("compose_recipe", groupEmbedding, "Compose recipe", "Which document parts are joined into the embedded text and how long each may be (ADR-0035). A new recipe encodes the window again under its own vectors.", LoadComposeRecipes().Names...),
 	choice("embedding_profile", groupEmbedding, "Embedding profile", "Encoder of the run. A new profile encodes the window again; existing topics are not continued unless rekey-topics moves them.", LoadEmbeddingProfiles().Names...),

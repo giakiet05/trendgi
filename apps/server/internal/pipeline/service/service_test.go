@@ -57,6 +57,15 @@ func (m *memoryStore) ListActive(context.Context) ([]model.PipelineRun, error) {
 	}
 	return active, nil
 }
+func (m *memoryStore) WorkedTimes(_ context.Context, ids []string) (map[string]model.Worked, error) {
+	times := map[string]model.Worked{}
+	for _, id := range ids {
+		if run, found := m.runs[id]; found {
+			times[id] = model.WorkedTime(run.Steps)
+		}
+	}
+	return times, nil
+}
 func (m *memoryStore) Latest(context.Context) (*model.PipelineRun, error) { return nil, nil }
 func (m *memoryStore) Active(context.Context) (*model.PipelineRun, error) {
 	for _, run := range m.runs {

@@ -67,6 +67,9 @@ func TestIngestPassesSealedCrawlTimes(t *testing.T) {
 	if store := inputs[model.StepStoreObservations]; store.Parameters == nil || store.Parameters.ClusterWindowHours != 168 {
 		t.Fatalf("STORE_OBSERVATIONS needs the analysis window: %+v", store)
 	}
+	if build := inputs[model.StepBuildDocuments]; build.Parameters == nil || build.Parameters.Documents.ChannelHistoryPosts != 500 || build.Offsets == nil {
+		t.Fatalf("BUILD_DOCUMENTS needs the document rules: %+v", build)
+	}
 }
 
 // TestEvaluationsOfThePastIgnoreCrawlTimes treats every source as alive, because today's crawls say nothing about T.
