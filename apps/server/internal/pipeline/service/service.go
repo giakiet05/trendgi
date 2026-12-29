@@ -29,6 +29,7 @@ type RunStore interface {
 	LatestCompletedIngest(context.Context) (*model.PipelineRun, error)
 	LatestEvaluatedAt(context.Context, string, *time.Time) (*time.Time, error)
 	Save(context.Context, model.PipelineRun) (model.PipelineRun, error)
+	WorkedTimes(context.Context, []string) (map[string]model.Worked, error)
 	RequestControl(context.Context, string, int64, string, time.Time) (model.PipelineRun, error)
 	FindScheduled(context.Context, model.Kind, time.Time) (*model.PipelineRun, error)
 }
@@ -734,14 +735,15 @@ func (s *Service) jobInput(ctx context.Context, run *model.PipelineRun, step mod
 			return nil, fmt.Errorf("run %s has no sealed input for %s", run.ID, step)
 		}
 		input.Offsets = append([]model.Offset{}, run.Sealed.Offsets...)
-		if step == model.StepStoreObservations {
-			// The analysis window bounds the age of stored posts, also while the Processing stage is off.
-			parameters := model.DefaultProcessingParameters()
-			if run.Parameters != nil {
-				parameters = *run.Parameters
-			}
-			input.Parameters = &parameters
+	}
+	if step == model.StepStoreObservations || step == model.StepBuildDocuments {
+		// The analysis window bounds the age of stored posts, and the document rules apply, also while the Processing
+		// stage is off.
+		parameters := model.DefaultProcessingParameters()
+		if run.Parameters != nil {
+			parameters = *run.Parameters
 		}
+		input.Parameters = &parameters
 	}
 	data, err := json.Marshal(input)
 	if err != nil {

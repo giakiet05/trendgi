@@ -36,6 +36,7 @@ class Settings:
     fetch_comments: bool = False
     comments_per_target: int = 10
     comments_per_post: int = 20
+    captcha_reload_rounds: int = 1
 
 
 def seed(source: Source = Source.THREADS) -> dict:
@@ -89,7 +90,7 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(local, settings)
             for name, field in mapping.items():
                 with self.subTest(source=source, option=name):
-                    value = False if name in {'download_images', 'fetch_transcript', 'fetch_comments'} else 2 if name == "target_delay_min_seconds" else 15 if name in {'comments_per_target', 'comments_per_post'} else 99
+                    value = False if name in {'download_images', 'fetch_transcript', 'fetch_comments'} else 2 if name in {"target_delay_min_seconds", "captcha_reload_rounds"} else 15 if name in {'comments_per_target', 'comments_per_post'} else 99
                     override = command.model_copy(update={"options": command.options.model_validate({name: value})})
                     prepared = prepare_command(override, source, settings)
                     local = command_settings(settings, prepared, source)

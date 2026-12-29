@@ -118,6 +118,11 @@ export const VI_PIPELINE: Record<string, string> = {
   'Reasoning: topics': 'Mức suy luận khi viết chủ đề', 'How much the LLM reasons before it names and writes a topic. More costs more tokens and time. A change writes every current topic again in the next run.': 'LLM suy luận bao nhiêu trước khi đặt tên và viết chủ đề. Mức cao hơn tốn thêm token và thời gian. Đổi mức này thì lần chạy sau viết lại mọi chủ đề đang có.',
   'Reasoning: topic parts': 'Mức suy luận khi viết mảng', 'How much the LLM reasons before it names and summarizes the parts of a topic.': 'LLM suy luận bao nhiêu trước khi đặt tên và tóm tắt các mảng của chủ đề.',
 
+  // Document building
+  'Document building': 'Dựng văn bản', 'How collected posts become clean texts before they are analyzed.': 'Bài thu thập được làm sạch thành văn bản ra sao trước khi phân tích.',
+  'Channel posts to compare': 'Số bài của kênh để so', 'Newest posts of a channel that are read to find the hashtags it puts on most of them. Those hashtags are removed from its posts. More posts load the database more.': 'Số bài mới nhất của một kênh được đọc để tìm những hashtag kênh đó gắn vào phần lớn bài. Các hashtag này bị bỏ khỏi bài của kênh. Đọc càng nhiều bài thì cơ sở dữ liệu càng nặng.',
+  'Wait for the database (minutes)': 'Chờ cơ sở dữ liệu (phút)', 'How long building documents waits when the database stops answering, before the run fails. 0 fails at once.': 'Bước dựng văn bản chờ bao lâu khi cơ sở dữ liệu ngừng trả lời, trước khi lượt chạy báo hỏng. 0 là hỏng ngay.',
+
   // Topic parts
   'Event': 'Sự kiện nhiều phần', 'Incident': 'Chuyện đơn', 'a single story, so it is not divided.': 'chỉ là một câu chuyện nên không chia mảng.',
   'Not looked at for parts yet, usually because it has too few posts.': 'Chưa được xét chia mảng, thường vì chưa đủ số bài.',

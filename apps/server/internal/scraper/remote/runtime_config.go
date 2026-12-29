@@ -64,8 +64,8 @@ func (c *Client) RuntimeDefaults(ctx context.Context, source model.Source) (map[
 			return nil, model.ErrScraperUnavailable
 		}
 		value := *number
-		allowsZero := strings.Contains(field, "delay") || (source == model.SourceNews && field == "item_limit_per_feed")
-		integer := field == "seed_item_limit" || field == "keyword_item_limit" || field == "worker_count" || field == "item_limit_per_feed" || field == "comments_per_target" || field == "comments_per_post"
+		allowsZero := strings.Contains(field, "delay") || field == "captcha_reload_rounds" || (source == model.SourceNews && field == "item_limit_per_feed")
+		integer := field == "seed_item_limit" || field == "keyword_item_limit" || field == "worker_count" || field == "captcha_reload_rounds" || field == "item_limit_per_feed" || field == "comments_per_target" || field == "comments_per_post"
 		if value < 0 || (!allowsZero && value == 0) || (integer && math.Trunc(value) != value) {
 			return nil, model.ErrScraperUnavailable
 		}
@@ -84,7 +84,7 @@ func runtimeFields(source model.Source) []string {
 	case model.SourceThreads:
 		return append(common, "target_delay_seconds", "download_images")
 	case model.SourceTikTok:
-		return append(common, "target_delay_min_seconds", "target_delay_max_seconds", "download_images", "fetch_transcript")
+		return append(common, "target_delay_min_seconds", "target_delay_max_seconds", "download_images", "fetch_transcript", "captcha_reload_rounds")
 	case model.SourceYouTube:
 		return append(common, "request_timeout_seconds", "target_delay_seconds", "download_images", "fetch_transcript", "fetch_comments", "comments_per_target", "comments_per_post")
 	case model.SourceNews:

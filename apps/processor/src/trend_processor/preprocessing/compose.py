@@ -19,6 +19,8 @@ from trend_processor.preprocessing.normalize import normalize_text
 # v3 since v0.2.0: with transcripts it raised recall to 0.916 and ARI to 0.841 on the labeled set
 # (experiments/ground-truth/README.md). Processing selects documents of this version only, so a
 # database built with v2 needs a REPROCESS before EVALUATE finds documents.
+# Exception (v0.9.31): signature hashtags now come from a channel's newest posts instead of its whole history. That
+# changed 0.32% of documents (experiments/channel-hashtag-limit), so the version stayed and stored documents were kept.
 PREPROCESSING_VERSION = "v3"
 SHORT_TEXT_CHARS = 24
 # Parts parsed as HTML; empty by default because no source is confirmed to send markup.

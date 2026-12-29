@@ -54,6 +54,13 @@ def _parser() -> argparse.ArgumentParser:
                                              help="Add the creating run's namespace to keyword proposals written before ADR-0038.")
     backfill_namespace.add_argument("--confirm-database", required=True, help=confirm_help)
     backfill_namespace.add_argument("--dry-run", action="store_true", help="Count without writing.")
+    clean_news = commands.add_parser("clean-news-history",
+                                     help="Count News observations that repeat the one before them; --delete removes them.")
+    clean_news.add_argument("--confirm-database", required=True, help=confirm_help)
+    clean_news.add_argument("--delete", action="store_true", help="Delete them. Run it while no pipeline run is active, after a backup.")
+    clean_news.add_argument("--keep-days", type=int, default=2, help="Keep every observation of the last days (default 2).")
+    clean_news.add_argument("--after", default=None, help="Continue after this item ID, as printed by the progress log.")
+    clean_news.add_argument("--pause-seconds", type=float, default=0.2, help="Rest between batches that deleted something (default 0.2).")
     embed_corpus = commands.add_parser("embed-corpus",
                                        help="Encode every eligible document of a window with one profile before a backtest series.")
     embed_corpus.add_argument("--profile", required=True, help=profile_help)
@@ -97,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
         return _embedding_admin(args)
     if args.command == "backfill-proposal-namespace":
         return _backfill_proposal_namespace(args)
+    if args.command == "clean-news-history":
+        return _clean_news_history(args)
     return _serve()
 
 
@@ -182,6 +191,41 @@ def _backfill_proposal_namespace(args: argparse.Namespace) -> int:
         logger.exception("backfill-proposal-namespace failed")
         return EXIT_FAILED
     _print({"command": args.command, "database": settings.mongo.database, "dry_run": args.dry_run, "result": result})
+    return EXIT_OK
+
+
+def _clean_news_history(args: argparse.Namespace) -> int:
+    """Count or delete repeated News observations (plan v0.9.31).
+
+    Args:
+        args: Parsed `clean-news-history` arguments.
+
+    Returns:
+        0 success, 1 MongoDB failure, 2 invalid settings or an unconfirmed database.
+    """
+
+    from trend_processor.config import Settings
+    from trend_processor.news_cleanup import clean_news_history
+    from trend_processor.storage.mongo import connect
+
+    try:
+        settings = Settings.from_env()
+        if args.confirm_database != settings.mongo.database:
+            raise ValueError(f"--confirm-database {args.confirm_database!r} does not match the configured database "
+                             f"{settings.mongo.database!r}")
+        if args.keep_days < 0 or args.pause_seconds < 0:
+            raise ValueError("--keep-days and --pause-seconds must not be negative")
+    except (ValueError, KeyError) as error:
+        logger.error("invalid clean-news-history command: %s", error)
+        return EXIT_INVALID
+    try:
+        with connect(settings.mongo) as client:
+            result = clean_news_history(client[settings.mongo.database], delete=args.delete, keep_days=args.keep_days,
+                                        after=args.after, pause_seconds=args.pause_seconds)
+    except Exception:
+        logger.exception("clean-news-history failed; run it again to continue")
+        return EXIT_FAILED
+    _print({"command": args.command, "database": settings.mongo.database, "deleted": args.delete, "result": result})
     return EXIT_OK
 
 

@@ -56,6 +56,7 @@ func effectiveOptions(ctx context.Context, client PollClient, source model.Sourc
 	}
 	integer(&merged.SeedItemLimit, "seed_item_limit")
 	integer(&merged.KeywordItemLimit, "keyword_item_limit")
+	integer(&merged.CaptchaReloadRounds, "captcha_reload_rounds")
 	integer(&merged.WorkerCount, "worker_count")
 	integer(&merged.ItemLimitPerFeed, "item_limit_per_feed")
 	decimal(&merged.SeedTimeoutSeconds, "seed_timeout_seconds")

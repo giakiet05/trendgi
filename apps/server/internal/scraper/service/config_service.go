@@ -196,6 +196,9 @@ func validateScheduleScope(source model.Source, scope model.RunTargetScope) erro
 	}
 }
 
+// maxCaptchaReloadRounds matches the bound the TikTok scraper accepts for captcha_reload_rounds.
+const maxCaptchaReloadRounds = 10
+
 // validateRuntimeOverrides checks source support and numeric override constraints.
 // Nil overrides preserve the scraper's environment defaults.
 func validateRuntimeOverrides(source model.Source, overrides *model.RuntimeOverrides) error {
@@ -221,6 +224,10 @@ func validateRuntimeOverrides(source model.Source, overrides *model.RuntimeOverr
 		if field.value != nil && *field.value <= 0 {
 			return model.NewValidationError("runtime_overrides."+field.name, "must be greater than zero")
 		}
+	}
+
+	if rounds := overrides.CaptchaReloadRounds; rounds != nil && (*rounds < 0 || *rounds > maxCaptchaReloadRounds) {
+		return model.NewValidationError("runtime_overrides.captcha_reload_rounds", fmt.Sprintf("must be between 0 and %d", maxCaptchaReloadRounds))
 	}
 
 	positiveNumbers := []struct {
@@ -264,6 +271,7 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 	switch source {
 	case model.SourceThreads:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"captcha_reload_rounds", overrides.CaptchaReloadRounds != nil},
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
 			overridePresence{"fetch_comments", overrides.FetchComments != nil},
 			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
@@ -286,6 +294,7 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		)
 	case model.SourceFacebook:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"captcha_reload_rounds", overrides.CaptchaReloadRounds != nil},
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
 			overridePresence{"fetch_comments", overrides.FetchComments != nil},
 			overridePresence{"comments_per_target", overrides.CommentsPerTarget != nil},
@@ -297,6 +306,7 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		)
 	case model.SourceYouTube:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"captcha_reload_rounds", overrides.CaptchaReloadRounds != nil},
 			overridePresence{"target_delay_min_seconds", overrides.TargetDelayMinSeconds != nil},
 			overridePresence{"target_delay_max_seconds", overrides.TargetDelayMaxSeconds != nil},
 			overridePresence{"worker_count", overrides.WorkerCount != nil},
@@ -304,6 +314,7 @@ func validateAllowedOverrides(source model.Source, overrides *model.RuntimeOverr
 		)
 	case model.SourceNews:
 		return rejectConfiguredOverrides(source,
+			overridePresence{"captcha_reload_rounds", overrides.CaptchaReloadRounds != nil},
 			overridePresence{"download_images", overrides.DownloadImages != nil},
 			overridePresence{"fetch_transcript", overrides.FetchTranscript != nil},
 			overridePresence{"fetch_comments", overrides.FetchComments != nil},

@@ -76,6 +76,7 @@ class RuntimeOptions(BaseModel):
     target_delay_seconds: float | None = Field(default=None, ge=0, strict=True)
     target_delay_min_seconds: float | None = Field(default=None, ge=0, strict=True)
     target_delay_max_seconds: float | None = Field(default=None, ge=0, strict=True)
+    captcha_reload_rounds: int | None = Field(default=None, ge=0, le=10, strict=True)
     worker_count: int | None = Field(default=None, gt=0, strict=True)
     # Zero means no limit. It is also the scraper default, which the server sends back with every run.
     item_limit_per_feed: int | None = Field(default=None, ge=0, strict=True)
@@ -126,7 +127,8 @@ _COMMON = {
 }
 OPTION_FIELDS: dict[Source, dict[str, str]] = {
     Source.THREADS: {**_COMMON, "target_delay_seconds": "delay_seconds"},
-    Source.TIKTOK: {**_COMMON, "fetch_transcript": "fetch_transcript", "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds"},
+    Source.TIKTOK: {**_COMMON, "fetch_transcript": "fetch_transcript", "target_delay_min_seconds": "target_delay_min_seconds", "target_delay_max_seconds": "target_delay_max_seconds",
+                    "captcha_reload_rounds": "captcha_reload_rounds"},
     Source.YOUTUBE: {
         **_COMMON, "fetch_transcript": "fetch_transcript",
         "fetch_comments": "fetch_comments", "comments_per_target": "comments_per_target", "comments_per_post": "comments_per_post",

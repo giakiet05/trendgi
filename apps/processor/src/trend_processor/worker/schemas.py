@@ -211,6 +211,15 @@ class TrendParameters(Closed):
         return self
 
 
+class DocumentParameters(Closed):
+    """Rules of BUILD_DOCUMENTS."""
+
+    # Newest posts of a channel that decide which hashtags it puts on everything; those are removed from its texts.
+    channel_history_posts: int = Field(default=500, ge=5, le=10000, strict=True)
+    # Longest MongoDB outage the step waits out before it fails; 0 fails at once.
+    mongo_wait_minutes: int = Field(default=10, ge=0, le=60, strict=True)
+
+
 class ProcessingParameters(Closed):
     """Processing parameters the Backend snapshots per run; retries reuse the same snapshot."""
 
@@ -240,6 +249,7 @@ class ProcessingParameters(Closed):
     trend: TrendParameters = Field(default_factory=TrendParameters)
     facets: FacetParameters = Field(default_factory=FacetParameters)
     writing: WritingParameters = Field(default_factory=WritingParameters)
+    documents: DocumentParameters = Field(default_factory=DocumentParameters)
     # Separates topic spaces sharing one database (backtest series); None for production topics.
     topic_namespace: str | None = Field(default=None, min_length=1)
     # Named encoder from trend_contracts/embedding_profiles.json; None keeps the worker default.
@@ -359,6 +369,9 @@ class JobCommand(Closed):
             if data.kind == JobKind.EVALUATE:
                 raise ValueError(f"{self.step} jobs do not belong to EVALUATE runs")
             expected = {"offsets"} if data.kind == JobKind.INGEST else {"criteria"}
+            if self.step == JobStep.BUILD_DOCUMENTS and data.parameters is not None:
+                # Runs without a Processing stage have no parameters; the step then uses the defaults.
+                expected.add("parameters")
         else:
             expected = {"evaluated_at", "parameters"}
         if data.source_last_success is not None and self.step not in SOURCE_HEALTH_STEPS:
