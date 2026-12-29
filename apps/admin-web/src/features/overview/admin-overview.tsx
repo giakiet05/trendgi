@@ -15,7 +15,7 @@ import { ScraperCards, sourceHealth } from '../scrapers/tiles';
 import { stepLabel } from '../pipeline/pages';
 import { explainCode } from '../runs/error-codes';
 import { useSummaries } from '../scrapers/hooks';
-import { date, elapsed, number } from '../../lib/format';
+import { date, elapsed, number, workedTime } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 
 const HOUR = 3_600_000;
@@ -74,7 +74,7 @@ function HealthStrip({ summaries, pipeline, schedule }: { summaries?: ScraperSum
         </HealthCell>; })}
       <HealthCell tone={last ? toneOf(last.status) : 'neutral'} title="Processor" to={last ? `/admin/processing/runs/${last.id}` : '/admin/processing'}>
         <Facts items={last ? [t(pipelineKindNames[last.kind]), t(last.status.toLowerCase().replaceAll('_', ' '))] : [t('No run yet')]}/>
-        <Facts items={last ? [<Time value={last.requested_at}/>, last.started_at && elapsed(last.started_at, last.finished_at)] : []}/>
+        <Facts items={last ? [<Time value={last.requested_at}/>, last.started_at && workedTime(last)] : []}/>
       </HealthCell>
       <HealthCell tone={schedule ? (schedule.enabled ? 'green' : 'neutral') : 'neutral'} title="Automatic ingest" to="/admin/processing">
         <Facts items={schedule ? (schedule.enabled ? [t('On'), describeSchedule(schedule).toLowerCase()] : [t('Off')]) : [t('Server only')]}/>
@@ -186,7 +186,7 @@ function RecentRuns({ runs }: { runs: OverviewRun[] }) {
         <td><Link className="record-title mono" to={run.type === 'scraper' ? `/admin/scrapers/runs/${run.id}` : `/admin/processing/runs/${run.id}`}>{run.id.slice(-8)}</Link></td>
         <td><Badge value={run.status}/></td>
         <td className="numeric">{run.type === 'scraper' ? `${number(run.posts ?? 0)} ${t('posts')}` : run.failed_step ? t(stepLabel(run.failed_step)) : '—'}</td>
-        <td className="numeric muted">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+        <td className="numeric muted">{run.type === 'pipeline' ? workedTime(run) : run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
         <td className="muted nowrap"><Time value={run.requested_at}/></td>
       </tr>)}
     </tbody></table></div>

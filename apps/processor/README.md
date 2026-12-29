@@ -11,7 +11,7 @@ Current execution and algorithm details are in [the pipeline guide](../../docs/p
 | `SEAL_INPUT` | Kafka watermarks | `previous_offsets` (INGEST), `criteria` (REPROCESS) or `evaluated_at` (EVALUATE) | Sealed half-open offsets or window, always with the evaluation time `evaluated_at` (T) |
 | `STORE_OBSERVATIONS` | Spark batch read of the sealed ranges | `offsets` | `item_observations` (raw event unchanged + 5 fields), recomputed `content_items` |
 | `EXTRACT_OCR` | Modal GPU app `trend-ocr` (Paddle detection + VietOCR) on images read from MinIO | `offsets` or `criteria` | `media_ocr` (one result per image hash and engine); skipped without `OCR_PROVIDER` |
-| `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria` | `item_documents` for `PREPROCESSING_VERSION` |
+| `BUILD_DOCUMENTS` | Spark over item IDs | `offsets` or `criteria`, and `parameters` | `item_documents` for `PREPROCESSING_VERSION` |
 | `SELECT_DOCUMENTS` | MongoDB query | `evaluated_at`, `parameters` | `run_documents`: documents of `[T − cluster window, T]` of the current version without excluding flags, frozen for the run |
 | `EMBED_DOCUMENTS` | Modal GPU encoder (4 parallel calls) or local | `evaluated_at`, `parameters` | `document_embeddings` for selected documents without a vector of this encoder; `query_embeddings` when the query gate is on |
 | `FILTER_OFF_QUERY` | Centered cosine to the keyword query | `evaluated_at`, `parameters` | `run_documents.query_relevance` / `excluded_reason: off_query` |
@@ -32,7 +32,7 @@ Current execution and algorithm details are in [the pipeline guide](../../docs/p
 | `GET /internal/watermarks` | Low/high watermark of every raw-topic partition; the Backend computes the ingest backlog from it. `503 KAFKA_UNAVAILABLE` when Kafka cannot be read |
 | `GET /healthz`, `GET /readyz` | Liveness; readiness checks the worker thread, MongoDB and Kafka and reports `preprocessing_version` |
 
-Job states: `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `CANCELLED`, `COMPLETED`, `FAILED` (codes `STEP_FAILED`, `INTERRUPTED`, `EMBEDDING_NOT_CONFIGURED`, `EMBEDDINGS_MISSING`). Jobs live in memory only; the Backend turns a lost job into `UNKNOWN` and the user retries, which is safe because every write is idempotent.
+Job states: `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `CANCELLED`, `COMPLETED`, `FAILED` (codes `STEP_FAILED`, `INTERRUPTED`, `EMBEDDING_NOT_CONFIGURED`, `EMBEDDINGS_MISSING`, `MONGO_UNAVAILABLE`). Jobs live in memory only; the Backend turns a lost job into `UNKNOWN` and the user retries, which is safe because every write is idempotent.
 
 ## Layout
 
@@ -188,6 +188,19 @@ docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/
 ```
 
 To undo: `db.item_observations.deleteMany({"kafka.topic": "backfill-transcripts"})`, then REPROCESS.
+
+## Repeated News observations
+
+Until 2026-12-26 the News scraper sent every article again on each crawl. `clean-news-history` counts the stored News
+observations that repeat the one before them, and removes them with `--delete`. The first, latest and changed ones stay,
+and so do those of the last 2 days (`--keep-days`) and those a document or item points to. Take a backup first and run it
+while no pipeline run is active. It works in small batches, so it can be stopped and started again:
+
+```bash
+trend-processor clean-news-history --confirm-database trend_detection
+```
+
+MongoDB reuses the freed space but returns it to the disk only after `compact` on `item_observations`.
 
 ## Tests
 

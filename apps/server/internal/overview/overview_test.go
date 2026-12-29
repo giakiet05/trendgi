@@ -56,7 +56,7 @@ func TestLoadAgainstMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := database.Collection(pipelineRuns).InsertOne(ctx, bson.M{"_id": "p-1", "kind": "INGEST", "trigger": "SCHEDULED", "status": "FAILED", "requested_at": at(2),
-		"steps": bson.A{bson.M{"name": "SEAL_INPUT", "status": "COMPLETED"}, bson.M{"name": "EMBED_DOCUMENTS", "status": "FAILED"}},
+		"steps": bson.A{bson.M{"name": "SEAL_INPUT", "status": "COMPLETED", "attempts": bson.A{bson.M{"status": "COMPLETED", "started_at": at(2), "finished_at": at(1)}}}, bson.M{"name": "EMBED_DOCUMENTS", "status": "FAILED"}},
 		"error": bson.M{"code": "STEP_FAILED", "message": "modal"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +80,9 @@ func TestLoadAgainstMongo(t *testing.T) {
 	}
 	if fmt.Sprint(ids) != "[s-new p-1 s-old]" {
 		t.Fatalf("runs = %v (newest first, each once; the old run is one of the newest few)", ids)
+	}
+	if ran := overview.Runs[1].Worked; ran == nil || ran.MS != time.Hour.Milliseconds() || ran.Since != nil || overview.Runs[0].Worked != nil {
+		t.Fatalf("worked = %+v; only processing runs have it", ran)
 	}
 	if overview.Runs[1].FailedStep != "EMBED_DOCUMENTS" || overview.Runs[2].Error == nil || overview.Runs[2].Error.Code != "CHALLENGE_REQUIRED" {
 		t.Fatalf("failure details = %+v %+v", overview.Runs[1], overview.Runs[2])

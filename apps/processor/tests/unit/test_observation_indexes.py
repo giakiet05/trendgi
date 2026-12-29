@@ -45,6 +45,19 @@ class ObservationIndexMigrationTests(unittest.TestCase):
 
         obs.drop_index.assert_not_called()
 
+    def test_channel_indexes_replace_their_shorter_versions(self) -> None:
+        """Create the indexes that find a channel's newest posts, then drop the two they make redundant."""
+
+        obs = MagicMock()
+        obs.index_information.return_value = {"_id_": {}, "channel_external_id": {}, "channel_username": {}}
+
+        ensure_indexes({OBSERVATIONS: obs, ITEMS: MagicMock(), DOCUMENTS: MagicMock(), COMMENTS: MagicMock()})
+
+        names = {model.document["name"] for model in obs.create_indexes.call_args.args[0]}
+        self.assertLessEqual({"channel_id_newest", "channel_username_newest"}, names)
+        self.assertEqual([call[0] for call in obs.method_calls], ["index_information", "create_indexes", "drop_index", "drop_index"])
+        self.assertEqual({call.args[0] for call in obs.drop_index.call_args_list}, {"channel_external_id", "channel_username"})
+
 
 if __name__ == "__main__":
     unittest.main()

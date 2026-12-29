@@ -6,7 +6,9 @@ import { configApi } from '../../data/config-api';
 import { opsApi } from '../../data/ops-api';
 import { useBacktestEnabled } from '../../data/system-api';
 import { sourceNames, sources, type BacktestSeries, type Source } from '../../data/contracts';
-import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState, Time } from '../../components/ui';
+import { Badge, Button, CheckField, Empty, ErrorBox, Facts, Field, Modal, Notice, PageHeading, Panel, QueryState } from '../../components/ui';
+import { useNow } from '../../data/live-events';
+import { date, workedTime } from '../../lib/format';
 import { useVisible } from '../../lib/hooks';
 import { usePreferences } from '../../app/context';
 import { useT } from '../../lib/i18n';
@@ -43,13 +45,14 @@ export function BacktestsPage() {
     refetchInterval: query => visible && query.state.data?.some(item => item.status === 'RUNNING') ? POLL_MS : false });
   const control = useMutation({ mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }) => opsApi.controlBacktest(id, action),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ['pipeline'] }); } });
+  useNow(Boolean(series.data?.some(item => item.working_since)));
   if (!enabled) return <><PageHeading title="Backtests" description="Backtests are currently disabled on this deployment."/><Notice>{t('Backtests require BACKTEST_ENABLED=true or APP_MODE=dev on the backend.')}</Notice></>;
   return <>
     <PageHeading title="Backtests" description="Evaluate past times one run after another. Each series keeps its own topics and trends, apart from live data."
       action={<Button onClick={() => setOpen(true)}><Plus size={15}/>{t('New series')}</Button>}/>
     <ErrorBox error={control.error}/>
     <Panel>
-      <QueryState query={series}>{series.data && (series.data.length ? <div className="table-wrap"><table><thead><tr><th>{t('Series')}</th><th>{t('Status')}</th><th>{t('Progress')}</th><th>{t('Window')}</th><th>{t('Created')}</th><th><span className="sr-only">{t('Actions')}</span></th></tr></thead><tbody>
+      <QueryState query={series}>{series.data && (series.data.length ? <div className="table-wrap"><table><thead><tr><th>{t('Series')}</th><th>{t('Status')}</th><th>{t('Progress')}</th><th>{t('Duration')}</th><th>{t('Window')}</th><th>{t('Created')}</th><th><span className="sr-only">{t('Actions')}</span></th></tr></thead><tbody>
         {series.data.map(item => <SeriesRow key={item.id} series={item} busy={control.isPending} onControl={action => control.mutate({ id: item.id, action })}/>)}
       </tbody></table></div> : <Empty title="No backtest series" description="Create a series to evaluate a past window with the current processing settings."/>)}</QueryState>
     </Panel>
@@ -72,8 +75,9 @@ function SeriesRow({ series, busy, onControl }: { series: BacktestSeries; busy: 
       {series.error && <small className="block muted">{series.error}</small>}</td>
     <td><Badge value={series.status}/></td>
     <td><div className="progress-track" aria-label={`${series.completed} of ${series.total} runs`}><span style={{ width: `${(series.completed / Math.max(1, series.total)) * 100}%` }}/></div><small className="muted"><Facts items={[t('{done}/{total} runs', { done: series.completed, total: series.total }), series.active_run_id && <Link className="text-link" to={`/admin/processing/runs/${series.active_run_id}`}>{t('current run')}</Link>]}/></small></td>
-    <td className="muted nowrap"><Time value={series.from}/> → <Time value={series.to}/></td>
-    <td className="muted nowrap"><Time value={series.created_at}/></td>
+    <td className="nowrap">{workedTime(series)}</td>
+    <td className="muted nowrap">{date(series.from)} → {date(series.to)}</td>
+    <td className="muted nowrap">{date(series.created_at)}</td>
     <td><div className="row-actions">
       <Link className="button secondary" to={`/admin/trends?namespace=${encodeURIComponent(series.name)}`}>{t('View results')}</Link>
       {series.status === 'RUNNING' && <Button variant="secondary" disabled={busy} onClick={() => onControl('pause')}><Pause size={15}/>{t('Pause')}</Button>}

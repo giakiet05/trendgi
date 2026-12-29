@@ -1,3 +1,4 @@
+import type { WorkedTime } from '../lib/format';
 import { request } from './client';
 import { demoSnapshot } from './demo-store';
 import type { DataMode, Source } from './contracts';
@@ -7,7 +8,7 @@ export interface OverviewPosts { last_24h: number; previous_24h: number; last_7d
 /** Posts one source published on one local day (UTC+7, `YYYY-MM-DD`). */
 export interface DayPosts { day: string; source: Source; posts: number }
 /** One scraper or processing run as the overview shows it. */
-export interface OverviewRun {
+export interface OverviewRun extends WorkedTime {
   type: 'scraper' | 'pipeline'; id: string; source?: Source; kind?: string; trigger: string; status: string; health?: string | null;
   requested_at: string; started_at: string | null; finished_at: string | null; posts?: number; failed_step?: string;
   error: { code: string; message: string } | null;
@@ -48,7 +49,7 @@ export function demoOverview(now = Date.now()): Overview {
   const scrapers: OverviewRun[] = state.runs.map(run => ({ type: 'scraper', id: run.id, source: run.source, trigger: run.trigger, status: run.status, health: run.health_status,
     requested_at: run.requested_at, started_at: run.started_at, finished_at: run.finished_at, posts: run.counts.items_published, error: run.error }));
   const pipelines: OverviewRun[] = state.pipelineRuns.map(run => ({ type: 'pipeline', id: run.id, kind: run.kind, trigger: run.trigger, status: run.status,
-    requested_at: run.requested_at, started_at: run.started_at, finished_at: run.finished_at, error: run.error,
+    requested_at: run.requested_at, started_at: run.started_at, finished_at: run.finished_at, worked_ms: run.worked_ms, working_since: run.working_since, error: run.error,
     failed_step: run.stages.flatMap(stage => stage.steps).find(step => ['FAILED', 'UNKNOWN', 'CANCELLED'].includes(step.status))?.name }));
   const pick = (runs: OverviewRun[]) => { const newest = [...runs].sort((a, b) => b.requested_at.localeCompare(a.requested_at));
     return [...newest.filter(run => recent(run.requested_at, run.status)), ...newest.slice(0, 8)]; };

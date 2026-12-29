@@ -34,6 +34,14 @@ function skeleton(kind: PipelineKind, criteria: PipelineCriteria | null, request
     control_revision: 0, control_action: '', control_requested_at: null, error: null, requested_at: requestedAt, started_at: null, finished_at: null, pinned: false, details_expired_at: null };
 }
 
+/** Set the running time from the attempts, like the Backend does for every run it returns. */
+function countWork(run: PipelineRun): PipelineRun {
+  const attempts = runSteps(run).flatMap(step => step.attempts);
+  run.worked_ms = attempts.reduce((sum, item) => sum + (item.started_at && item.finished_at ? Date.parse(item.finished_at) - Date.parse(item.started_at) : 0), 0);
+  run.working_since = attempts.find(item => !item.finished_at && inFlight(item.status))?.started_at ?? null;
+  return run;
+}
+
 /** Synthetic history: a completed ingest whose INGEST step was interrupted then retried, and a failed reprocess to retry. */
 export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[] {
   const ingest = skeleton('INGEST', null, at(2), uuid());
@@ -53,7 +61,7 @@ export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[
   const failure = { code: 'STEP_FAILED', message: 'Py4JJavaError: executor lost (demo)' };
   Object.assign(rBuild, { status: 'FAILED', attempts: [attempt(1, 'FAILED', at(1), at(0.98), { error: failure })] });
   Object.assign(reprocess, { status: 'FAILED', sealed: { offsets: [], criteria, evaluated_at: at(1) }, preprocessing_version: 'v1', started_at: at(1), finished_at: at(0.98), error: failure });
-  return [reprocess, ingest];
+  return [reprocess, ingest].map(countWork);
 }
 
 /** Steps of a run in execution order. */
@@ -109,6 +117,13 @@ function finish(run: PipelineRun, status: PipelineRun['status'], at: string, err
 
 /** Advance one active demo run by at most one step completion and one dispatch. */
 export function advanceDemoRun(run: PipelineRun, now: number): boolean {
+  const changed = advance(run, now);
+  if (changed) countWork(run);
+  return changed;
+}
+
+/** Apply the transition of `advanceDemoRun`. */
+function advance(run: PipelineRun, now: number): boolean {
   if (!isActiveRun(run.status)) return false;
   const at = new Date(now).toISOString();
   if (run.status === 'RESUME_REQUESTED') run.status = 'RUNNING';

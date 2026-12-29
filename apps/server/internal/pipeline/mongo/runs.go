@@ -146,6 +146,24 @@ func (r *RunRepository) findOptional(ctx context.Context, filter bson.M, sort bs
 	return &run, nil
 }
 
+// WorkedTimes returns how long the steps of each run ran, reading only their timestamps; missing runs are absent.
+func (r *RunRepository) WorkedTimes(ctx context.Context, ids []string) (map[string]model.Worked, error) {
+	projection := bson.M{"steps.attempts.status": 1, "steps.attempts.started_at": 1, "steps.attempts.finished_at": 1}
+	cursor, err := r.collection.Find(ctx, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(projection))
+	if err != nil {
+		return nil, classify(ctx, "read run times", err)
+	}
+	var runs []model.PipelineRun
+	if err := cursor.All(ctx, &runs); err != nil {
+		return nil, classify(ctx, "decode run times", err)
+	}
+	times := make(map[string]model.Worked, len(runs))
+	for _, run := range runs {
+		times[run.ID] = model.WorkedTime(run.Steps)
+	}
+	return times, nil
+}
+
 // Latest returns the newest run.
 func (r *RunRepository) Latest(ctx context.Context) (*model.PipelineRun, error) {
 	return r.findOptional(ctx, bson.M{}, bson.D{{Key: "requested_at", Value: -1}})
