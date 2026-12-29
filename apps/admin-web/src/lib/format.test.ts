@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, bytes, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink } from './format';
+import { ago, bytes, date, day, elapsed, excerpt, inPeriod, itemTitle, number, pageNumber, percent, safeLink, workedTime } from './format';
 import { facebookTargetKey, isFacebookGroup, normalizeKeyword, parseOverrides, validateSchedule, validateSeed } from './validation';
 
 describe('observed values and timestamps',()=>{
@@ -78,6 +78,13 @@ describe('relative and elapsed time', () => {
     expect(elapsed('2026-11-13T11:59:59.4Z', '2026-11-13T12:00:00Z')).toBe('0.6 s');
     expect(elapsed('2026-11-13T11:57:55Z', '2026-11-13T12:00:00Z')).toBe('2 min 5 s');
     expect(elapsed('2026-11-13T09:50:00Z', null, now)).toBe('2 h 10 min');
+  });
+  it('shows the time steps ran, counting on only while one runs', () => {
+    expect(workedTime({}, now)).toBe('—');
+    expect(workedTime({ worked_ms: 0, working_since: null }, now)).toBe('—');
+    expect(workedTime({ worked_ms: 780_000, working_since: null }, now)).toBe('13 min 0 s');
+    expect(workedTime({ worked_ms: 780_000, working_since: null }, now + 3_600_000)).toBe('13 min 0 s');
+    expect(workedTime({ worked_ms: 780_000, working_since: '2026-11-13T11:58:00Z' }, now)).toBe('15 min 0 s');
   });
 });
 

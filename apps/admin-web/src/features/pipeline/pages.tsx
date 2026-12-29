@@ -20,7 +20,7 @@ import { useDevMode } from '../../data/system-api';
 import { fallbackPollInterval, useLiveState, useNow } from '../../data/live-events';
 import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type ConfigValue, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
-import { date, elapsed, number, pageNumber } from '../../lib/format';
+import { date, elapsed, number, pageNumber, workedTime } from '../../lib/format';
 import { ClusterMapPanel } from './ClusterMapPanel';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
@@ -141,7 +141,7 @@ export function PipelinePage() {
             <td><Badge value={run.status}/></td>
             <td><StepDots steps={steps}/></td>
             <td className="muted">{runOutput(run)}</td>
-            <td className="muted nowrap">{run.started_at ? elapsed(run.started_at, run.finished_at) : '—'}</td>
+            <td className="muted nowrap">{workedTime(run)}</td>
             <td className="muted nowrap"><Time value={run.requested_at}/></td>
           </RecordRow>; })}
         </tbody></table></div>

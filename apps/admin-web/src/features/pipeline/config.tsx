@@ -13,6 +13,7 @@ import { useT } from '../../lib/i18n';
 export const configGroups: { id: ConfigField['group']; title: string; description: string }[] = [
   { id: 'analysis', title: 'LLM', description: 'Whether new runs use the LLM to judge clusters and write topics. Without it, code rules decide and topics keep the title of their most central post.' },
   { id: 'data', title: 'Data selection', description: 'Which posts are analyzed: sources, discovery paths, window and closeness to the search query.' },
+  { id: 'documents', title: 'Document building', description: 'How collected posts become clean texts before they are analyzed.' },
   { id: 'keywords', title: 'Keyword proposals', description: 'How new keyword proposals are reviewed. Expiry and caps live in the policy on the Proposals page.' },
   { id: 'embedding', title: 'Embedding', description: 'How a post becomes a vector. Topics made with another profile are not continued.' },
   { id: 'clustering', title: 'Clustering', description: 'How posts are grouped with UMAP and HDBSCAN. A larger minimum size keeps only big stories.' },
