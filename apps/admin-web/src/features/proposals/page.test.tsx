@@ -7,6 +7,7 @@ import { demoSnapshot, resetDemo, updateDemo } from '../../data/demo-store';
 import { setAnalyticsNamespace } from '../../data/namespace';
 import { proposalApi } from '../../data/proposal-api';
 import { KeywordProposalsPage } from './page';
+import { policyInput } from './policy';
 
 /** Mount the page on the demo provider. */
 function mount(path = '/admin/keyword-proposals') {
@@ -78,6 +79,25 @@ describe('keyword proposals page', () => {
     const keywords = demoSnapshot().keywords;
     expect(keywords.find(k => k.query === 'mới nhất')?.disabled_reason).toBe('REPLACED');
     expect(keywords.find(k => k.query === 'cũ nhất')?.is_active).toBe(true);
+  });
+
+  it('says when every topic keyword slot is in use and stays quiet while there is room', async () => {
+    const before = await proposalApi('demo').policy(), used = before.active_topic_keywords, input = policyInput(before);
+    const topicId = demoSnapshot().proposals[0].topic_id, now = new Date().toISOString();
+    updateDemo(state => { state.keywords.push(...(['threads', 'tiktok'] as const).map((source, index) => ({
+      id: `00000000-0000-7000-8000-00000000010${index}`, source, query: 'keyword lấp chỗ', is_active: true,
+      origin: { type: 'TOPIC' as const, topic_id: topicId, topic_name: 'x' }, created_at: now, activated_at: now, updated_at: now }))); });
+    const roomy = await proposalApi('demo').updatePolicy({ ...input, max_keywords_per_topic: 1, max_topic_keywords: used + 2, auto_approve: true }, before.revision);
+    expect(roomy.active_topic_keywords).toBe(used + 1);
+    mount();
+    await screen.findAllByRole('button', { name: /^Approve / });
+    expect(screen.queryByText(/topic keywords in use/)).not.toBeInTheDocument();
+    const full = await proposalApi('demo').updatePolicy({ ...input, max_keywords_per_topic: 1, max_topic_keywords: used + 1, auto_approve: true }, roomy.revision);
+    await queryClient.invalidateQueries({ queryKey: ['keyword-policy', 'demo'] });
+    expect(await screen.findByText(`${used + 1}/${used + 1} topic keywords in use.`)).toBeVisible();
+    expect(screen.getByText(/LLM auto-approve is paused/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Change the limit in Settings' })).toHaveAttribute('href', expect.stringContaining('tab=settings'));
+    await proposalApi('demo').updatePolicy(input, full.revision);
   });
 
   it('disables approval without a source and rejects a proposal', async () => {
