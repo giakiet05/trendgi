@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from trend_processor.memory import peak_memory_mb, reset_peak_memory
 from trend_processor.steps.base import JobCancelled, StepContext, StepError, StepHandler
 from trend_processor.worker.schemas import (
     ACTIVE_STATES,
@@ -320,9 +321,12 @@ class JobManager:
         )
         log_context = {"run_id": command.run_id, "step": command.step.value, "attempt": command.attempt_number}
         logger.info("job started", extra=log_context)
+        # Without a reset the number would be the peak of an earlier step, so it is left out.
+        measured = reset_peak_memory()
         try:
             outcome = self._handlers[command.step](command.input, context)
         except Exception as error:
+            log_context["peak_rss_mb"] = peak_memory_mb() if measured else None
             with self._condition:
                 if self._stopping:
                     self._finish(record, JobState.FAILED, error=JobError(code="INTERRUPTED", message="The worker shut down during the job."))
@@ -338,6 +342,7 @@ class JobManager:
             else:
                 logger.warning("job stopped", extra={**log_context, "reason": state.value})
             return
+        log_context["peak_rss_mb"] = peak_memory_mb() if measured else None
         with self._condition:
             # Completed work wins over a late cancel request, like scraper polls.
             self._finish(record, JobState.COMPLETED, result=JobResult(counts=outcome.counts, output=outcome.output, preprocessing_version=self._version))

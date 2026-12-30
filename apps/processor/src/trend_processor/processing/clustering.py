@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from trend_processor.processing.centering import center, unit_rows
+from trend_processor.processing.centering import centered_unit_rows, unit_rows
 from trend_processor.worker.schemas import ProcessingParameters
 
 logger = logging.getLogger("trend_processor.processing.clustering")
@@ -135,7 +135,7 @@ def cluster(reduced: np.ndarray, params: ProcessingParameters) -> np.ndarray:
     from hdbscan import HDBSCAN
 
     model = HDBSCAN(min_cluster_size=params.min_cluster_size, min_samples=params.min_samples,
-                    metric="euclidean", cluster_selection_method=params.cluster_selection_method, prediction_data=True)
+                    metric="euclidean", cluster_selection_method=params.cluster_selection_method)
     model.fit(reduced)
     return np.asarray(model.labels_, dtype=int)
 
@@ -291,7 +291,8 @@ def describe(embeddings: np.ndarray, labels: Sequence[int], seed: int) -> list[C
 
 def cluster_documents(embeddings: np.ndarray, params: ProcessingParameters, reducer: Reducer | None = None,
                       on_phase: Callable[[str, float], None] | None = None,
-                      ages_hours: Sequence[float] | None = None) -> ClusteringResult:
+                      ages_hours: Sequence[float] | None = None,
+                      restore: Callable[[np.ndarray], None] | None = None) -> ClusteringResult:
     """Cluster one window, then describe and score every cluster.
 
     Args:
@@ -301,6 +302,8 @@ def cluster_documents(embeddings: np.ndarray, params: ProcessingParameters, redu
         on_phase: Called after each phase (`center`, `umap`, `hdbscan`, `merge`, `describe`, `validity`) with its
             duration in seconds, so the caller can log and report progress during a long run.
         ages_hours: Hours from publication to T per document; the burst pass needs them.
+        restore: Writes the original vectors back into the matrix it is given. When set, `embeddings` is overwritten
+            while UMAP runs, so the largest phase holds one copy of the window instead of two, and restored after it.
 
     Returns:
         Clusters with centroids, representative and sampled members.
@@ -316,10 +319,17 @@ def cluster_documents(embeddings: np.ndarray, params: ProcessingParameters, redu
         report(name, time.perf_counter() - started)
         started = time.perf_counter()
 
-    original = unit_rows(embeddings)
-    centered, _mean = center(original)
+    centered = centered_unit_rows(embeddings, in_place=restore is not None)
     phase_done("center")
     reduced = (reducer or reduce)(centered, params)
+    # UMAP is the peak of the step: the unit vectors are built after it, once the centered ones are gone.
+    del centered
+    if restore is not None:
+        if np.shares_memory(reduced, embeddings):
+            # Without a reduction HDBSCAN reads the centered vectors themselves, so they must survive the restore.
+            reduced = reduced.copy()
+        restore(embeddings)
+    original = unit_rows(embeddings)
     phase_done("umap")
     raw = cluster(reduced, params)
     phase_done("hdbscan")

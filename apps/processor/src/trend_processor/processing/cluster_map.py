@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import numpy as np
 from pymongo.database import Database
 
-from trend_processor.storage.processing import EligibleDocument, write_run_cluster_map
+from trend_processor.storage.processing import (
+    EligibleDocument,
+    selected_documents,
+    write_run_cluster_map,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -155,23 +160,30 @@ def build_cluster_map(run_id: str, documents: list[EligibleDocument], embeddings
 
 
 def persist_cluster_map(db: Database, run_id: str, documents: list[EligibleDocument], embeddings: np.ndarray, labels: list[int],
-                        clusters: list[dict], **options) -> bool:
+                        clusters: list[dict], *, seed: int, max_points: int = 2500, **options) -> bool:
     """Best-effort map write; return False and log context on failure without failing clustering.
+
+    Only the sampled documents show a text preview, so only their texts are loaded.
 
     Args:
         db: Mongo database.
         run_id: Owning run.
-        documents: Ordered documents.
+        documents: Ordered documents; their texts may be empty.
         embeddings: Ordered vectors.
         labels: Final labels.
         clusters: Cluster metadata.
-        options: Keyword arguments for build_cluster_map.
+        seed: Reproducible sampling and projection seed.
+        max_points: Hard sample cap.
+        options: Other keyword arguments for build_cluster_map.
 
     Returns:
         Whether the map was persisted successfully.
     """
     try:
-        result = build_cluster_map(run_id, documents, embeddings, labels, clusters, **options)
+        shown = [documents[index].id for index in sample_indices(labels, seed, max_points)]
+        texts = {document.id: document.text for document in selected_documents(db, run_id, document_ids=shown)}
+        documents = [replace(document, text=texts[document.id]) if document.id in texts else document for document in documents]
+        result = build_cluster_map(run_id, documents, embeddings, labels, clusters, seed=seed, max_points=max_points, **options)
         write_run_cluster_map(db, result)
         return True
     except Exception:

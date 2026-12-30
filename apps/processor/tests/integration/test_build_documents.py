@@ -160,7 +160,10 @@ class BuildDocumentsIntegrationTests(unittest.TestCase):
         self.addCleanup(spark.stop)
         job_input = JobInput.model_validate({"kind": "REPROCESS", "parameters": {"documents": {"mongo_wait_minutes": minutes}}, "criteria": {
             "sources": None, "last_seen_from": START.isoformat(), "last_seen_until": (START + timedelta(days=30)).isoformat()}})
-        return BuildDocumentsStep(settings, spark)(job_input, StepContext(job_id="job", run_id="run", report_progress=lambda _counts: on_progress())).counts
+        counts = BuildDocumentsStep(settings, spark)(job_input, StepContext(job_id="job", run_id="run", report_progress=lambda _counts: on_progress())).counts
+        # The JVM must not outlive the last Spark step of a run.
+        self.assertIsNone(spark._session)
+        return counts
 
     def test_an_outage_is_waited_out(self) -> None:
         """MongoDB goes away before the first read and again before the writes; every document is written once."""

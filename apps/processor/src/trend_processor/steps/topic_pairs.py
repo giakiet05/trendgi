@@ -8,11 +8,11 @@ from datetime import datetime, timedelta
 import numpy as np
 from pymongo.database import Database
 
-from trend_processor.processing.centering import center
+from trend_processor.processing.centering import center, mean_of_chunks
 from trend_processor.processing.embedding import from_binary
 from trend_processor.processing.manual import edited_by_user
 from trend_processor.processing.review_rules import Pair, find_pairs
-from trend_processor.steps.embed_documents import load_matrix
+from trend_processor.steps.embed_documents import matrix_chunks
 from trend_processor.storage.processing import TOPICS, selected_documents, vector_key
 from trend_processor.storage.topic_checks import documents_held
 from trend_processor.worker.schemas import ProcessingParameters
@@ -73,10 +73,10 @@ def close_pairs(db: Database, topics: Sequence[dict], encoder_key: str, params: 
     """
 
     comparable = [topic for topic in topics if topic["identity_key"] == encoder_key]
-    documents = selected_documents(db, run_id, kept_only=True) if len(comparable) > 1 else []
+    documents = selected_documents(db, run_id, kept_only=True, with_text=False) if len(comparable) > 1 else []
     if not documents:
         return []
-    mean = load_matrix(db, documents, vector_key(encoder_key, params.compose_recipe)).mean(axis=0)
+    mean = mean_of_chunks(matrix_chunks(db, documents, vector_key(encoder_key, params.compose_recipe)))
     centered, _ = center(np.stack([from_binary(bytes(topic["centroid"])) for topic in comparable]), mean)
     ids = [topic["_id"] for topic in comparable]
     held = documents_held(db, ids, run_id, evaluated_at - timedelta(hours=params.cluster_window_hours), evaluated_at)

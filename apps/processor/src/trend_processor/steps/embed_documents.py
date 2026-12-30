@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -20,11 +20,12 @@ from trend_processor.steps.batching import chunked
 from trend_processor.storage.mongo import connect
 from trend_processor.storage.processing import (
     EMBEDDINGS,
+    LOOKUP_BATCH,
     QUERY_EMBEDDINGS,
     EligibleDocument,
     embedded_document_ids,
     item_discovery,
-    load_embeddings,
+    load_embedding_matrix,
     selected_documents,
     stored_queries,
     vector_key,
@@ -75,10 +76,48 @@ def load_matrix(db: Database, documents: list[EligibleDocument], identity_key: s
         StepError: `EMBEDDINGS_MISSING` when EMBED_DOCUMENTS did not cover every document.
     """
 
-    vectors = load_embeddings(db[EMBEDDINGS], [document.id for document in documents], identity_key)
-    if len(vectors) != len(documents):
-        raise StepError("EMBEDDINGS_MISSING", f"{len(documents) - len(vectors)} selected documents have no vector; retry EMBED_DOCUMENTS.")
-    return np.stack([vectors[document.id] for document in documents]) if documents else np.zeros((0, 1), np.float32)
+    matrix, missing = load_embedding_matrix(db[EMBEDDINGS], [document.id for document in documents], identity_key)
+    if missing:
+        raise StepError("EMBEDDINGS_MISSING", f"{missing} selected documents have no vector; retry EMBED_DOCUMENTS.")
+    return matrix
+
+
+def matrix_chunks(db: Database, documents: list[EligibleDocument], identity_key: str) -> Iterator[np.ndarray]:
+    """Yield the stored vectors of documents in pieces, for callers that never need the whole matrix.
+
+    Args:
+        db: Processor database.
+        documents: Documents whose vectors are needed, in row order.
+        identity_key: Encoder identity key.
+
+    Returns:
+        Float32 matrices whose rows follow the order of `documents`.
+
+    Raises:
+        StepError: `EMBEDDINGS_MISSING` when a document of a piece has no vector.
+    """
+
+    for chunk in chunked(documents, LOOKUP_BATCH):
+        yield load_matrix(db, chunk, identity_key)
+
+
+def reload_matrix(db: Database, documents: list[EligibleDocument], identity_key: str, matrix: np.ndarray) -> None:
+    """Write the stored vectors of documents back into a matrix that was overwritten.
+
+    Args:
+        db: Processor database.
+        documents: Documents of the matrix, in row order.
+        identity_key: Encoder identity key.
+        matrix: Matrix from `load_matrix`, filled again in place.
+
+    Raises:
+        StepError: `EMBEDDINGS_MISSING` when a vector is gone.
+    """
+
+    start = 0
+    for chunk in matrix_chunks(db, documents, identity_key):
+        matrix[start:start + len(chunk)] = chunk
+        start += len(chunk)
 
 
 def encode_batches(embedder: Embedder, batches: Sequence[list[EligibleDocument]],

@@ -27,6 +27,8 @@ class ClusterMapStepIntegrationTests(unittest.TestCase):
         self.assertEqual((artifact["total_documents"], artifact["sampled_documents"], len(artifact["points"])), (55, 55, 55))
         self.assertEqual(set(artifact["projections"]), {"pca_2d", "umap_2d"})
         self.assertTrue(all(set(point["positions"]) == {"pca_2d", "umap_2d"} for point in artifact["points"]))
+        # The step clusters without texts; the map loads the previews of the points it shows.
+        self.assertTrue(all(point["preview"] for point in artifact["points"]))
         with patch("trend_processor.processing.cluster_map.build_cluster_map", side_effect=RuntimeError("projection unavailable")):
             with self.assertLogs("trend_processor.processing.cluster_map", level="WARNING"):
                 retried = ClusterDocumentsStep(world.settings)(job, context)
