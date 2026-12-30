@@ -464,3 +464,47 @@ class ServiceTests(unittest.TestCase):
                     self.assertEqual((result.targets_requested, result.targets_failed), (1, 0))
                     runs.append(feed.call_count)
                 self.assertEqual(runs, expected)
+
+    @patch("threads_scraper.service.collect_feed")
+    @patch("threads_scraper.service.collect_profile")
+    def test_restarts_browser_between_profiles_and_feed(self, profile, feed) -> None:
+        """Close Chromium after profile targets and open a fresh session for feed:for_you."""
+
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True)
+        profile.return_value = [card_event(sample_card(), "example", {})]
+        feed.return_value = [card_event(sample_card("feed-post", "ugc_author"), "ugc_author", {}, feed="for_you")]
+        result = self.service.run_poll(["example", "feed:for_you"])
+        self.assertEqual(result.status, HealthStatus.HEALTHY)
+        self.assertEqual(result.items_published, 2)
+        self.assertEqual(self.context.__enter__.call_count, 2)
+        self.assertEqual(self.context.__exit__.call_count, 2)
+
+    @patch("threads_scraper.service.collect_profile")
+    def test_restarts_browser_after_configured_target_batch(self, profile) -> None:
+        """Split long profile/keyword runs into bounded browser sessions when browser_restart_targets > 0."""
+
+        self.service._seeds = {"p1": "p1", "p2": "p2", "p3": "p3"}
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, browser_restart_targets=2)
+        profile.side_effect = [
+            [card_event(sample_card("id1", "p1"), "p1", {})],
+            [card_event(sample_card("id2", "p2"), "p2", {})],
+            [card_event(sample_card("id3", "p3"), "p3", {})],
+        ]
+        result = self.service.run_poll(["p1", "p2", "p3"])
+        self.assertEqual(result.status, HealthStatus.HEALTHY)
+        self.assertEqual(result.items_published, 3)
+        self.assertEqual(self.context.__enter__.call_count, 2)
+        self.assertEqual(self.context.__exit__.call_count, 2)
+
+    @patch("threads_scraper.service.collect_feed")
+    @patch("threads_scraper.service.collect_profile")
+    def test_zero_batch_size_keeps_profiles_together_but_still_isolates_feed(self, profile, feed) -> None:
+        """Setting browser_restart_targets=0 disables profile chunking while still isolating feed collection."""
+
+        self.service._seeds = {"p1": "p1", "p2": "p2", "p3": "p3"}
+        self.service._settings = ScraperSettings("example", "private", delay_seconds=0, feed_enabled=True, browser_restart_targets=0)
+        profile.return_value = []
+        feed.return_value = []
+        self.service.run_poll(["p1", "p2", "p3", "feed:for_you"])
+        self.assertEqual(self.context.__enter__.call_count, 2)
+        self.assertEqual(self.context.__exit__.call_count, 2)

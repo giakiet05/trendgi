@@ -51,6 +51,36 @@ from threads_scraper.timeouts import Deadline
 FEED_TARGETS = {"feed:for_you": "for_you", "feed:following": "following"}
 
 
+def _browser_sessions(names: list[str], batch_size: int) -> list[list[str]]:
+    """Split poll targets into separate browser sessions to bound Chromium memory growth.
+
+    Feed targets always run in their own dedicated browser session because scrolling
+    algorithmic feeds retains large DOM and media buffers. Non-feed targets (profiles
+    and keywords) are split into chunks of ``batch_size`` when ``batch_size > 0``.
+
+    @param names: Ordered target IDs for the poll.
+    @param batch_size: Maximum consecutive non-feed targets per browser session; 0 disables chunking.
+    @returns: Ordered target groups, each collected inside a fresh browser context.
+    """
+
+    sessions: list[list[str]] = []
+    current: list[str] = []
+    for name in names:
+        if name in FEED_TARGETS:
+            if current:
+                sessions.append(current)
+                current = []
+            sessions.append([name])
+            continue
+        current.append(name)
+        if batch_size > 0 and len(current) >= batch_size:
+            sessions.append(current)
+            current = []
+    if current:
+        sessions.append(current)
+    return sessions
+
+
 class EventPublisher(Protocol):
     """Describe acknowledged Kafka writes required by the Threads service."""
 
@@ -218,70 +248,81 @@ class ThreadsScraperService:
             batches.add(event)
 
         try:
-            with failure_scope("threads", "collection", poll_id=poll_id), self._browser_factory(settings, deadline) as page:
-                for index, name in enumerate(names):
+            with failure_scope("threads", "collection", poll_id=poll_id):
+                for session_index, session_names in enumerate(_browser_sessions(names, settings.browser_restart_targets)):
                     deadline.remaining()
-                    if index and settings.delay_seconds:
-                        controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)  # noqa: S311 - pacing jitter, not security
-                        deadline.remaining()
-                    try:
-                        if name in FEED_TARGETS:
-                            self._feed_started_at = time.monotonic()
-                            found = collect_feed(page, settings, feed=FEED_TARGETS[name], poll_deadline=deadline,
-                                                 on_event=remember, on_batch=batches.flush, poll_id=poll_id)
-                        elif name in keywords:
-                            found = collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember,
-                                                    on_batch=batches.flush, poll_id=poll_id)
-                        else:
-                            window = self._ledger.max_age_hours(name, settings.max_age_hours)
-                            if window != settings.max_age_hours:
-                                self._logger.info("target_window", extra={"source": Source.THREADS, "poll_id": poll_id,
-                                                                          "target_id": name, "window_hours": window})
-                            found = collect_profile(page, name, replace(settings, max_age_hours=window), poll_deadline=deadline,
-                                                    on_event=remember, on_batch=batches.flush, poll_id=poll_id)
-                        for event in found:
-                            validate_raw_post(event)
-                            remember(event)
-                        deadline.remaining()
-                    except CrawlTimeoutError as error:
-                        for event in error.events:
-                            validate_raw_post(event)
-                            remember(event)
-                        outcomes.fail(name, error.code, error.events)
-                        if error.code == "POLL_TIMEOUT":
-                            raise
-                        if name in extra_feed_targets:
-                            feed_failed = True
-                        else:
-                            failed += 1
+                    if session_index > 0:
+                        if settings.delay_seconds:
+                            controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)  # noqa: S311 - pacing jitter, not security
+                            deadline.remaining()
                         log_event(
-                            self._logger, logging.WARNING, "target_timed_out", source=Source.THREADS,
-                            poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events),
+                            self._logger, logging.INFO, "browser_restarted", source=Source.THREADS,
+                            poll_id=poll_id, target_id=session_names[0],
                         )
-                    except TargetUnavailableError as error:
-                        outcomes.fail(name, error.code)
-                        if name in extra_feed_targets:
-                            feed_failed = True
-                        else:
-                            failed += 1
-                        log_event(
-                            self._logger, logging.ERROR, "target_failed", source=Source.THREADS,
-                            poll_id=poll_id, target_id=name, error_code=error.code,
-                        )
-                    except BrowserError as error:
-                        outcomes.fail(name, error.code)
-                        raise
-                    else:
-                        outcomes.complete(name, found)
-                        if name in extra_feed_targets:
-                            feed_completed += 1
-                        else:
-                            completed += 1
-                        completed_names.append(name)
-                        log_event(
-                            self._logger, logging.INFO, "target_completed", source=Source.THREADS,
-                            poll_id=poll_id, target_id=name, item_count=len(found),
-                        )
+                    with self._browser_factory(settings, deadline) as page:
+                        for offset, name in enumerate(session_names):
+                            deadline.remaining()
+                            if offset > 0 and settings.delay_seconds:
+                                controlled_sleep(deadline.timeout(random.uniform(settings.delay_seconds, settings.delay_seconds * 1.5)), self._sleep)  # noqa: S311 - pacing jitter, not security
+                                deadline.remaining()
+                            try:
+                                if name in FEED_TARGETS:
+                                    self._feed_started_at = time.monotonic()
+                                    found = collect_feed(page, settings, feed=FEED_TARGETS[name], poll_deadline=deadline,
+                                                         on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                                elif name in keywords:
+                                    found = collect_keyword(page, keywords[name], settings, poll_deadline=deadline, on_event=remember,
+                                                            on_batch=batches.flush, poll_id=poll_id)
+                                else:
+                                    window = self._ledger.max_age_hours(name, settings.max_age_hours)
+                                    if window != settings.max_age_hours:
+                                        self._logger.info("target_window", extra={"source": Source.THREADS, "poll_id": poll_id,
+                                                                                  "target_id": name, "window_hours": window})
+                                    found = collect_profile(page, name, replace(settings, max_age_hours=window), poll_deadline=deadline,
+                                                            on_event=remember, on_batch=batches.flush, poll_id=poll_id)
+                                for event in found:
+                                    validate_raw_post(event)
+                                    remember(event)
+                                deadline.remaining()
+                            except CrawlTimeoutError as error:
+                                for event in error.events:
+                                    validate_raw_post(event)
+                                    remember(event)
+                                outcomes.fail(name, error.code, error.events)
+                                if error.code == "POLL_TIMEOUT":
+                                    raise
+                                if name in extra_feed_targets:
+                                    feed_failed = True
+                                else:
+                                    failed += 1
+                                log_event(
+                                    self._logger, logging.WARNING, "target_timed_out", source=Source.THREADS,
+                                    poll_id=poll_id, target_id=name, error_code=error.code, item_count=len(error.events),
+                                )
+                            except TargetUnavailableError as error:
+                                outcomes.fail(name, error.code)
+                                if name in extra_feed_targets:
+                                    feed_failed = True
+                                else:
+                                    failed += 1
+                                log_event(
+                                    self._logger, logging.ERROR, "target_failed", source=Source.THREADS,
+                                    poll_id=poll_id, target_id=name, error_code=error.code,
+                                )
+                            except BrowserError as error:
+                                outcomes.fail(name, error.code)
+                                raise
+                            else:
+                                outcomes.complete(name, found)
+                                if name in extra_feed_targets:
+                                    feed_completed += 1
+                                else:
+                                    completed += 1
+                                completed_names.append(name)
+                                log_event(
+                                    self._logger, logging.INFO, "target_completed", source=Source.THREADS,
+                                    poll_id=poll_id, target_id=name, item_count=len(found),
+                                )
             deadline.remaining()
         except PollCancelled:
             batches.flush()

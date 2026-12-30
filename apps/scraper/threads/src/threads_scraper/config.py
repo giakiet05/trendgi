@@ -42,6 +42,7 @@ class ScraperSettings:
     scroll_wait_seconds: float = 1.5
     delay_seconds: float = 1
     browser_timeout_seconds: float = 30
+    browser_restart_targets: int = 15
     login_timeout_seconds: float = 30
     headless: bool = True
     kafka_bootstrap_servers: str = "kafka:9092"
@@ -136,6 +137,7 @@ def load_settings() -> ScraperSettings:
         scroll_wait_seconds=float(_number("THREADS_SCROLL_WAIT_SECONDS", "1.5", 0.01)),
         delay_seconds=float(_number("THREADS_DELAY_SECONDS", "1", 0)),
         browser_timeout_seconds=float(_number("THREADS_BROWSER_TIMEOUT_SECONDS", "30", 0.1)),
+        browser_restart_targets=int(_number("THREADS_BROWSER_RESTART_TARGETS", "15", 0, integer=True)),
         login_timeout_seconds=float(_number("THREADS_LOGIN_TIMEOUT_SECONDS", "30", 0.1)),
         headless=headless == "true",
         kafka_bootstrap_servers=bootstrap,
