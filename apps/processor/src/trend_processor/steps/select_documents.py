@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
 import numpy as np
 from pymongo import ASCENDING, UpdateOne
 from pymongo.database import Database
 from trend_contracts.compose_recipes import ComposeRecipe, load_recipes
 
-from trend_processor.config import EmbeddingSettings, Settings
+from trend_processor.config import EmbeddingSettings, MongoTarget, Settings
 from trend_processor.preprocessing.cleaning import EXCLUDING_FLAGS, junk_flags
 from trend_processor.preprocessing.compose import (
     PREPROCESSING_VERSION,
@@ -23,8 +24,9 @@ from trend_processor.preprocessing.compose import (
     compose_parts,
 )
 from trend_processor.processing.embedding import Embedder, build_embedder, identity_of
+from trend_processor.spark import SparkProvider
 from trend_processor.steps.base import StepContext, StepError, StepResult
-from trend_processor.steps.batching import chunked
+from trend_processor.steps.batching import chunked, merge_counts, slice_count
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.storage.mongo import DOCUMENTS, connect
 from trend_processor.storage.processing import (
@@ -47,6 +49,68 @@ logger = logging.getLogger("trend_processor.steps.select_documents")
 BATCH = 1000
 
 
+def select_partition(
+    document_ids: Iterable[str],
+    *,
+    target: MongoTarget,
+    run_id: str,
+    evaluated_at: datetime,
+    namespace: str | None,
+) -> Iterator[dict[str, int]]:
+    """Filter one Spark partition of candidate documents by junk flags and write eligible rows to `run_documents`.
+
+    Args:
+        document_ids: Candidate document IDs assigned to this partition.
+        target: MongoDB connection target opened inside the worker.
+        run_id: Run that owns the selection.
+        evaluated_at: Evaluation time T.
+        namespace: Topic namespace of the run; None for live runs.
+
+    Returns:
+        Single-element iterator yielding `documents_selected` and `documents_excluded_<flag>` counters.
+    """
+
+    ids = list(document_ids)
+    excluded = dict.fromkeys(EXCLUDING_FLAGS, 0)
+    selected = 0
+    if not ids:
+        yield {"documents_selected": 0, **{f"documents_excluded_{name}": 0 for name in EXCLUDING_FLAGS}}
+        return
+    with connect(target) as client:
+        db = client[target.database]
+        projection = {"content_item_id": 1, "source": 1, "channel": 1, "published_at": 1, "flags": 1}
+        for batch in chunked(ids, BATCH):
+            rows_to_write: list[dict] = []
+            for row in db[DOCUMENTS].find({"_id": {"$in": batch}}, projection=projection):
+                flags = row.get("flags") or {}
+                is_excluded = False
+                for name in EXCLUDING_FLAGS:
+                    if flags.get(name) is True:
+                        excluded[name] += 1
+                        is_excluded = True
+                if not is_excluded:
+                    rows_to_write.append({
+                        "_id": f"{run_id}:{row['_id']}",
+                        "run_id": run_id,
+                        "document_id": row["_id"],
+                        "content_item_id": row["content_item_id"],
+                        "source": row["source"],
+                        "channel": row.get("channel"),
+                        "published_at": row["published_at"],
+                        "namespace": namespace,
+                        "evaluated_at": evaluated_at,
+                        "excluded_reason": None,
+                        "query_relevance": None,
+                        "cluster_label": None,
+                        "topic_id": None,
+                        "assigned_by": None,
+                    })
+            if rows_to_write:
+                db[RUN_DOCUMENTS].insert_many(rows_to_write, ordered=False)
+                selected += len(rows_to_write)
+    yield {"documents_selected": selected, **{f"documents_excluded_{name}": count for name, count in excluded.items()}}
+
+
 class SelectDocumentsStep:
     """Apply the rule filters (version, junk flags, cluster window) once and store the result per run.
 
@@ -56,18 +120,21 @@ class SelectDocumentsStep:
     """
 
     def __init__(self, settings: Settings, version: str = PREPROCESSING_VERSION,
-                 embedder_factory: Callable[[EmbeddingSettings], Embedder] = build_embedder) -> None:
+                 embedder_factory: Callable[[EmbeddingSettings], Embedder] = build_embedder,
+                 spark: SparkProvider | None = None) -> None:
         """Wire dependencies.
 
         Args:
             settings: Processor settings.
             version: Document version to select; experiments compare versions, the worker uses its own.
             embedder_factory: Builds the encoder for a recipe's similarity gate; tests inject a fake.
+            spark: Optional shared Spark session provider; when set, default-recipe selection runs on Spark.
         """
 
         self._settings = settings
         self._version = version
         self._factory = embedder_factory
+        self._spark = spark
         self._embedders: dict[EmbeddingSettings, Embedder] = {}
 
     def __call__(self, job_input: JobInput, context: StepContext) -> StepResult:
@@ -93,12 +160,37 @@ class SelectDocumentsStep:
             population, population_counts = population_filter(db, version=self._version, start=start, end=evaluated_at,
                                                               sources=params.data_sources, seed_only=params.discovery_scope == "seed_only")
             if recipe.name == load_recipes().default:
-                documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at, population=population)
-                context.checkpoint()
-                selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at,
-                                               namespace=params.topic_namespace)
-                excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at, population=population)
-                extra: dict[str, int] = {}
+                if self._spark is not None:
+                    candidate_ids = [
+                        row["_id"]
+                        for row in db[DOCUMENTS].find(
+                            {"preprocessing_version": self._version, "published_at": {"$gte": start, "$lte": evaluated_at}, **(population or {})},
+                            projection={"_id": 1},
+                        ).sort("_id", ASCENDING)
+                    ]
+                    db[RUN_DOCUMENTS].delete_many({"run_id": context.run_id})
+                    context.checkpoint()
+                    if candidate_ids:
+                        with self._spark.job(context.job_id) as spark:
+                            slices = slice_count(len(candidate_ids), spark.sparkContext.defaultParallelism)
+                            parts = spark.sparkContext.parallelize(candidate_ids, slices).mapPartitions(
+                                partial(select_partition, target=target, run_id=context.run_id,
+                                        evaluated_at=evaluated_at, namespace=params.topic_namespace)
+                            ).collect()
+                        merged = merge_counts(parts)
+                        selected = merged["documents_selected"]
+                        excluded = {name: merged.get(f"documents_excluded_{name}", 0) for name in EXCLUDING_FLAGS}
+                    else:
+                        selected = 0
+                        excluded = dict.fromkeys(EXCLUDING_FLAGS, 0)
+                    extra: dict[str, int] = {}
+                else:
+                    documents = eligible_documents(db, version=self._version, start=start, end=evaluated_at, population=population)
+                    context.checkpoint()
+                    selected = write_run_documents(db[RUN_DOCUMENTS], documents, run_id=context.run_id, evaluated_at=evaluated_at,
+                                                   namespace=params.topic_namespace)
+                    excluded = excluded_flag_counts(db, version=self._version, start=start, end=evaluated_at, population=population)
+                    extra = {}
             else:
                 documents, excluded, extra = self._compose(db, recipe, job_input, start, context, population)
                 context.checkpoint()
