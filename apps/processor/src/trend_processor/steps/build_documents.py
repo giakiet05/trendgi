@@ -209,10 +209,6 @@ class BuildDocumentsStep:
                 if OUTAGE_MESSAGE in str(error):
                     raise StepError(MONGO_UNAVAILABLE, "MongoDB stayed unreachable while documents were written.") from error
                 raise
-        # No later step uses Spark, and the idle timer never fires while the steps of a run follow one another.
-        try:
-            self._spark.stop()
-        except Exception:
-            # The documents are already written; a session that fails to stop must not fail the step.
-            logger.warning("spark session did not stop cleanly", extra={"run_id": context.run_id, "step": "BUILD_DOCUMENTS"}, exc_info=True)
+        # Keep the shared Spark session warm for SELECT_DOCUMENTS and FILTER_OFF_QUERY;
+        # FILTER_OFF_QUERY stops Spark right before CLUSTER_DOCUMENTS (and idle timeout stops INGEST-only runs).
         return StepResult({**totals, **merge_counts(parts)})
