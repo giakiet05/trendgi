@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import timezone
+from functools import partial
 
 from bson.binary import Binary
 
@@ -13,7 +14,11 @@ from trend_processor.processing.cluster_map import persist_cluster_map
 from trend_processor.processing.clustering import Cluster, Reducer, cluster_documents
 from trend_processor.processing.embedding import identity_of, to_binary
 from trend_processor.steps.base import StepContext, StepResult
-from trend_processor.steps.embed_documents import load_matrix, require_embedding
+from trend_processor.steps.embed_documents import (
+    load_matrix,
+    reload_matrix,
+    require_embedding,
+)
 from trend_processor.storage.cluster_cache import (
     copy_clusters,
     fingerprint,
@@ -104,7 +109,7 @@ class ClusterDocumentsStep:
         target = self._settings.mongo
         with connect(target) as client:
             db = client[target.database]
-            documents = selected_documents(db, run_id, kept_only=True)
+            documents = selected_documents(db, run_id, kept_only=True, with_text=False)
             slot = vector_key(identity.key, params.compose_recipe)
             key = fingerprint([document.id for document in documents], slot, params, job_input.evaluated_at.isoformat())
             if self._settings.cluster_cache and (reused := copy_clusters(db, key, run_id)) is not None:
@@ -130,7 +135,8 @@ class ClusterDocumentsStep:
             ages = [(evaluated_at - (document.published_at if document.published_at.tzinfo else
                                      document.published_at.replace(tzinfo=timezone.utc))).total_seconds() / 3600
                     for document in documents]
-            result = cluster_documents(embeddings, params, self._reducer, on_phase, ages_hours=ages)
+            result = cluster_documents(embeddings, params, self._reducer, on_phase, ages_hours=ages,
+                                       restore=partial(reload_matrix, db, documents, slot))
             context.checkpoint()
             labels = {document.id: label for document, label in zip(documents, result.labels, strict=True)}
             # The encoder travels with each centroid, so lab replays never compare centroids of different models.

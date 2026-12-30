@@ -129,7 +129,11 @@ class SparkProvider:
         return True
 
     def stop(self) -> None:
-        """Stop the session if one is running (process shutdown)."""
+        """Stop the session if one is running; the next job starts a new one.
+
+        Called at process shutdown and by the last Spark step of a run, whose JVM would otherwise hold its memory
+        through the clustering steps.
+        """
 
         with self._lock:
             session, self._session = self._session, None

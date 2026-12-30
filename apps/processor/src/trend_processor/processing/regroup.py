@@ -7,7 +7,7 @@ Topics found by the first pass are never touched.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -24,18 +24,21 @@ from trend_processor.worker.schemas import (
 HEAT_WINDOW = timedelta(hours=24)
 
 
-def cluster_leftovers(embeddings: np.ndarray, params: ProcessingParameters) -> ClusteringResult:
+def cluster_leftovers(embeddings: np.ndarray, params: ProcessingParameters,
+                      restore: Callable[[np.ndarray], None] | None = None) -> ClusteringResult:
     """Cluster the leftover posts of a run with a smaller minimum size.
 
     Args:
         embeddings: Stored unit vectors of the leftover posts `(n, d)`, in a fixed order.
         params: Run parameters; only the cluster size changes and the burst pass stays off.
+        restore: Writes the original vectors back, see `cluster_documents`.
 
     Returns:
         Clusters over the leftover posts; none when there are too few posts.
     """
 
-    return cluster_documents(embeddings, params.model_copy(update={"min_cluster_size": params.matching.regroup_min_cluster_size, "burst_mode": "off"}))
+    smaller = params.model_copy(update={"min_cluster_size": params.matching.regroup_min_cluster_size, "burst_mode": "off"})
+    return cluster_documents(embeddings, smaller, restore=restore)
 
 
 def is_hot(documents: Sequence[EligibleDocument], evaluated_at: datetime, trend: TrendParameters) -> bool:
