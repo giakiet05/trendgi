@@ -1,0 +1,13 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.6, ranksep=0.45, fontname="Noto Sans", fontsize=15, bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  k [label="VÍ DỤ: kênh A vừa có 3 bài mới\nMongo đang lưu 5.000 bài cũ của kênh A", fillcolor="#f1f5f9", color="#64748b"]
+  a [label="HIỆN TẠI\nĐọc cả 5.000 bài", fillcolor="#fecaca", color="#dc2626"]
+  b [label="GIỚI HẠN SỐ BÀI\nChỉ đọc 200 bài gần nhất", fillcolor="#bbf7d0", color="#16a34a"]
+  a2 [label="#kenhA có trong 4.500 / 5.000 bài\n= 90%"]
+  b2 [label="#kenhA có trong 180 / 200 bài\n= 90%"]
+  r [label="Từ 50% trở lên: #kenhA là hashtag quen\nXóa khỏi 3 bài mới", fillcolor="#f1f5f9", color="#64748b"]
+  k -> a -> a2 -> r
+  k -> b -> b2 -> r
+}

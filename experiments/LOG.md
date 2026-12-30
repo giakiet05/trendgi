@@ -416,3 +416,12 @@ Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách
 - [trend-detection/reports/drift-v07](trend-detection/reports/drift-v07/REPORT.md)
 - [trend-detection/reports/detect-series-v3-final](trend-detection/reports/detect-series-v3-final/REPORT.md), [detect-series-v4-matching](trend-detection/reports/detect-series-v4-matching/REPORT.md), [detect-series-v4-scope](trend-detection/reports/detect-series-v4-scope/REPORT.md)
 - [trend-detection/reports/lifecycle-v4-baseline](trend-detection/reports/lifecycle-v4-baseline/REPORT.md), [lifecycle-v4-v2](trend-detection/reports/lifecycle-v4-v2/REPORT.md)
+
+## Bộ đo bổ sung cho Chương 6 trên bộ prod (v0.9.32, 29/12/2026)
+
+| Ngày | Hạng mục | Phạm vi | Kết quả chính | Report |
+|---|---|---|---|---|
+| 29/12/2026 | Hiệu năng và chịu tải | Bộ prod `v0930-prod` (28 run), ingest Kafka cô lập (1k–10k bài), load test Go API Server (10–100 kết nối) | **Đạt 3/3 tiêu chí.** Ingest Kafka → Spark → Mongo đạt **1.645 bài/giây** (lô 10k); 1 chu kỳ pipeline trung bình 2,6 phút (chạy lạnh cụm ~3,3 phút, RAM đỉnh 2.040 MiB); Go API đạt 4.649–7.912 RPS, p95 < 58 ms, 0% lỗi trên 365.754 request | [v0932-performance/REPORT.md](v0932-performance/REPORT.md) |
+| 29/12/2026 | Gom cụm nội tại (DBCV, Silhouette) | 28 cửa sổ `v0930-prod` (35,5k–52,8k bài), HDBSCAN trừ tâm `mcs=100`, `min_samples=5` | **Tốt và dương ổn định trên 28/28 cửa sổ.** DBCV **0,314 ± 0,032**; Silhouette UMAP 5D **0,622 ± 0,025**; Silhouette embedding 1024D **0,156 ± 0,013**. Kiểm chứng chạy lạnh và cỡ mẫu 10k khớp kết quả | [v0932-clustering-metrics/REPORT.md](v0932-clustering-metrics/REPORT.md) |
+| 29/12/2026 | Chất lượng LLM (Jev 1.16 + DeepSeek V4.1 Flash) | Tỷ lệ JSON toàn chuỗi `v0930-prod` (28 run) + đọc mẫu 20 chủ đề (81 nhận định, 360 bài gốc) | **JSON đạt 99,7%–100%** (DeepSeek 317/318 API = 99,69%, 1 incomplete ở run 10; facets và Jev 100%). Đọc mẫu (người đọc là LLM): không lạc đề **20/20**, Focus **79/81 (97,5%)**, bám bài trực tiếp **67/81 (82,7%)**, kế thừa run trước 11/81, lỗi 3/81 (1 sai dữ kiện, 2 lỗi format/lặp ở nhóm không mở trend) | [v0932-llm-quality/REPORT.md](v0932-llm-quality/REPORT.md) |
+| 29/12/2026 | Kiểm thử tự động trong Docker | Toàn hệ thống `v0.9.32` (`origin/dev` `e45b974e`), 100% trong Docker | **Đạt 100% (0 lỗi).** Server Go 484 hàm (1.022 subtest), Processor 339 unit + 81 integration, 6 Scrapers 746 đạt (4 skipped), Admin Web 335, User Web 22 + Astro build. Tổng **2.007 đạt** | [v0932-automated-tests/REPORT.md](v0932-automated-tests/REPORT.md) |

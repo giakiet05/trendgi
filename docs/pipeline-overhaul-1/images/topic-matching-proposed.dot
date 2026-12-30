@@ -14,13 +14,15 @@ digraph {
   one [label="A3. LLM chắc ít nhất 70%\nđây là một chuyện\nhay dịp có tên?"]
   ad [label="A4. LLM chắc ít nhất 70%\nđây là quảng cáo?"]
   same [label="A2. LLM chắc ít nhất 70%\nlà cùng chuyện với\nmột topic cũ?"]
-  gone [label="A5. Chung từ 30% số bài với topic\nbị gỡ trong 7 ngày qua, và LLM\nchắc ít nhất 70% là cùng chuyện?"]
+  sticky [label="A5. Từ 50% số bài đang thuộc\nmột topic cũ, và LLM cho\ncùng chuyện từ 40%?"]
+  gone [label="A6. Chung từ 30% số bài với topic\nbị gỡ trong 7 ngày qua, và LLM\nchắc ít nhất 70% là cùng chuyện?"]
   off1 [label="B1. Ít nhất 70% bài của cụm\ntừng thuộc topic cũ đó?", ordering=out]
   off2 [label="B2. Cụm giữ ít nhất 25%\nsố bài của topic cũ đó?"]
 
   node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#bbf7d0", color="#16a34a"]
   back [label="ĐƯA TOPIC ĐÃ GỠ RA SOÁT LẠI\nREVIEW_TOPICS thấy đạt thì khôi phục,\nchưa đạt thì gỡ tiếp, không tạo topic mới"]
   new [label="TẠO TOPIC MỚI\nGán bài, bắt đầu đếm"]
+  newa [label="TẠO TOPIC MỚI\nGán bài, bắt đầu đếm"]
   join [label="NỐI VÀO TOPIC CŨ\nGiữ ID và danh tính gốc.\nGán bài, cập nhật số đếm"]
 
   start -> foreign
@@ -35,9 +37,11 @@ digraph {
   one -> drop [label="  Không"]
   one -> ad [label="  Có"]
   ad -> drop [label="  Có"]
-  ad -> gone [label="  Không"]
+  ad -> sticky [label="  Không"]
+  sticky -> join [label="  Có"]
+  sticky -> gone [label="  Không"]
   gone -> back [label="  Có"]
-  gone -> new [label="  Không"]
+  gone -> newa [label="  Không"]
   off1 -> new [label="  Không"]
   off1 -> off2 [label="  Có"]
   off2 -> join [label="  Có"]
@@ -48,10 +52,11 @@ digraph {
   again [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="LLM đang bật?"]
   second [label="5. CODE: GOM LẦN 2 TRÊN PHẦN BỊ BỎ, CỤM TỪ 40 BÀI\l- Lấy bài ngoài cụm và bài trong cụm không phải một chuyện\l- Trừ tâm, UMAP, HDBSCAN như lần 1\l", fillcolor="#bfdbfe", color="#2563eb"]
   worth [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="6. Đủ 40 bài, 10 kênh, 3 nguồn trong 24 giờ,\nHOẶC giữ ít nhất 25% số bài\ncủa một topic cũ?"]
-  judge [label="7. XÉT CỤM NHỎ NHƯ CỤM CỦA LẦN 1\nLại qua bước 0, 1 và A1 tới A5, so thêm với\ntopic vừa tạo ở run này. Kết quả cũng là\nnối topic cũ, tạo topic mới hoặc bỏ qua", fillcolor="#fed7aa", color="#ea580c"]
+  judge [label="7. XÉT CỤM NHỎ NHƯ CỤM CỦA LẦN 1\nLại qua bước 0, 1 và A1 tới A6, so thêm với\ntopic vừa tạo ở run này. Kết quả cũng là\nnối topic cũ, tạo topic mới hoặc bỏ qua", fillcolor="#fed7aa", color="#ea580c"]
   out [label="XONG\nBài chưa vào topic nào thì để ngoài, không đếm", fillcolor="#e2e8f0", color="#64748b"]
   drop -> all
   new -> all
+  newa -> all
   join -> all
   back -> all
   all -> again

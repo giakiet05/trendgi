@@ -1,0 +1,23 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  topic [label="1. PIPELINE ĐỀ XUẤT\lLLM viết và chấm từ khóa cho topic\l", fillcolor="#fed7aa", color="#ea580c"]
+  user [label="Admin tự thêm từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  ok [label="2. Được duyệt?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  cap [label="3. Còn dưới 30\ntừ khóa từ topic?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  run [label="4. ĐANG CHẠY\lCào trên các nguồn đã chọn\l"]
+  judge [label="5. CHẤM SAU MỖI LẦN CÀO\lCó bài nào vào đúng topic không?\l"]
+  end [label="6. Hết 24 giờ, topic nguội,\nhay 4 lần liền không ra bài?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  arch [label="7. Cất vào kho, 7 ngày sau xóa", fillcolor="#e2e8f0", color="#64748b"]
+  no [label="Hết hạn sau 24 giờ", fillcolor="#e2e8f0", color="#64748b"]
+  topic -> ok
+  ok -> cap [label="  có"]
+  ok -> no [label="  không"]
+  cap -> run [label="  còn"]
+  cap -> no [label="  hết chỗ, không ai duyệt"]
+  user -> run [label="  không tính vào 30"]
+  run -> judge -> end
+  end -> run [label="  chưa", constraint=false]
+  end -> arch [label="  có"]
+}

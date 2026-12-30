@@ -1,0 +1,27 @@
+digraph {
+  graph [rankdir=TB, nodesep=1.6, ranksep=0.45, fontname="Noto Sans", fontsize=15, bgcolor="white", pad=0.3, newrank=true]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+
+  hp [label="BUILD_DOCUMENTS", fillcolor="#f1f5f9", color="#64748b"]
+  hm [label="MONGO", fillcolor="#f1f5f9", color="#64748b"]
+  p1 [label="1. Lượt này có những bài mới nào?"]
+  p2 [label="2. Các bài đó thuộc kênh nào?"]
+  p3 [label="3. Mỗi kênh hay gắn hashtag gì?\nCần bài cũ của kênh để đếm"]
+  p4 [label="4. Đếm trong Python\nHashtag có ở ít nhất 50% số bài của kênh\nlà hashtag quen, sẽ bị xóa khỏi nội dung"]
+  p5 [label="5. Đọc nội dung bài mới, làm sạch,\nxóa hashtag quen (từng lô 500 bài)"]
+  p6 [label="6. Ghi văn bản đã làm sạch"]
+  m1 [label="item_observations\nTìm theo vị trí Kafka", fillcolor="#bbf7d0", color="#16a34a"]
+  m2 [label="item_observations\nTìm theo ID bài, từng lô 1.000 bài", fillcolor="#bbf7d0", color="#16a34a"]
+  m3 [label="item_observations\nHIỆN TẠI: đọc MỌI bản ghi cũ của các kênh đó\nÍt nhất 737.000 bản ghi, khoảng 2,7 GB", fillcolor="#fecaca", color="#dc2626", penwidth=2.5]
+  m5 [label="item_observations\nTìm theo ID bài", fillcolor="#bbf7d0", color="#16a34a"]
+  m6 [label="item_documents", fillcolor="#bbf7d0", color="#16a34a"]
+  {rank=same; hp; hm} {rank=same; p1; m1} {rank=same; p2; m2} {rank=same; p3; m3} {rank=same; p5; m5} {rank=same; p6; m6}
+  hp -> p1 -> p2 -> p3 -> p4 -> p5 -> p6 [weight=10]
+  hm -> m1 -> m2 -> m3 -> m5 -> m6 [style=invis, weight=10]
+  p1 -> m1 [label="10.154 bài", dir=both]
+  p2 -> m2 [label="danh sách kênh", dir=both]
+  p3 -> m3 [label="CHỖ NGHẼN", dir=both, color="#dc2626", fontcolor="#dc2626", penwidth=2.5]
+  p5 -> m5 [dir=both]
+  p6 -> m6
+}

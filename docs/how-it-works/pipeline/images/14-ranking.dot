@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các trend đang mở", fillcolor="#f1f5f9", color="#64748b"]
+  parts [label="1. LẤY BA SỐ CỦA MỖI TREND\lBài trong 24 giờ, lượt tương tác, bài trong 7 ngày\l"]
+  norm [label="2. ĐỔI MỖI SỐ VỀ 0 TỚI 1\lSo với trend lớn nhất, tính theo logarit\l"]
+  has [label="3. Có số\ntương tác?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  full [label="ĐIỂM = 50% BÀI 24 GIỜ\n+ 25% TƯƠNG TÁC + 25% BÀI 7 NGÀY"]
+  two [label="Chấm trên hai phần còn lại"]
+  done [label="XẾP TỪ CAO XUỐNG\nBằng điểm thì xét bài 24 giờ", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> parts -> norm -> has
+  has -> full [label="  Có"]
+  has -> two [label="  Không"]
+  full -> done
+  two -> done
+}

@@ -1,0 +1,32 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Bản LLM vừa viết", fillcolor="#f1f5f9", color="#64748b"]
+
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  has [label="1. Có diễn biến mới?"]
+  flaw [label="4. Bản viết còn lỗi?\nThiếu việc lớn, lần đầu mà không\ncó diễn biến, hoặc nhóm nào\nchưa đủ 5 gợi ý"]
+  left [label="Đã viết lại\n2 lần?"]
+
+  node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#fed7aa", color="#ea580c"]
+  judge [label="2. LLM CHẤM BẢN VIẾT (DECISIONS API, 1 lời gọi)\l- Từng ý: đã được kể chưa? Chỉ là nhận định?\l- Tóm tắt có nói việc lớn mà chưa ý nào ghi?\l"]
+  again [label="5. LLM VIẾT LẠI (RESPONSES API, 1 lời gọi)\lCùng đầu vào, viết lại từ đầu\l"]
+
+  node [fillcolor="#bfdbfe", color="#2563eb"]
+  drop [label="3. BỎ Ý BỊ CHẤM TỪ 70%\lĐã kể rồi, hoặc chỉ là nhận định\l"]
+  best [label="LẤY BẢN ÍT LỖI NHẤT\lThiếu việc lớn nặng hơn thiếu gợi ý\l"]
+  cap [label="6. NỐI VÀO DÒNG THỜI GIAN\lTối đa 5 ý mỗi ngày. Ngày đã đủ thì chỉ\lbước ngoặt mới vào được, thay ý phụ cũ nhất\l"]
+  done [label="XONG\nSang chọn bài tiêu biểu", fillcolor="#bbf7d0", color="#16a34a"]
+
+  start -> has
+  has -> judge [label="  Có"]
+  has -> flaw [label="  Không"]
+  judge -> drop -> flaw
+  flaw -> cap [label="  Không"]
+  flaw -> left [label="  Có"]
+  left -> best [label="  Rồi"]
+  left -> again [label="  Chưa"]
+  again -> has [constraint=false]
+  best -> cap -> done
+}

@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Lịch 30 phút một lần", fillcolor="#f1f5f9", color="#64748b"]
+  disc [label="1. TÌM CÁC RSS CỦA TỪNG BÁO\lTừ trang mục lục RSS hoặc danh sách có sẵn\l"]
+  get [label="2. TẢI 8 RSS CÙNG LÚC\lChỉ nhận đúng tên miền của báo\l"]
+  old [label="3. Bài quá 7 ngày?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  seen [label="4. Đã gửi rồi và\nkhông sửa gì?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  out [label="5. GỬI KAFKA\lXong mới ghi dấu vân tay vào sổ\l", fillcolor="#bbf7d0", color="#16a34a"]
+  skip [label="Bỏ qua", fillcolor="#e2e8f0", color="#64748b"]
+  start -> disc -> get -> old
+  old -> seen [label="  không"]
+  old -> skip [label="  phải"]
+  seen -> out [label="  không"]
+  seen -> skip [label="  phải"]
+}

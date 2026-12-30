@@ -1,0 +1,27 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Topic từ 200 bài", fillcolor="#f1f5f9", color="#64748b"]
+  has [label="1. Đã có mảng?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  plan [label="2. LLM ĐỀ XUẤT MẢNG (RESPONSES API, 3 lời gọi)\lMỗi lời gọi đọc 80 bài: đây là sự kiện lớn hay\lmột sự việc, và gồm những mảng nào?\l", fillcolor="#fed7aa", color="#ea580c"]
+  event [label="3. Quá nửa nói là\nsự kiện lớn?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  none [label="KHÔNG CHIA\nHỏi lại khi số bài gấp đôi", fillcolor="#e2e8f0", color="#64748b"]
+  sort [label="4. LLM XẾP BÀI MỚI (DECISIONS API, 20 bài mỗi lời gọi)\lVào một mảng, vào \"Khác\", hoặc là lạc đề\l", fillcolor="#fed7aa", color="#ea580c"]
+  other [label="5. \"Khác\" vượt 20%\nvà chưa đủ 8 mảng?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  more [label="6. LLM THÊM MẢNG (RESPONSES API)\lRồi xếp lại riêng nhóm \"Khác\"\l", fillcolor="#fed7aa", color="#ea580c"]
+  count [label="7. CODE ĐẾM TỪNG MẢNG\lSố bài, tỉ lệ, bài mới 24 giờ, 3 bài tiêu biểu\l"]
+  write [label="8. LLM TÓM TẮT MẢNG CÓ TỪ 10 BÀI MỚI\l(RESPONSES API, 1 lời gọi mỗi topic)\l", fillcolor="#fed7aa", color="#ea580c"]
+  done [label="LƯU VÀO TOPIC\nMảng dưới 10 bài chưa hiện cho người đọc", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> has
+  has -> sort [label="  Rồi"]
+  has -> plan [label="  Chưa"]
+  plan -> event
+  event -> none [label="  Không"]
+  event -> sort [label="  Có"]
+  sort -> other
+  other -> more [label="  Có"]
+  other -> count [label="  Không"]
+  more -> count
+  count -> write -> done
+}

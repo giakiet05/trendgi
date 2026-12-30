@@ -1,6 +1,6 @@
 # Documentation and engineering status
 
-Updated 2026-12-24 against the pipeline overhaul (ADR-0056). This page replaces the stale pre-Processor governance dashboard; it does not grant new architecture approvals or certify runtime behavior.
+Updated 2026-12-28 against v0.9.30 (ADR-0056, ADR-0060 to ADR-0062). This page replaces the stale pre-Processor governance dashboard; it does not grant new architecture approvals or certify runtime behavior.
 
 ## Current references
 
@@ -10,8 +10,8 @@ Updated 2026-12-24 against the pipeline overhaul (ADR-0056). This page replaces 
 | Functional/quality requirements | [SRS](02-srs.md) | Implementation-aligned draft; quality targets are not declared passed |
 | Architecture | [SAD](03-architecture.md), [ADRs](adr/README.md) | Source-reconciled overview; original decisions retained |
 | API and persistence | [API](04-api.md), [database](05-database.md) | Current boundaries and source-owned definitions |
-| Database field reference | [Database schema](05-database.md) | IN_REVIEW — Complete — awaiting sign-off; source-reconciled on 2026-12-24 |
-| Pipeline steps and rules | [Pipeline guide](pipeline-walkthrough.md), [topics and trends](trend.md), [overhaul design](pipeline-overhaul-1/README.md) | Overhaul done on branch `refactor/pipeline-overhaul-1`; see the reports of [round 1](pipeline-overhaul-1/goal-report.md) and [round 2](pipeline-overhaul-1/goal-2-report.md) |
+| Database field reference | [Database schema](05-database.md) | IN_REVIEW — Complete — awaiting sign-off; source-reconciled on 2026-12-24, topic fields and pipeline parameters on 2026-12-28 (v0.9.30) |
+| Pipeline steps and rules | [How it works](how-it-works/README.md), [topic rules](pipeline-overhaul-1/topic-rules.md), [pipeline guide](pipeline-walkthrough.md), [topics and trends](trend.md), [overhaul design](pipeline-overhaul-1/README.md) | Released; the first four describe v0.9.30. For the overhaul itself see the reports of [round 1](pipeline-overhaul-1/goal-report.md) and [round 2](pipeline-overhaul-1/goal-2-report.md) |
 | Execution and operations | [Index](README.md) | Current guides with explicit verification limits |
 | Planning | `docs/plans/` | Local-only release plans/backlogs; not a public feature checklist |
 

@@ -1,0 +1,105 @@
+{
+  "series": "v0930-prod",
+  "runs": 28,
+  "total_series_wall_s": 4423.31,
+  "run_total_s": {
+    "n": 28,
+    "mean_s": 157.909,
+    "median_s": 153.98,
+    "p95_s": 225.977,
+    "min_s": 93.988,
+    "max_s": 257.979
+  },
+  "documents_selected": {
+    "mean": 47243.7,
+    "min": 36155,
+    "max": 53204
+  },
+  "effective_throughput_docs_per_s": {
+    "mean": 309.7,
+    "min": 205.5,
+    "max": 414.3
+  },
+  "steps": {
+    "SEAL_INPUT": {
+      "n": 28,
+      "mean_s": 0.002,
+      "median_s": 0.002,
+      "p95_s": 0.003,
+      "min_s": 0.0,
+      "max_s": 0.008
+    },
+    "SELECT_DOCUMENTS": {
+      "n": 28,
+      "mean_s": 3.314,
+      "median_s": 2.808,
+      "p95_s": 6.639,
+      "min_s": 1.34,
+      "max_s": 9.432
+    },
+    "EMBED_DOCUMENTS": {
+      "n": 28,
+      "mean_s": 5.323,
+      "median_s": 4.474,
+      "p95_s": 14.342,
+      "min_s": 1.764,
+      "max_s": 17.813
+    },
+    "FILTER_OFF_QUERY": {
+      "n": 28,
+      "mean_s": 11.324,
+      "median_s": 10.903,
+      "p95_s": 15.729,
+      "min_s": 3.79,
+      "max_s": 16.777
+    },
+    "CLUSTER_DOCUMENTS": {
+      "n": 28,
+      "mean_s": 3.544,
+      "median_s": 3.07,
+      "p95_s": 5.301,
+      "min_s": 2.016,
+      "max_s": 12.057
+    },
+    "MATCH_TOPICS": {
+      "n": 28,
+      "mean_s": 63.727,
+      "median_s": 63.421,
+      "p95_s": 85.096,
+      "min_s": 33.199,
+      "max_s": 124.943
+    },
+    "REVIEW_TOPICS": {
+      "n": 28,
+      "mean_s": 8.067,
+      "median_s": 8.193,
+      "p95_s": 14.365,
+      "min_s": 0.017,
+      "max_s": 21.588
+    },
+    "ANALYZE_TOPICS": {
+      "n": 28,
+      "mean_s": 47.839,
+      "median_s": 46.055,
+      "p95_s": 78.849,
+      "min_s": 24.457,
+      "max_s": 153.826
+    },
+    "DETECT_TRENDS": {
+      "n": 28,
+      "mean_s": 4.261,
+      "median_s": 3.45,
+      "p95_s": 9.945,
+      "min_s": 1.271,
+      "max_s": 15.305
+    },
+    "UPDATE_TRENDS": {
+      "n": 28,
+      "mean_s": 0.466,
+      "median_s": 0.385,
+      "p95_s": 0.949,
+      "min_s": 0.253,
+      "max_s": 1.841
+    }
+  }
+}

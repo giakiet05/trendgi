@@ -1,6 +1,6 @@
 # Database schema
 
-> Source-reviewed on 2026-12-24 against the current checkout. This reference describes the implemented MongoDB write contracts: 43 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
+> Source-reviewed on 2026-12-24; analytical collections and pipeline parameters reviewed again on 2026-12-28 against v0.9.30. This reference describes the implemented MongoDB write contracts: 43 collections, their nested documents, identities, indexes and update rules. It does not certify the installed indexes or existing data of a production deployment.
 
 ## 1. Storage conventions
 
@@ -432,9 +432,9 @@ Content-addressed cache of complete LLM results.
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | SHA-256 of kind, identity_key and exact rendered evidence joined with U+001F; the attempt number is added to the evidence when a topic is written again. |
-| `kind` | `string` | R | — | — | — | `cluster`, `topic_writing`, `topic_review`, `topic_matter`, `topic_pair` or `topic_events`. |
+| `kind` | `string` | R | — | — | — | Per topic: `cluster`, `topic_writing`, `topic_review`, `topic_matter`, `topic_pair`, `topic_events`, `topic_posts`. Names and matters: `name_search`, `name_pair`, `matter_fit`, `matter_widen`. Facets: `facet_plan`, `facet_sorting`, `facet_summaries`. |
 | `identity_key` | `string` | R | — | — | — | Stable fingerprint of the producer configuration; separates incompatible cached/vector spaces. |
-| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, its sentiment, risk and keyword scores, or the probabilities that each new development is a repeat or only opinion and that a major one is missing. |
+| `result` | `document` | R | — | — | App: shape depends on `kind` | Encoded answer: the probabilities of a cluster verdict (`one_story`, `advertising`, `same`), the written identity and content of a topic, its sentiment, risk and keyword scores, the probabilities that each new development is a repeat or only opinion and that a major one is missing, groups of names that may be one story, a rewritten matter, or the names, posts and summaries of facets. |
 | `usage` | [Usage](#usage) | R | — | — | — | Usage of the original model call; cache reads report zero new token usage. |
 | `created_at` | `date` | R | — | — | — | Creation time of this record; analytical records use evaluation time where noted. |
 
@@ -523,7 +523,7 @@ MapPoint positions stores pca_2d/umap_2d layouts. MapTopic names and trend links
 
 The current topic of every post: one row per post and namespace.
 
-**Identity:** Deterministic from namespace and document. **Writes/lifecycle:** MATCH_TOPICS replaces the rows of the posts in its window. `before` keeps the row as it was before the last run that changed it, so running that run again starts from the same state.
+**Identity:** Deterministic from namespace and document. **Writes/lifecycle:** MATCH_TOPICS replaces the rows of the posts in its window. ANALYZE_TOPICS writes the facet fields and moves the rows of a topic merged because of its name, as REVIEW_TOPICS does for its merges. `before` keeps the row as it was before the last run that changed it, so running that run again starts from the same state.
 
 **Source:** [apps/processor/src/trend_processor/storage/assignments.py](../apps/processor/src/trend_processor/storage/assignments.py).
 
@@ -542,6 +542,9 @@ The current topic of every post: one row per post and namespace.
 | `cluster_topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic that last held the post through a whole cluster; shared posts are counted on it. |
 | `cluster_run_id` | `string` | R; null allowed | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run of that cluster. |
 | `before` | `document` | R; null allowed | — | — | — | The same fields before the last change. |
+| `facet_id` | `string` | O | — | REF | Logical reference to `topics.facets.id`; no DB FK. | Facet of the post, `{topic_id}:OTHER` when it is about the topic but in no facet, or `{topic_id}:OFF_TOPIC`. An ID that belongs to another topic means the post was not sorted here yet. |
+| `facet_run_id` | `string` | O | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that sorted the post. |
+| `facet_before` | `string` | O; null allowed | — | — | — | `facet_id` before that run, used when it is run again. |
 
 
 ### Topics and trends
@@ -551,7 +554,7 @@ The current topic of every post: one row per post and namespace.
 
 One story: its permanent identity, its current posts and its current text.
 
-**Identity:** UUID from the creating run and cluster. **Writes/lifecycle:** `subject`, `matter`, `anchor_document_ids`, `name` and `domain` are written once and never replaced by a run; everything else follows the current posts. Operator fields survive every run.
+**Identity:** UUID from the creating run and cluster. **Writes/lifecycle:** `subject`, `anchor_document_ids`, `name` and `domain` are written once and never replaced by a run. `matter` may only be widened to what the name covers ([ADR-0062](adr/0062-merge-same-names-and-widen-matter.md)). Everything else follows the current posts. Operator fields survive every run.
 
 **Source:** [apps/processor/src/trend_processor/steps/match_topics.py](../apps/processor/src/trend_processor/steps/match_topics.py).
 
@@ -560,12 +563,16 @@ One story: its permanent identity, its current posts and its current text.
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Topic ID. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
 | `subject` | `string` | R; null allowed | — | — | — | Permanent main subject; null until ANALYZE_TOPICS wrote it. |
-| `matter` | `string` | R; null allowed | — | — | — | Permanent main matter, written neutrally. |
+| `matter` | `string` | R; null allowed | — | — | — | Main matter, written neutrally and as wide as the name. Matching and reviewing compare posts with it. Widened when it is narrower than the name: before it is first stored, or after other topics were merged in because of their names. |
 | `anchor_document_ids` | `array<string>` | R | — | — | — | Up to 10 posts that defined the topic when it was created. |
 | `name` | `string` | R | — | — | — | Locked display name; the text of a central post while the topic has no written name. |
 | `domain` | `string` | R; null allowed | — | — | App: NEWS, DRAMA, ECONOMY, TECH, ENTERTAINMENT, SPORTS, LIFESTYLE, OTHER | Locked field of the topic. |
 | `identity_run_id` | `string` | O | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote the identity. |
 | `confirmed` | `bool` | R | — | — | — | The language model judged a cluster of the topic to be one story. Only confirmed topics get text and open a trend without growth. |
+| `names_compared_run_id` | `string` | O | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that compared the name of the topic with the other names. A topic without it counts as new in the next comparison. |
+| `facets` | array<[TopicFacet](#topicfacet)> | O | — | — | — | Parts of a large event ([ADR-0061](adr/0061-facets-inside-topics.md)); absent while the topic was never large enough, empty when it has none. |
+| `facets_other_size` | `int32/int64` | O | — | — | — | Posts about the topic but in none of its facets. |
+| `facets_state` | [TopicFacetsState](#topicfacetsstate) | O | — | — | — | Bookkeeping of the division. |
 | `analysis` | [TopicAnalysis](#topicanalysis) | R; null allowed | — | — | — | Current text and labels. |
 | `events` | `array<document>` | R | — | — | — | Developments found so far: date, text, posts and run. A day takes at most 5, over all runs. |
 | `size` | `int32/int64` | R | — | — | — | Posts held through clusters in the last run that had one. |
@@ -590,7 +597,7 @@ One story: its permanent identity, its current posts and its current text.
 | `event_edits` | array<[EventEdit](#eventedit)> | O | — | — | — | Developments an operator corrected or deleted; readers apply them on top of `events`. Only the server writes it; absent when nothing is edited ([ADR-0059](adr/0059-timeline-edits-apart-from-runs.md)). |
 | `domain_override` | `string` | O | — | — | — | Operator domain. |
 | `hidden` | [HiddenDecision](#hiddendecision) | O | — | — | — | Operator hid the topic; its open trend ends in the next run. |
-| `removed` | `document` | O | — | — | App: reason OFF_MATTER or DUPLICATE | REVIEW_TOPICS took the topic down or merged it: reason, `into` (the topic that stays), `check_id`, `run_id`, `at`. Unset by a restore. |
+| `removed` | `document` | O | — | — | App: reason OFF_MATTER or DUPLICATE | REVIEW_TOPICS, or ANALYZE_TOPICS for new topics and equal names, took the topic down or merged it: reason, `into` (the topic that stays), `check_id`, `run_id`, `at`. Unset by a restore. |
 | `review_locked` | `bool` | O | — | — | — | An operator restored the topic; REVIEW_TOPICS leaves it alone. |
 | `trend_blocked_until` | `date` | O | — | — | — | Set when an operator dismissed a trend of the topic: no new trend opens before that time. |
 | `archived_model` | `bool` | O | — | — | — | Topic of the pipeline before the overhaul: shown, never matched. |
@@ -653,32 +660,35 @@ Append-only history of the text ANALYZE_TOPICS wrote.
 | `new_events` | `array<document>` | R | — | — | — | Developments added by this analysis. |
 | `dropped_events` | `array<document>` | O | — | — | — | Developments the writer gave that the event check called repeated or only opinion. |
 | `rewrites` | `integer` | O | — | — | App: 0–2 | Times the topic was written again in this run because the answer had flaws. |
-| `flaws` | `array<string>` | O | — | — | App: `MISSING_EVENT`, `FEW_ACTIONS` | What was still wrong with the kept answer; empty when nothing was. |
+| `flaws` | `array<string>` | O | — | — | App: `WRONG_YEAR`, `MISSING_EVENT`, `FEW_ACTIONS` | What was still wrong with the kept answer; empty when nothing was. |
 | `summary, development, entities, search_queries, selected_posts, marketing, social_management, risk_reason, sentiment, risk, review_status, review_identity_key, identity_key, model, reasoning_effort, prompt_version, analyzed_run_id, analyzed_at, usage` | see [TopicAnalysis](#topicanalysis) | R | — | — | — | Copy of the text and labels. |
 
 <a id="topic_checks"></a>
 #### `topic_checks`
 
-One question REVIEW_TOPICS asked the language model, with its answer and effect.
+One check of a topic or a pair of topics, with the answer and its effect.
 
-**Identity:** Deterministic from the run and the topic or pair. **Writes/lifecycle:** Written by REVIEW_TOPICS; the server sets `undone_at` when an operator restores the topic.
+**Identity:** Deterministic from the run and the topic or pair. **Writes/lifecycle:** Written by REVIEW_TOPICS, and by ANALYZE_TOPICS for new topics and names. The server sets `undone_at` when an operator restores the topic, and gives the topic that stayed its `matter_before` back unless the matter changed again since or another merge still rests on it.
 
 **Source:** [apps/processor/src/trend_processor/storage/topic_checks.py](../apps/processor/src/trend_processor/storage/topic_checks.py).
 
 | Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_id` | `string` | R | — | PK | DB: unique, immutable `_id`. | Check ID. |
-| `kind` | `string` | R | — | — | App: MATTER, PAIR | One topic against its founding story, or two topics against each other. |
+| `kind` | `string` | R | — | — | App: MATTER, PAIR, NAME | One topic against its founding story, two topics against each other, or two topics whose names look alike. |
 | `namespace` | `string` | R; null allowed | — | — | — | Topic namespace of the run: null for live data, the series name for a backtest. |
 | `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that asked. |
-| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic checked; of a pair, the older one. |
-| `other_topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | The younger topic of a pair. |
+| `topic_id` | `string` | R | — | REF | Logical reference to `topics._id`; no DB FK. | Topic checked; of a pair, the one that stays: the wider, otherwise the older. |
+| `other_topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | The other topic of a pair. |
 | `evaluated_at` | `date` | R | — | — | — | Evaluation time. |
-| `outcome` | `string` | R | — | — | App: KEPT, REMOVED, WATCH, FAILED, MERGED, DIFFERENT, UNSURE | What was done. |
+| `outcome` | `string` | R | — | — | App: KEPT, REMOVED, WATCH, FAILED, MERGED, DIFFERENT, UNSURE, HELD | What was done. HELD: one story, but an operator edited one of the topics, so nothing was merged. |
 | `reason` | `string` | R; null allowed | — | — | App: OFF_MATTER, DUPLICATE | Reason copied to `topics.removed`; null when nothing was removed. |
-| `order` | `int32/int64` | R | — | — | — | Position in the run; effects are undone in reverse. |
-| `signals` | `array<string>` | O | — | — | — | Why a topic was asked about: CLUSTER_DROPPED, SCHEDULED, PENDING. |
-| `probabilities` | `document<string, double>` | R | — | — | — | Probability of every answer; empty when the call failed. |
+| `order` | `int32/int64` | R | — | — | — | Position in the run; effects are undone in reverse. Rows of kind NAME start at 100000. |
+| `signals` | `array<string>` | O | — | — | — | Why a topic was asked about: CLUSTER_DROPPED, SCHEDULED, PENDING, NEW_TOPIC, RETURNED. For NAME: IDENTICAL_NAME when the names are the same and nothing was asked. |
+| `probabilities` | `document<string, double>` | R | — | — | — | Probability of every answer; empty when the call failed or nothing was asked. Of a pair: SAME, FIRST_IN_SECOND, SECOND_IN_FIRST, DIFFERENT. |
+| `model` | `string` | O | — | — | — | Model that answered. |
+| `prompt_version` | `string` | O | — | — | — | Version of the question, on PAIR and NAME. A pair found DIFFERENT is asked again only when it changes. |
+| `matter_before, matter_after` | `string` | O | — | — | — | Matter of the topic that stays, before and after a merge widened it. |
 | `sampled, posts` | `int32/int64` | O | — | — | — | Posts read, and posts held. |
 | `similarity, shared` | `double` | O | — | — | — | Centred cosine of a pair, and the share of posts they had in common. |
 | `before` | `document` | R; null allowed | — | — | — | State needed to undo the effect. |
@@ -1357,7 +1367,7 @@ What MATCH_TOPICS decided about a cluster.
 | --- | --- | --- | --- | --- | --- | --- |
 | `action` | `string` | R | — | — | App: CREATED, JOINED, DROPPED, SKIPPED | Outcome. |
 | `topic_id` | `string` | R; null allowed | — | REF | Logical reference to `topics._id`; no DB FK. | Topic created or joined. |
-| `reason` | `string` | R; null allowed | — | — | — | Why it was dropped or skipped: NOT_ONE_STORY, ADVERTISING, NOT_VIETNAMESE, LLM_FAILED. |
+| `reason` | `string` | R; null allowed | — | — | — | Why it was dropped or skipped: NOT_ONE_STORY, ADVERTISING, NOT_VIETNAMESE, LLM_FAILED. STICKY on a joined cluster: most of its posts were already in the topic ([ADR-0060](adr/0060-one-event-one-topic.md)). |
 | `one_story` | `double` | R; null allowed | — | — | — | Probability that the cluster is one story; null without the model. |
 | `advertising` | `double` | R; null allowed | — | — | — | Probability that most posts sell something. |
 | `compared` | `array<document>` | R | — | — | — | Up to 3 existing topics: shared posts, share of the cluster, share of the topic, similarity and the probability `same`. |
@@ -1845,6 +1855,57 @@ Rules of MATCH_TOPICS (ADR-0056).
 | `min_topic_share` | `double` | R | 0.25 | — | App: 0..1 | Without the LLM: share of the topic's posts in the window the cluster must hold. |
 | `regroup_leftovers` | `string` | O | `"on"` | — | App: `off`, `on` | Cluster leftover posts once more and judge the hot clusters. |
 | `regroup_min_cluster_size` | `int64` | O | 40 | — | App: 10..1000 | Minimum cluster size of that second pass. |
+| `sticky_min_cluster_share` | `double` | O | 0.5 | — | App: 0.01..1 | A cluster about to become a new topic joins an existing one when at least this share of its posts already belongs there. |
+| `sticky_min_probability` | `double` | O | 0.4 | — | App: 0.01..1 | Probability of being the same story that is enough in that case. |
+
+<a id="pipeline_model_reviewparameters"></a>
+### `pipeline_model_ReviewParameters`
+
+**Source:** [apps/server/internal/pipeline/model/parameters.go](../apps/server/internal/pipeline/model/parameters.go).
+
+Rules of REVIEW_TOPICS and of the name comparison in ANALYZE_TOPICS.
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `check_matter` | `string` | R | "on" | — | App: on, off | Ask whether a topic still is about its matter, and take it down when it is not. |
+| `merge_duplicates` | `string` | R | "on" | — | App: on, off | Ask whether two topics are one story or one is part of the other, and merge them when they are. |
+| `new_topic_runs` | `int64` | R | 4 | — | App: 1..100 | A topic seen in fewer runs is checked as soon as its main cluster is dropped. |
+| `dropped_runs` | `int64` | R | 4 | — | App: 1..100 | An older topic is checked after its main cluster was dropped in this many runs in a row. |
+| `recheck_runs` | `int64` | R | 1 | — | App: 1..1000 | Every topic is checked once per this many runs; 1 checks it in every run. |
+| `llm_sample_posts` | `int64` | R | 30 | — | App: 5..100 | Posts of a topic the LLM reads in a check. |
+| `llm_min_probability` | `double` | R | 0.7 | — | App: 0.51..1 | Probability needed to merge two topics. |
+| `pair_min_similarity` | `double` | R | 0.7 | — | App: 0.01..1 | Two topics are compared when their posts are this alike. |
+| `pair_min_shared` | `double` | R | 0.3 | — | App: 0.01..1 | Two topics are also compared when they held this share of posts in common. |
+| `merge_same_names` | `string` | O | "on" | — | App: on, off | Merge topics whose names tell of one story, in the run that names them. |
+| `name_min_probability` | `double` | O | 0.7 | — | App: 0.51..1 | Probability needed for that. Identical names merge without a question. |
+
+<a id="pipeline_model_facetparameters"></a>
+### `pipeline_model_FacetParameters`
+
+**Source:** [apps/server/internal/pipeline/model/parameters.go](../apps/server/internal/pipeline/model/parameters.go).
+
+Rules for dividing large topics, at the end of ANALYZE_TOPICS.
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `enabled` | `string` | R | "on" | — | App: on, off | Divide large topics into facets. |
+| `min_topic_posts` | `int64` | R | 200 | — | App: 20..100000 | A topic with fewer posts has no facets. |
+| `max_facets` | `int64` | R | 8 | — | App: 2..12 | Most facets of one topic. |
+| `max_other_share` | `double` | R | 0.2 | — | App: 0.01..1 | Above this share of posts in no facet, the LLM is asked for more. |
+| `posts_per_call` | `int64` | R | 20 | — | App: 1..50 | Posts sorted in one call. |
+| `min_facet_posts` | `int64` | R | 10 | — | App: 1..100000 | Posts a facet needs to be summarized and shown, and new posts before the next summary. |
+
+<a id="pipeline_model_writingparameters"></a>
+### `pipeline_model_WritingParameters`
+
+**Source:** [apps/server/internal/pipeline/model/parameters.go](../apps/server/internal/pipeline/model/parameters.go).
+
+How much the writing model reasons before it answers.
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `topic_effort` | `string` | R | "none" | — | App: none, low, medium | Identity, content and representative posts. A change writes every current topic again. |
+| `facet_effort` | `string` | R | "none" | — | App: none, low, medium | Names and summaries of facets. |
 
 <a id="pipeline_model_processingparameters"></a>
 ### `pipeline_model_ProcessingParameters`
@@ -1874,6 +1935,9 @@ The parameters a run is given (ADR-0056). Every field except `topic_namespace` i
 | `burst_alpha` | `double` | R | 0.01 | — | App: 0.001..0.2 | Burst minimum size = this x posts in the burst window, kept between 15 and 40. |
 | `burst_window_hours` | `int64` | R | 48 | — | App: 6..168 | Recent posts the burst pass adds to the outliers. |
 | `matching` | [pipeline_model_MatchingParameters](#pipeline_model_matchingparameters) | R | — | — | — | Rules of MATCH_TOPICS. |
+| `review` | [pipeline_model_ReviewParameters](#pipeline_model_reviewparameters) | R | — | — | — | Rules of REVIEW_TOPICS. |
+| `facets` | [pipeline_model_FacetParameters](#pipeline_model_facetparameters) | R | — | — | — | Rules for dividing large topics. |
+| `writing` | [pipeline_model_WritingParameters](#pipeline_model_writingparameters) | R | — | — | — | Reasoning effort of the writing model. |
 | `trend` | [pipeline_model_TrendParameters](#pipeline_model_trendparameters) | R | — | — | — | Rules of DETECT_TRENDS and UPDATE_TRENDS. |
 | `topic_namespace` | `string` | O | — | — | — | Set only on runs of a backtest series. |
 
@@ -1893,6 +1957,7 @@ Rules of DETECT_TRENDS and UPDATE_TRENDS (ADR-0056).
 | `growth_baseline_days` | `int64` | R | 3 | — | App: 1..6 | Days before today the growth is compared with. |
 | `close_below_posts` | `int64` | R | 20 | — | App: 1..100000 | A run is quiet when the topic has fewer posts than this in 24 hours. |
 | `close_after_runs` | `int64` | R | 8 | — | App: 1..100 | Quiet runs in a row that end a trend. |
+| `emerging_runs` | `int64` | O | 4 | — | App: 1..100 | Runs a new trend stays EMERGING. |
 | `direction_min_change` | `double` | R | 0.1 | — | App: 0..0.99 | Change against the 24 hours before that switches the label; a smaller one keeps it. |
 | `outage_after_hours` | `int64` | R | 12 | — | App: 1..168 | A source without a successful crawl for this long counts as down. |
 | `outage_max_volume_ratio` | `double` | R | 0.3 | — | App: 0..0.99 | A source also counts as down when its 24-hour volume is below this share of its usual volume. |
@@ -2207,6 +2272,42 @@ Service validation allows only the fields belonging to the source.
 | --- | --- | --- | --- | --- | --- | --- |
 | `channel` | `string` | R | — | — | — | Canonical source:author key. |
 | `posts` | `int32/int64` | R | — | — | — | Posts attributed to this channel. |
+
+<a id="topicfacet"></a>
+### `TopicFacet`
+
+**Source:** [apps/processor/src/trend_processor/steps/facets.py](../apps/processor/src/trend_processor/steps/facets.py).
+
+One element of `topics.facets`. `id`, `name` and `description` never change after the facet is created; the code counts everything else.
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | `string` | R | — | — | Referenced by `topic_assignments.facet_id`. | Facet ID. |
+| `name` | `string` | R | — | — | App: up to 60 characters. | Display name. |
+| `description` | `string` | R | — | — | App: up to 300 characters. | Which posts belong here; read when posts are sorted. |
+| `summary` | `string` | R; null allowed | — | — | App: up to 400 characters. | Its most discussed story; empty until the facet has enough posts. |
+| `summarized_size` | `int32/int64` | R | 0 | — | — | Posts of the facet when the summary was written. |
+| `created_by_run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that created it. |
+| `size` | `int32/int64` | R | — | — | — | Posts of the facet. |
+| `share` | `double` | R | — | — | — | Its share of the sorted posts that are about the topic. |
+| `new_24h` | `int32/int64` | R | — | — | — | Posts of the last 24 hours. |
+| `representative_document_ids` | `array<string>` | R | — | — | — | Posts shown for the facet. |
+| `last_seen_at` | `date` | R; null allowed | — | — | — | Time of its newest post. |
+
+<a id="topicfacetsstate"></a>
+### `TopicFacetsState`
+
+**Source:** [apps/processor/src/trend_processor/steps/facets.py](../apps/processor/src/trend_processor/steps/facets.py).
+
+| Field | BSON type / embedded shape | Presence / null | Default | Key | Constraints | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `kind` | `string` | O | — | — | App: EVENT, INCIDENT, UNSETTLED, UNANSWERED | What the model called the topic. Only an EVENT is divided. |
+| `planned_size` | `int32/int64` | O | — | — | — | Posts when facets were last asked for. A topic without facets is asked about again at twice that size. |
+| `extended_size` | `int32/int64` | O | — | — | — | Posts in no facet when more facets were last asked for. |
+| `off_topic_size` | `int32/int64` | R | — | — | — | Posts that are not about the topic. |
+| `unsorted_size` | `int32/int64` | R | — | — | — | Posts not sorted yet. |
+| `run_id` | `string` | R | — | REF | Logical reference to `pipeline_runs._id`; no DB FK. | Run that wrote the facets last. |
+| `before` | `document` | R | — | — | — | The facet fields before that run, used when it is run again. |
 
 <a id="topicanalysis"></a>
 ### `TopicAnalysis`

@@ -1,0 +1,24 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một lô: Page, Group, từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  kind [label="1. Loại gì?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  page [label="2. MỞ TRANG BẰNG CHROME\lKhông đăng nhập, cuộn như người xem\l"]
+  ddg [label="3. HỎI DUCKDUCKGO\lsite:facebook.com + từ khóa, trong 1 ngày\lLấy tối đa 20 link\l"]
+  open [label="4. MỞ TỪNG LINK\l"]
+  read [label="5. ĐỌC JSON CỦA TRANG\lBài, giờ đăng, thích, bình luận, chia sẻ\l"]
+  stop [label="6. Gặp tường đăng nhập\nhoặc bài quá cũ?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  blocked [label="7. Bị từ chối\nliên tiếp?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  out [label="8. Gửi bài đã đọc", fillcolor="#bbf7d0", color="#16a34a"]
+  halt [label="Dừng lô, nguồn nghỉ 15 phút", fillcolor="#e2e8f0", color="#64748b"]
+  start -> kind
+  kind -> page [label="Page, Group  "]
+  kind -> ddg [label="  từ khóa"]
+  ddg -> open -> read
+  page -> read -> stop
+  stop -> read [label="  chưa, cuộn tiếp", constraint=false]
+  stop -> blocked [label="  rồi"]
+  blocked -> out [label="  không"]
+  blocked -> halt [label="  có"]
+}

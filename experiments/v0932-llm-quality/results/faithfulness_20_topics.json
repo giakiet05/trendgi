@@ -1,0 +1,71 @@
+{
+  "series": "v0930-prod",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "prompt_version": "topic-writer-v7",
+  "reasoning_effort": "none",
+  "evaluator": "LLM assistant (direct reading of 18 source posts per topic, no external API calls)",
+  "sampling": {
+    "seed": 42,
+    "total_topics": 20,
+    "with_trend": 12,
+    "without_trend": 8
+  },
+  "summary": {
+    "topics_evaluated": 20,
+    "no_off_topic_topics": 20,
+    "no_off_topic_rate": 1.0,
+    "total_claims": 81,
+    "focus_claims": 79,
+    "focus_rate": 0.9753,
+    "supported_claims": 67,
+    "supported_rate": 0.8272,
+    "unsupported_in_sample_claims": 11,
+    "unsupported_in_sample_rate": 0.1358,
+    "contradicted_or_defect_claims": 3,
+    "contradicted_or_defect_rate": 0.037,
+    "factual_contradictions": 1,
+    "format_or_repetition_defects": 2,
+    "trend_subset": {
+      "topics": 12,
+      "total_claims": 48,
+      "focus_claims": 48,
+      "focus_rate": 1.0,
+      "supported_claims": 40,
+      "supported_rate": 0.8333,
+      "unsupported_in_sample_claims": 8,
+      "contradicted_or_defect_claims": 0
+    },
+    "non_trend_subset": {
+      "topics": 8,
+      "total_claims": 33,
+      "focus_claims": 31,
+      "focus_rate": 0.9394,
+      "supported_claims": 27,
+      "supported_rate": 0.8182,
+      "unsupported_in_sample_claims": 3,
+      "contradicted_or_defect_claims": 3
+    }
+  },
+  "topics": [
+    {"index": 1, "topic_id": "cc67a9bc-e037-58bc-904a-96d009402cd4", "name": "Hội nghị Thượng đỉnh G20 2026", "has_trend": true, "no_off_topic": true, "claims": 5, "focus": 5, "supported": 4, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Chi tiết 30 hợp đồng trị giá hơn 26 tỷ USD không nằm trong 18 bài mẫu run cuối (kế thừa run trước)."},
+    {"index": 2, "topic_id": "1b752525-d194-54c3-b44b-8ec62310d558", "name": "Đại hội Thể thao toàn quốc lần thứ X năm 2026", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Lọc tốt 6 bài nhiễu (Axel Pons, MMA). Số 197 HCV và 31/26 kỷ lục kế thừa từ run trước."},
+    {"index": 3, "topic_id": "0994bddb-3f60-5c90-949d-0bc993c00ff2", "name": "LPBank V.League 1 2026/27", "has_trend": true, "no_off_topic": true, "claims": 5, "focus": 5, "supported": 5, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát toàn bộ 5 nhận định chính trong 18 bài mẫu."},
+    {"index": 4, "topic_id": "42a17eff-e32c-53bb-9574-9ed158fa3da8", "name": "Ngày của Phở 2026", "has_trend": true, "no_off_topic": true, "claims": 3, "focus": 3, "supported": 2, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Số 150.000 lượt khách và 30.000 tô phở không nằm trong 18 bài mẫu run cuối (kế thừa run trước)."},
+    {"index": 5, "topic_id": "39c6049a-f510-5d24-9c9d-9a7688dbe18a", "name": "Tiêm kích F-16 Mỹ rơi gần eo biển Hormuz", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Chi tiết IRGC bắn hạ MQ-9 ở Bushehr không có trong 18 bài mẫu run cuối."},
+    {"index": 6, "topic_id": "361f63b5-cf71-5c3e-9ced-0eccdd109f84", "name": "Meta bị sập dịch vụ", "has_trend": true, "no_off_topic": true, "claims": 3, "focus": 3, "supported": 3, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100%, bỏ qua bài nhiễu Zalo/Zuckerberg."},
+    {"index": 7, "topic_id": "27717925-f566-5056-b8ca-0fdc0d98dbf4", "name": "Tăng Duy Tân cầu hôn Bích Phương", "has_trend": true, "no_off_topic": true, "claims": 5, "focus": 5, "supported": 4, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Lọc tốt 6 bài nhiễu. Nhân chứng Quỳnh Anh Shyn và Hứa Kim Tuyền kế thừa từ run trước."},
+    {"index": 8, "topic_id": "1b1d0955-0246-5aa3-a268-21c714b6013d", "name": "Miss Grand International All Stars mùa 2", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Lọc tốt 6 bài nhiễu (Ca sĩ mặt nạ, livestream). Chi tiết BTC chưa lên tiếng không nêu trực tiếp trong 18 bài mẫu."},
+    {"index": 9, "topic_id": "af11a114-d7ad-5227-b638-28401a655131", "name": "VFF gia hạn hợp đồng với HLV Kim Sang-sik", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 4, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% số liệu hợp đồng và mức lương."},
+    {"index": 10, "topic_id": "1844a8c1-8110-5b3a-8cfa-1628eff1fd86", "name": "Động đất ở Cam Túc, Trung Quốc", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 4, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% các mốc thương vong (61 thiệt mạng, >100 bị thương, 41 mắc kẹt)."},
+    {"index": 11, "topic_id": "9038fae6-cdae-5c67-9283-a37ef64aee11", "name": "Tạm hoãn xuất cảnh do nợ thuế", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Chi tiết đề xuất xử lý 24h theo Tuổi Trẻ không xuất hiện trong 18 bài mẫu run cuối."},
+    {"index": 12, "topic_id": "116a19ff-b076-58ed-af91-9c73714be10b", "name": "Triển lãm Quốc phòng quốc tế Việt Nam 2026", "has_trend": true, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 4, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% các số liệu 371 DN, 37 quốc gia, 579 sản phẩm, 700.000 khách, 1,04 tỷ USD."},
+    {"index": 13, "topic_id": "0fd5c331-78d7-519f-8c15-617214168f0b", "name": "JBL Fest 2026", "has_trend": false, "no_off_topic": true, "claims": 4, "focus": 3, "supported": 2, "unsupported_in_sample": 1, "contradicted": 1, "notes": "Lỗi định dạng: lọt câu tự nhắc prompt ở cuối summary ('Không đúng format yêu cầu – cần viết lại chính xác 3 câu...')."},
+    {"index": 14, "topic_id": "126265c7-e434-5a5c-84d7-c3f4ebb7fbab", "name": "Biến động lãnh đạo tại Nvidia", "has_trend": false, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 4, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% phiên điều trần 14 tiếng và việc chuyển sang cho thuê Vera Rubin."},
+    {"index": 15, "topic_id": "34482efa-10c3-5307-b21b-3ee85f77bd31", "name": "AIC 2026", "has_trend": false, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Chi tiết FPT 3-0 và Tenacity loại ĐKVĐ APL kế thừa từ run trước."},
+    {"index": 16, "topic_id": "3e1d806d-9ad1-5a8f-a510-0eb1b57909d8", "name": "Festival OCOP Việt Nam 2026", "has_trend": false, "no_off_topic": true, "claims": 4, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 0, "notes": "Số 39 sản phẩm, 21 giải bao bì, 1.037 sản phẩm chuyển đổi số kế thừa từ run trước."},
+    {"index": 17, "topic_id": "97ae0a0f-48a7-5b1c-96cd-327be17b3b7d", "name": "Căn Nhà Không Mái Che", "has_trend": false, "no_off_topic": true, "claims": 3, "focus": 3, "supported": 3, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% diễn biến tập 28 và preview tập 29."},
+    {"index": 18, "topic_id": "a830baae-92dc-57ff-b9a7-507cecb14814", "name": "Tình Khúc Bản Gió", "has_trend": false, "no_off_topic": true, "claims": 3, "focus": 3, "supported": 3, "unsupported_in_sample": 0, "contradicted": 0, "notes": "Bám sát 100% cốt truyện và đối đầu tập 2."},
+    {"index": 19, "topic_id": "f95cdd9b-36c6-5bfd-93c6-67cb4d5766ff", "name": "2 Ngày 1 Đêm Mùa 5", "has_trend": false, "no_off_topic": true, "claims": 5, "focus": 4, "supported": 3, "unsupported_in_sample": 1, "contradicted": 1, "notes": "Lỗi sinh văn bản: lặp nhiều câu ở nửa sau summary và bị cắt cụt chữ cuối ('Đây là chương trình truyền h…')."},
+    {"index": 20, "topic_id": "9c3ab277-f9dd-5d04-9aa6-c9ca5a51131e", "name": "Sân vận động VinFast – Trống Đồng", "has_trend": false, "no_off_topic": true, "claims": 5, "focus": 5, "supported": 4, "unsupported_in_sample": 0, "contradicted": 1, "notes": "Lỗi sai dữ kiện thực tế: bài gốc ghi 16.700–30.000 công nhân trên công trường, nhưng tóm tắt viết nhầm thành 'người đang theo dõi hình ảnh tiến độ mỗi ngày'."}
+  ]
+}

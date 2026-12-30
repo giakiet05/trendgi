@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một topic chưa có trend đang mở", fillcolor="#f1f5f9", color="#64748b"]
+  hot [label="1. Trong 24 giờ có ít nhất\n40 bài, 10 kênh và 3 nguồn?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  check [label="2. Lần soát gần nhất đạt?\n(hơn một nửa số bài đúng chuyện)", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  twin [label="3. Mới sinh trong run này\nvà giống một topic cũ?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  no [label="KHÔNG MỞ\nRun sau xét lại", fillcolor="#e2e8f0", color="#64748b"]
+  wait [label="ĐỢI MỘT RUN\nBước 10 so hai topic trước", fillcolor="#e2e8f0", color="#64748b"]
+  new [label="MỞ TREND MỚI", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> hot
+  hot -> no [label="  Không"]
+  hot -> check [label="  Có"]
+  check -> no [label="  Không"]
+  check -> twin [label="  Có"]
+  twin -> wait [label="  Có"]
+  twin -> new [label="  Không"]
+}

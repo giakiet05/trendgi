@@ -26,11 +26,11 @@ digraph {
   passed -> archive [label="  Không"]
 
   all [label="ĐÃ XÉT HẾT MỌI TOPIC\nTopic bị gỡ không đi tiếp", fillcolor="#f1f5f9", color="#64748b"]
-  pair [label="B1. CODE: TÌM CẶP TOPIC GIỐNG NHAU\l- Độ giống từ 0,85, hoặc từng chung 30% số bài\l- Bỏ qua cặp LLM đã nói là khác chuyện\l- Bỏ qua topic người dùng đã sửa tay\l", fillcolor="#bfdbfe", color="#2563eb"]
-  compare [label="B3. LLM CHẤM (DECISIONS API, 1 lời gọi mỗi cặp)\nĐọc danh tính gốc và bài mẫu của hai topic, trả lời:\n- Cùng một chuyện, một cái là phần của\ncái kia, hay khác chuyện?", fillcolor="#fed7aa", color="#ea580c"]
+  pair [label="B1. CODE: TÌM CẶP TOPIC GIỐNG NHAU\l- Độ giống từ 0,70, hoặc từng chung 30% số bài\l- Bỏ qua cặp LLM đã nói là khác chuyện\l- Bỏ qua topic người dùng đã sửa tay\l", fillcolor="#bfdbfe", color="#2563eb"]
+  compare [label="B3. LLM CHẤM (DECISIONS API, 1 lời gọi mỗi cặp)\nĐọc danh tính gốc và bài mẫu của hai topic, trả lời:\ncùng một chuyện, cái này nằm trong\ncái kia, hay khác chuyện?", fillcolor="#fed7aa", color="#ea580c"]
   found [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B2. Có cặp nào?"]
-  same [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B4. LLM chắc ít nhất 70% là cùng\nmột chuyện, HOẶC là một phần của nhau\nvà chung từ nửa số bài?"]
-  merge [label="GỘP VÀO TOPIC CŨ HƠN\nChuyển bài và diễn biến sang,\ngiữ trend mở sớm hơn, link cũ dẫn về.\nKhôi phục được trên admin"]
+  same [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02", label="B4. LLM chắc ít nhất 70% là\ncùng một chuyện, hoặc cái này\nnằm trong cái kia?"]
+  merge [label="GỘP, GIỮ TOPIC RỘNG HƠN\nKhông rõ thì giữ topic cũ hơn.\nChuyển bài và diễn biến sang,\ngiữ trend mở sớm hơn, link cũ dẫn về.\nKhôi phục được trên admin"]
   apart [label="ĐỂ RIÊNG\nChắc là khác chuyện thì không hỏi lại,\ncòn lại thì run sau hỏi lại", fillcolor="#e2e8f0", color="#64748b"]
   next [label="Sang ANALYZE_TOPICS", fillcolor="#f1f5f9", color="#64748b"]
 

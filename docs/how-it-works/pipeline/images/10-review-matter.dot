@@ -1,0 +1,20 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Mọi topic có từ 10 bài trong run", fillcolor="#f1f5f9", color="#64748b"]
+  judge [label="1. LLM XÉT TỪNG BÀI (DECISIONS API, 1 lời gọi mỗi topic)\lĐọc danh tính gốc và 30 bài ngẫu nhiên:\lbài này có đúng chuyện gốc không? Code đếm số bài đúng\l", fillcolor="#fed7aa", color="#ea580c"]
+  good [label="2. Hơn một nửa\nđúng chuyện?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  bad [label="3. Dưới một phần ba\nđúng chuyện?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  passed [label="4. Topic đã từng đạt, và\nđây là lần đầu bị thấp?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  keep [label="ĐẠT\nĐược mở trend", fillcolor="#bbf7d0", color="#16a34a"]
+  hold [label="THEO DÕI\nChưa mở trend mới,\nrun sau hỏi lại", fillcolor="#bbf7d0", color="#16a34a"]
+  drop [label="GỠ TOPIC\nĐóng trend, nhớ trong 7 ngày", fillcolor="#e2e8f0", color="#64748b"]
+  start -> judge -> good
+  good -> keep [label="  Có"]
+  good -> bad [label="  Không"]
+  bad -> hold [label="  Không"]
+  bad -> passed [label="  Có"]
+  passed -> hold [label="  Đúng"]
+  passed -> drop [label="  Không"]
+}

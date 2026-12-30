@@ -1,0 +1,21 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  admin [label="ADMIN\nThêm kênh, thêm từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  llm [label="PIPELINE\nLLM đề xuất từ khóa từ topic", fillcolor="#fed7aa", color="#ea580c"]
+  queue [label="SERVER (Go): HÀNG ĐỢI\lMỗi kênh, mỗi từ khóa có giờ hẹn riêng\lGom tối đa 25 mục thành một lô\l"]
+  sched [label="SERVER (Go): LỊCH\l30 phút một lần\l"]
+  fb [label="FACEBOOK\lTrình duyệt,\lkhông đăng nhập\l"]
+  th [label="THREADS\lTrình duyệt,\lcó đăng nhập\l"]
+  tt [label="TIKTOK\lTrình duyệt,\lkhông cần tài khoản\l"]
+  yt [label="YOUTUBE\lAPI chính thức\l"]
+  nw [label="BÁO\lRSS\l"]
+  kafka [label="KAFKA\lMỗi nguồn một hàng, cùng một khuôn dữ liệu\l", fillcolor="#bbf7d0", color="#16a34a"]
+  admin -> queue
+  llm -> queue [label="  sau khi duyệt"]
+  admin -> sched [label="  danh sách báo"]
+  queue -> fb; queue -> th; queue -> tt; queue -> yt
+  sched -> nw
+  fb -> kafka; th -> kafka; tt -> kafka; yt -> kafka; nw -> kafka
+}

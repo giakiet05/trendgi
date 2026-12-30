@@ -1,0 +1,16 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Danh sách bài của run", fillcolor="#f1f5f9", color="#64748b"]
+  have [label="1. Đã có vector của đúng\nvăn bản và model này?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  reuse [label="DÙNG LẠI", fillcolor="#e2e8f0", color="#64748b"]
+  split [label="2. GỬI LÊN GPU, MỖI LƯỢT 1.024 BÀI\lTối đa 4 lượt cùng lúc\l"]
+  save [label="3. LƯỢT NÀO XONG LƯU NGAY\lLỗi giữa chừng thì chạy lại chỉ làm phần thiếu\l"]
+  done [label="Mỗi bài một vector 1.024 số", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> have
+  have -> reuse [label="  Có"]
+  have -> split [label="  Chưa"]
+  split -> save -> done
+  reuse -> done
+}
