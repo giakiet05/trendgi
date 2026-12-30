@@ -1,5 +1,7 @@
 # Khi có thứ hỏng
 
+> **Khi có lỗi, pipeline chạy lại từ đúng bước bị hỏng thay vì làm lại từ đầu.**
+
 **Tóm tắt.** Server giao từng bước và ghi lại trạng thái. Một bước hỏng thì chạy lại từ đúng bước đó. Lỗi nhỏ như một lời gọi LLM hỏng thì không làm hỏng cả run.
 
 ![Khi có lỗi](images/15-failures.png)
@@ -9,6 +11,7 @@
 | Hỏng | Hệ thống làm gì |
 |---|---|
 | Một bước báo lỗi | Run dừng, giữ các bước đã xong. Bấm chạy lại thì tiếp từ bước hỏng |
+| Mongo mất kết nối | [`BUILD_DOCUMENTS`](04-build-documents.md) chờ tối đa 10 phút, có lại thì chạy tiếp. Các bước khác chưa có cơ chế này, báo lỗi như dòng trên |
 | Modal (GPU) lỗi | Vector đã nhận được lưu rồi, chạy lại chỉ làm phần thiếu |
 | Một lời gọi LLM lỗi | Tự thử lại vài lần. Vẫn lỗi thì giữ nguyên hiện trạng, run sau hỏi lại |
 | Kiểm mô tả của topic mới lỗi | Giữ mô tả cũ, topic vẫn dùng được |
@@ -39,4 +42,9 @@
 ## Code
 
 - [service.go](../../../apps/server/internal/pipeline/service/service.go): giao bước, chạy lại, lịch
+- [mongo_wait.py](../../../apps/processor/src/trend_processor/steps/mongo_wait.py): chờ Mongo
 - [llm_cache.py](../../../apps/processor/src/trend_processor/processing/llm_cache.py): bộ nhớ đệm
+
+---
+
+**Tiếp theo:** [Dữ liệu lưu ở đâu](data-model.md)

@@ -1,15 +1,50 @@
 # 13. Theo dõi và kết thúc trend (`UPDATE_TRENDS`)
 
+> **Bước 13 cập nhật mỗi trend đang mới nổi, tăng hay giảm, và đóng trend khi nó đã nguội hẳn.**
+
 **Tóm tắt.** Mỗi run, trend đang mở được gắn một nhãn: mới nổi, đang tăng hoặc đang giảm. Trend kết thúc khi **dưới 20 bài trong 24 giờ ở 8 run liền**, tức 2 ngày.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Các trend đang mở và bài của topic trong run |
-| **Trả** | Nhãn mới, đỉnh mới, hoặc kết thúc |
+| **Input** | Các trend đang mở và bài của topic trong run |
+| **Output** | Nhãn mới, đỉnh mới, hoặc kết thúc |
 | **Ghi vào** | `trends`, `topic_observations` |
 | **LLM** | Không |
+
+### JSON mẫu
+
+**Input**, trạng thái trend U-17 ở run trước và số đếm mới:
+
+```json
+{
+  "before": { "trend_id": "a5fd0ce8…", "trend_status": "RISING", "low_streak": 0, "peak_posts": 169 },
+  "posts_24h": 97,
+  "previous_posts_24h": 109,
+  "down_sources": {}
+}
+```
+
+**Output**, một dòng `topic_observations`. Trạng thái mới cũng được ghi vào `trends`:
+
+```json
+{
+  "run_id": "01a2b408…",
+  "topic_id": "7b19fc0f…",
+  "trend_id": "a5fd0ce8…",
+  "trend_status": "FALLING",
+  "posts_24h": 97,
+  "previous_posts_24h": 109,
+  "channels_24h": 74,
+  "sources_24h": { "facebook": 15, "news": 9, "tiktok": 18, "youtube": 55 },
+  "low_streak": 0,
+  "peak_posts": 169,
+  "end_reason": null
+}
+```
+
+97 so với 109 là giảm 11%, quá mức 10% nên nhãn đổi sang đang giảm. Vẫn trên 20 bài nên `low_streak` là 0.
 
 ## 2. Ví dụ thật
 
@@ -83,3 +118,7 @@ Nguồn im quá 7 ngày thì coi như đã bỏ và tính như bình thường, 
 
 - [update_trends.py](../../../apps/processor/src/trend_processor/steps/update_trends.py)
 - [trend_rules.py](../../../apps/processor/src/trend_processor/processing/trend_rules.py)
+
+---
+
+**Tiếp theo:** [Xếp hạng trend](14-ranking.md)

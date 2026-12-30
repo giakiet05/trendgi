@@ -1,0 +1,16 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Hàng đợi, lịch, hoặc admin bấm chạy", fillcolor="#f1f5f9", color="#64748b"]
+  save [label="1. SERVER LƯU LƯỢT CÀO\lChốt danh sách mục và cấu hình, cấp một mã lệnh\l"]
+  send [label="2. GIAO CHO SCRAPER\lScraper nhận lệnh rồi trả lời ngay\lServer hỏi thăm 2 giây một lần\l"]
+  loop [label="3. CÀO TỪNG MỤC\lDừng khi gặp bài cũ, đủ số bài, hoặc hết giờ\l"]
+  norm [label="4. ĐƯA VỀ KHUÔN CHUNG\lKiểm tra đủ trường, bỏ bài trùng trong lượt\l"]
+  pub [label="5. GỬI KAFKA, tối đa 50 bài một lần\lChỉ đếm bài Kafka đã xác nhận\l"]
+  more [label="6. Còn mục nào?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  rep [label="7. BÁO KẾT QUẢ TỪNG MỤC\lSố bài, số bài mỗi ngày, mã lỗi\lKèm sức khỏe của nguồn\l", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> save -> send -> loop -> norm -> pub -> more
+  more -> loop [label="  còn", constraint=false]
+  more -> rep [label="  hết"]
+}

@@ -1,5 +1,7 @@
 # Các lời gọi LLM
 
+> **Trang này liệt kê mọi chỗ pipeline gọi LLM: hỏi gì, dùng model nào và vì sao.**
+
 **Tóm tắt.** Pipeline có 15 loại lời gọi, chia hai kiểu. **Decisions API** nhận câu hỏi có sẵn lựa chọn và trả xác suất, dùng để chấm. **Responses API** viết ra JSON theo khuôn, dùng để viết.
 
 | Kiểu | Model đang dùng | Vì sao tách |
@@ -57,3 +59,7 @@ Lời gọi 1 cho cụm U-17 World Cup ở run 06:00 ngày 15/12/2026:
 **Xác suất LLM trả về có tin được không?** Nhóm dùng nó để so với ngưỡng, không coi là xác suất đúng thật sự. Ngưỡng được kiểm trên bộ mẫu có nhãn, nhãn do AI gán và chưa có người duyệt lại.
 
 **Phụ thuộc dịch vụ ngoài có rủi ro không?** Có. Đổi model bằng cấu hình được, và tắt LLM thì pipeline vẫn chạy.
+
+---
+
+**Hết phần pipeline.** Về lại [Tổng quan pipeline](00-overview.md)

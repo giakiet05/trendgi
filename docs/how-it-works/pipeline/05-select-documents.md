@@ -1,15 +1,43 @@
 # 5. Chọn bài để phân tích (`SELECT_DOCUMENTS`)
 
+> **Bước 5 chốt danh sách bài trong 7 ngày trước mốc T, để mọi bước sau phân tích trên cùng một tập bài.**
+
 **Tóm tắt.** Lấy mọi bài đăng trong 7 ngày trước mốc T rồi chốt thành một danh sách. Mọi bước sau và mọi lần chạy lại đều dùng đúng danh sách này.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Văn bản sạch từ [bước 4](04-build-documents.md) |
-| **Trả** | Danh sách bài của run |
+| **Input** | Văn bản sạch từ [bước 4](04-build-documents.md) |
+| **Output** | Danh sách bài của run |
 | **Ghi vào** | `run_documents` |
 | **LLM** | Không |
+
+### JSON mẫu
+
+**Input**, mốc T và tham số của run:
+
+```json
+{
+  "kind": "EVALUATE",
+  "evaluated_at": "2026-12-14T23:00:00Z",
+  "parameters": { "cluster_window_hours": 168, "discovery_scope": "all" }
+}
+```
+
+**Output**, mỗi bài được chọn là một dòng `run_documents`:
+
+```json
+{
+  "run_id": "01a2b408…",
+  "document_id": "37093c8c…",
+  "source": "youtube",
+  "channel": "youtube:UCCyu20O…",
+  "published_at": "2026-12-13T12:18:26Z"
+}
+```
+
+23:00 giờ UTC là 06:00 ngày 15/12 giờ Việt Nam. Bước 7, 8, 9 điền thêm vào chính dòng này.
 
 ## 2. Ví dụ thật
 
@@ -45,3 +73,7 @@ Run 06:00 ngày 15/12/2026 lấy 53.204 bài:
 ## Code
 
 - [select_documents.py](../../../apps/processor/src/trend_processor/steps/select_documents.py)
+
+---
+
+**Tiếp theo:** [Bước 6. Đổi văn bản thành vector](06-embed-documents.md)

@@ -1,15 +1,59 @@
 # 12. Mở trend (`DETECT_TRENDS`)
 
+> **Bước 12 mở trend cho những topic đang đủ nóng trong 24 giờ qua, để tách chuyện đang nóng khỏi chuyện chỉ đang tồn tại.**
+
 **Tóm tắt.** Topic là một chuyện, trend là khoảng thời gian chuyện đó đang nóng. Bước này mở trend cho topic có ít nhất **40 bài, từ 10 kênh và 3 nguồn trong 24 giờ**, đã được soát là đúng chuyện và không nghi trùng.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Các topic của run chưa có trend đang mở |
-| **Trả** | Trend mới, hoặc lý do chưa mở |
+| **Input** | Các topic của run chưa có trend đang mở |
+| **Output** | Trend mới, hoặc lý do chưa mở |
 | **Ghi vào** | `trends`, `topic_observations` (số đếm của từng run) |
 | **LLM** | Không |
+
+### JSON mẫu
+
+**Input**, topic Đại hội Thể thao toàn quốc và số đếm trong 24 giờ:
+
+```json
+{
+  "topic_id": "66415407…",
+  "check": { "outcome": "KEPT" },
+  "posts_24h": 46,
+  "channels_24h": 22,
+  "sources_24h": { "facebook": 28, "news": 10, "threads": 4, "tiktok": 3, "youtube": 1 }
+}
+```
+
+**Output**, một dòng `trends`:
+
+```json
+{
+  "_id": "ab8dbf19…",
+  "topic_id": "66415407…",
+  "status": "EMERGING",
+  "started_at": "2026-12-14T23:00:00Z",
+  "open_reason": "confirmed",
+  "open_threshold": 40,
+  "posts_24h": 46,
+  "peak_posts": 46,
+  "low_streak": 0
+}
+```
+
+Topic không đủ nóng thì chỉ ghi lý do vào `topic_observations`. Đây là vụ xô xát ở xã Yên Khương:
+
+```json
+{
+  "topic_id": "4fb094f9…",
+  "posts": 279,
+  "posts_24h": 2,
+  "trend_id": null,
+  "opening": { "opens": false, "reason": "few_posts", "threshold": 40 }
+}
+```
 
 ## 2. Ví dụ thật
 
@@ -76,3 +120,7 @@ Trong 28 topic: 25 topic thiếu bài, 1 topic chưa đạt lần soát, 1 topic
 
 - [detect_trends.py](../../../apps/processor/src/trend_processor/steps/detect_trends.py)
 - [trend_rules.py](../../../apps/processor/src/trend_processor/processing/trend_rules.py): mọi luật mở, gắn nhãn và đóng
+
+---
+
+**Tiếp theo:** [Bước 13. Theo dõi và kết thúc trend](13-update-trends.md)

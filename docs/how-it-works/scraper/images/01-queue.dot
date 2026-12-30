@@ -1,0 +1,21 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Cứ 30 giây kiểm tra một lần", fillcolor="#f1f5f9", color="#64748b"]
+  settle [label="1. CHỐT LÔ VỪA XONG\lCập nhật số bài mỗi ngày của từng mục\lTính giờ hẹn kế tiếp\l"]
+  lane [label="2. Làn còn trống?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  rest [label="3. Nguồn đang\nphải nghỉ?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  due [label="4. Đủ 25 mục tới hẹn,\nhoặc có mục chờ 15 phút?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  pick [label="5. XẾP THỨ TỰ\lTừ khóa nóng, từ khóa thường, rồi tới kênh\lKênh trễ nhiều nhịp nhất đi trước\lTối đa 5 từ khóa một lô\l"]
+  go [label="6. Giao một lô cho scraper", fillcolor="#bbf7d0", color="#16a34a"]
+  wait [label="Chờ lần kiểm tra sau", fillcolor="#e2e8f0", color="#64748b"]
+  start -> settle -> lane
+  lane -> rest [label="  có"]
+  lane -> wait [label="không  "]
+  rest -> due [label="  không"]
+  rest -> wait [label="có"]
+  due -> pick [label="  có"]
+  due -> wait [label="chưa"]
+  pick -> go
+}

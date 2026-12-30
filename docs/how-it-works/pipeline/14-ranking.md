@@ -1,5 +1,7 @@
 # Xếp hạng trend
 
+> **Phần xếp hạng chấm điểm các trend đang mở, để chuyện đáng chú ý nhất nằm trên đầu.**
+
 **Tóm tắt.** Mỗi trend đang mở có một điểm từ 0 tới 100: một nửa là độ nóng hiện tại, nửa còn lại là lượt tương tác và quy mô. Server tính lúc hiển thị. Điểm chỉ để xếp thứ tự, không ảnh hưởng tới mở hay đóng trend.
 
 ## Cách tính
@@ -43,3 +45,7 @@ Tính bằng công thức hiện tại trên số liệu cuối chuỗi backtest
 
 - [ranking.go](../../../apps/server/internal/ranking/ranking.go)
 - [ADR-0058](../../adr/0058-three-part-trend-ranking.md): quyết định và lý do
+
+---
+
+**Tiếp theo:** [Khi có thứ hỏng](15-failures.md)

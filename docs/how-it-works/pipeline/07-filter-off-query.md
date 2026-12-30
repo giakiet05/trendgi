@@ -1,15 +1,49 @@
 # 7. Loại bài lạc từ khóa (`FILTER_OFF_QUERY`)
 
+> **Bước 7 loại những bài không liên quan tới từ khóa đã tìm ra chúng, để bài lạc không làm bẩn các cụm.**
+
 **Tóm tắt.** Tìm một từ khóa trên TikTok hay YouTube thường ra lẫn bài không liên quan. Bước này so bài với từ khóa đã tìm ra nó, quá xa thì loại khỏi run.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Danh sách bài và vector của [bước 6](06-embed-documents.md) |
-| **Trả** | Danh sách bài còn lại |
+| **Input** | Danh sách bài và vector của [bước 6](06-embed-documents.md) |
+| **Output** | Danh sách bài còn lại |
 | **Ghi vào** | `run_documents` (điểm giống, lý do loại) |
 | **LLM** | Không |
+
+### JSON mẫu
+
+**Input**, bài và từ khóa, kèm vector của cả hai:
+
+```json
+{
+  "document_id": "37093c8c…",
+  "query": "u17 italy vô địch thế giới",
+  "query_relevance_min": 0.21
+}
+```
+
+**Output**, điền thêm vào dòng `run_documents`. Bài được giữ:
+
+```json
+{
+  "document_id": "37093c8c…",
+  "query_relevance": 0.863001,
+  "excluded_reason": null
+}
+```
+
+Một bài TikTok bị loại trong cùng run:
+
+```json
+{
+  "document_id": "003599ed…",
+  "query_relevance": 0.091348,
+  "excluded_reason": "off_query"
+}
+```
 
 ## 2. Ví dụ thật
 
@@ -51,3 +85,7 @@ Run 06:00 ngày 15/12/2026: 6.325 bài bị xét, loại 427, còn 52.777 bài �
 
 - [filter_off_query.py](../../../apps/processor/src/trend_processor/steps/filter_off_query.py)
 - [relevance.py](../../../apps/processor/src/trend_processor/processing/relevance.py): cách tính điểm
+
+---
+
+**Tiếp theo:** [Bước 8. Gom cụm](08-cluster-documents.md)

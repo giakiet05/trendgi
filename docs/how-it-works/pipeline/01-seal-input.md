@@ -1,23 +1,77 @@
 # 1. Chốt đầu vào (`SEAL_INPUT`)
 
-**Tóm tắt.** Scraper vẫn đẩy bài vào Kafka trong lúc pipeline chạy. Bước này chốt run sẽ đọc từ bản ghi nào tới bản ghi nào, và lấy "bây giờ" là lúc nào. Nhờ vậy chạy lại vẫn ra cùng kết quả.
+> **Bước 1 chốt mốc thời gian và khoảng offset cho cả run, để các bước không bị lệch dữ liệu, cả lúc đang chạy lẫn khi retry/resume.**
 
-## 1. Vào và ra
+**Bối cảnh.** Scraper và pipeline chạy độc lập với nhau:
+
+- **Scraper** cào suốt ngày, có bài nào thì đẩy vào Kafka bài đó.
+- **Kafka** giống một hàng chờ. Mỗi lần cào được một bài là thêm một **bản ghi** vào cuối hàng, đánh số tăng dần. Số đó gọi là offset. Mỗi nguồn có một hàng riêng.
+- **Pipeline** cứ 6 giờ chạy một lần, lấy những bài mới vào hàng từ lần trước.
+
+Vấn đề: một run mất khoảng 20 tới 30 phút, và trong lúc đó bài mới vẫn vào hàng. Không vạch ra điểm dừng thì không biết bài nào thuộc run này, bài nào để run sau.
+
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Số bản ghi Kafka đang giữ, chỗ dừng của run trước, giờ cào thành công của từng nguồn |
-| **Trả** | Khoảng bản ghi phải đọc, mốc thời gian T, tình trạng từng nguồn |
+| **Input** | Số bản ghi Kafka đang giữ, chỗ dừng của run trước, giờ cào thành công của từng nguồn |
+| **Output** | Khoảng bản ghi phải đọc, mốc thời gian T, tình trạng từng nguồn |
 | **Ghi vào** | `pipeline_runs` (server lưu) |
 | **LLM** | Không |
 
-## 2. Ví dụ (minh họa)
+### JSON mẫu
 
-Run trước dừng ở bản ghi 1.000 của nguồn TikTok. Run này bắt đầu lúc 11:00, Kafka đang có tới bản ghi 1.250.
+Run thật trên prod, 11:00 ngày 15/12/2026, được kể lại ở [mục 2](#2-ví-dụ-thật). Chỉ giữ 2 trong 5 nguồn.
 
-- Run này đọc bản ghi 1.000 tới 1.249, và T = 11:00.
-- Lúc 11:01 scraper đẩy thêm bản ghi 1.250. Run này không đọc, run sau mới đọc.
-- Bước 6 lỗi, 13:00 mới bấm chạy lại. Run vẫn dùng đúng khoảng cũ và T = 11:00, không phải 13:00.
+**Input**, chỗ dừng của run trước:
+
+```json
+{
+  "kind": "INGEST",
+  "previous_offsets": [
+    { "topic": "raw-tiktok", "partition": 0, "start_offset": 42353, "end_offset": 44169 },
+    { "topic": "raw-youtube", "partition": 0, "start_offset": 62209, "end_offset": 63836 }
+  ]
+}
+```
+
+**Output:**
+
+```json
+{
+  "offsets": [
+    { "topic": "raw-tiktok", "partition": 0, "start_offset": 44169, "end_offset": 45796 },
+    { "topic": "raw-youtube", "partition": 0, "start_offset": 63836, "end_offset": 65298 }
+  ],
+  "evaluated_at": "2026-12-15T04:00:11.779Z"
+}
+```
+
+- `start_offset` là bản ghi đầu tiên phải đọc. `end_offset` là chỗ dừng, **không** đọc bản ghi mang số này.
+- `start_offset` mới bằng đúng `end_offset` cũ, nên không sót và không đọc trùng.
+- `evaluated_at` là mốc T.
+- Bản hiện tại còn có `source_last_success`, giờ cào thành công gần nhất của từng nguồn. Run này chạy trước khi có trường đó.
+
+## 2. Ví dụ thật
+
+Hàng TikTok trên prod, sáng 15/12/2026, giờ Việt Nam:
+
+| Giờ | Chuyện gì xảy ra | Hàng TikTok |
+|---|---|---|
+| 05:00 | Run trước chốt đầu vào | Đọc tới bản ghi 44.168, chỗ dừng là 44.169 |
+| 09:01 | Scraper cào một bài về Giám đốc Ngoại vụ HEINEKEN Việt Nam | Bản ghi này mang số 44.169 |
+| 10:09 | Scraper cào một bài về vụ 3 nữ cán bộ xã ở Thanh Hóa | Bản ghi này mang số 45.795 |
+| **11:00** | **Run này chốt đầu vào** | **Đọc 44.169 tới 45.795, tức 1.627 bản ghi. T = 11:00** |
+| 11:30 | Run này xong | Chỗ dừng mới là 45.796 |
+
+Bốn nguồn kia cũng được chốt cùng lúc theo cách này. Tổng cộng run đọc 8.706 bản ghi.
+
+**Hai tình huống cho thấy vì sao phải chốt** (giả định, vẫn trên run này):
+
+| Tình huống | Có chốt | Không chốt |
+|---|---|---|
+| 11:05, run đang chạy thì scraper đẩy thêm bản ghi 45.796 | Để dành cho run 17:00 | Bước lưu bài chưa thấy, bước sau lại thấy. Các bước làm trên những tập bài khác nhau |
+| Bước 6 hỏng, 13:00 mới bấm chạy lại | Vẫn đúng 1.627 bản ghi đó, T vẫn là 11:00 | T thành 13:00. "24 giờ qua" bị dời đi 2 tiếng, số đếm của trend khác lần chạy đầu |
 
 ## 3. Cách chạy
 
@@ -62,3 +116,7 @@ Có ba loại run:
 
 - [seal_input.py](../../../apps/processor/src/trend_processor/steps/seal_input.py)
 - [run.go](../../../apps/server/internal/pipeline/model/run.go): loại run, thứ tự bước, trạng thái
+
+---
+
+**Tiếp theo:** [Bước 2. Lưu bài vào database](02-store-observations.md)

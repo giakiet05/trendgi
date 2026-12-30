@@ -1,5 +1,7 @@
 # Dữ liệu lưu ở đâu
 
+> **Trang này cho biết mỗi loại dữ liệu nằm ở bảng nào, bước nào ghi và giữ bao lâu.**
+
 **Tóm tắt.** Dùng MongoDB. Sơ đồ dưới là 13 bảng chính, chia ba nhóm theo màu.
 
 | Màu | Nhóm | Giữ bao lâu |
@@ -40,3 +42,7 @@
 **Sao dùng MongoDB, không dùng PostgreSQL?** Bài từ 5 nguồn có cấu trúc khác nhau, và pipeline chủ yếu ghi hàng loạt rồi đọc theo ID. PostgreSQL mạnh hơn về khóa ngoại và nối bảng, nhưng hệ thống ít cần tới.
 
 **Khóa ngoại trong sơ đồ có được database kiểm tra không?** Không. Đó là quan hệ do code giữ, MongoDB không ép.
+
+---
+
+**Tiếp theo:** [Các lời gọi LLM](llm-calls.md)

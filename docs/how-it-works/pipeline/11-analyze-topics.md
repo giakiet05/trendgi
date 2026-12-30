@@ -1,15 +1,76 @@
 # 11. Viết nội dung topic (`ANALYZE_TOPICS`)
 
+> **Bước 11 viết tên, tóm tắt, dòng thời gian và gợi ý cho topic, để người đọc hiểu chuyện gì đang xảy ra mà không phải đọc từng bài.**
+
 **Tóm tắt.** Biến một nhóm bài thành thứ người đọc hiểu được: tên, tóm tắt, dòng thời gian, bài tiêu biểu, gợi ý hành động. Tên chỉ đặt **một lần rồi khóa**, phần còn lại được cập nhật khi bài thay đổi nhiều. Cuối bước, topic trùng tên được gộp và sự kiện lớn được chia mảng.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Topic đã qua [bước 9](09-match-topics.md) và [bước 10](10-review-topics.md) |
-| **Trả** | Nội dung hiển thị trên trang web, và từ khóa đề xuất cho scraper |
+| **Input** | Topic đã qua [bước 9](09-match-topics.md) và [bước 10](10-review-topics.md) |
+| **Output** | Nội dung hiển thị trên trang web, và từ khóa đề xuất cho scraper |
 | **Ghi vào** | `topics`, `topic_analyses` (lịch sử), `topic_checks`, `topic_assignments` (bài thuộc mảng nào), `keyword_proposals` |
 | **LLM** | Ít nhất 4 lời gọi mỗi lần viết. Topic mới, topic trùng tên và mảng có thêm lời gọi riêng |
+
+### JSON mẫu
+
+**Input**, topic đã có danh tính và các bài chọn cho LLM đọc:
+
+```json
+{
+  "topic_id": "7b19fc0f…",
+  "name": "FIFA U-17 World Cup 2026",
+  "member_count": 345,
+  "reason": "members changed",
+  "posts": ["3 bài gần tâm", "tối đa 15 bài chưa từng đọc"]
+}
+```
+
+**Output 1**, nội dung ghi vào `topics` và `topic_analyses`, đã lược bớt:
+
+```json
+{
+  "topic_id": "7b19fc0f…",
+  "summary": "U17 Ý vô địch FIFA U17 World Cup 2026 tại Qatar sau khi đánh bại U17 Tây Ban Nha 3-1 ở chung kết tối 13/12…",
+  "new_events": [
+    { "date": "2026-12-13", "text": "U17 Senegal thắng U17 Pháp 1-0 ở trận tranh hạng ba, bàn thắng ở phút 50.", "major": true }
+  ],
+  "search_queries": ["u17 ý vô địch world cup", "chung kết u17 ý tây ban nha", "senegal hạng ba u17"],
+  "entities": ["U17 Ý", "U17 Tây Ban Nha", "U17 Senegal"],
+  "selected_posts": [
+    { "document_id": "1b485d05…", "source": "youtube", "display_title": "U17 Ý lần đầu vô địch World Cup sau khi hạ Tây Ban Nha 3-1" }
+  ],
+  "marketing": {
+    "stance": "RIDE",
+    "actions": ["Đăng bài tổng kết ngắn nhắc Italia lần đầu vô địch và Senegal hạng ba, kèm hình ảnh trận chung kết tại Qatar."]
+  },
+  "social_management": {
+    "stance": "WATCH",
+    "actions": ["Kiểm chứng thông tin về đề xuất luật đặc biệt của HLV Ranieri trước khi chia sẻ lại."]
+  },
+  "sentiment": "POSITIVE",
+  "risk": "LOW"
+}
+```
+
+**Output 2**, một từ khóa đề xuất trong `keyword_proposals`:
+
+```json
+{ "topic_id": "7b19fc0f…", "query": "u17 ý vô địch world cup", "status": "PENDING" }
+```
+
+**Output 3**, một mảng nội dung, nằm trong `topics.facets`. Mẫu từ topic "Triển lãm Quốc phòng quốc tế Việt Nam 2026", backtest v0.9.30:
+
+```json
+{
+  "name": "Trình diễn và duyệt đội",
+  "summary": "19 UAV Viettel mang cờ Tổ quốc bay trình diễn trên bầu trời Gia Lâm tại Triển lãm Quốc phòng quốc tế Việt Nam 2026.",
+  "size": 376,
+  "share": 0.1351,
+  "new_24h": 5
+}
+```
 
 ## 2. Ví dụ thật
 
@@ -123,7 +184,12 @@ Bản sửa được lưu riêng. Mọi trang đều hiện bản đã sửa, v�
 
 **Cảm xúc tính thế nào?** LLM đọc bài và bình luận mẫu rồi chọn tích cực, trung lập hoặc tiêu cực cho cả topic. Đây không phải tỉ lệ phần trăm số bài.
 
-**Từ khóa để làm gì?** Đưa lại cho scraper tìm thêm bài về đúng chuyện đó. Từ khóa phải được duyệt trước khi chạy.
+**Từ khóa để làm gì?** Đưa lại cho scraper tìm thêm bài về đúng chuyện đó. Từ khóa phải được duyệt trước khi chạy, theo một trong hai cách:
+
+- **Người quản trị duyệt** trên admin web.
+- **Máy tự duyệt** sau mỗi run hoàn tất, nếu bật. Chỉ nhận từ khóa được LLM đồng ý và chấm từ 80 điểm (mặc định), điểm cao duyệt trước.
+
+Mặc định, mỗi topic có tối đa 3 từ khóa đang chạy, cả hệ thống tối đa 30, mỗi từ khóa sống 24 giờ. Chạm trần 30 thì máy ngừng duyệt tới khi có chỗ trống. Các mức này chỉnh được trên trang đề xuất từ khóa.
 
 ## Code
 
@@ -132,4 +198,9 @@ Bản sửa được lưu riêng. Mọi trang đều hiện bản đã sửa, v�
 - [name_check.py](../../../apps/processor/src/trend_processor/steps/name_check.py): kiểm mô tả, gộp topic trùng tên
 - [facets.py](../../../apps/processor/src/trend_processor/steps/facets.py): chia mảng nội dung
 - [event_filter.py](../../../apps/processor/src/trend_processor/processing/event_filter.py): lọc diễn biến
+- [auto_approve.go](../../../apps/server/internal/proposal/service/auto_approve.go): tự duyệt từ khóa
 - [post_picker.py](../../../apps/processor/src/trend_processor/processing/post_picker.py): chọn bài tiêu biểu
+
+---
+
+**Tiếp theo:** [Bước 12. Mở trend](12-detect-trends.md)

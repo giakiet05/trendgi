@@ -1,5 +1,7 @@
 # Tổng quan pipeline
 
+> **Pipeline biến các bài cào được thành danh sách những chuyện đang được bàn tán (topic) và những chuyện đang nóng (trend), 6 giờ một lần.**
+
 **Tóm tắt.** Cứ 6 giờ, pipeline lấy bài mới, nhìn lại toàn bộ bài trong 7 ngày, tìm xem mọi người đang nói những chuyện gì, và chuyện nào đang nóng.
 
 ![Tổng quan](images/00-overview.png)
@@ -65,3 +67,7 @@ Run 06:00 ngày 15/12/2026 trong backtest v0.9.24:
 - **Một sự kiện lớn là một topic.** Trận đấu thuộc về mùa giải, môn thi thuộc về đại hội. Bên trong, topic được chia thành mảng.
 - **Danh tính topic không đổi sang chuyện khác.** Tên khóa từ đầu, mô tả chỉ được mở cho rộng bằng tên.
 - **Tắt LLM vẫn chạy được,** chỉ là kết quả lẫn hơn và không có nội dung viết.
+
+---
+
+**Tiếp theo:** [Bước 1. Chốt đầu vào](01-seal-input.md)

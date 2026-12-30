@@ -2,7 +2,7 @@ digraph {
   graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
   node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
-  start [label="Một cụm, từ lần gom 1 hoặc lần gom 2", fillcolor="#f1f5f9", color="#64748b"]
+  start [label="Một cụm, ở phần 1 hoặc phần 3", fillcolor="#f1f5f9", color="#64748b"]
   find [label="2. TÌM 3 TOPIC CŨ CÓ THỂ KHỚP\l- Topic chung nhiều bài nhất với cụm\l- Còn lại: các topic gần nghĩa nhất\l"]
   llm [label="3. LLM CHẤM CỤM (DECISIONS API, 1 lời gọi)\lĐọc 30 bài mẫu và 3 topic cũ, trả lời:\l- Cùng chuyện với topic nào không?\l- Có phải một chuyện, hay dịp có tên?\l- Phần lớn bài có phải quảng cáo?\l", fillcolor="#fed7aa", color="#ea580c"]
 
@@ -16,7 +16,7 @@ digraph {
 
   node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#e2e8f0", color="#64748b"]
   drop [label="BỎ CỤM, LƯU LÝ DO"]
-  left [label="BỎ CỤM\nBài để dành cho lần gom 2"]
+  left [label="BỎ CỤM\nPhần 1: bài sang phần 2\nPhần 3: bài để ngoài"]
 
   node [fillcolor="#bbf7d0", color="#16a34a"]
   join [label="NỐI VÀO TOPIC CŨ\nGiữ ID, tên và danh tính gốc"]

@@ -1,15 +1,69 @@
 # 10. Soát topic (`REVIEW_TOPICS`)
 
+> **Bước 10 soát lại các topic, gỡ topic đã lạc khỏi chuyện gốc và gộp topic trùng, để lỗi của bước 9 không tích dần qua các run.**
+
 **Tóm tắt.** [Bước 9](09-match-topics.md) có thể chấm sai, nên mỗi run đều soát lại. Phần A hỏi: topic này còn đúng chuyện gốc không? Phần B hỏi: hai topic này có phải là một không? LLM trả lời, code đếm và quyết định.
 
-## 1. Vào và ra
+## 1. Input, output
 
 | | |
 |---|---|
-| **Nhận** | Các topic có bài trong run |
-| **Trả** | Topic đạt, theo dõi, bị gỡ, hoặc được gộp |
+| **Input** | Các topic có bài trong run |
+| **Output** | Topic đạt, theo dõi, bị gỡ, hoặc được gộp |
 | **Ghi vào** | `topic_checks` (mỗi lần hỏi một dòng), `topics`, `trends`, `topic_assignments` |
 | **LLM** | 1 lời gọi Decisions cho mỗi topic, và 1 cho mỗi cặp nghi trùng |
+
+### JSON mẫu
+
+**Phần A, input:** danh tính topic và 30 bài mẫu.
+
+```json
+{
+  "topic_id": "7b19fc0f…",
+  "subject": "FIFA U-17 World Cup 2026",
+  "matter": "Các trận đấu và kết quả ở giai đoạn loại trực tiếp của FIFA U-17 World Cup 2026…",
+  "posts": ["U17 Italy đấu Tây Ban Nha: Chung kết World Cup lịch sử…", "… còn 29 bài"]
+}
+```
+
+**Phần A, output:** một dòng `topic_checks`.
+
+```json
+{
+  "kind": "MATTER",
+  "topic_id": "7b19fc0f…",
+  "signals": ["SCHEDULED"],
+  "sampled": 30,
+  "probabilities": { "ON_MATTER": 0.7 },
+  "outcome": "KEPT"
+}
+```
+
+`ON_MATTER` 0,7 là 21 trên 30 bài đúng chuyện, hơn một nửa nên topic đạt.
+
+**Phần B, input:** hai topic nghi trùng, kèm 10 bài mỗi bên. Mẫu này từ backtest v0.9.29.
+
+```json
+{
+  "first": { "topic_id": "4263d30f…", "name": "FIFA U.17 World Cup 2026" },
+  "second": { "topic_id": "139e7a0b…", "name": "FIFA U17 World Cup 2026" }
+}
+```
+
+**Phần B, output:**
+
+```json
+{
+  "kind": "PAIR",
+  "topic_id": "4263d30f…",
+  "other_topic_id": "139e7a0b…",
+  "similarity": 0.9982,
+  "shared": 0.6108,
+  "probabilities": { "SAME": 1.0, "FIRST_IN_SECOND": 0.0, "SECOND_IN_FIRST": 0.0, "DIFFERENT": 0.0 },
+  "outcome": "MERGED",
+  "reason": "DUPLICATE"
+}
+```
 
 ## 2. Ví dụ thật
 
@@ -84,3 +138,7 @@ Topic vừa tạo "Giáng sinh 2026 trang trí rực rỡ khắp nơi" chỉ có
 - [review_topics.py](../../../apps/processor/src/trend_processor/steps/review_topics.py)
 - [review_rules.py](../../../apps/processor/src/trend_processor/processing/review_rules.py): luật đạt, gỡ, gộp
 - [topic_pairs.py](../../../apps/processor/src/trend_processor/steps/topic_pairs.py): tìm và so cặp
+
+---
+
+**Tiếp theo:** [Bước 11. Viết nội dung topic](11-analyze-topics.md)

@@ -1,0 +1,22 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một lô: kênh và từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  login [label="1. MỞ TRÌNH DUYỆT ĐÃ ĐĂNG NHẬP\lPhiên lưu trên ổ đĩa\l"]
+  ok [label="2. Phiên còn dùng được?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  prof [label="3. ĐỌC TỪNG KÊNH, TỪNG TỪ KHÓA\lĐọc thẻ bài đang hiện, rồi cuộn\l"]
+  feed [label="4. ĐỌC BẢNG TIN FOR YOU\lMột lần mỗi lô, tối đa 300 bài hoặc 10 phút\l"]
+  vi [label="5. Bài tiếng Việt,\ndưới 48 giờ?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  out [label="6. Gửi bài", fillcolor="#bbf7d0", color="#16a34a"]
+  skip [label="Bỏ bài, cuộn tiếp", fillcolor="#e2e8f0", color="#64748b"]
+  halt [label="Dừng nguồn,\nchờ admin", fillcolor="#e2e8f0", color="#64748b"]
+  start -> login -> ok
+  ok -> prof [label="  còn, hoặc đăng nhập lại được"]
+  ok -> halt [label="  bị đòi xác minh"]
+  prof -> out
+  prof -> feed [label="  xong hết"]
+  feed -> vi
+  vi -> out [label="  phải"]
+  vi -> skip [label="  không"]
+}

@@ -3,7 +3,7 @@ digraph {
   node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
   start [label="Các bài vừa lưu ở run này", fillcolor="#f1f5f9", color="#64748b"]
-  sig [label="1. TÌM HASHTAG QUEN TAY CỦA TỪNG KÊNH\lCó trong ít nhất 50% số bài của kênh,\lkênh phải có từ 5 bài\l"]
+  sig [label="1. TÌM HASHTAG QUEN TAY CỦA TỪNG KÊNH\lĐếm trên 500 bài mới nhất của mỗi kênh.\lCó trong ít nhất 50% số bài đó,\lkênh phải có từ 5 bài\l"]
   clean [label="2. LÀM SẠCH VÀ GHÉP (SPARK)\lTiêu đề, nội dung, hashtag. Tối đa 1.450 ký tự.\lBỏ link, hashtag chung, hashtag quen tay\l"]
   junk [label="3. Dưới 24 ký tự\nhoặc dưới 6 từ?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   same [label="4. Giống hệt\nbản đã lưu?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]

@@ -1,0 +1,28 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một lô: kênh và từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  open [label="1. MỞ TRANG KÊNH HOẶC TRANG TÌM KIẾM\lNghỉ trung bình 20 tới 30 giây giữa hai mục\l"]
+  cap [label="2. Bị hỏi captcha?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  solve [label="3. GIẢI CAPTCHA\lXem hình riêng bên dưới\l"]
+  net [label="4. NGHE DỮ LIỆU TRANG TỰ TẢI\lTikTok trả JSON danh sách video khi cuộn\l"]
+  lim [label="5. Bị báo quá\nnhiều yêu cầu (429)?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  enough [label="6. Đã đủ bài chưa?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  short [label="7. GIỮ BÀI, NGHỈ NGẮN\lKhoảng 1 phút\l"]
+  long [label="8. NGHỈ KHOẢNG 2 PHÚT\lMở tab mới, cào lại mục đó một lần\l"]
+  out [label="9. Gửi bài", fillcolor="#bbf7d0", color="#16a34a"]
+  fail [label="Mục lỗi", fillcolor="#e2e8f0", color="#64748b"]
+  start -> open -> cap
+  cap -> solve [label="  có"]
+  cap -> net [label="không  "]
+  solve -> net [label="  qua"]
+  solve -> fail [label="  không qua"]
+  net -> lim
+  lim -> out [label="không  "]
+  lim -> enough [label="  có"]
+  enough -> short [label="rồi  "]
+  enough -> long [label="  chưa"]
+  short -> out
+  long -> out
+}

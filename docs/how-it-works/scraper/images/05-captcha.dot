@@ -1,0 +1,29 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Captcha xoay hình hiện ra", fillcolor="#f1f5f9", color="#64748b"]
+  wait [label="1. CHỜ HÌNH TẢI XONG\lTối đa 20 giây\l"]
+  st [label="2. Hình ra chưa?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  exp [label="3. MỞ LẠI CAPTCHA\lBấm làm mới, không được thì đóng và tải lại trang\lTối đa 2 vòng\l"]
+  calc [label="4. THỬ 360 GÓC\lSo màu mép đĩa trong với mép vòng ngoài\lChọn góc khớp nhất\l"]
+  clear [label="5. Có góc nào\nkhớp hẳn không?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  drag [label="6. KÉO THANH TRƯỢT\lDừng khi hình đã xoay tới góc đó\l"]
+  pass [label="7. Captcha biến mất?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  again [label="8. ĐỔI HÌNH, THỬ LẠI\l3 lần, tải lại trang, rồi 3 lần nữa\l"]
+  ok [label="Cào tiếp", fillcolor="#bbf7d0", color="#16a34a"]
+  no [label="Mục lỗi", fillcolor="#e2e8f0", color="#64748b"]
+  start -> wait -> st
+  st -> calc [label="  rồi"]
+  st -> exp [label="  hết hạn"]
+  exp -> wait [constraint=false]
+  exp -> no [label="  vẫn hết hạn"]
+  calc -> clear
+  clear -> drag [label="  có"]
+  clear -> again [label="  không"]
+  drag -> pass
+  pass -> ok [label="  rồi"]
+  pass -> again [label="  chưa"]
+  again -> calc [constraint=false]
+  again -> no [label="  hết lượt"]
+}
