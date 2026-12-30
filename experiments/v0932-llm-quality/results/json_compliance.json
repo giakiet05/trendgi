@@ -1,0 +1,141 @@
+{
+  "series": "v0930-prod",
+  "runs": 28,
+  "models": {
+    "decision_provider": "jev",
+    "decision_model": "typesafe/jev-1.16",
+    "response_provider": "openai_compat",
+    "response_model": "deepseek/deepseek-v4.1-flash"
+  },
+  "topic_analyses": {
+    "total_stored": 512,
+    "api_paid": 318,
+    "cache_hits": 194,
+    "missing_required_fields": {
+      "sentiment": 11,
+      "risk": 11
+    },
+    "models": {
+      "deepseek/deepseek-v4.1-flash": 512
+    },
+    "prompt_versions": {
+      "topic-writer-v7": 512
+    },
+    "review_status": {
+      "OK": 501,
+      "PENDING": 11
+    },
+    "total_rewrites": 35
+  },
+  "topic_checks": {
+    "total_stored": 1304,
+    "by_kind": {
+      "MATTER": 1230,
+      "NAME": 24,
+      "PAIR": 50
+    },
+    "by_outcome": {
+      "KEPT": 1217,
+      "REMOVED": 1,
+      "WATCH": 12,
+      "DIFFERENT": 64,
+      "MERGED": 10
+    },
+    "missing_probabilities": 4,
+    "models": {
+      "typesafe/jev-1.16": 1304
+    }
+  },
+  "pipeline_run_counters": {
+    "MATCH_TOPICS": {
+      "clusters_judge_failed": 0,
+      "llm_cache_hits": 1334,
+      "llm_input_tokens": 12442622,
+      "regroup_created": 31,
+      "clusters_advertising": 36,
+      "regroup_asked": 1005,
+      "regroup_joined": 414,
+      "clusters_two_stories": 6,
+      "llm_output_tokens": 426546,
+      "clusters_joined": 1298,
+      "candidate_topics": 1372,
+      "clusters_not_vietnamese": 38,
+      "regroup_clusters": 6953,
+      "topics_matched": 1145,
+      "regroup_dropped": 560,
+      "regroup_skipped": 0,
+      "clusters_skipped": 0,
+      "clusters_dropped": 2801,
+      "regroup_documents": 985742,
+      "topics_created": 85,
+      "topics_returned": 0,
+      "clusters_not_one_story": 2727,
+      "clusters_sticky": 22
+    },
+    "REVIEW_TOPICS": {
+      "pairs_different": 50,
+      "pairs_unsure": 0,
+      "topics_kept": 1135,
+      "topics_check_failed": 0,
+      "llm_input_tokens": 1595476,
+      "pairs_merged": 0,
+      "topics_watch": 10,
+      "llm_cache_hits": 754,
+      "llm_output_tokens": 226681,
+      "topics_removed": 0,
+      "topics_checked": 1145,
+      "pairs_failed": 0,
+      "pairs_compared": 50
+    },
+    "ANALYZE_TOPICS": {
+      "keyword_proposals_created": 543,
+      "topics_created_identity": 85,
+      "topics_incomplete": 1,
+      "topics_reused": 717,
+      "topics_checked": 85,
+      "name_searches_failed": 0,
+      "post_picks_failed": 0,
+      "topics_failed": 0,
+      "topics_kept": 82,
+      "matter_fits_failed": 0,
+      "topics_refused": 0,
+      "keyword_proposals_reviewed": 0,
+      "matters_still_narrow": 0,
+      "topics_removed": 1,
+      "topics_analyzed": 512,
+      "topics_still_flawed": 9,
+      "facet_topics_divided": 395,
+      "name_pairs_merged": 10,
+      "topics_watch": 2,
+      "llm_input_tokens": 8867377,
+      "facets_created": 130,
+      "events_dropped": 193,
+      "names_searched": 1298,
+      "event_checks_failed": 0,
+      "topics_rewritten": 24,
+      "llm_cache_hits": 1488,
+      "topics_unconfirmed": 0,
+      "name_pairs_compared": 30,
+      "facet_topics": 881,
+      "name_pairs_failed": 0,
+      "topics_skipped_manual": 0,
+      "reviews_failed": 0,
+      "facet_posts_sorted": 17370,
+      "name_pairs_held": 0,
+      "topics_reviewed": 501,
+      "llm_output_tokens": 1626774,
+      "topics_check_failed": 0,
+      "facet_calls_failed": 0,
+      "facet_summaries_written": 380,
+      "matters_widened": 2
+    }
+  },
+  "incomplete_runs": [
+    {
+      "run_index": 10,
+      "run_id": "01a2bd38-dd4c-7172-951b-4959d890b3f6",
+      "topics_incomplete": 1
+    }
+  ],
+  "incomplete_logs": []
+}
