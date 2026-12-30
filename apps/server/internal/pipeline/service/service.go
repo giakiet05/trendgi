@@ -296,16 +296,12 @@ func (s *Service) checkIngestSchedule(ctx context.Context, waiting *time.Time) {
 	}
 }
 
-// GetRun returns a run, refreshing it from the worker while it is active.
+// GetRun returns the stored run without reconciling in the HTTP request; the background loop reconciles active runs.
 func (s *Service) GetRun(ctx context.Context, id string) (model.PipelineRun, error) {
 	if !isCanonicalUUID(id, 0) {
 		return model.PipelineRun{}, model.ErrInvalidID
 	}
-	run, err := s.runs.FindByID(ctx, id)
-	if err != nil || !run.Status.IsActive() {
-		return run, err
-	}
-	return s.advanceBestEffort(ctx, run), nil
+	return s.runs.FindByID(ctx, id)
 }
 
 // ListRuns returns run history newest first.
@@ -491,7 +487,9 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) advanceBestEffort(ctx context.Context, run model.PipelineRun) model.PipelineRun {
 	advanced, err := s.advance(ctx, run)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reconcile pipeline run failed", "run_id", run.ID, "error", err)
+		if ctx.Err() == nil {
+			s.logger.WarnContext(ctx, "reconcile pipeline run failed", "run_id", run.ID, "error", err)
+		}
 		return run
 	}
 	return advanced
@@ -574,7 +572,7 @@ func (s *Service) syncJob(ctx context.Context, run *model.PipelineRun) error {
 	switch {
 	case err == nil:
 		if !snapshot.ValidFor(*attempt, run.ID, step.Name) {
-			s.markUnavailable(attempt, "INVALID_SNAPSHOT")
+			s.markUnavailable(attempt, step.Name, "INVALID_SNAPSHOT")
 			return nil
 		}
 		applySnapshot(run, step, attempt, snapshot)
@@ -584,12 +582,12 @@ func (s *Service) syncJob(ctx context.Context, run *model.PipelineRun) error {
 			s.finishAttempt(attempt, model.StepCancelled, nil)
 		} else {
 			// The worker lost the job (restart); its outcome cannot be confirmed.
-			s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: "JOB_LOST", Message: "The worker no longer knows this job."})
+			s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: "JOB_LOST", Message: fmt.Sprintf("Processor restarted while running step %s; job state was lost.", step.Name)})
 		}
 	case errors.Is(err, model.ErrJobRejected):
 		s.finishAttempt(attempt, model.StepFailed, &model.RunError{Code: "JOB_REJECTED", Message: "The worker rejected the job command."})
 	case errors.Is(err, model.ErrWorkerBusy), errors.Is(err, model.ErrWorkerUnavailable):
-		s.markUnavailable(attempt, "WORKER_UNAVAILABLE")
+		s.markUnavailable(attempt, step.Name, "WORKER_UNAVAILABLE")
 	default:
 		return err
 	}
@@ -598,14 +596,14 @@ func (s *Service) syncJob(ctx context.Context, run *model.PipelineRun) error {
 }
 
 // markUnavailable starts or checks the unavailability window of an attempt.
-func (s *Service) markUnavailable(attempt *model.Attempt, code string) {
+func (s *Service) markUnavailable(attempt *model.Attempt, step model.StepName, code string) {
 	now := s.now()
 	if attempt.UnavailableSince == nil {
 		attempt.UnavailableSince = &now
 		return
 	}
 	if now.Sub(*attempt.UnavailableSince) >= s.options.UnavailableTimeout {
-		s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: code, Message: "The worker did not confirm the job in time."})
+		s.finishAttempt(attempt, model.StepUnknown, &model.RunError{Code: code, Message: fmt.Sprintf("Processor stopped responding while running step %s.", step)})
 	}
 }
 
@@ -660,9 +658,18 @@ func (s *Service) transition(ctx context.Context, run *model.PipelineRun) error 
 			s.finishRun(run, model.RunFailed, attempt.Error)
 		}
 	case attempt != nil && step.Status == model.StepUnknown && run.Status != model.RunQueued:
-		if run.Status == model.RunCancelRequested {
+		switch {
+		case run.Status == model.RunCancelRequested:
 			s.finishRun(run, model.RunCancelled, nil)
-		} else {
+		case run.Status == model.RunPauseRequested:
+			run.Status = model.RunPaused
+		case run.Status == model.RunPaused:
+		case attempt.Error != nil && attempt.Error.Code == "JOB_LOST" && run.AutoRetries < run.Parameters.AutoRetryJobLostLimit():
+			run.AutoRetries++
+			run.AutoRetriedStep = step.Name
+			s.logger.InfoContext(ctx, "auto-retrying pipeline step after processor restart", "run_id", run.ID, "step", step.Name, "auto_retries", run.AutoRetries)
+			return s.dispatch(ctx, run, step)
+		default:
 			s.finishRun(run, model.RunUnknown, attempt.Error)
 		}
 	case attempt != nil && step.Status == model.StepCancelled && run.Status != model.RunQueued:

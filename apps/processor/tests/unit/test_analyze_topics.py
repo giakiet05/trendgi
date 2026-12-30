@@ -294,6 +294,8 @@ class ScriptedModel:
         self.calls["write"] += 1
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, Writing):
+            return answer
         if isinstance(answer, str):
             return Writing(answer, usage=USAGE)
         missing, actions, events = answer
@@ -379,6 +381,21 @@ class DraftTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.draft(ScriptedModel(RuntimeError("down")))
         self.assertEqual((self.draft(ScriptedModel(REFUSED)).result.status, self.draft(ScriptedModel(REFUSED)).rewrites), (REFUSED, 0))
+
+    def test_max_output_tokens_retries_once(self) -> None:
+        """Retry once when the first writing hits max_output_tokens, and stop if the retry also truncates."""
+
+        truncated = Writing("INCOMPLETE", "max_output_tokens", usage=USAGE)
+        recovered = self.draft(ScriptedModel(truncated, (0.0, 5, 1)))
+        self.assertEqual((recovered.result.status, recovered.rewrites, len(recovered.calls)), (OK, 1, 3))
+
+        model = ScriptedModel(truncated, truncated, (0.0, 5, 1))
+        failed = self.draft(model)
+        self.assertEqual((failed.result.status, failed.result.incomplete_reason, model.calls["write"]), ("INCOMPLETE", "max_output_tokens", 2))
+
+        empty_model = ScriptedModel(Writing("INCOMPLETE", "empty_field", usage=USAGE), (0.0, 5, 1))
+        empty = self.draft(empty_model)
+        self.assertEqual((empty.result.status, empty_model.calls["write"]), ("INCOMPLETE", 1))
 
     def test_every_attempt_is_paid_for_and_replayed_for_free(self) -> None:
         """Dropped attempts count as usage; running the same evidence again answers from the cache with the same result."""

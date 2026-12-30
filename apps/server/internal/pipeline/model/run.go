@@ -235,6 +235,10 @@ type PipelineRun struct {
 	Pinned bool `bson:"pinned,omitempty"`
 	// DetailsExpiredAt is when that detail was deleted; the run itself, its counters and its topics' numbers stay.
 	DetailsExpiredAt *time.Time `bson:"details_expired_at,omitempty"`
+	// AutoRetries counts how many times the server automatically retried an interrupted step after JOB_LOST.
+	AutoRetries int64 `bson:"auto_retries,omitempty"`
+	// AutoRetriedStep records the last step automatically retried after JOB_LOST.
+	AutoRetriedStep StepName `bson:"auto_retried_step,omitempty"`
 }
 
 // LockValue is the constant every run stores so a partial unique index admits one active run.

@@ -1,6 +1,6 @@
 # Gom cụm
 
-> 23/12/2026. **Đã chốt**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`**: HDBSCAN trên vector đã trừ tâm, cụm tối thiểu 100 bài. Code Valley Carve đã xóa. Bước trong pipeline: `CLUSTER_DOCUMENTS`, nằm sau `FILTER_OFF_QUERY` và trước `MATCH_TOPICS`.
 
 **Tóm tắt.** Bỏ Valley Carve, quay về HDBSCAN và thêm một phép trừ tâm. Ở cỡ cụm 100, hai cách đạt tổng tiêu chí gần bằng nhau, còn HDBSCAN đơn giản hơn nhiều. Cái giá là nhiều báo sai hơn trên bộ dữ liệu lớn, và sự kiện nhỏ thường bị trộn vào cụm chung.
 
@@ -8,9 +8,9 @@
 
 Chia các bài trong cửa sổ 7 ngày thành các cụm bài giống nhau. Mỗi run gom lại từ đầu, cụm chưa có ID lâu dài; việc đó thuộc [topic matching](topic-matching.md). Bước này không gọi LLM.
 
-## 2. Đang chạy thế nào
+## 2. Trước đại tu
 
-![Luồng gom cụm hiện tại](images/clustering-current.png)
+![Luồng gom cụm trước đại tu](images/clustering-current.png)
 
 Valley Carve nối các bài giống nhau thành một mạng lưới, chia thành nhóm lớn, rồi tách chuyện nhỏ trong từng nhóm. Nó cần cả nghĩa lẫn từ ngữ (TF-IDF) ở nhiều chỗ: tạo mạng, nhập nhóm và tách nhóm.
 
@@ -37,9 +37,9 @@ Gom cụm bổ sung cho bài mới nổi (burst) vẫn tắt.
 
 **Trừ tâm là gì, vì sao cần?** Các bài trong cùng cửa sổ có phần nội dung giống nhau, nên vector của chúng đều lệch về một hướng chung và trông gần nhau hơn thực tế. Trừ đi vector trung bình bỏ phần chung đó, để lại điểm riêng của từng bài. Ví dụ BIGBANG trên bộ `flat`: độ phủ tăng từ 0,48 lên 0,79, độ thuần từ 0,74 lên 0,88.
 
-**Chỉ dùng vector đã trừ tâm để gom cụm.** Tâm cụm lưu lại vẫn tính từ vector gốc như hiện nay, vì trung bình của mỗi cửa sổ khác nhau nên vector đã trừ tâm không so được giữa các run.
+**Chỉ dùng vector đã trừ tâm để gom cụm.** Tâm cụm lưu lại vẫn tính từ vector gốc, vì trung bình của mỗi cửa sổ khác nhau nên vector đã trừ tâm không so được giữa các run.
 
-**Code phải đổi:** hiện `HdbscanStrategy` đưa thẳng vector gốc vào UMAP. Phép trừ tâm đã có trong `build_run_features`, cần tách riêng ra để dùng lại mà không phải tính TF-IDF.
+**Mỗi cụm lưu lại:** số bài, tâm cụm, bài gần tâm, bài mẫu ngẫu nhiên và số bài theo nguồn. Cụm không còn từ khóa, vì không tính TF-IDF nữa.
 
 ## 5. Bằng chứng
 
@@ -82,11 +82,13 @@ Giảm chiều một cửa sổ 19.400 bài mất khoảng 15 giây trên máy l
 
 ## 8. Ảnh hưởng tới phần khác
 
-- **Spark:** chỉ Valley Carve gom cụm trên Spark. HDBSCAN chạy trên một máy, nên Spark chỉ còn ở bước đọc dữ liệu và tạo văn bản. Còn đáng giữ hay không: bàn ở mục 19 của [checklist](checklist.md).
+- **Spark:** trước đây chỉ Valley Carve gom cụm trên Spark. HDBSCAN chạy trên một máy, nên Spark chỉ còn ở bước đọc dữ liệu và tạo văn bản. Đã chốt giữ Spark cho hai việc đó, xem mục 19 của [checklist](checklist.md).
 - **Bản đồ cụm trên dashboard:** không còn dữ liệu các giai đoạn tách nhóm để hiển thị.
-- **Cấu hình:** phần Valley Carve trong form dashboard, server và compose thành thừa.
+- **Cấu hình:** phần Valley Carve trong form dashboard, server và compose không còn dùng.
 
-## 9. Trước khi bỏ Valley Carve
+## 9. Kế hoạch bỏ Valley Carve
+
+> Đã làm xong, giữ làm hồ sơ. Kết quả ở [goal-report.md](goal-report.md).
 
 1. Thêm phép trừ tâm vào nhánh HDBSCAN, kèm test.
 2. Phát lại chuỗi run với HDBSCAN trừ tâm **và** matching mới, trên cả `flat` và `full`.
@@ -106,11 +108,11 @@ Bước 6, 7 và phần đầu bước 8 có hai đường, chọn bằng cấu 
 
 | Phần việc | Chia nhiều máy được không |
 |---|---|
-| Trừ tâm | Được. Mỗi máy tính tổng và số bài, gộp thành một tâm rồi gửi lại. Đã có code trong nhánh Spark của Valley Carve (`processing/spark_clustering/features.py`, ADR-0050) |
-| Tìm các bài gần nhau nhất | Được. Đã có code (`graph.py`) nhưng đang trộn TF-IDF, phải sửa. Dữ liệu rất lớn thì cần cách tìm gần đúng |
+| Trừ tâm | Được. Mỗi máy tính tổng và số bài, gộp thành một tâm rồi gửi lại. Đã có code (`processing/spark_clustering/features.py`) |
+| Tìm các bài gần nhau nhất | Được. Đã có code (`processing/spark_clustering/graph.py`). Dữ liệu rất lớn thì cần cách tìm gần đúng |
 | UMAP | Bản đang dùng chạy một máy, nhưng nhận được danh sách bài gần nhau tính sẵn |
 | HDBSCAN | Bản đang dùng chạy một máy, trên 5 số mỗi bài |
 
 Với 10 triệu bài, vector gốc khoảng 41 GB còn vector sau UMAP khoảng 200 MB. Spark lo phần nặng về bộ nhớ; **thời gian chạy UMAP và HDBSCAN trên một máy vẫn là giới hạn cuối**.
 
-Khi bỏ Valley Carve, giữ lại phần trừ tâm và tìm bài gần nhau của nhánh Spark.
+Hai đoạn code Spark này giữ lại từ Valley Carve, hiện pipeline chưa gọi tới.

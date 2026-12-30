@@ -1,12 +1,12 @@
 # Làm sạch và ghép văn bản
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `BUILD_DOCUMENTS`.
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `BUILD_DOCUMENTS`.
 
 **Tóm tắt.** Bước này gộp tiêu đề, nội dung và hashtag của mỗi bài thành một văn bản sạch để máy so nghĩa. Giữ nguyên luật làm sạch và cách ghép; đổi ba chỗ để không làm và không lưu thứ không dùng. Không gọi LLM.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Luồng làm sạch hiện tại](images/build-documents-current.png)
+![Luồng làm sạch trước đại tu](images/build-documents-current.png)
 
 ## 2. Điểm nghẽn
 
@@ -39,7 +39,9 @@
 
 Đề cương ghi có lọc bài "không đạt ngưỡng tương tác". Hiện không có và **không thêm**: bài vừa đăng luôn ít tương tác nên lọc sẽ làm phát hiện trend chậm đi, còn báo không có số tương tác. Khóa luận ghi đây là điều chỉnh.
 
-## 5. Còn phải lo khi code
+## 5. Các điểm phải lo khi code
+
+> Danh sách lúc thiết kế, giữ làm hồ sơ.
 
 - Bài từng đủ dài, lần cào sau bị sửa thành quá ngắn, thì phải xóa văn bản cũ.
 - "Không đổi" phải tính cả hashtag quen tay của kênh và phiên bản luật làm sạch, không chỉ bài gốc.

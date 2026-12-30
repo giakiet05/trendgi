@@ -1,0 +1,21 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Một lô: kênh và từ khóa", fillcolor="#f1f5f9", color="#64748b"]
+  kind [label="1. Kênh hay\ntừ khóa?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  up [label="2. DANH SÁCH VIDEO MỚI CỦA KÊNH\lCào 4 kênh cùng lúc\l"]
+  bud [label="3. Hôm nay đã tìm\ndưới 90 lần?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  se [label="4. TÌM MỘT TRANG\lTối đa 50 video, mới nhất trước, 7 ngày\l"]
+  vid [label="5. HỎI CHI TIẾT, 50 VIDEO MỘT LẦN\lTiêu đề, mô tả, lượt xem, thích, bình luận\l"]
+  out [label="6. Gửi bài", fillcolor="#bbf7d0", color="#16a34a"]
+  skip [label="Từ khóa chờ ngày hạn mức mới\nKênh vẫn chạy", fillcolor="#e2e8f0", color="#64748b"]
+  start -> kind
+  kind -> up [label="kênh  "]
+  kind -> bud [label="  từ khóa"]
+  bud -> se [label="  phải"]
+  bud -> skip [label="  hết lượt"]
+  up -> vid
+  se -> vid
+  vid -> out
+}

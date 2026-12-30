@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
@@ -35,6 +36,8 @@ from trend_processor.storage.observations import (
 )
 from trend_processor.storage.ocr import MEDIA_OCR, item_images, ocr_text, stored_ocr
 from trend_processor.worker.schemas import DocumentParameters, JobInput
+
+logger = logging.getLogger("trend_processor.steps.build_documents")
 
 
 def selected_item_ids(db: Database, job_input: JobInput) -> list[str]:
@@ -206,4 +209,10 @@ class BuildDocumentsStep:
                 if OUTAGE_MESSAGE in str(error):
                     raise StepError(MONGO_UNAVAILABLE, "MongoDB stayed unreachable while documents were written.") from error
                 raise
+        # No later step uses Spark, and the idle timer never fires while the steps of a run follow one another.
+        try:
+            self._spark.stop()
+        except Exception:
+            # The documents are already written; a session that fails to stop must not fail the step.
+            logger.warning("spark session did not stop cleanly", extra={"run_id": context.run_id, "step": "BUILD_DOCUMENTS"}, exc_info=True)
         return StepResult({**totals, **merge_counts(parts)})

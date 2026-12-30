@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các cụm từ bước 8 (từ 100 bài)", fillcolor="#f1f5f9", color="#64748b"]
+  first [label="PHẦN 1. XÉT CỤM CHÍNH\lLLM chấm từng cụm: nối, tạo mới hay bỏ\l", fillcolor="#fed7aa", color="#ea580c"]
+  group [label="PHẦN 2. GOM LẠI BÀI SÓT\lTìm chuyện nhỏ còn chìm, cụm từ 40 bài\l"]
+  judge [label="PHẦN 3. XÉT CỤM VỪA GOM\lCùng câu hỏi, cùng luật với phần 1\l", fillcolor="#fed7aa", color="#ea580c"]
+  out [label="ĐỂ NGOÀI, KHÔNG ĐẾM\nRun sau gom lại từ đầu", fillcolor="#e2e8f0", color="#64748b"]
+  done [label="NỐI HOẶC TẠO TOPIC", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> first
+  first -> done [label="  Được nhận"]
+  first -> group [label="  Bài sót"]
+  first -> out [label="  Quảng cáo,\n  tiếng nước ngoài"]
+  group -> judge [label="  Cụm đáng hỏi"]
+  group -> out [label="  Còn lại"]
+  judge -> done [label="  Được nhận"]
+  judge -> out [label="  Bị bỏ"]
+}

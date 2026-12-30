@@ -258,6 +258,8 @@ class ProcessingParameters(Closed):
     compose_recipe: str | None = Field(default=None, min_length=1)
     # MANUAL: admins decide keyword proposals alone. LLM_ASSISTED: ANALYZE_TOPICS scores new proposals (ADR-0034).
     keyword_review_mode: Literal["MANUAL", "LLM_ASSISTED"] = "MANUAL"
+    # How many times the backend automatically retries an interrupted step after JOB_LOST (0 disables).
+    auto_retry_job_lost: int = Field(default=1, ge=0, le=3, strict=True)
 
     @field_validator("data_sources")
     @classmethod

@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.5, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Topic vừa viết xong nội dung", fillcolor="#f1f5f9", color="#64748b"]
+  rank [label="1. XẾP BÀI TRONG TỪNG NỀN TẢNG\lTheo lượt tương tác. Báo không có số này nên theo giờ đăng\l"]
+  cand [label="2. LẤY 10 BÀI ĐẦU MỖI NỀN TẢNG\lBỏ bài trùng chữ, mỗi bài cắt còn 200 ký tự\l"]
+  pick [label="3. LLM CHỌN BÀI (RESPONSES API, 1 lời gọi)\l- Tối đa 3 bài mỗi nền tảng, đúng chuyện\l- Các bài không kể trùng nhau\l- Viết tiêu đề hiển thị cho từng bài\l", fillcolor="#fed7aa", color="#ea580c"]
+  ok [label="Lời gọi\nthành công?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  keep [label="GIỮ CÁC BÀI ĐÃ CHỌN LẦN TRƯỚC", fillcolor="#e2e8f0", color="#64748b"]
+  verify [label="4. KIỂM LẠI VÀ SẮP THỨ TỰ\lBỏ bài sai nền tảng, giữ tối đa 3 bài mỗi nền tảng.\lNền tảng có bài nhiều tương tác nhất đứng trước\l"]
+  done [label="LƯU BÀI TIÊU BIỂU VÀO TOPIC", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> rank -> cand -> pick -> ok
+  ok -> keep [label="  Không"]
+  ok -> verify [label="  Có"]
+  verify -> done
+}

@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  src [label="5 NGUỒN\nFacebook, Threads, TikTok, YouTube, báo", fillcolor="#f1f5f9", color="#64748b"]
+  scraper [label="SCRAPER (Python)\lCào bài theo kênh và theo từ khóa\l"]
+  kafka [label="KAFKA\lMỗi nguồn một hàng đợi, giữ 14 ngày\l"]
+  pipe [label="PIPELINE (Python)\l6 giờ một run: lưu bài, gom cụm, tìm topic, mở trend\l"]
+  db [label="MONGODB\lBài, topic, trend, cấu hình, lịch sử run\l"]
+  server [label="SERVER (Go)\lHẹn giờ cào và chạy pipeline, API, đăng nhập, xếp hạng\l"]
+  admin [label="WEB QUẢN TRỊ", fillcolor="#bbf7d0", color="#16a34a"]
+  public [label="WEB CÔNG KHAI TRENDGI", fillcolor="#bbf7d0", color="#16a34a"]
+  src -> scraper -> kafka -> pipe -> db
+  db -> server [dir=both]
+  server -> admin
+  server -> public
+  server -> scraper [style=dashed, label="  giao việc cào", constraint=false]
+  server -> pipe [style=dashed, label="  giao từng bước", constraint=false]
+}

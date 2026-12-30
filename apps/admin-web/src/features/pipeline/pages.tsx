@@ -248,6 +248,7 @@ export function PipelineRunPage() {
     <BackLink to="/admin/processing">Processing runs</BackLink>
     <PageHeading title={run ? runLabel(run) : 'Pipeline run'} description={run ? <Facts items={[<>{t('Requested')} <strong>{date(run.requested_at)}</strong></>, run.sealed?.evaluated_at && <>{t('Evaluated at')} <strong>{date(run.sealed.evaluated_at)}</strong></>, run.preprocessing_version && <>{t('Preprocessing')} <strong>{run.preprocessing_version}</strong></>]}/> : 'Loading run details.'} action={<div className="row-actions">{run && <PinButton run={run}/>}<Button variant="secondary" onClick={() => { void query.refetch(); }}><RefreshCw size={15}/>{t('Refresh')}</Button></div>}/>
     {run?.details_expired_at && <Notice>{t('The documents, clusters and map of this run were removed on {time}: details are kept for seven days unless the run is pinned. Its counters, topics and trends stay.', { time: date(run.details_expired_at) })}</Notice>}
+    {(run?.auto_retries ?? 0) > 0 && <Notice>{t('Automatically retried {count} time(s) after processor restart at step {step}.', { count: run?.auto_retries ?? 0, step: run?.auto_retried_step ?? '' })}</Notice>}
     <QueryState query={query}>{run && <RunView run={run}/>}</QueryState>
   </>;
 }

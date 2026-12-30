@@ -1,12 +1,12 @@
 # Đổi văn bản thành vector
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `EMBED_DOCUMENTS`.
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `EMBED_DOCUMENTS`.
 
 **Tóm tắt.** Mỗi bài thành một vector 1.024 số, bài gần nghĩa thì vector gần nhau. Giữ model e5-large trên GPU của Modal. Thay đổi duy nhất: gửi **4 lượt cùng lúc** thay vì lần lượt. Không gọi LLM. Mặc định chạy một máy; dữ liệu quá sức một máy thì chia bằng Spark.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Luồng hiện tại](images/embed-documents-current.png)
+![Luồng trước đại tu](images/embed-documents-current.png)
 
 Mỗi lượt gửi 1.024 bài, chờ nhận kết quả và lưu xong mới gửi lượt kế. Văn bản và model không đổi thì dùng lại vector cũ.
 
@@ -42,7 +42,9 @@ Không chạy model trên CPU của cụm Spark: 66k bài mất khoảng 15 gi�
 - VN-MTEB dịch máy từ tiếng Anh, không có văn mạng xã hội; chưa so model trên dữ liệu của mình.
 - Đề cương ghi "mô hình nhúng tiếng Việt", còn e5-large là model đa ngữ.
 
-## 6. Khi code
+## 6. Các điểm phải lo khi code
+
+> Danh sách lúc thiết kế, giữ làm hồ sơ.
 
 - Một lượt lỗi thì các lượt đã xong vẫn phải được lưu; chạy lại chỉ làm phần còn thiếu.
 - Hủy run thì không gửi thêm lượt mới.

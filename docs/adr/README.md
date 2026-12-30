@@ -59,7 +59,10 @@ Records retain their original IDs and decision dates. A decision may be historic
 | [0053](0053-remove-trendscore-and-tiered-ranking.md) | ADR-0053: Remove TrendScore and Adopt Transparent Tiered Ranking | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md), ranking superseded by [ADR-0058](0058-three-part-trend-ranking.md) |
 | [0054](0054-documentation-site-starlight.md) | ADR-0054: Documentation site with Astro Starlight | Accepted |
 | [0055](0055-news-syndication-dampening-and-keyword-review-v3.md) | ADR-0055: News Syndication Dampening (Social Resonance Gate) and Keyword Review v3 | Accepted; amended by [ADR-0056](0056-topic-centred-pipeline.md) |
-| [0056](0056-topic-centred-pipeline.md) | ADR-0056: Topic-centred pipeline | Accepted |
+| [0056](0056-topic-centred-pipeline.md) | ADR-0056: Topic-centred pipeline | Accepted; amended by [ADR-0060](0060-one-event-one-topic.md) and [ADR-0062](0062-merge-same-names-and-widen-matter.md) |
 | [0057](0057-per-target-crawl-queue.md) | ADR-0057: Hàng đợi cào theo từng target thay cho lịch cào cả danh sách | Proposed |
 | [0058](0058-three-part-trend-ranking.md) | ADR-0058: Rank Trends by Recent Posts, Interactions and Size | Accepted |
 | [0059](0059-timeline-edits-apart-from-runs.md) | ADR-0059: Keep a User's Timeline Edits Apart from the Data Runs Write | Accepted |
+| [0060](0060-one-event-one-topic.md) | ADR-0060: One Large Event Is One Topic | Accepted |
+| [0061](0061-facets-inside-topics.md) | ADR-0061: Parts of a Large Topic Are Facets, Not Topics | Accepted |
+| [0062](0062-merge-same-names-and-widen-matter.md) | ADR-0062: Merge Topics with One Name in the Same Run and Keep the Matter as Wide as the Name | Accepted |

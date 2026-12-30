@@ -18,6 +18,27 @@ import (
 //
 // Returns nil for a source the queue does not crawl, or an error when its state cannot be read.
 func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*model.QueueStatus, error) {
+	if !s.Queued(cfg) {
+		return nil, nil
+	}
+	active, err := s.deps.Runs.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list active scraper runs: %w", err)
+	}
+	return s.StatusWithActive(ctx, cfg, active)
+}
+
+// ActiveRuns lists active scraper runs once so callers checking several sources avoid repeated queries.
+func (s *QueueService) ActiveRuns(ctx context.Context) ([]model.ScraperRun, error) {
+	active, err := s.deps.Runs.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list active scraper runs: %w", err)
+	}
+	return active, nil
+}
+
+// StatusWithActive describes what the queue is doing with a source using a pre-fetched active run list.
+func (s *QueueService) StatusWithActive(ctx context.Context, cfg model.ScraperConfig, active []model.ScraperRun) (*model.QueueStatus, error) {
 	source := cfg.Source
 	if !s.Queued(cfg) {
 		return nil, nil
@@ -41,10 +62,6 @@ func (s *QueueService) Status(ctx context.Context, cfg model.ScraperConfig) (*mo
 	limits, err := s.searchLimits(ctx, settings, queue)
 	if err != nil {
 		return nil, fmt.Errorf("count keyword searches: %w", err)
-	}
-	active, err := s.deps.Runs.ListActive(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list active scraper runs: %w", err)
 	}
 	now := s.now().UTC()
 	states := maps.Clone(stored)

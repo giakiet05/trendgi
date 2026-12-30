@@ -1,0 +1,19 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Server giao một bước cho pipeline", fillcolor="#f1f5f9", color="#64748b"]
+  ok [label="1. Bước chạy\nxong?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  next [label="GIAO BƯỚC KẾ TIẾP", fillcolor="#bbf7d0", color="#16a34a"]
+  lost [label="2. Mất liên lạc với\nmáy chạy pipeline?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  failed [label="RUN BÁO LỖI (FAILED)\lCác bước đã xong vẫn giữ kết quả\l", fillcolor="#e2e8f0", color="#64748b"]
+  unknown [label="CHƯA RÕ (UNKNOWN)", fillcolor="#e2e8f0", color="#64748b"]
+  retry [label="3. NGƯỜI QUẢN TRỊ BẤM CHẠY LẠI\lChạy tiếp từ bước hỏng, dùng đúng đầu vào đã chốt\l"]
+  start -> ok
+  ok -> next [label="  Rồi"]
+  ok -> lost [label="  Chưa"]
+  lost -> unknown [label="  Đúng, quá lâu"]
+  lost -> failed [label="  Không, bước báo lỗi"]
+  failed -> retry
+  unknown -> retry
+}

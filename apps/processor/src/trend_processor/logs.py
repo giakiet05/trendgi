@@ -9,7 +9,7 @@ import sys
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
-_CONTEXT_FIELDS = ("run_id", "step", "attempt", "topic", "partition", "offset", "reason", "counts", "error_type")
+_CONTEXT_FIELDS = ("run_id", "step", "attempt", "topic", "partition", "offset", "reason", "counts", "error_type", "peak_rss_mb")
 
 
 class JsonFormatter(logging.Formatter):

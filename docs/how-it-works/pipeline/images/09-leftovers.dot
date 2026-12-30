@@ -1,0 +1,20 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Mọi bài của run, sau phần 1", fillcolor="#f1f5f9", color="#64748b"]
+  pick [label="1. LẤY BÀI SÓT\l- Bài không vào cụm nào ở bước 8\l- Bài của cụm \"không phải một chuyện\"\l"]
+  group [label="2. GOM CỤM LẦN HAI\lTính tâm mới trên riêng các bài sót,\lrồi UMAP và HDBSCAN như bước 8.\lCụm nhỏ nhất 40 bài thay vì 100\l"]
+  find [label="3. TÌM 3 TOPIC CÓ THỂ KHỚP CHO MỖI CỤM\lKể cả topic vừa tạo ở phần 1\l"]
+  node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  held [label="4. Giữ từ 25% số bài\ncủa một topic?"]
+  hot [label="5. Trong 24 giờ có từ 40 bài,\n10 kênh và 3 nguồn?"]
+  node [shape=box, style="filled,rounded", margin="0.2,0.12"]
+  ask [label="CỤM ĐÁNG HỎI\nChuyển sang phần 3", fillcolor="#bbf7d0", color="#16a34a"]
+  out [label="ĐỂ NGOÀI, KHÔNG ĐẾM\nKhông tốn lời gọi LLM", fillcolor="#e2e8f0", color="#64748b"]
+  start -> pick -> group -> find -> held
+  held -> ask [label="  Có"]
+  held -> hot [label="  Không"]
+  hot -> ask [label="  Có"]
+  hot -> out [label="  Không"]
+}

@@ -1,0 +1,17 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Các bài còn lại sau bước 7", fillcolor="#f1f5f9", color="#64748b"]
+  center [label="1. TRỪ TÂM\lBỏ phần giống nhau của mọi bài trong cửa sổ\l"]
+  umap [label="2. GIẢM CHIỀU (UMAP)\l1.024 số còn 5 số, bài gần nhau vẫn ở gần nhau\l"]
+  hdb [label="3. TÌM VÙNG DÀY ĐẶC (HDBSCAN)\lVùng từ 100 bài là một cụm\l"]
+  dense [label="4. Bài nằm trong\nvùng dày đặc?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  out [label="CHƯA THUỘC CỤM NÀO\nBước 9 gom lại thêm một lần", fillcolor="#e2e8f0", color="#64748b"]
+  desc [label="5. MÔ TẢ CỤM\lSố bài, tâm cụm, bài gần tâm, số bài mỗi nguồn\l"]
+  done [label="Sang bước 9 để biết cụm là chuyện gì", fillcolor="#bbf7d0", color="#16a34a"]
+  start -> center -> umap -> hdb -> dense
+  dense -> out [label="  Không"]
+  dense -> desc [label="  Có"]
+  desc -> done
+}

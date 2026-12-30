@@ -1,6 +1,6 @@
 # From raw observations to topics and trends
 
-Reviewed against the overhaul of 2026-12-24 (ADR-0056). This guide replaces the v0.1/v0.2 walkthroughs. Its examples explain execution; they are not new measurements on a live database.
+Processing steps reviewed on 2026-12-29 against v0.9.30 (ADR-0056, ADR-0060 to ADR-0062). The shorter Vietnamese guide with flowcharts is [how-it-works](how-it-works/README.md). This guide replaces the v0.1/v0.2 walkthroughs. Its examples explain execution; they are not new measurements on a live database.
 
 ## 1. The whole path
 
@@ -23,7 +23,7 @@ The Go Backend owns `pipeline_runs`, parameter snapshots and step attempts. The 
 | REPROCESS | SEAL_INPUT, EXTRACT_OCR, BUILD_DOCUMENTS | Rebuild from stored observations selected by last-seen window/source |
 | EVALUATE | SEAL_INPUT | Evaluate existing documents at a selected time T |
 
-When Processing is enabled, all three kinds then run the eight Processing steps below. When disabled, that stage is empty. [The Backend definition](../apps/server/internal/pipeline/model/run.go) is authoritative for step order.
+When Processing is enabled, all three kinds then run the nine Processing steps below. When disabled, that stage is empty. [The Backend definition](../apps/server/internal/pipeline/model/run.go) is authoritative for step order.
 
 Only one pipeline run is active at a time. Pause takes effect at a step boundary; resume dispatches the next step. Cancel signals the active worker job. Failed/unknown runs can be retried with a new attempt over sealed input. A worker restart can lose the in-memory job; the Backend records that uncertainty rather than treating it as success.
 
@@ -59,9 +59,9 @@ Composition recipes can select different stored parts later. A rule change requi
 | EMBED_DOCUMENTS | Reuse stored vectors; send the rest to Modal in 4 parallel calls | `document_embeddings`, `query_embeddings` |
 | FILTER_OFF_QUERY | Drop keyword-search posts whose centred cosine to the query is under 0.21 | `run_documents.excluded_reason` |
 | CLUSTER_DOCUMENTS | HDBSCAN on centred vectors after UMAP; at least 100 posts per cluster; optional map | `run_clusters`, `run_cluster_maps` |
-| MATCH_TOPICS | Drop clusters that are foreign, not one story, or advertising; join the rest to an existing topic or create one; attach loose posts | `topics`, `topic_assignments`, `run_clusters.decision` |
-| REVIEW_TOPICS | Ask whether a topic still holds its founding story and whether two topics are one; take down or merge | `topic_checks`, `topics.removed` |
-| ANALYZE_TOPICS | Write the identity of a confirmed topic once, keep its text current, label sentiment and risk, score keywords | `topics.analysis`, `topic_analyses`, `keyword_proposals` |
+| MATCH_TOPICS | Drop clusters that are foreign, not one story, or advertising; join the rest to an existing topic or create one. Cluster the leftover posts once more and judge those clusters the same way | `topics`, `topic_assignments`, `run_clusters.decision` |
+| REVIEW_TOPICS | Ask whether a topic still holds its founding story, and whether two topics are one or one is inside the other; take down or merge | `topic_checks`, `topics.removed` |
+| ANALYZE_TOPICS | Write the identity of a confirmed topic once, keep its text current, label sentiment and risk, score keywords. Review new topics, merge those with one name, divide large events into facets | `topics.analysis`, `topics.facets`, `topic_analyses`, `topic_checks`, `keyword_proposals` |
 | DETECT_TRENDS | Store the 24-hour numbers of every topic and open a trend on the hot ones | `topic_observations`, `trends` |
 | UPDATE_TRENDS | Move the trends that were already open: rising, falling, ended | `trends`, `topic_observations` |
 
@@ -69,13 +69,13 @@ Every threshold is on the processing configuration page and is copied into the r
 
 ### LLM on and off
 
-`analysis_mode: full` asks the model once per cluster in MATCH_TOPICS, once per topic or pair with a reason in REVIEW_TOPICS, and at most twice per topic in ANALYZE_TOPICS. `none` makes no LLM call: a cluster continues a topic only by shared posts, topics have no written text, and a trend also needs growth to open. The public site shows only topics with text. Exact prompts: [llm-calls.md](pipeline-overhaul-1/llm-calls.md).
+`analysis_mode: full` asks the model once per cluster in MATCH_TOPICS, once per topic and once per similar pair in REVIEW_TOPICS, and several times per written topic in ANALYZE_TOPICS. All calls: [llm-calls.md](how-it-works/pipeline/llm-calls.md). `none` makes no LLM call: a cluster continues a topic only by shared posts, topics have no written text, and a trend also needs growth to open. The public site shows only topics with text. Exact prompts: [llm-calls.md](pipeline-overhaul-1/llm-calls.md).
 
 When a call fails, the cluster joins a topic by the shared-post rules or is skipped until the next run; it never becomes a new topic.
 
 ## 5. Trends
 
-A trend opens on 40 posts, 10 channels and 3 platforms in 24 hours. It ends after 8 consecutive runs under 20 posts, or when an operator hides the topic. If the topic heats up later, a new trend opens. The [trend model](trend.md) has the full rules, including what happens when a platform stops being crawled.
+A trend opens on 40 posts, 10 channels and 3 platforms in 24 hours. It ends after 8 consecutive runs under 20 posts, or when the topic is hidden, taken down or merged. If the topic heats up later, a new trend opens. The [trend model](trend.md) has the full rules, including what happens when a platform stops being crawled.
 
 ## 6. History, visualization and publication
 

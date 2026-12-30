@@ -1,0 +1,12 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  start [label="Trước khi mở và theo dõi trend", fillcolor="#f1f5f9", color="#64748b"]
+  any [label="1. Có nguồn nào sập?\nQuá 12 giờ không cào được, hoặc số bài\n24 giờ dưới 30% trung bình 6 ngày trước", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
+  normal [label="CHẠY NHƯ BÌNH THƯỜNG", fillcolor="#bbf7d0", color="#16a34a"]
+  act [label="2. NƯƠNG TAY CHO TỚI KHI NGUỒN SỐNG LẠI\l- Nhãn tăng, giảm chỉ tính trên nguồn còn sống\l- Không cho trend kết thúc vì nguội\l- Ngưỡng mở 40 giảm 5 bài mỗi nguồn, thấp nhất 30\l"]
+  start -> any
+  any -> normal [label="  Không"]
+  any -> act [label="  Có"]
+}

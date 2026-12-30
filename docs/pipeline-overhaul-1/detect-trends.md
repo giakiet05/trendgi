@@ -1,21 +1,21 @@
 # Mở trend
 
-> 23/12/2026. **Đã chốt** luồng mới, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
+> Thiết kế ngày 23/12/2026, bổ sung tới 27/12/2026. **Đang chạy trên `dev`.** Bước mới `DETECT_TRENDS`, tách ra từ `EVALUATE_TRENDS`. Phần theo dõi và kết thúc trend thuộc [`UPDATE_TRENDS`](update-trends.md).
 
 **Tóm tắt.** Topic đang nóng thì mở trend, không đòi phải tăng đột biến. "Nóng" là trong 24 giờ gần nhất có ít nhất **40 bài, từ 10 kênh và 3 nguồn khác nhau**. Chỉ khi tắt LLM mới xét thêm topic có đang tăng không.
 
 ## 1. Bước này làm gì
 
-`EVALUATE_TRENDS` hiện làm hai việc. Tách ra để mỗi bước trả lời một câu hỏi:
+`EVALUATE_TRENDS` trước đây làm hai việc. Tách ra để mỗi bước trả lời một câu hỏi:
 
 | Bước | Câu hỏi | Xét topic nào |
 |---|---|---|
 | `DETECT_TRENDS` | Topic này có đang thành trend không? | Chưa có trend mở |
 | `UPDATE_TRENDS` | Trend này đang tăng, giảm hay kết thúc? | Đã có trend mở từ trước run này |
 
-## 2. Đang chạy thế nào
+## 2. Trước đại tu
 
-![Luồng mở trend hiện tại](images/trend-opening-current.png)
+![Luồng mở trend trước đại tu](images/trend-opening-current.png)
 
 Đếm bài trong 6 giờ gần nhất, so với cùng khung giờ của 3 ngày trước. Tăng đủ mạnh thì mở. Không đủ thì còn một cửa phụ cho topic có nhãn sự kiện, ít nhất 40 bài và 10 kênh trong 24 giờ.
 
@@ -43,6 +43,8 @@ Thấy từ code; chưa đo chỗ nào chặn nhiều nhất.
 5. Chưa được xác nhận (LLM tắt) thì tỉ trọng 24 giờ phải gấp ít nhất 1,5 lần trung bình 3 ngày trước đó. Điều này chặn chủ đề chung ngày nào cũng nhiều bài.
 
 Bước này không gọi LLM.
+
+**Trend vừa mở mang nhãn gì:** thường là mới nổi. Nếu số bài 24 giờ đang giảm từ 10% so với 24 giờ trước thì ghi đang giảm ngay, vì đợt nóng có thể đã qua trước khi topic được tìm ra. Luật nhãn ở [`UPDATE_TRENDS`](update-trends.md#3-hướng-mới-đã-chốt).
 
 Khi có [nguồn cào bị sập](update-trends.md#khi-nguồn-cào-bị-sập), mỗi nguồn sập giảm ngưỡng 40 đi 5 bài, thấp nhất còn 30. Mức 10 kênh và 3 nguồn giữ nguyên.
 
@@ -90,7 +92,7 @@ Chọn dòng đầu: đơn giản và ít làm trễ nhất trong các luật 3 
 
 | Phương án | Vì sao loại |
 |---|---|
-| So 6 giờ với cùng khung giờ 3 ngày trước, như hiện tại | Các điểm nghẽn ở mục 3 |
+| So 6 giờ với cùng khung giờ 3 ngày trước, như trước đại tu | Các điểm nghẽn ở mục 3 |
 | Mọi topic đều phải đang tăng | Bỏ lỡ chuyện nóng dần hoặc nóng đều |
 | Topic từng có trend phải tăng mới được mở lại | Trend chỉ kết thúc khi đã nguội, nên nóng lại là đủ |
 | Ngưỡng 60 bài | Mất 2/12 sự kiện lớn |
@@ -113,7 +115,29 @@ Mức kết thúc phải thấp hơn hẳn mức mở: đã chốt dưới 20 b�
 - Bỏ các tham số so khung 6 giờ, điểm tăng, một nguồn chiếm đa số và chủ đề chung.
 - Server đang trả điểm tăng (`z`) cho danh sách và chi tiết trend; phải sửa cùng lúc với dashboard và trang public nếu có dùng.
 
-## 9. Trước khi code
+## 9. Xếp hạng trend
+
+> Thêm ngày 27/12/2026, sau thiết kế ban đầu. Quyết định ở [ADR-0058](../adr/0058-three-part-trend-ranking.md).
+
+Lúc đầu trend chỉ xếp theo số bài 24 giờ. Chuyện lớn chỉ cần một ngày ít bài hơn là tụt hạng, còn tương tác gần như không có tác dụng. Giờ mỗi trend đang mở có một điểm từ 0 tới 100:
+
+| Phần | Tỉ trọng |
+|---|---:|
+| Số bài trong 24 giờ | 50% |
+| Lượt tương tác | 25% |
+| Tổng số bài trong 7 ngày | 25% |
+
+- **Cách tính mỗi phần:** `ln(1 + x) / ln(1 + giá trị lớn nhất trong các trend đang mở)`. Dùng logarit để một bài quá nhiều tương tác không kéo cả bảng.
+- **Topic không có số tương tác** thì chấm trên hai phần còn lại, không coi là 0.
+- **Bằng điểm** thì xét số bài 24 giờ. Topic được ghim đứng đầu nhưng giữ nguyên số hạng.
+- **Lên hay xuống hạng:** bước này lưu số tương tác của từng run, để hạng của run trước tính bằng cùng công thức.
+- **Ai tính:** server, lúc hiển thị. Điểm không ảnh hưởng tới mở, đóng hay nhãn của trend.
+
+Điểm chỉ so được giữa các trend cùng một lúc, không so được giữa hai ngày. Bỏ bài nhiều tương tác nhất thì 3/700 trường hợp nhảy quá 2 hạng; [công thức thử đầu tiên](trend-ranking.md) là 46/700 nên bị loại. Chưa có người chấm thứ hạng nào hợp lý hơn ([số đo](../../experiments/trend-ranking/REPORT.md)).
+
+## 10. Tiêu chí đặt ra trước khi code
+
+> Giữ làm hồ sơ. Kết quả ở [goal-report.md](goal-report.md) và [backtest v0.9.24](../../experiments/v0924-backtest/REPORT.md).
 
 Phát lại chuỗi 66k với gom cụm và matching mới, rồi đếm số trend mở, trend mở nhầm và các sự kiện lớn bị bỏ lỡ.
 

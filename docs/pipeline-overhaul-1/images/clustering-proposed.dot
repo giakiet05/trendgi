@@ -10,7 +10,7 @@ digraph {
   hdb [label="4. GOM LẦN 1: TÌM VÙNG DÀY ĐẶC (HDBSCAN)\lMỗi vùng có ít nhất 100 bài là một cụm\l"]
   dense [label="5. Bài nằm trong\nvùng dày đặc?", shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   out [label="BÀI KHÔNG THUỘC CỤM NÀO\nMATCH_TOPICS sẽ gom lại lần 2", fillcolor="#e2e8f0", color="#64748b"]
-  desc [label="6. MÔ TẢ CỤM\lTừ khóa, tâm cụm, bài đại diện, bài ngẫu nhiên\l"]
+  desc [label="6. MÔ TẢ CỤM\lSố bài, tâm cụm, bài gần tâm, bài ngẫu nhiên, số bài mỗi nguồn\l"]
   done [label="XONG\nSang bước MATCH_TOPICS để LLM xét từng cụm", fillcolor="#bbf7d0", color="#16a34a"]
   start -> few
   few -> stop [label="  Không"]

@@ -2,28 +2,34 @@ digraph {
   graph [rankdir=TB, nodesep=0.5, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
   node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
   edge [fontname="Noto Sans", fontsize=12, color="#475569"]
-
-  start [label="Topic đã qua bước 9\nvà có bài trong run này", fillcolor="#f1f5f9", color="#64748b"]
+  start [label="Topic có bài trong run này", fillcolor="#f1f5f9", color="#64748b"]
 
   node [shape=diamond, style=filled, fillcolor="#fef9c3", color="#ca8a04", margin="0.02,0.02"]
   manual [label="1. Người dùng\nđã ẩn topic?"]
-  llm [label="2. Có bật LLM?"]
-  isnew [label="3. Topic chưa từng\nđược phân tích?"]
-  need [label="4. Đổi nhiều bài, hoặc\nđược yêu cầu chạy lại?"]
+  llm [label="2. Có bật LLM, và LLM đã xác nhận\ntopic là một chuyện?"]
+  isnew [label="3. Topic chưa từng\nđược viết?"]
+  need [label="4. Đổi nhiều bài, được yêu cầu\nchạy lại, hoặc đổi model, prompt?"]
+  fresh [label="Topic mới?"]
 
   node [shape=box, style="filled,rounded", margin="0.2,0.12", fillcolor="#e2e8f0", color="#64748b"]
   skip [label="BỎ QUA"]
   nollm [label="TÊN TẠM TỪ BÀI GẦN TÂM CỤM\nKhông có nội dung khác"]
   reuse [label="DÙNG LẠI KẾT QUẢ CŨ"]
+  gone [label="GỠ TOPIC"]
 
   node [fillcolor="#fed7aa", color="#ea580c"]
-  full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API, 1 lời gọi)\l- Danh tính gốc, tên, lĩnh vực: viết một lần, khóa cứng\l- Mọi nội dung của ô 5B\l"]
-  update [label="5B. LLM CẬP NHẬT (RESPONSES API, 1 lời gọi)\l- Tóm tắt 3 câu, từ khóa tìm kiếm\l- Diễn biến chưa ghi, nhân vật, tiêu đề bài tiêu biểu\l- Gợi ý cho marketing và quản lý dư luận\l"]
-  check [label="5C. LLM SOÁT TOPIC MỚI (DECISIONS API, 1 lời gọi)\lBao nhiêu trong 30 bài mẫu đúng chuyện gốc?\lChắc là dưới 1/3 thì gỡ ngay\l"]
-  review [label="6. LLM CHẤM (DECISIONS API, 1 lời gọi)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
+  full [label="5A. LLM VIẾT LẦN ĐẦU (RESPONSES API)\l- Danh tính gốc, tên, lĩnh vực: tên khóa từ đây\l- Mọi nội dung của ô 5B\l- Mô tả hẹp hơn tên thì viết lại mô tả\l  (DECISIONS API chấm, RESPONSES API viết)\l"]
+  update [label="5B. LLM CẬP NHẬT (RESPONSES API)\l- Tóm tắt 3 câu, từ khóa tìm kiếm, nhân vật\l- Diễn biến chưa ghi\l- 5 gợi ý cho marketing, 5 cho quản lý dư luận\l"]
+  events [label="6. LLM LỌC DIỄN BIẾN (DECISIONS API)\l- Bỏ ý đã kể hoặc chỉ là nhận định\l- Sai năm, thiếu việc lớn, thiếu gợi ý: viết lại, tối đa 2 lần\l"]
+  picks [label="7. LLM CHỌN BÀI TIÊU BIỂU (RESPONSES API)\lTối đa 3 bài mỗi nền tảng, kèm tiêu đề\l"]
+  check [label="9. LLM SOÁT TOPIC MỚI (DECISIONS API)\lTừng bài trong 30 bài mẫu có đúng chuyện gốc không?\lDưới 1/3 số bài đúng thì gỡ ngay\l"]
+  review [label="10. LLM CHẤM (DECISIONS API)\l- 1-3 từ khóa mới: duyệt hay loại\l- Cảm xúc chủ đạo, mức rủi ro\l"]
+
+  names [label="9B. LLM GỘP TOPIC TRÙNG TÊN\l(RESPONSES API tìm, DECISIONS API xác nhận)\lChỉ chạy khi run có topic mới\l"]
+  facets [label="11. LLM CHIA MẢNG, SỰ KIỆN TỪ 200 BÀI\l(RESPONSES API đặt tên, DECISIONS API xếp bài)\l"]
 
   node [fillcolor="#bfdbfe", color="#2563eb"]
-  save [label="7. LƯU VÀO TOPIC\lNối diễn biến mới vào dòng thời gian,\lkhông sửa diễn biến cũ. Lưu lịch sử phân tích\l"]
+  save [label="8. LƯU VÀO TOPIC\lNối diễn biến mới vào dòng thời gian, tối đa 5 ý mỗi ngày.\lKhông sửa diễn biến cũ. Lưu lịch sử phân tích\l"]
   done [label="XONG\nSang DETECT_TRENDS", fillcolor="#bbf7d0", color="#16a34a"]
 
   start -> manual
@@ -35,9 +41,12 @@ digraph {
   isnew -> need [label="  Không"]
   need -> update [label="  Có"]
   need -> reuse [label="  Không"]
-  full -> check
-  check -> skip [label="  Bị gỡ"]
-  check -> review [label="  Còn lại"]
-  update -> review
-  review -> save -> done
+  full -> events
+  update -> events
+  events -> picks -> save -> fresh
+  fresh -> check [label="  Đúng"]
+  fresh -> names [label="  Không"]
+  check -> gone [label="  Sai chuyện"]
+  check -> names [label="  Còn lại"]
+  names -> review -> facets -> done
 }

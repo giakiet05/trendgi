@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-24
+- Amended by: [ADR-0060](0060-one-event-one-topic.md) (points 1, 2, 11, 16), [ADR-0062](0062-merge-same-names-and-widen-matter.md) (points 1, 11)
 - Supersedes: ADR-0016, ADR-0018, ADR-0019, ADR-0024, ADR-0026, ADR-0027, ADR-0042, ADR-0043, ADR-0044, ADR-0045, ADR-0048, ADR-0050, ADR-0052
 - Amends: ADR-0012 (no BERTopic), ADR-0013 (step list), ADR-0034 and ADR-0039 (keyword review is part of the topic review call), ADR-0036 (burst pass stays, off), ADR-0037 (topic is still the central object), ADR-0047 (domain is written once), ADR-0053 (no score at all), ADR-0055 (source cap and news gate removed)
 - Design: [`docs/pipeline-overhaul-1/`](../pipeline-overhaul-1/README.md). Results: [`goal-report.md`](../pipeline-overhaul-1/goal-report.md), [`goal-2-report.md`](../pipeline-overhaul-1/goal-2-report.md)

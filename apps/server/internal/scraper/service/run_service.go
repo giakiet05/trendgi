@@ -344,7 +344,7 @@ func (s *RunService) dispatch(ctx context.Context, run model.ScraperRun) (model.
 		run.Error = &model.RunError{Code: rejection.Code, Message: "The scraper rejected the command."}
 	} else {
 		run.Status = model.RunUnknown
-		run.Error = &model.RunError{Code: "ACCEPTANCE_UNKNOWN", Message: "Scraper acceptance could not be confirmed."}
+		run.Error = &model.RunError{Code: "ACCEPTANCE_UNKNOWN", Message: "Could not confirm whether the scraper accepted the run (connection interrupted)."}
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	run.FinishedAt, run.UpdatedAt = &now, now
@@ -400,7 +400,11 @@ func (s *RunService) reconcile(ctx context.Context, run model.ScraperRun) (model
 	if errors.Is(err, model.ErrPollNotFound) || s.contactExpired(run) {
 		now := s.now().UTC().Truncate(time.Millisecond)
 		run.Status, run.FinishedAt, run.UpdatedAt = model.RunUnknown, &now, now
-		run.Error = &model.RunError{Code: "POLL_UNAVAILABLE", Message: "The scraper outcome could not be confirmed."}
+		if errors.Is(err, model.ErrPollNotFound) {
+			run.Error = &model.RunError{Code: "POLL_LOST", Message: "The scraper restarted while running; poll state was lost."}
+		} else {
+			run.Error = &model.RunError{Code: "POLL_UNAVAILABLE", Message: "The scraper stopped responding before the poll finished."}
+		}
 		return s.deps.Runs.SaveProgress(ctx, run)
 	}
 	s.deps.Logger.WarnContext(ctx, "scraper poll temporarily unavailable", "run_id", run.ID, "source", run.Source, "error", err)

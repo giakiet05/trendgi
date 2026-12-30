@@ -1,0 +1,12 @@
+digraph {
+  graph [rankdir=TB, nodesep=0.45, ranksep=0.42, fontname="Noto Sans", bgcolor="white", pad=0.3]
+  node [shape=box, style="filled,rounded", fontname="Noto Sans", fontsize=13, margin="0.2,0.12", color="#2563eb", fillcolor="#bfdbfe"]
+  edge [fontname="Noto Sans", fontsize=12, color="#475569"]
+  kafka [label="Bài thô trong Kafka", fillcolor="#f1f5f9", color="#64748b"]
+  p1 [label="CHUẨN BỊ BÀI\l1. Chốt đầu vào\l2. Lưu bài\l3. Đọc chữ trong ảnh (đang tắt)\l4. Làm sạch văn bản\l"]
+  p2 [label="GOM CỤM\l5. Chọn bài trong 7 ngày\l6. Đổi thành vector\l7. Loại bài lạc từ khóa\l8. Gom bài gần nghĩa\l"]
+  p3 [label="TÌM TOPIC\l9. Cụm này là chuyện nào?\l    Gom lại bài sót một lần\l10. Soát lại, gộp topic trùng\l11. Viết tên, tóm tắt, diễn biến\l    Gộp topic trùng tên, chia mảng\l", fillcolor="#fed7aa", color="#ea580c"]
+  p4 [label="THEO DÕI TREND\l12. Chuyện nào đang nóng thì mở trend\l13. Gắn nhãn tăng, giảm, kết thúc\l"]
+  web [label="Hiện lên web, xếp hạng", fillcolor="#bbf7d0", color="#16a34a"]
+  kafka -> p1 -> p2 -> p3 -> p4 -> web
+}

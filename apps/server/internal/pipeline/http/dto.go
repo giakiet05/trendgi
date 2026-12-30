@@ -82,8 +82,10 @@ type RunResponse struct {
 	// Worked is how long the steps ran, without pauses and the time before a retry.
 	model.Worked
 	// Pinned and DetailsExpiredAt describe the run's documents, clusters and map, which live runs keep for 7 days.
-	Pinned           bool    `json:"pinned"`
-	DetailsExpiredAt *string `json:"details_expired_at"`
+	Pinned           bool           `json:"pinned"`
+	DetailsExpiredAt *string        `json:"details_expired_at"`
+	AutoRetries      int64          `json:"auto_retries"`
+	AutoRetriedStep  model.StepName `json:"auto_retried_step,omitempty"`
 }
 
 // NewRunResponse maps a run into stages from its stored steps, in stored order.
@@ -104,7 +106,8 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 	response := RunResponse{ID: run.ID, CommandID: run.CommandID, Kind: run.Kind, Trigger: run.Trigger, ScheduledFor: optionalTime(run.ScheduledFor), Status: run.Status,
 		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, ConfigRevision: run.ConfigRevision, Overrides: overridesOrEmpty(run.Overrides), Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
-		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt), Worked: model.WorkedTime(run.Steps), Pinned: run.Pinned, DetailsExpiredAt: optionalTime(run.DetailsExpiredAt)}
+		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt), Worked: model.WorkedTime(run.Steps), Pinned: run.Pinned, DetailsExpiredAt: optionalTime(run.DetailsExpiredAt),
+		AutoRetries: run.AutoRetries, AutoRetriedStep: run.AutoRetriedStep}
 	if run.Parameters != nil && run.Parameters.IsRetired() {
 		// Runs from before the pipeline overhaul used rules that no longer exist.
 		response.Parameters = nil

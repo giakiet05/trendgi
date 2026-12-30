@@ -41,7 +41,7 @@ from trend_processor.processing.llm_cache import (
     encode_review,
     encode_writing,
 )
-from trend_processor.processing.llm_common import OK, REFUSED
+from trend_processor.processing.llm_common import INCOMPLETE, OK, REFUSED
 from trend_processor.processing.manual import (
     clear_reanalysis,
     edited_by_user,
@@ -644,6 +644,7 @@ class AnalyzeTopicsStep:
         """
 
         best: Draft | None = None
+        incomplete_retried = False
         # The first summary that told a happening its events left out. A rewrite must record it, not just stop mentioning it.
         unrecorded = ""
         calls: list[tuple[Mapping[str, int], bool]] = []
@@ -661,6 +662,21 @@ class AnalyzeTopicsStep:
                 break
             calls.append((result.usage, hit))
             if result.status != OK:
+                # Normal topic summaries stay under ~2,800 tokens; hitting max_output_tokens is a rare
+                # stochastic decode loop, so retry once instead of skipping the topic until the next run.
+                if (
+                    best is None
+                    and not incomplete_retried
+                    and result.status == INCOMPLETE
+                    and result.incomplete_reason == "max_output_tokens"
+                    and attempt < MAX_REWRITES
+                ):
+                    incomplete_retried = True
+                    logger.warning(
+                        "topic writing hit max_output_tokens, retrying once",
+                        extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id},
+                    )
+                    continue
                 best = best or Draft(result)
                 break
             verdicts = self._check_events(evidence, result, f"{unrecorded} {result.content['summary']}".strip(), cache, run_id, topic_id)

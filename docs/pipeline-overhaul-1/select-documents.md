@@ -1,12 +1,12 @@
 # Chọn bài để phân tích
 
-> 23/12/2026. **Đã chốt**, đã code trên nhánh `refactor/pipeline-overhaul-1` (24/12/2026). Bước trong pipeline: `SELECT_DOCUMENTS`.
+> Thiết kế ngày 23/12/2026. **Đang chạy trên `dev`.** Bước trong pipeline: `SELECT_DOCUMENTS`.
 
 **Tóm tắt.** Bước này lấy các bài đăng trong 7 ngày và chốt danh sách cho cả run. Bỏ giới hạn mỗi nguồn tối đa 35%. Không gọi LLM.
 
-## 1. Đang chạy thế nào
+## 1. Trước đại tu
 
-![Luồng chọn bài hiện tại](images/select-documents-current.png)
+![Luồng chọn bài trước đại tu](images/select-documents-current.png)
 
 Chốt danh sách để mọi bước sau và mọi lần chạy lại đều dùng đúng một tập bài.
 
@@ -30,7 +30,9 @@ Một nguồn sập thì số đếm của nguồn khác cũng tụt, làm trend
 
 Đo thử trên HDBSCAN khi báo chiếm 60%: bỏ giới hạn không làm mất cụm mạng xã hội (34 so với 36), nhưng tổng số cụm tăng từ 66 lên 117 ([REPORT](../../experiments/hdbscan-fair-comparison/REPORT.md)).
 
-## 4. Còn phải lo khi code
+## 4. Các điểm phải lo khi code
+
+> Danh sách lúc thiết kế, giữ làm hồ sơ.
 
 - Nhiều cụm hơn thì tốn thêm lời gọi LLM ở bước nối topic.
 - Prod có khoảng 49.000 bài trong 7 ngày (23/12/2026), gấp 2,5 lần cửa sổ lớn nhất đã thử với HDBSCAN. Phải đo lại thời gian chạy và ngưỡng 100 bài mỗi cụm.
