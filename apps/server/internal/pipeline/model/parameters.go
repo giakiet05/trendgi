@@ -135,6 +135,19 @@ type ProcessingParameters struct {
 	ComposeRecipe string `bson:"compose_recipe,omitempty" json:"compose_recipe,omitempty"`
 	// KeywordReviewMode is MANUAL or LLM_ASSISTED (ADR-0034).
 	KeywordReviewMode string `bson:"keyword_review_mode" json:"keyword_review_mode"`
+	// AutoRetryJobLost is how many times a run automatically retries after a processor restart (JOB_LOST); nil defaults to 1, 0 disables.
+	AutoRetryJobLost *int64 `bson:"auto_retry_job_lost,omitempty" json:"auto_retry_job_lost,omitempty"`
+}
+
+// int64Ptr returns a pointer to value for optional numeric parameter defaults.
+func int64Ptr(value int64) *int64 { return &value }
+
+// AutoRetryJobLostLimit returns the configured automatic retry budget for JOB_LOST (defaults to 1 when unset).
+func (p *ProcessingParameters) AutoRetryJobLostLimit() int64 {
+	if p == nil || p.AutoRetryJobLost == nil {
+		return 1
+	}
+	return *p.AutoRetryJobLost
 }
 
 // DefaultProcessingParameters returns the rules decided in docs/pipeline-overhaul-1; the first start stores them and
@@ -157,6 +170,7 @@ func DefaultProcessingParameters() ProcessingParameters {
 		Writing:           WritingParameters{TopicEffort: "none", FacetEffort: "none"},
 		Documents:         DocumentParameters{ChannelHistoryPosts: 500, MongoWaitMinutes: 10},
 		KeywordReviewMode: "MANUAL",
+		AutoRetryJobLost:  int64Ptr(1),
 	}
 }
 
@@ -198,6 +212,9 @@ func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) 
 	}
 	if p.Trend.EmergingRuns == 0 {
 		p.Trend.EmergingRuns = defaults.Trend.EmergingRuns
+	}
+	if p.AutoRetryJobLost == nil {
+		p.AutoRetryJobLost = defaults.AutoRetryJobLost
 	}
 	return p
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -449,17 +450,83 @@ func TestFailureThenRetryReusesSealedInput(t *testing.T) {
 	}
 }
 
-func TestLostJobBecomesUnknownAndRetryable(t *testing.T) {
+func TestLostJobAutoRetriesOnceThenBecomesUnknownAndRetryable(t *testing.T) {
+	h := newHarness(t)
+	run := h.create(model.KindIngest, nil)
+	firstJobID := h.worker.last().JobID
+	h.worker.lostJobs[firstJobID] = true
+	run = h.tick(run.ID)
+	// First JOB_LOST automatically retries the interrupted step once without failing the run.
+	if run.Status != model.RunRunning || run.AutoRetries != 1 || run.AutoRetriedStep != model.StepSealInput {
+		t.Fatalf("first lost should auto-retry: %+v", run)
+	}
+	if len(run.Steps[0].Attempts) != 2 || run.Steps[0].Attempts[0].Status != model.StepUnknown || run.Steps[0].Attempts[1].Status != model.StepQueued {
+		t.Fatalf("attempts after auto-retry: %+v", run.Steps[0].Attempts)
+	}
+	// Second JOB_LOST stops at UNKNOWN with a clear reason and still permits manual retry.
+	secondJobID := h.worker.last().JobID
+	h.worker.lostJobs[secondJobID] = true
+	run = h.tick(run.ID)
+	if run.Status != model.RunUnknown || run.Steps[0].Status != model.StepUnknown || run.Error == nil || run.Error.Code != "JOB_LOST" {
+		t.Fatalf("second lost should become unknown: %+v", run)
+	}
+	if !strings.Contains(run.Error.Message, "Processor restarted") || !strings.Contains(run.Error.Message, string(model.StepSealInput)) {
+		t.Fatalf("expected clear restart reason, got: %q", run.Error.Message)
+	}
+	retried := h.control(run.ID, model.ActionRetry)
+	if retried.Steps[0].Attempts[2].Status != model.StepQueued || retried.Status != model.RunRunning {
+		t.Fatalf("manual retry after unknown: %+v", retried)
+	}
+}
+
+func TestAutoRetryJobLostDisabledOrPausedOrOtherError(t *testing.T) {
+	// Setting auto_retry_job_lost = 0 turns automatic retry off.
+	h := newHarness(t)
+	zero := int64(0)
+	params := model.DefaultProcessingParameters()
+	params.AutoRetryJobLost = &zero
+	run := h.create(model.KindIngest, nil)
+	run.Parameters = &params
+	if _, err := h.store.Save(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	h.worker.lostJobs[h.worker.last().JobID] = true
+	run = h.tick(run.ID)
+	if run.Status != model.RunUnknown || run.AutoRetries != 0 {
+		t.Fatalf("auto_retry_job_lost=0 must not retry: status=%s auto_retries=%d", run.Status, run.AutoRetries)
+	}
+
+	// Non-JOB_LOST errors (e.g. JOB_REJECTED) never auto-retry.
+	h2 := newHarness(t)
+	h2.worker.submitErr = model.ErrJobRejected
+	run2 := h2.create(model.KindIngest, nil)
+	if run2.Status != model.RunFailed || run2.AutoRetries != 0 {
+		t.Fatalf("JOB_REJECTED must fail without auto-retry: status=%s auto_retries=%d", run2.Status, run2.AutoRetries)
+	}
+
+	// A paused or cancel-requested run must not auto-retry on JOB_LOST.
+	h3 := newHarness(t)
+	run3 := h3.create(model.KindIngest, nil)
+	jobID := h3.worker.last().JobID
+	run3 = h3.control(run3.ID, model.ActionPause)
+	h3.worker.lostJobs[jobID] = true
+	run3 = h3.tick(run3.ID)
+	if run3.Status != model.RunPaused || run3.AutoRetries != 0 {
+		t.Fatalf("pause_requested must not auto-retry: status=%s auto_retries=%d", run3.Status, run3.AutoRetries)
+	}
+}
+
+func TestGetRunReadsWithoutReconciling(t *testing.T) {
 	h := newHarness(t)
 	run := h.create(model.KindIngest, nil)
 	h.worker.lostJobs[h.worker.last().JobID] = true
-	run = h.tick(run.ID)
-	if run.Status != model.RunUnknown || run.Steps[0].Status != model.StepUnknown || run.Error.Code != "JOB_LOST" {
-		t.Fatalf("lost: %+v", run)
+	// GetRun must only read the stored state and must not trigger reconciliation or talk to the worker.
+	got, err := h.service.GetRun(context.Background(), run.ID)
+	if err != nil {
+		t.Fatalf("GetRun: %v", err)
 	}
-	retried := h.control(run.ID, model.ActionRetry)
-	if retried.Steps[0].Attempts[1].Status != model.StepQueued || retried.Status != model.RunRunning {
-		t.Fatalf("retry after unknown: %+v", retried)
+	if got.Status != model.RunRunning || got.AutoRetries != 0 || len(got.Steps[0].Attempts) != 1 {
+		t.Fatalf("GetRun reconciled on read: %+v", got)
 	}
 }
 

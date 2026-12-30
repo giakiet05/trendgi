@@ -117,6 +117,9 @@ export const VI_PIPELINE: Record<string, string> = {
   // Reasoning of the model that writes
   'Reasoning: topics': 'Mức suy luận khi viết chủ đề', 'How much the LLM reasons before it names and writes a topic. More costs more tokens and time. A change writes every current topic again in the next run.': 'LLM suy luận bao nhiêu trước khi đặt tên và viết chủ đề. Mức cao hơn tốn thêm token và thời gian. Đổi mức này thì lần chạy sau viết lại mọi chủ đề đang có.',
   'Reasoning: topic parts': 'Mức suy luận khi viết mảng', 'How much the LLM reasons before it names and summarizes the parts of a topic.': 'LLM suy luận bao nhiêu trước khi đặt tên và tóm tắt các mảng của chủ đề.',
+  'Auto-retry on processor restart': 'Tự chạy lại khi processor khởi động lại',
+  'How many times a run automatically retries an interrupted step when the processor restarts (JOB_LOST). 0 turns automatic retry off.': 'Số lần lượt chạy tự động chạy lại bước đang dở khi processor khởi động lại (JOB_LOST). Đặt 0 để tắt.',
+  'Automatically retried {count} time(s) after processor restart at step {step}.': 'Đã tự chạy lại {count} lần do processor khởi động lại ở bước {step}.',
 
   // Document building
   'Document building': 'Dựng văn bản', 'How collected posts become clean texts before they are analyzed.': 'Bài thu thập được làm sạch thành văn bản ra sao trước khi phân tích.',
