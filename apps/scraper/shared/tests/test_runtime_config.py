@@ -32,6 +32,7 @@ class Settings:
     fetch_comments: bool = False
     comments_per_target: int = 10
     comments_per_post: int = 20
+    captcha_reload_rounds: int = 1
     api_key: str = "test-only-not-exported"
     kafka_bootstrap_servers: str = "not-exported"
 

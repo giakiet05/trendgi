@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { AppProviders, queryClient } from '../../app/context';
 import { sources, type BacktestSeries, type ProcessingConfig } from '../../data/contracts';
+import { date } from '../../lib/format';
 import { BacktestsPage, modelsText } from './backtests';
 
 const config: ProcessingConfig = { revision: 8, updated_at: '2026-11-30T00:00:00Z', note: '', parameters: {},
@@ -121,6 +122,22 @@ describe('backtest series settings', () => {
     expect((await screen.findByText('every 6h')).parentElement).toHaveTextContent('every 6h No LLM bge-m3');
     expect(screen.getByText('Seed only').parentElement).toHaveTextContent('News Seed only');
     expect(screen.getByText('Config revision 8 fixed for this series')).toBeTruthy();
+  });
+});
+
+describe('backtest series times', () => {
+  it('shows how long the runs ran and exact dates, never how long ago', async () => {
+    const hour = 3_600_000, recent = new Date(Date.now() - 2 * hour).toISOString();
+    const paused: BacktestSeries = { id: 'series', name: 'paused-series', from: recent, to: recent, step_hours: 6, status: 'PAUSED', next_at: recent, run_ids: ['a'], active_run_id: '', error: '',
+      created_at: recent, updated_at: recent, finished_at: null, total: 5, completed: 1, worked_ms: 25 * 60_000, working_since: null };
+    backend([paused, { ...paused, id: 'busy', name: 'busy-series', status: 'RUNNING', worked_ms: hour, working_since: new Date(Date.now() - hour).toISOString() }]);
+    mount();
+    const row = (await screen.findByText('paused-series')).closest('tr')!;
+    expect(within(row).getByText('25 min 0 s')).toBeTruthy();
+    expect(within(row).getByText(date(recent))).toBeTruthy();
+    expect(within(row).getByText(`${date(recent)} → ${date(recent)}`)).toBeTruthy();
+    expect(within(screen.getByText('busy-series').closest('tr')!).getByText('2 h 0 min')).toBeTruthy();
+    expect(screen.queryByText(/ago$/)).toBeNull();
   });
 });
 

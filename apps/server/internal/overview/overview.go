@@ -17,6 +17,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/giakiet05/thesis/apps/server/internal/httpserver"
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 )
 
 const (
@@ -63,9 +64,11 @@ type Run struct {
 	RequestedAt time.Time  `json:"requested_at"`
 	StartedAt   *time.Time `json:"started_at"`
 	FinishedAt  *time.Time `json:"finished_at"`
-	Posts       *int64     `json:"posts,omitempty"`
-	FailedStep  string     `json:"failed_step,omitempty"`
-	Error       *RunError  `json:"error"`
+	// Worked is how long the steps of a processing run ran; nil for scraper runs.
+	*model.Worked
+	Posts      *int64    `json:"posts,omitempty"`
+	FailedStep string    `json:"failed_step,omitempty"`
+	Error      *RunError `json:"error"`
 }
 
 // Overview is the response of `GET /api/v1/admin/overview`.
@@ -108,18 +111,15 @@ type scraperRow struct {
 
 // pipelineRow is the projection of a pipeline run.
 type pipelineRow struct {
-	ID          string     `bson:"_id"`
-	Kind        string     `bson:"kind"`
-	Trigger     string     `bson:"trigger"`
-	Status      string     `bson:"status"`
-	RequestedAt time.Time  `bson:"requested_at"`
-	StartedAt   *time.Time `bson:"started_at"`
-	FinishedAt  *time.Time `bson:"finished_at"`
-	Error       *RunError  `bson:"error"`
-	Steps       []struct {
-		Name   string `bson:"name"`
-		Status string `bson:"status"`
-	} `bson:"steps"`
+	ID          string       `bson:"_id"`
+	Kind        string       `bson:"kind"`
+	Trigger     string       `bson:"trigger"`
+	Status      string       `bson:"status"`
+	RequestedAt time.Time    `bson:"requested_at"`
+	StartedAt   *time.Time   `bson:"started_at"`
+	FinishedAt  *time.Time   `bson:"finished_at"`
+	Error       *RunError    `bson:"error"`
+	Steps       []model.Step `bson:"steps"`
 }
 
 // Load builds the overview at now.
@@ -157,11 +157,12 @@ func (r *Repository) Load(ctx context.Context, now time.Time) (Overview, error) 
 			continue
 		}
 		seen[row.ID] = true
-		run := Run{Type: "pipeline", ID: row.ID, Kind: row.Kind, Trigger: row.Trigger, Status: row.Status,
+		worked := model.WorkedTime(row.Steps)
+		run := Run{Type: "pipeline", Worked: &worked, ID: row.ID, Kind: row.Kind, Trigger: row.Trigger, Status: row.Status,
 			RequestedAt: row.RequestedAt.UTC(), StartedAt: utc(row.StartedAt), FinishedAt: utc(row.FinishedAt), Error: row.Error}
 		for _, step := range row.Steps {
 			if step.Status == "FAILED" || step.Status == "UNKNOWN" || step.Status == "CANCELLED" {
-				run.FailedStep = step.Name
+				run.FailedStep = string(step.Name)
 				break
 			}
 		}

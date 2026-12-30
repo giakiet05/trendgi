@@ -46,13 +46,17 @@ def ensure_indexes(db: Database) -> None:
         IndexModel([("kafka.topic", ASCENDING), ("kafka.partition", ASCENDING), ("kafka.offset", ASCENDING)],
                    name="kafka_coordinates"),
         IndexModel([("content_item_id", ASCENDING), ("collected_at", ASCENDING)], name="item_history"),
-        # Channel lookups of BUILD_DOCUMENTS (channel_signatures): without them every batch of channels scanned
-        # the whole collection, which took about 4 minutes on 67k observations (plan v0.6, S5).
-        IndexModel([("source", ASCENDING), ("author.external_id", ASCENDING)], name="channel_external_id"),
-        IndexModel([("source", ASCENDING), ("author.username", ASCENDING)], name="channel_username"),
+        # The newest posts of a channel for BUILD_DOCUMENTS (channel_signatures), found without opening an observation:
+        # reading whole channels took hundreds of thousands of them per run (plan v0.9.31).
+        *(IndexModel([("source", ASCENDING), (field, ASCENDING), ("collected_at", DESCENDING), ("content_item_id", ASCENDING), ("_id", ASCENDING)],
+                     name=name) for field, name in (("author.external_id", "channel_id_newest"), ("author.username", "channel_username_newest"))),
         # The server's keyword expiry sweep counts items one keyword's crawl pulled in (ADR-0033).
         IndexModel([("source", ASCENDING), ("discovery.query", ASCENDING), ("collected_at", ASCENDING)], name="keyword_crawls"),
     ])
+    for replaced in ("channel_external_id", "channel_username"):
+        # The two indexes above start with the same fields.
+        if replaced in existing_obs_indexes:
+            db[OBSERVATIONS].drop_index(replaced)
     db[ITEMS].create_indexes([
         IndexModel([("source", ASCENDING), ("external_id", ASCENDING)], unique=True, name="uq_source_external_id"),
         IndexModel([("last_seen_at", ASCENDING), ("source", ASCENDING)], name="last_seen_window"),

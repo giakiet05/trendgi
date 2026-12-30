@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
 import numpy as np
 from bson.binary import Binary
@@ -65,7 +66,11 @@ from trend_processor.processing.sampling import pick
 from trend_processor.processing.topic_status import status_filters
 from trend_processor.steps.base import StepContext, StepResult
 from trend_processor.steps.cluster_documents import cluster_row
-from trend_processor.steps.embed_documents import load_matrix, require_embedding
+from trend_processor.steps.embed_documents import (
+    load_matrix,
+    reload_matrix,
+    require_embedding,
+)
 from trend_processor.steps.matter_check import add_usage
 from trend_processor.storage.assignments import (
     RUN_FIELDS,
@@ -87,7 +92,11 @@ from trend_processor.storage.processing import (
     selected_documents,
     vector_key,
 )
-from trend_processor.storage.topic_checks import documents_held, merged_names, restore_checks
+from trend_processor.storage.topic_checks import (
+    documents_held,
+    merged_names,
+    restore_checks,
+)
 from trend_processor.worker.schemas import JobInput, ProcessingParameters
 
 logger = logging.getLogger("trend_processor.steps.match_topics")
@@ -411,9 +420,10 @@ class MatchTopicsStep:
         left = [index for index, document in enumerate(documents) if document.id not in settled]
         if not left:
             return [], {}
-        vectors = load_matrix(db, documents, vector_key(encoder.key, params.compose_recipe))
         pool = [documents[index] for index in left]
-        result = cluster_leftovers(vectors[left], params)
+        slot = vector_key(encoder.key, params.compose_recipe)
+        # The matrix is passed on without a name, so it is freed before the language model calls below.
+        result = cluster_leftovers(load_matrix(db, pool, slot), params, partial(reload_matrix, db, pool, slot))
         context.checkpoint()
         counts["regroup_documents"], counts["regroup_clusters"] = len(pool), len(result.clusters)
         born = {topic_id: own for topic_id, own in by_topic.items() if topic_id not in stored}

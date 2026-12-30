@@ -403,3 +403,30 @@ func TestRetiredBacktestCannotContinue(t *testing.T) {
 		t.Fatalf("retired series: %+v", series)
 	}
 }
+
+// TestBacktestTimeSumsItsRuns adds the running time of every run of a series and nothing between them.
+func TestBacktestTimeSumsItsRuns(t *testing.T) {
+	t.Parallel()
+	h, store := withBacktests(t)
+	start := h.now.Add(-10 * time.Hour)
+	for hour, id := range []string{"run-a", "run-b", "other"} {
+		from := start.Add(time.Duration(hour) * time.Hour)
+		to := from.Add(5 * time.Minute)
+		attempts := []model.Attempt{{Status: model.StepCompleted, StartedAt: &from, FinishedAt: &to}}
+		h.store.runs[id] = model.PipelineRun{ID: id, Steps: []model.Step{{Attempts: attempts}}}
+	}
+	store.series["one"] = model.BacktestSeries{ID: "one", Status: model.BacktestPaused, RunIDs: []string{"run-a", "run-b", "deleted"}}
+	store.series["empty"] = model.BacktestSeries{ID: "empty", Status: model.BacktestRunning}
+	all, err := h.service.ListBacktests(context.Background())
+	if err != nil || len(all) != 2 {
+		t.Fatalf("list = %+v, %v", all, err)
+	}
+	for _, series := range all {
+		if want := map[string]int64{"one": 600_000, "empty": 0}[series.ID]; series.MS != want || series.Since != nil {
+			t.Errorf("%s ran %d ms since %v, want %d", series.ID, series.MS, series.Since, want)
+		}
+	}
+	if one, err := h.service.GetBacktest(context.Background(), "one"); err != nil || one.MS != 600_000 {
+		t.Errorf("one = %+v, %v", one.Worked, err)
+	}
+}

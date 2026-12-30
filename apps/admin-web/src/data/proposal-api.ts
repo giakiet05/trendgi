@@ -29,7 +29,13 @@ export const defaultKeywordPolicy: KeywordPolicyInput = {
   renewal_min_natural_items: 3, max_keywords_per_topic: 3, max_topic_keywords: 30, sweep_enabled: true,
   auto_approve: false, auto_approve_min_score: 80, auto_approve_sources: ['threads', 'tiktok', 'youtube', 'facebook'],
 };
-let demoPolicy: KeywordPolicy = { ...defaultKeywordPolicy, revision: 0, updated_at: new Date(0).toISOString() };
+let demoPolicy: Omit<KeywordPolicy, 'active_topic_keywords'> = { ...defaultKeywordPolicy, revision: 0, updated_at: new Date(0).toISOString() };
+
+/** Demo policy with its topic keywords in use, counted like the server: one per query, whatever its sources. */
+function demoPolicyView(): KeywordPolicy {
+  const active = demoSnapshot().keywords.filter(keyword => keyword.is_active && keyword.origin.type === 'TOPIC');
+  return { ...structuredClone(demoPolicy), active_topic_keywords: new Set(active.map(keyword => keyword.query)).size };
+}
 
 const root = '/api/v1/admin/keyword-proposals';
 
@@ -139,11 +145,11 @@ const demo: ProposalApi = {
     });
     return result!;
   },
-  policy: async () => structuredClone(demoPolicy),
+  policy: async () => demoPolicyView(),
   updatePolicy: async (input, revision) => {
     if (revision !== demoPolicy.revision) throw new ApiError('KEYWORD_PROPOSAL_CONFLICT', 'The keyword policy changed; reload and try again.', [], undefined, 409);
     demoPolicy = { ...input, revision: revision + 1, updated_at: new Date().toISOString() };
-    return structuredClone(demoPolicy);
+    return demoPolicyView();
   },
 };
 

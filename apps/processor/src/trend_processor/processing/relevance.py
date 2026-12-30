@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from trend_processor.processing.centering import center
+from trend_processor.processing.centering import CHUNK_ROWS, center, mean_of_chunks
 
 
 def gated_queries(seed: bool, queries: Sequence[str]) -> tuple[str, ...]:
@@ -61,13 +61,18 @@ def query_relevance(document_vectors: np.ndarray, document_queries: Sequence[Seq
     missing = [query for query in needed if query not in query_vectors]
     if missing:
         raise ValueError(f"{len(missing)} queries have no vector")
-    documents, mean = center(document_vectors.astype(np.float64))
+    # Only gated documents are scored; the others count towards the mean alone, so they are never held as float64.
+    mean = mean_of_chunks(document_vectors[start:start + CHUNK_ROWS].astype(np.float64)
+                          for start in range(0, len(document_vectors), CHUNK_ROWS))
     queries, _ = center(np.stack([query_vectors[query] for query in needed]).astype(np.float64), mean)
     column = {query: index for index, query in enumerate(needed)}
-    similarity = documents @ queries.T
-    for row, own in enumerate(document_queries):
-        if own:
-            scores[row] = max(similarity[row, column[query]] for query in own)
+    gated = [row for row, own in enumerate(document_queries) if own]
+    for start in range(0, len(gated), CHUNK_ROWS):
+        rows = gated[start:start + CHUNK_ROWS]
+        documents, _ = center(document_vectors[rows].astype(np.float64), mean)
+        similarity = documents @ queries.T
+        for position, row in enumerate(rows):
+            scores[row] = max(similarity[position, column[query]] for query in document_queries[row])
     return scores
 
 

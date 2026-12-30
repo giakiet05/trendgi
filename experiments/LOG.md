@@ -398,6 +398,15 @@ Chấm lại trên hai chuỗi đã lưu `overhaul3-prod` và `overhaul3-regroup
 
 100 mục chạy thật với bản cũ: 516/517 bài đủ thích, bình luận, chia sẻ, nhưng mất 9,3% số bài do lỗi đọc response. Đã sửa: 10 kênh từng bị mất bài đọc được 78 bài thay vì 57. Thêm bước mở lại tối đa 50 bài đang tăng nhanh mỗi 24 giờ; mô phỏng cho tương tác ghi được tăng từ 44% lên 68%. Chưa chạy 24 giờ: [facebook-logged-out](facebook-logged-out/REPORT.md).
 
+## Pipeline bớt đọc Mongo (29/12/2026)
+
+- [channel-hashtag-limit](channel-hashtag-limit/REPORT.md): **đạt**. Tìm hashtag thừa trên 500 bài gần nhất của kênh, mỗi bài một bản ghi: đọc ít đi 91%, 0,32% văn bản khác. Code thật: 7 giây thay vì 41 tới 120 giây, RAM 80 MB thay vì 1,6 GB.
+- [news-history-cleanup](news-history-cleanup/REPORT.md): **đạt trên bản sao, chưa chạy trên prod**. Xóa 343.145 bản ghi News lặp, 65.678 bài dựng lại giống hệt.
+
+## RAM của các bước nặng trong processor (30/12/2026)
+
+- [processor-memory](processor-memory/REPORT.md): gom cụm 40.000 bài từ 1.549 xuống 1.256 MB, lọc bài lạc đề từ 1.328 xuống 386 MB, kết quả giống hệt. Ở 95.000 bài bản mới lên 2.031 MB. Chưa đo mức 150.000 bài.
+
 ## Thí nghiệm trước v0.8
 
 Các báo cáo dưới đây dùng bộ nhãn topic cũ hoặc chấm theo cách khác. Tham số chỉ được ghi bằng chữ trong từng báo cáo, report JSON không có `parameters`.

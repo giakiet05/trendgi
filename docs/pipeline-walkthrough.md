@@ -47,6 +47,8 @@ When configured, extract text from archived images through the OCR provider and 
 
 Construct documents for the code's current preprocessing version (`v3`). Store text-part provenance and junk flags. The latest observation supplies title/text; supported older successful transcript reuse is recorded. Raw observations remain unchanged.
 
+Hashtags a channel puts on at least half of its posts are removed from its texts, and so are lines printed on most of its images. Both are counted on the channel's newest 500 posts, one observation per post, not on its whole history (`documents.channel_history_posts`). When MongoDB stops answering, the step waits and repeats the interrupted read or write for up to 10 minutes (`documents.mongo_wait_minutes`), then fails with `MONGO_UNAVAILABLE`.
+
 Composition recipes can select different stored parts later. A rule change requires a preprocessing version change; a configured recipe or encoder change must remain visible in run parameters. See [data processing rules](trend-processing.md).
 
 ## 4. Processing

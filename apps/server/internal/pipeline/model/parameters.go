@@ -64,6 +64,14 @@ type WritingParameters struct {
 	FacetEffort string `bson:"facet_effort" json:"facet_effort"`
 }
 
+// DocumentParameters are the rules of BUILD_DOCUMENTS.
+type DocumentParameters struct {
+	// ChannelHistoryPosts is how many of a channel's newest posts decide which hashtags it puts on everything.
+	ChannelHistoryPosts int64 `bson:"channel_history_posts" json:"channel_history_posts"`
+	// MongoWaitMinutes is the longest MongoDB outage the step waits out; 0 fails at once.
+	MongoWaitMinutes int64 `bson:"mongo_wait_minutes" json:"mongo_wait_minutes"`
+}
+
 // TrendParameters are the rules of DETECT_TRENDS and UPDATE_TRENDS; every count covers the 24 hours before T.
 type TrendParameters struct {
 	OpenMinPosts         int64   `bson:"open_min_posts" json:"open_min_posts"`
@@ -116,6 +124,8 @@ type ProcessingParameters struct {
 	Facets FacetParameters `bson:"facets,omitempty" json:"facets,omitzero"`
 	// Writing is left out of snapshots written before it existed; the worker then uses the effort of its environment.
 	Writing WritingParameters `bson:"writing,omitempty" json:"writing,omitzero"`
+	// Documents is left out of snapshots written before it existed; the worker then applies its defaults.
+	Documents DocumentParameters `bson:"documents,omitempty" json:"documents,omitzero"`
 	// TopicNamespace is set only on runs of a backtest series (ADR-0020): their topics and trends live apart from live ones.
 	TopicNamespace string `bson:"topic_namespace,omitempty" json:"topic_namespace,omitempty"`
 	// EmbeddingProfile names the encoder profile (plan v0.8 3.18); empty leaves the worker's default profile.
@@ -145,6 +155,7 @@ func DefaultProcessingParameters() ProcessingParameters {
 			OutageMaxVolumeRatio: 0.30, OutageBaselineDays: 6, OutageIgnoreAfterDays: 7, OutagePostsDiscount: 5, OutageMinOpenPosts: 30},
 		Facets:            FacetParameters{Enabled: "on", MinTopicPosts: 200, MaxFacets: 8, MaxOtherShare: 0.20, PostsPerCall: 20, MinFacetPosts: 10},
 		Writing:           WritingParameters{TopicEffort: "none", FacetEffort: "none"},
+		Documents:         DocumentParameters{ChannelHistoryPosts: 500, MongoWaitMinutes: 10},
 		KeywordReviewMode: "MANUAL",
 	}
 }
@@ -181,6 +192,9 @@ func (p ProcessingParameters) WithReviewDefaults(defaults ProcessingParameters) 
 	}
 	if p.Writing == (WritingParameters{}) {
 		p.Writing = defaults.Writing
+	}
+	if p.Documents == (DocumentParameters{}) {
+		p.Documents = defaults.Documents
 	}
 	if p.Trend.EmergingRuns == 0 {
 		p.Trend.EmergingRuns = defaults.Trend.EmergingRuns

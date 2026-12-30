@@ -57,6 +57,7 @@ class ScraperSettings:
     captcha_api_url: str = ""
     captcha_api_key: str = field(default="", repr=False)
     captcha_max_attempts: int = 3
+    captcha_reload_rounds: int = 1
     captcha_api_timeout_seconds: float = 20
     pacing_enabled: bool = False
     pause_min_seconds: float = 30
@@ -223,7 +224,7 @@ def load_settings() -> ScraperSettings:
         ("recovery_pause_min_seconds", "300", 0, False), ("recovery_pause_max_seconds", "600", 0, False),
         ("rate_limit_pause_seconds", "120", 0, False), ("rate_limit_max_pauses", "3", 0, True),
         ("empty_target_threshold", "3", 1, True), ("empty_confirm_seconds", "1", 0.1, False),
-        ("captcha_max_attempts", "3", 1, True), ("captcha_api_timeout_seconds", "20", 0.1, False),
+        ("captcha_max_attempts", "3", 1, True), ("captcha_reload_rounds", "1", 0, True), ("captcha_api_timeout_seconds", "20", 0.1, False),
     ):
         numeric[name] = _number(f"TIKTOK_{name.upper()}", default, minimum, integer=integer)
     for minimum_name, maximum_name in (

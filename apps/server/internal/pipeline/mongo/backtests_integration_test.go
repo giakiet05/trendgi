@@ -76,3 +76,31 @@ func TestLatestEvaluatedAtByNamespace(t *testing.T) {
 		t.Fatalf("series latest = %v %v", series, err)
 	}
 }
+
+// TestWorkedTimes reads attempt times of the given runs only, and a series never stores its own.
+func TestWorkedTimes(t *testing.T) {
+	runs := newRunRepository(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 29, 5, 0, 0, 0, time.UTC)
+	end := at.Add(90 * time.Second)
+	run := model.NewRun(newID(), newID(), model.KindEvaluate, nil, &at, &model.ProcessingParameters{}, at)
+	run.Steps[0].Attempts = []model.Attempt{{Number: 1, Status: model.StepCompleted, StartedAt: &at, FinishedAt: &end}}
+	run.Steps[1].Attempts = []model.Attempt{{Number: 1, Status: model.StepRunning, StartedAt: &end}}
+	if _, _, err := runs.Create(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	times, err := runs.WorkedTimes(ctx, []string{run.ID, "missing"})
+	if err != nil || len(times) != 1 || times[run.ID].MS != 90_000 || times[run.ID].Since == nil || !times[run.ID].Since.Equal(end) {
+		t.Fatalf("times = %+v, %v", times, err)
+	}
+	series, err := NewBacktestRepository(runs.collection.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := series.Create(ctx, model.BacktestSeries{ID: "s", Name: "s", RunIDs: []string{run.ID}, Worked: times[run.ID]}); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := series.FindByID(ctx, "s"); err != nil || found.Worked != (model.Worked{}) {
+		t.Fatalf("stored time = %+v, %v", found.Worked, err)
+	}
+}

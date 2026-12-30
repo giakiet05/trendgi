@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+import numpy as np
 from bson.binary import Binary
 from pymongo import ASCENDING, IndexModel, ReplaceOne, UpdateOne
 from pymongo.collection import Collection
@@ -374,7 +375,8 @@ def write_run_documents(collection: Collection, documents: Sequence[EligibleDocu
     return len(rows)
 
 
-def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, with_text: bool = True) -> list[EligibleDocument]:
+def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, with_text: bool = True,
+                       document_ids: Sequence[str] | None = None) -> list[EligibleDocument]:
     """Return the documents SELECT_DOCUMENTS froze for a run, ordered by document ID.
 
     Args:
@@ -382,6 +384,7 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
         run_id: Run.
         kept_only: Only documents no filter excluded.
         with_text: Load the current analysis text from `item_documents` (empty string otherwise).
+        document_ids: Only these documents; None returns all of them.
 
     Returns:
         Selected documents.
@@ -390,6 +393,8 @@ def selected_documents(db: Database, run_id: str, *, kept_only: bool = False, wi
     query: dict = {"run_id": run_id}
     if kept_only:
         query["excluded_reason"] = None
+    if document_ids is not None:
+        query["document_id"] = {"$in": list(document_ids)}
     rows = list(db[RUN_DOCUMENTS].find(query, projection={"document_id": 1, "content_item_id": 1, "source": 1, "published_at": 1,
                                                          "channel": 1, "text_sha256": 1})
                 .sort("document_id", ASCENDING))
@@ -597,6 +602,34 @@ def load_embeddings(collection: Collection, document_ids: Sequence[str], identit
         for row in collection.find({"_id": {"$in": ids}}, projection={"document_id": 1, "vector": 1}):
             vectors[row["document_id"]] = from_binary(bytes(row["vector"]))
     return vectors
+
+
+def load_embedding_matrix(collection: Collection, document_ids: Sequence[str], identity_key: str) -> tuple[np.ndarray, int]:
+    """Load stored vectors straight into one matrix, so the window is never held twice.
+
+    Args:
+        collection: `document_embeddings`.
+        document_ids: Distinct documents to load, in row order.
+        identity_key: Encoder identity key.
+
+    Returns:
+        Float32 matrix `(n, d)` and the number of documents without a vector, whose rows hold no meaningful value;
+        `(0, 1)` when no vector was found.
+    """
+
+    matrix: np.ndarray | None = None
+    found = 0
+    for start in range(0, len(document_ids), LOOKUP_BATCH):
+        chunk = document_ids[start:start + LOOKUP_BATCH]
+        rows = {document_id: start + offset for offset, document_id in enumerate(chunk)}
+        ids = [embedding_id(document_id, identity_key) for document_id in chunk]
+        for row in collection.find({"_id": {"$in": ids}}, projection={"document_id": 1, "vector": 1}):
+            vector = from_binary(bytes(row["vector"]))
+            if matrix is None:
+                matrix = np.empty((len(document_ids), len(vector)), dtype=np.float32)
+            matrix[rows[row["document_id"]]] = vector
+            found += 1
+    return (np.zeros((0, 1), np.float32) if matrix is None else matrix), len(document_ids) - found
 
 
 def query_embedding_id(query: str, identity_key: str) -> str:

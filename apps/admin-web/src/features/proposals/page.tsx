@@ -38,7 +38,7 @@ export function KeywordProposalsPage() {
   const policyQuery = useQuery({ queryKey: ['keyword-policy', mode], queryFn: ({ signal }) => proposalApi(mode).policy(signal) });
   return <>
     <PageHeading title="Keyword proposals" description="Search queries the LLM proposed from confirmed topics. Approved queries become active scraper keywords for the chosen sources; expired proposals move to Archive and can be restored."
-      action={tab !== 'settings' && <Button variant="secondary" onClick={() => { void client.invalidateQueries({ queryKey: ['proposals', mode] }); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
+      action={tab !== 'settings' && <Button variant="secondary" onClick={() => { void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['keyword-policy', mode] }); }}><RefreshCw size={15}/>{t('Refresh')}</Button>}/>
     <Tabs.Root value={tab} onValueChange={value => filters.set('tab', value === 'proposals' ? '' : value)}>
       <Tabs.List className="resource-tabs" aria-label={t('Keyword proposal sections')}>
         <Tabs.Trigger value="proposals">{t('Proposals')}</Tabs.Trigger>
@@ -50,6 +50,20 @@ export function KeywordProposalsPage() {
       <Tabs.Content value="settings"><KeywordPolicyPanel/></Tabs.Content>
     </Tabs.Root>
   </>;
+}
+
+/**
+ * Explain why approvals stop: every topic keyword slot is in use, so the server refuses new ones and LLM
+ * auto-approve ends early. Nothing renders while there is room.
+ */
+function KeywordLimitNotice({ policy }: { policy: KeywordPolicy }) {
+  const t = useT();
+  if (!(policy.active_topic_keywords >= policy.max_topic_keywords)) return null;
+  return <Notice>
+    <strong>{t('{used}/{limit} topic keywords in use.', { used: policy.active_topic_keywords, limit: policy.max_topic_keywords })}</strong>{' '}
+    {t(policy.auto_approve ? 'No new keyword can be added, so LLM auto-approve is paused until some expire.' : 'No new keyword can be added until some expire.')}{' '}
+    <Link className="inline-link" to="?tab=settings">{t('Change the limit in Settings')}</Link>
+  </Notice>;
 }
 
 /** The filterable, paged list of active/decided proposals with TTL and remaining countdown columns. */
@@ -64,6 +78,7 @@ function ProposalList({ policy }: { policy?: KeywordPolicy }) {
       <option value="PENDING">{t('Pending')}</option><option value="APPROVED">{t('Approved')}</option><option value="REJECTED">{t('Rejected')}</option><option value="ALL">{t('All')}</option>
     </select></Field></div>
     {namespace && <Notice>{t('Backtest series')} <strong>{namespace}</strong>: {t('what the system would have proposed. These proposals are read-only; switch the data source to Live to decide proposals.')}</Notice>}
+    {!namespace && policy && <KeywordLimitNotice policy={policy}/>}
     {notice && <Notice success>{notice}</Notice>}
     <QueryState query={query}>{query.data && <>
       {query.data.items.length ? <div className="table-wrap"><table className="proposals-table">
@@ -140,8 +155,8 @@ function ProposalRow({ proposal, policy, readOnly, onDecided }: { proposal: Keyw
   const [chosen, setChosen] = useState<KeywordSource[]>([...keywordSources]);
   // Active queries of the topic when it is at its cap: the admin picks which ones the approval replaces.
   const [atCap, setAtCap] = useState<ActiveTopicQuery[] | null>(null);
-  /** Refresh proposals and keyword lists; a conflict means another decision already landed. */
-  function settle() { void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }
+  /** Refresh proposals, keyword lists and the keyword count; a conflict means another decision already landed. */
+  function settle() { void client.invalidateQueries({ queryKey: ['keyword-policy', mode] }); void client.invalidateQueries({ queryKey: ['proposals', mode] }); void client.invalidateQueries({ queryKey: ['scraper', mode] }); }
   const approve = useMutation({ mutationFn: (replace: string[]) => proposalApi(mode).approve(proposal.id, chosen, proposal.revision, replace),
     onSuccess: (decided, replace) => {
       setAtCap(null);

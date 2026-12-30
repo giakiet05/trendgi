@@ -46,6 +46,18 @@ export function elapsed(start: string | null, end: string | null, now = Date.now
   return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
 }
 
+/** How long the steps of a processing run or a backtest really ran, without pauses and the time before a retry. */
+export interface WorkedTime { worked_ms?: number; working_since?: string | null }
+
+/**
+ * Running time as `elapsed` writes it, counting on while a step runs.
+ * @returns An em dash when nothing ran yet.
+ */
+export function workedTime({ worked_ms = 0, working_since }: WorkedTime, now = Date.now()): string {
+  if (!working_since) return worked_ms > 0 ? elapsed(new Date(0).toISOString(), new Date(worked_ms).toISOString()) : '—';
+  return elapsed(new Date(Date.parse(working_since) - worked_ms).toISOString(), null, now);
+}
+
 /** Display a local calendar day (`YYYY-MM-DD`, already UTC+7) as `DD/MM`. */
 export function day(value: string): string {
   const [, month, dayOfMonth] = value.split('-');

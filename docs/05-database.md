@@ -2179,6 +2179,7 @@ Nil fields use the scraper's environment defaults and are omitted from BSON.
 | `target_delay_seconds` | `double` | O | — | — | — | Fixed delay between source targets in seconds, where supported. |
 | `target_delay_min_seconds` | `double` | O | — | — | — | Minimum randomized inter-target delay in seconds. |
 | `target_delay_max_seconds` | `double` | O | — | — | — | Maximum randomized inter-target delay in seconds. |
+| `captcha_reload_rounds` | `int32/int64` | O | — | — | — | TikTok page reloads after every captcha attempt failed, 0 to 10. |
 | `worker_count` | `int32/int64` | O | — | — | — | Source worker concurrency override. |
 | `item_limit_per_feed` | `int32/int64` | O | — | — | — | Maximum articles consumed from one RSS feed. |
 
@@ -2413,8 +2414,8 @@ Every collection has MongoDB's unique `_id_` index. The following are all additi
 | --- | --- | --- | --- | --- | --- |
 | [item_observations](#item_observations) | `kafka_coordinates` | `kafka.topic:1, kafka.partition:1, kafka.offset:1` | Non-unique | Replay provenance lookup; broker coordinates can repeat after broker rebuild. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
 | [item_observations](#item_observations) | `item_history` | `content_item_id:1, collected_at:1` | Non-unique | Rebuild an item summary/document from accepted history. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
-| [item_observations](#item_observations) | `channel_external_id` | `source:1, author.external_id:1` | Non-unique | Channel-signature history lookup by external identity. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
-| [item_observations](#item_observations) | `channel_username` | `source:1, author.username:1` | Non-unique | Channel-signature history fallback by handle. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
+| [item_observations](#item_observations) | `channel_id_newest` | `source:1, author.external_id:1, collected_at:-1, content_item_id:1, _id:1` | Non-unique | Find the newest posts of a channel for its signature hashtags from the index alone. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
+| [item_observations](#item_observations) | `channel_username_newest` | `source:1, author.username:1, collected_at:-1, content_item_id:1, _id:1` | Non-unique | The same for channels known only by handle. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
 | [item_observations](#item_observations) | `keyword_crawls` | `source:1, discovery.query:1, collected_at:1` | Non-unique | Count query crawl outcomes for keyword expiry/renewal. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
 | [content_items](#content_items) | `uq_source_external_id` | `source:1, external_id:1` | Unique | Enforce stable source item identity. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |
 | [content_items](#content_items) | `last_seen_window` | `last_seen_at:1, source:1` | Non-unique | Select item history by last-seen time and source. | [source](../apps/processor/src/trend_processor/storage/mongo.py) |

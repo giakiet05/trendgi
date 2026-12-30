@@ -1,3 +1,5 @@
+import type { WorkedTime } from '../lib/format';
+
 /** The canonical ingestion sources shared with the server contract. */
 export type Source = 'threads' | 'tiktok' | 'youtube' | 'news' | 'facebook';
 export const sources: Source[] = ['threads', 'tiktok', 'youtube', 'news', 'facebook'];
@@ -61,8 +63,8 @@ export interface KeywordProposal { id: string; topic_id: string; topic_name: str
 export interface ProposalReview { decision: 'APPROVE' | 'REJECT'; score: number | null; reason: string; flags: Partial<Record<'specific' | 'novel' | 'searchable' | 'safe', boolean>>; model: string }
 export type ExpiryAction = 'NOTIFY' | 'ARCHIVE';
 /** Admin-editable expiry, archive, renewal and LLM auto-approve policy (`/keyword-proposals/policy`, ADR-0033, ADR-0041). */
-export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_hours: number; user_keyword_default_ttl_hours: number | null; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; keyword_archive_retention_days: number; proposal_archive_retention_days: number; renewal_min_natural_items: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; auto_approve: boolean; auto_approve_min_score: number; auto_approve_sources: KeywordSource[]; revision: number; updated_at: string }
-export type KeywordPolicyInput = Omit<KeywordPolicy, 'revision' | 'updated_at'>;
+export interface KeywordPolicy { proposal_ttl_hours: number; expire_proposals_when_topic_inactive: boolean; keyword_ttl_hours: number; user_keyword_default_ttl_hours: number | null; keyword_after_topic_inactive_hours: number; keyword_max_empty_crawls: number; action: ExpiryAction; keyword_archive_retention_days: number; proposal_archive_retention_days: number; renewal_min_natural_items: number; max_keywords_per_topic: number; max_topic_keywords: number; sweep_enabled: boolean; auto_approve: boolean; auto_approve_min_score: number; auto_approve_sources: KeywordSource[]; /** Topic keywords in use, compared with `max_topic_keywords`. */ active_topic_keywords: number; revision: number; updated_at: string }
+export type KeywordPolicyInput = Omit<KeywordPolicy, 'active_topic_keywords' | 'revision' | 'updated_at'>;
 export interface PageMeta { number: number; size: number; total_items: number; total_pages: number }
 export interface Page<T> { items: T[]; page: PageMeta }
 export interface ApiEnvelope<T> { success: true; data: T; meta: { request_id?: string; page?: PageMeta } }
@@ -192,7 +194,7 @@ export interface Offset { topic: string; partition: number; start_offset: number
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
 export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null; pinned?: boolean; details_expired_at?: string | null }
+export interface PipelineRun extends WorkedTime { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null; pinned?: boolean; details_expired_at?: string | null }
 /** Cleaned, uncut content parts a compose recipe joins (ADR-0035); null for documents built before they existed. */
 export interface DocumentParts { title: string | null; text: string | null; transcript: string | null; ocr: string | null; hashtags: string[]; sources?: Record<string, string> | null }
 export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; parts?: DocumentParts | null; char_length: number; built_by_run_id: string; built_at: string }
@@ -226,7 +228,7 @@ export type BacktestStatus = 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED' | 'CA
 /** Language models of the worker: `decision` grades clusters and reactions, `response` writes topics. */
 export interface LanguageModels { decision_provider: string; decision_model: string; response_provider: string; response_model: string }
 /** A backtest series; `models` is fixed when it was created and null while its LLM is off. */
-export interface BacktestSeries { models?: LanguageModels | null; id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
+export interface BacktestSeries extends WorkedTime { models?: LanguageModels | null; id: string; name: string; from: string; to: string; step_hours: number; parameter_overrides?: Record<string, ConfigValue>; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; status: BacktestStatus; next_at: string | null; run_ids: string[]; active_run_id: string; error: string; created_at: string; updated_at: string; finished_at: string | null; total: number; completed: number }
 /** Severity of a stored run log line (INFO and above are stored). */
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 /** One log line of a pipeline or scraper run (ADR-0021). */
@@ -240,7 +242,7 @@ export interface RunLogQuery { after?: string; step?: string; target?: string; l
  * One editable processing parameter. `visible_when` maps other keys to the value they must hold for the form to
  * show this field (ADR-0048).
  */
-export interface ConfigField { key: string; group: 'analysis' | 'data' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'review' | 'facets' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
+export interface ConfigField { key: string; group: 'analysis' | 'data' | 'documents' | 'keywords' | 'embedding' | 'clustering' | 'matching' | 'review' | 'facets' | 'trend_open' | 'trend_close' | 'outage'; label: string; description: string; kind: 'integer' | 'number' | 'enum' | 'multiselect'; min?: number; max?: number; options?: string[]; visible_when?: Record<string, string> }
 /** A typed editable processing parameter, including a nonempty source selection. */
 export type ConfigValue = number | string | string[];
 /** Processing configuration new runs snapshot, with its editable fields and their current values. */

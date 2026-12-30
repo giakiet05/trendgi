@@ -601,12 +601,21 @@ def settle_captcha(page: Page, budget: Deadline, settle_seconds: float,
                 LOGGER.info("captcha_layout_settled", extra={"source": Source.TIKTOK, "captcha_kind": found[0].value,
                             "settle_seconds": round(waited, 2), "in_frame": found[1] is not page})
             return found
-        remaining = settle_seconds - (time.monotonic() - started)
-        if remaining <= 0 or not challenge_present():
+        waited = time.monotonic() - started
+        remaining = settle_seconds - waited
+        reason = None
+        if remaining <= 0:
+            reason = "CAPTCHA_SETTLE_TIMED_OUT"
+        elif not challenge_present():
+            reason = "CAPTCHA_NOT_VISIBLE"
+        else:
+            panel = find_empty_panel(page)
+            if panel is not None and panel[1]:
+                reason = "CAPTCHA_PANEL_EXPIRED"  # An expired panel never renders a layout.
+        if reason is not None:
+            LOGGER.info("captcha_settle_ended", extra={"source": Source.TIKTOK, "settle_seconds": round(waited, 2),
+                        "error_code": reason})
             return None
-        panel = find_empty_panel(page)
-        if panel is not None and panel[1]:
-            return None  # An expired panel never renders a layout.
         budget.wait(page, min(LAYOUT_SETTLE_POLL_SECONDS, remaining))
 
 
@@ -866,10 +875,12 @@ def answer_challenge(page: Page, kind: CaptchaKind, api: CaptchaApi, sampler: De
 
 def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int,
                     challenge_present: Callable[[], bool], sampler: DelaySampler = random_between,
-                    settle_seconds: float | None = None, reload: Callable[[], None] | None = None) -> bool:
+                    settle_seconds: float | None = None, reload: Callable[[], None] | None = None,
+                    reload_rounds: int = 0) -> bool:
     """Try to clear the visible challenge, refreshing it between failed attempts.
 
-    A panel that expired is opened again up to ``EXPIRED_MAX_ROUNDS`` times, without using up attempts.
+    A panel that expired is opened again up to ``EXPIRED_MAX_ROUNDS`` times, without using up attempts. A
+    challenge that seemed to go away while it was rendering is looked for again within the same settle time.
 
     @param page: Page that currently shows a challenge.
     @param api: Solver API answering each challenge.
@@ -879,7 +890,10 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
     @param sampler: Bounded random source for pointer jitter and pauses.
     @param settle_seconds: Longest wait for a detected challenge to render a known layout, per attempt;
         None uses ``LAYOUT_SETTLE_SECONDS``.
-    @param reload: Loads the page again to replace an expired panel; None leaves such a panel alone.
+    @param reload: Loads the page again to replace an expired panel or a challenge whose attempts all failed;
+        None leaves both alone.
+    @param reload_rounds: Times a challenge whose attempts all failed is replaced by reloading the page. Every
+        round grants ``attempts`` new answers.
     @returns: True once the challenge is gone, False when every attempt failed or the layout is unknown.
     @raises CrawlTimeoutError: When the collection budget expires while solving.
     """
@@ -887,9 +901,23 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
     settle = LAYOUT_SETTLE_SECONDS if settle_seconds is None else settle_seconds
     attempt = 1
     expired_rounds = 0
-    while attempt <= attempts:
+    reloads = 0
+    settle_until = time.monotonic() + settle
+    while True:
+        if attempt > attempts:
+            if not challenge_present():
+                return True
+            if reload is None or reloads >= reload_rounds:
+                return False
+            reloads += 1
+            LOGGER.info("captcha_page_reloaded", extra={"source": Source.TIKTOK, "attempt": reloads})
+            reload()
+            # The challenge script runs after the document, so a page without a challenge is not proven clear at once.
+            budget.wait(page, sampler(2.5, 4))
+            attempt = 1
+            settle_until = time.monotonic() + settle
         budget.remaining()
-        found = settle_captcha(page, budget, settle, challenge_present)
+        found = settle_captcha(page, budget, max(0.0, settle_until - time.monotonic()), challenge_present)
         if found is None:
             if not challenge_present():
                 return True
@@ -903,6 +931,11 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
                 if not reopened:
                     return False
                 LOGGER.info("captcha_reopened", extra={"source": Source.TIKTOK, "attempt": expired_rounds})
+                settle_until = time.monotonic() + settle
+                continue
+            if time.monotonic() < settle_until:
+                # One probe missed the challenge while it was rendering, yet it is still there.
+                budget.wait(page, LAYOUT_SETTLE_POLL_SECONDS)
                 continue
             log_unidentified_challenge(page, tuple(layout.identifier for layout in LAYOUTS.values()),
                                        challenge_scopes(page)[1:])
@@ -932,7 +965,7 @@ def solve_challenge(page: Page, api: CaptchaApi, budget: Deadline, attempts: int
             scope.locator(layout.refresh).first.click()
         budget.wait(page, sampler(1.5, 3))
         attempt += 1
-    return not challenge_present()
+        settle_until = time.monotonic() + settle
 
 
 def rotate_sizes(page: Page) -> tuple[float, float]:

@@ -124,6 +124,7 @@ def solve_automatically(page: Page, settings: ScraperSettings, budget: Deadline)
         page, api, budget, settings.captcha_max_attempts,
         lambda: page_has_challenge(page, budget.timeout(settings.browser_timeout_seconds)),
         reload=lambda: navigate(page, page.url, settings, budget),
+        reload_rounds=settings.captcha_reload_rounds,
     )
 
 
