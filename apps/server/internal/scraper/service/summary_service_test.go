@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -168,4 +169,35 @@ func TestSummaryCanceledDoesNotWarn(t *testing.T) {
 	if strings.Contains(logs.String(), "scraper readiness probe failed") {
 		t.Fatalf("unexpected warning log on context cancellation: %s", logs.String())
 	}
+}
+
+// TestSummaryCachesReadiness verifies repeated List calls reuse cached readiness within the TTL.
+func TestSummaryCachesReadiness(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var calls atomic.Int64
+	probe := countingProbes{fn: func(ctx context.Context, source model.Source) (model.ServiceStatus, error) {
+		calls.Add(1)
+		return model.ServiceReady, nil
+	}}
+	s, err := NewSummaryService(summaryConfigs{}, summaryRuns{}, probe, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.List(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.List(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := int(calls.Load()); got != len(model.Sources()) {
+		t.Fatalf("expected %d readiness calls (cached on second List), got %d", len(model.Sources()), got)
+	}
+}
+
+type countingProbes struct {
+	fn func(context.Context, model.Source) (model.ServiceStatus, error)
+}
+
+func (c countingProbes) Readiness(ctx context.Context, source model.Source) (model.ServiceStatus, error) {
+	return c.fn(ctx, source)
 }
