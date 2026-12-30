@@ -20,7 +20,8 @@
       "publisher_name": "Thanh Niên",
       "excluded_feed_urls": [
         "https://thanhnien.vn/rss/thi-truong.rss",
-        "https://thanhnien.vn/rss/tin-nhanh-360.rss"
+        "https://thanhnien.vn/rss/tin-nhanh-360.rss",
+        "https://thanhnien.vn/rss/tin-24h.rss"
       ]
     },
     {

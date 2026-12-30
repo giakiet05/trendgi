@@ -21,6 +21,7 @@ Fill `THREADS_USERNAME` and `THREADS_PASSWORD` in `deploy/.env`; `deploy/compose
 | `THREADS_NO_PROGRESS_CHECKS` | `20` | The feed stops after this many full scroll waits without a new post ID; also caps the seed/keyword idle time |
 | `THREADS_SCROLL_WAIT_SECONDS` | `1.5` | Longest loading wait after each scroll; it ends as soon as new cards are rendered and settled |
 | `THREADS_FEED_INTERVAL_MINUTES` | `0` | Minimum time between two For You feed runs; `0` reads the feed in every poll |
+| `THREADS_BROWSER_RESTART_TARGETS` | `15` | Close and reopen Chromium after this many consecutive non-feed targets (`0` disables chunking; feed targets always run in their own fresh browser session) |
 
 The old `THREADS_LIMIT_PER_TARGET` and `THREADS_MAX_SCROLLS` variables are ignored, including when present in an existing environment file. There is no total-scroll ceiling; item limits, the seed age cutoff, the keyword relevance stop, inactivity checks, and time budgets bound collection instead. Subject words are the query's words of at least 5 letters after removing accents ("đêm diễn bigbang" -> `bigbang`); a query with none is matched as a whole phrase. The old CLI `--limit-per-target` option has been removed so seed and keyword budgets cannot be accidentally coupled.
 

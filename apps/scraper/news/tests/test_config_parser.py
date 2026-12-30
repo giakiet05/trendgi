@@ -142,6 +142,24 @@ class ParserTests(unittest.TestCase):
 
         self.assertEqual(discover_feed_urls(seed, 1.0, fetch), ["https://thanhnien.vn/rss/home.rss"])
 
+    def test_discover_feed_urls_skips_html_index_self_link(self) -> None:
+        """Do not treat an HTML index page ending in .rss as a feed when it links to itself."""
+
+        index = b'<a href="/index.rss">Index</a><a href="/rss/home.rss">Home</a>'
+        seed = PublisherSeed(
+            name="soha",
+            publisher_id="soha.vn",
+            publisher_name="Soha",
+            rss_index_url="https://soha.vn/index.rss",
+        )
+
+        def fetch(url: str, timeout: float, max_bytes: int, host: str) -> bytes:
+            """Return an HTML index that links to itself and one valid feed."""
+
+            return index
+
+        self.assertEqual(discover_feed_urls(seed, 1.0, fetch), ["https://soha.vn/rss/home.rss"])
+
     def test_delivers_each_feed_independently(self) -> None:
         """Deliver feed-local events for the service to deduplicate and publish."""
 

@@ -144,6 +144,11 @@ def discover_feed_urls(
         try:
             parse_feed(body)
         except (ElementTree.ParseError, ValueError):
+            # When the index URL is an HTML page (e.g. soha.vn/index.rss or cafef.vn/index.rss),
+            # never re-add self-links pointing back to that same HTML page as a feed.
+            index_parsed = urlsplit(publisher.rss_index_url)
+            if index_parsed.scheme == "https" and index_parsed.hostname is not None:
+                excluded.add(urlunsplit(("https", index_parsed.hostname, index_parsed.path, "", "")))
             parser = RssIndexParser()
             parser.feed(body.decode("utf-8", errors="replace"))
             for raw_link in parser.links:
