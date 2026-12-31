@@ -14,9 +14,9 @@ import (
 
 const (
 	maxPrometheusResponseBytes = 2 << 20
-	memoryMonitorQuery         = `100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!="",container!="POD"} > 0 and container_spec_memory_limit_bytes{container!="",container!="POD"} < 1e18)`
-	memoryUsageBytesQuery      = `max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"})`
-	memoryLimitBytesQuery      = `max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!="",container!="POD"} > 0 and container_spec_memory_limit_bytes{container!="",container!="POD"} < 1e18)`
+	memoryMonitorQuery    = `100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"} > 0)`
+	memoryUsageBytesQuery = `max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"})`
+	memoryLimitBytesQuery = `max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"} > 0)`
 )
 
 type promVectorResponse struct {
