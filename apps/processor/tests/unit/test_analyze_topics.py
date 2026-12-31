@@ -397,6 +397,76 @@ class DraftTests(unittest.TestCase):
         empty = self.draft(empty_model)
         self.assertEqual((empty.result.status, empty_model.calls["write"]), ("INCOMPLETE", 1))
 
+    def test_max_output_tokens_with_reasoning_tokens_skips_retry(self) -> None:
+        """Skip retrying max_output_tokens when reasoning tokens consumed the output budget."""
+
+        reasoning_usage = {**USAGE, "output_tokens": 4000, "reasoning_tokens": 3950}
+        truncated = Writing("INCOMPLETE", "max_output_tokens", usage=reasoning_usage)
+        model = ScriptedModel(truncated, (0.0, 5, 1))
+        with self.assertLogs("trend_processor.steps.analyze_topics", level="WARNING") as logs:
+            failed = self.draft(model)
+        self.assertEqual((failed.result.status, failed.result.incomplete_reason, model.calls["write"]), ("INCOMPLETE", "max_output_tokens", 1))
+        self.assertTrue(any("skipping retry" in line and "reasoning_tokens=3950" in line for line in logs.output))
+
+    def test_add_usage_counts_unexpected_reasoning_only_on_live_calls(self) -> None:
+        """Count reasoning violations only for live calls when no reasoning was expected."""
+
+        from collections import Counter
+
+        from trend_processor.steps.matter_check import add_usage
+
+        counts: Counter[str] = Counter()
+        usage = {**USAGE, "reasoning_tokens": 250}
+        add_usage(counts, usage, hit=False, expect_no_reasoning=True)
+        add_usage(counts, usage, hit=True, expect_no_reasoning=True)
+        add_usage(counts, usage, hit=False, expect_no_reasoning=False)
+        add_usage(counts, {**USAGE, "reasoning_tokens": 0}, hit=False, expect_no_reasoning=True)
+        self.assertEqual(counts["llm_unexpected_reasoning_calls"], 1)
+        self.assertEqual(counts["llm_cache_hits"], 1)
+
+    def test_fatal_llm_errors_fail_fast_with_step_error(self) -> None:
+        """HTTP 402 and 401 raise StepError immediately instead of being swallowed or retried."""
+
+        from trend_processor.processing.llm_common import fatal_llm_error
+        from trend_processor.steps.base import StepError
+
+        class _StatusError(RuntimeError):
+            def __init__(self, code: int) -> None:
+                super().__init__(f"HTTP {code}")
+                self.status_code = code
+
+        self.assertEqual(fatal_llm_error(_StatusError(402))[0], "LLM_CREDIT_EXHAUSTED")
+        self.assertEqual(fatal_llm_error(_StatusError(401))[0], "LLM_AUTH_FAILED")
+        self.assertIsNone(fatal_llm_error(_StatusError(429)))
+        self.assertIsNone(fatal_llm_error(RuntimeError("boom")))
+
+        # Even after a first OK writing, a rewrite hitting HTTP 402 must abort with StepError.
+        model = ScriptedModel((0.8, 5, 1), _StatusError(402))
+        with self.assertRaises(StepError) as ctx:
+            self.draft(model)
+        self.assertEqual(ctx.exception.code, "LLM_CREDIT_EXHAUSTED")
+
+        # FacetUpdater._call must also raise StepError instead of returning None on 402.
+        from types import SimpleNamespace
+
+        from trend_processor.processing.llm_cache import AnalysisCache
+        from trend_processor.steps.facets import FacetUpdater
+
+        updater = FacetUpdater.__new__(FacetUpdater)
+        updater._cache = AnalysisCache(None, enabled=False)
+        updater._context = SimpleNamespace(run_id="r1")
+        with self.assertRaises(StepError) as fctx:
+            updater._call("facet_plan", "k", "ev", lambda: (_ for _ in ()).throw(_StatusError(402)), lambda x: x, lambda x: x, "t1")
+        self.assertEqual(fctx.exception.code, "LLM_CREDIT_EXHAUSTED")
+
+    def test_job_result_accepts_peak_rss_mb(self) -> None:
+        """JobResult keeps peak_rss_mb optional and preserves integer readings."""
+
+        from trend_processor.worker.schemas import JobResult
+
+        self.assertIsNone(JobResult(counts={}, output={}, preprocessing_version="v1").peak_rss_mb)
+        self.assertEqual(JobResult(counts={}, output={}, preprocessing_version="v1", peak_rss_mb=2594).peak_rss_mb, 2594)
+
     def test_every_attempt_is_paid_for_and_replayed_for_free(self) -> None:
         """Dropped attempts count as usage; running the same evidence again answers from the cache with the same result."""
 

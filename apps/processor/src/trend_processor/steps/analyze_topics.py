@@ -41,7 +41,12 @@ from trend_processor.processing.llm_cache import (
     encode_review,
     encode_writing,
 )
-from trend_processor.processing.llm_common import INCOMPLETE, OK, REFUSED
+from trend_processor.processing.llm_common import (
+    INCOMPLETE,
+    OK,
+    REFUSED,
+    fatal_llm_error,
+)
 from trend_processor.processing.manual import (
     clear_reanalysis,
     edited_by_user,
@@ -91,7 +96,7 @@ from trend_processor.processing.topic_writer import (
     render_posts,
 )
 from trend_processor.processing.trend_rules import OPEN_STATUSES
-from trend_processor.steps.base import JobCancelled, StepContext, StepResult
+from trend_processor.steps.base import JobCancelled, StepContext, StepError, StepResult
 from trend_processor.steps.embed_documents import require_embedding
 from trend_processor.steps.facets import FACET_COUNTERS, FacetUpdater
 from trend_processor.steps.matter_check import CHECK_COUNTERS, add_usage, check_matters
@@ -470,7 +475,7 @@ class AnalyzeTopicsStep:
             "topics_analyzed", "topics_created_identity", "topics_reused", "topics_unconfirmed", "topics_skipped_manual", "topics_refused",
             "topics_incomplete", "topics_failed", "events_dropped", "event_checks_failed", "post_picks_failed",
             "topics_rewritten", "topics_still_flawed", "topics_reviewed", "reviews_failed", "keyword_proposals_created",
-            "keyword_proposals_reviewed", *CHECK_COUNTERS, *NAME_COUNTERS, *FACET_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits"), 0))
+            "keyword_proposals_reviewed", *CHECK_COUNTERS, *NAME_COUNTERS, *FACET_COUNTERS, "llm_input_tokens", "llm_output_tokens", "llm_cache_hits", "llm_unexpected_reasoning_calls"), 0))
         params, llm = job_input.parameters, self._settings.llm
         if params.analysis_mode == "none" or llm is None:
             return StepResult(dict(counts), {"skipped_reason": "ANALYSIS_MODE_NONE" if params.analysis_mode == "none" else "LLM_NOT_CONFIGURED"})
@@ -532,9 +537,12 @@ class AnalyzeTopicsStep:
 
         try:
             FacetUpdater(db, self._facets, llm, cache, job_input.parameters, job_input.evaluated_at, context, counts).run()
-        except JobCancelled:
+        except (JobCancelled, StepError):
             raise
         except Exception as error:
+            fatal = fatal_llm_error(error)
+            if fatal is not None:
+                raise StepError(fatal[0], fatal[1]) from error
             counts["facets_failed"] += 1
             logger.error("facets not updated", exc_info=error, extra={"run_id": context.run_id, "step": "ANALYZE_TOPICS"})
 
@@ -571,21 +579,27 @@ class AnalyzeTopicsStep:
                 picked = self._pick_posts(db, topic, evidence.identity or draft.result.identity, job_input.evaluated_at, cache, run_id,
                                           fresh=reason == "requested") if draft.result.status == OK else None
                 return evidence, draft, picked, fitted
+            except StepError:
+                raise
             except Exception as error:
+                fatal = fatal_llm_error(error)
+                if fatal is not None:
+                    raise StepError(fatal[0], fatal[1]) from error
                 logger.warning("topic writing failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
                 return None
 
+        topic_no_reasoning = self._writer.identity.reasoning_effort == "none"
         for (topic, reason), outcome in ordered_map(work, write, concurrency=llm.concurrency, before_submit=context.checkpoint):
             if outcome is None:
                 counts["topics_failed"] += 1
                 continue
             evidence, draft, picked, fitted = outcome
             if fitted:
-                fitted.count(counts)
+                fitted.count(counts, expect_no_reasoning=topic_no_reasoning)
             result = draft.result
             for usage, hit in (*draft.calls, *(picked.calls if picked else ())):
-                add_usage(counts, usage, hit)
+                add_usage(counts, usage, hit, expect_no_reasoning=topic_no_reasoning)
             if result.status != OK:
                 counts["topics_refused" if result.status == REFUSED else "topics_incomplete"] += 1
                 logger.warning("topic not written", extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"],
@@ -656,14 +670,18 @@ class AnalyzeTopicsStep:
                 result, hit = cache.analyze(WRITING_KIND, self._writer.identity.key, key, lambda: self._writer.write(evidence),
                                             encode_writing, decode_writing, fresh=fresh)
             except Exception as error:
+                fatal = fatal_llm_error(error)
+                if fatal is not None:
+                    raise StepError(fatal[0], fatal[1]) from error
                 if best is None:
                     raise
                 logger.warning("topic rewrite failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
                 break
             calls.append((result.usage, hit))
             if result.status != OK:
-                # Normal topic summaries stay under ~2,800 tokens; hitting max_output_tokens is a rare
-                # stochastic decode loop, so retry once instead of skipping the topic until the next run.
+                # Normal topic summaries stay under ~2,800 tokens; retry once only when reasoning_tokens == 0
+                # (a rare decode loop). Reasoning-induced truncation is systematic upstream and would burn 2x tokens.
+                reasoning_tokens = int(result.usage.get("reasoning_tokens", 0) or 0)
                 if (
                     best is None
                     and not incomplete_retried
@@ -671,12 +689,22 @@ class AnalyzeTopicsStep:
                     and result.incomplete_reason == "max_output_tokens"
                     and attempt < MAX_REWRITES
                 ):
-                    incomplete_retried = True
-                    logger.warning(
-                        "topic writing hit max_output_tokens, retrying once",
-                        extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id},
-                    )
-                    continue
+                    if reasoning_tokens > 0:
+                        logger.warning(
+                            "topic writing hit max_output_tokens with reasoning_tokens=%d output_tokens=%d "
+                            "(reasoning_effort=%s), skipping retry",
+                            reasoning_tokens,
+                            int(result.usage.get("output_tokens", 0) or 0),
+                            self._writer.identity.reasoning_effort,
+                            extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id},
+                        )
+                    else:
+                        incomplete_retried = True
+                        logger.warning(
+                            "topic writing hit max_output_tokens, retrying once",
+                            extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id},
+                        )
+                        continue
                 best = best or Draft(result)
                 break
             verdicts = self._check_events(evidence, result, f"{unrecorded} {result.content['summary']}".strip(), cache, run_id, topic_id)
@@ -711,6 +739,9 @@ class AnalyzeTopicsStep:
             return cache.analyze(EVENT_KIND, self._filter.identity.key, render_events(*call), lambda: self._filter.check(*call),
                                  encode_events, decode_events)
         except Exception as error:
+            fatal = fatal_llm_error(error)
+            if fatal is not None:
+                raise StepError(fatal[0], fatal[1]) from error
             logger.warning("event check failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic_id})
             return EventVerdicts(usage=dict(ZERO_USAGE)), False
 
@@ -742,6 +773,9 @@ class AnalyzeTopicsStep:
             result, hit = cache.analyze(PICK_KIND, self._picker.identity.key, render_candidates(identity, candidates),
                                         lambda: self._picker.choose(identity, candidates), encode_picks, decode_picks, fresh=fresh)
         except Exception as error:
+            fatal = fatal_llm_error(error)
+            if fatal is not None:
+                raise StepError(fatal[0], fatal[1]) from error
             logger.warning("post picking failed", exc_info=error, extra={"run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
             return Picked(None)
         calls = ((result.usage, hit),)
@@ -846,6 +880,9 @@ class AnalyzeTopicsStep:
                 return cache.analyze(REVIEW_KIND, reviewer.identity.key, render_review(item), lambda: reviewer.review(item),
                                      encode_review, decode_review)
             except Exception as error:
+                fatal = fatal_llm_error(error)
+                if fatal is not None:
+                    raise StepError(fatal[0], fatal[1]) from error
                 logger.warning("topic review failed", exc_info=error, extra={
                     "run_id": run_id, "step": "ANALYZE_TOPICS", "topic_id": topic["_id"]})
                 return None

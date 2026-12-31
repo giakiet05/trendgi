@@ -67,11 +67,12 @@ type JobCommand struct {
 	Input         json.RawMessage `json:"input"`
 }
 
-// JobResult carries counters and step output of a completed job.
+// JobResult carries counters, step output and peak resident memory of a completed job.
 type JobResult struct {
 	Counts               map[string]int64 `json:"counts"`
 	Output               JobOutput        `json:"output"`
 	PreprocessingVersion string           `json:"preprocessing_version"`
+	PeakRSSMB            *int64           `json:"peak_rss_mb,omitempty"`
 }
 
 // JobOutput is the step output the Backend persists in Sealed (only SEAL_INPUT fields are read).

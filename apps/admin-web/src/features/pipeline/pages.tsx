@@ -22,6 +22,7 @@ import { runSteps } from '../../data/demo-pipeline';
 import { isActiveRun, pipelineKindNames, sourceNames, sources, type ConfigValue, type PipelineAction, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type Source, type StepStatus, type AnalyticsReset } from '../../data/contracts';
 import { date, elapsed, number, pageNumber, workedTime } from '../../lib/format';
 import { ClusterMapPanel } from './ClusterMapPanel';
+import { RunReportPanel } from './report';
 import { useT } from '../../lib/i18n';
 import { useFilters } from '../../lib/hooks';
 
@@ -319,14 +320,20 @@ export function RunView({ run }: { run: PipelineRun }) {
   const steps = runSteps(run);
   const [params, setParams] = useSearchParams();
   const wanted = params.get('step');
-  const visualization = params.get('view') === 'visualization' || wanted === 'visualization';
+  const rawView = params.get('view');
+  const activeView: 'pipeline' | 'visualization' | 'report' =
+    rawView === 'visualization' || wanted === 'visualization'
+      ? 'visualization'
+      : rawView === 'report'
+        ? 'report'
+        : 'pipeline';
   const current = steps.find(step => step.name === wanted);
   const selection: RunSelection = wanted === 'log' ? { view: 'log' } : current ? { view: 'step', step: current } : { view: 'summary' };
   /** Open a step, the full log (`log`) or the summary (null); kept in the URL so it survives reloads and can be shared. */
   const open = (value: string | null) => setParams(current => { const next = new URLSearchParams(current); next.delete('view'); if (value) next.set('step', value); else next.delete('step'); return next; });
   const index = selection.view === 'step' ? steps.indexOf(selection.step) : -1;
   useEffect(() => {
-    if (visualization || index < 0) return;
+    if (activeView !== 'pipeline' || index < 0) return;
     /** Arrow keys move between steps unless the reader is typing. */
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -338,13 +345,21 @@ export function RunView({ run }: { run: PipelineRun }) {
     return () => window.removeEventListener('keydown', onKey);
   });
   /** Switch the outer view without discarding the selected pipeline step. */
-  function openView(map: boolean) { setParams(current => { const next = new URLSearchParams(current); if (map) next.set('view', 'visualization'); else next.delete('view'); if (next.get('step') === 'visualization') next.delete('step'); return next; }); }
+  function openView(target: 'pipeline' | 'visualization' | 'report') {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (target === 'pipeline') next.delete('view'); else next.set('view', target);
+      if (next.get('step') === 'visualization') next.delete('step');
+      return next;
+    });
+  }
   return <>
     <div className="step-tabs run-tabs" role="tablist" aria-label={t('Run views')}>
-      <button type="button" role="tab" aria-selected={!visualization} onClick={() => openView(false)}>{t('Pipeline run')}</button>
-      <button type="button" role="tab" aria-selected={visualization} onClick={() => openView(true)}>{t('Visualization')}</button>
+      <button type="button" role="tab" aria-selected={activeView === 'pipeline'} onClick={() => openView('pipeline')}>{t('Pipeline run')}</button>
+      <button type="button" role="tab" aria-selected={activeView === 'visualization'} onClick={() => openView('visualization')}>{t('Visualization')}</button>
+      <button type="button" role="tab" aria-selected={activeView === 'report'} onClick={() => openView('report')}>{t('Report')}</button>
     </div>
-    <section role="tabpanel" aria-label={t('Pipeline run')} hidden={visualization}>
+    <section role="tabpanel" aria-label={t('Pipeline run')} hidden={activeView !== 'pipeline'}>
     <Controls run={run}/>
     {(stepCounts(run, 'SEAL_INPUT')?.expired_records ?? 0) > 0 && <Notice>{t('{count} events had already left Kafka retention when this run sealed its input; they were skipped and cannot be recovered.', { count: number(stepCounts(run, 'SEAL_INPUT')!.expired_records) })}</Notice>}
     <div className="run-layout">
@@ -368,8 +383,11 @@ export function RunView({ run }: { run: PipelineRun }) {
       </div>
     </div>
     </section>
-    <section role="tabpanel" aria-label={t('Visualization')} hidden={!visualization}>
-      {visualization && (run.details_expired_at ? <Panel title="Visualization"><p>{t('The map was removed with the run details after seven days.')}</p></Panel> : steps.some(step => step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED') ? <ClusterMapPanel key={run.id} runId={run.id} run={run}/> : <Panel title="Visualization"><p>{t('The map becomes available after clustering completes.')}</p></Panel>)}
+    <section role="tabpanel" aria-label={t('Visualization')} hidden={activeView !== 'visualization'}>
+      {activeView === 'visualization' && (run.details_expired_at ? <Panel title="Visualization"><p>{t('The map was removed with the run details after seven days.')}</p></Panel> : steps.some(step => step.name === 'CLUSTER_DOCUMENTS' && step.status === 'COMPLETED') ? <ClusterMapPanel key={run.id} runId={run.id} run={run}/> : <Panel title="Visualization"><p>{t('The map becomes available after clustering completes.')}</p></Panel>)}
+    </section>
+    <section role="tabpanel" aria-label={t('Report')} hidden={activeView !== 'report'}>
+      {activeView === 'report' && <RunReportPanel run={run} stepLabel={stepLabel}/>}
     </section>
   </>;
 }
@@ -389,6 +407,9 @@ function RunSummary({ run, onOpen }: { run: PipelineRun; onOpen: (step: string |
       <RunGraph run={run} onOpen={onOpen}/>
     </Panel>
     {run.error && <Notice>{run.error.code}: {run.error.message}</Notice>}
+    {run.report && run.report.verdict === 'WARNING' && (
+      <Notice>{t('Completed with warnings ({codes}). Open the Report tab for details.', { codes: run.report.warnings.join(', ') })}</Notice>
+    )}
     {showHighlights && <div className="run-highlights">{highlights.map(item => <div key={item.label}><strong>{number(item.value!)}</strong><span>{t(item.label)}</span></div>)}</div>}
     {run.parameters && <RunParameters run={run}/>}
     <Panel title={({ INGEST: 'Sealed Kafka input', REPROCESS: 'Reprocess window', EVALUATE: 'Evaluation time' } as const)[run.kind]} description={run.sealed ? 'Frozen by SEAL_INPUT; retries reuse exactly this input.' : 'Not sealed yet.'}>

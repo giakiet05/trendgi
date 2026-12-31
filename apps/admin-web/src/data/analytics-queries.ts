@@ -11,7 +11,7 @@ export interface AnalyticsListItem {
   size: number; posts_24h: number; previous_posts_24h: number; channels_24h: number; sources: Partial<Record<Source, number>>;
   engagement?: { views_total: number | null; interactions_total: number | null } | null; updated_at: string;
   /** Topics only: `status` is then the status of the open trend. */
-  confirmed?: boolean; archived?: boolean; hidden?: { reason: string; note: string } | null; /** Why the review step took it down, or null. */ removed?: string | null; open_trend_id?: string | null; sparkline?: number[];
+  confirmed?: boolean; archived?: boolean; last_run_id?: string; stale_unanalyzed?: boolean; hidden?: { reason: string; note: string } | null; /** Why the review step took it down, or null. */ removed?: string | null; open_trend_id?: string | null; sparkline?: number[];
   status?: TrendStatus | null;
   /** Trends only. */
   topic_id?: string; /** Orders open trends, 0 to 100; null on closed ones. */ score?: number | null; peak_posts?: number; started_at?: string | null; ended_at?: string | null; end_reason?: string | null; label?: { value: string; note: string } | null;

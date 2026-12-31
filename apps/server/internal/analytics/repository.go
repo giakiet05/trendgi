@@ -88,6 +88,7 @@ type storedTopic struct {
 	Archived                  bool                `bson:"archived_model"`
 	CreatedAt                 time.Time           `bson:"created_at"`
 	LastSeenAt                time.Time           `bson:"last_seen_at"`
+	LastRunID                 string              `bson:"last_run_id"`
 	LifecycleStatus           *string             `bson:"lifecycle_status"`
 	Size                      int64               `bson:"size"`
 	Sources                   map[string]int64    `bson:"sources"`
@@ -385,8 +386,15 @@ func (r *Repository) snapshot(ctx context.Context, namespace, topicID, requested
 			return snapshot, err
 		}
 	}
+	latestRunID := ""
+	if scope == nil {
+		latestRunID = r.latestCompletedLiveRunID(ctx)
+	}
 	for _, topic := range topics {
 		view := topicView(topic, itemOf)
+		if latestRunID != "" && view.Analysis == nil && view.LastRunID != "" && view.LastRunID != latestRunID {
+			view.StaleUnanalyzed = true
+		}
 		view.Observations = orEmpty(byTopic[topic.ID])
 		view.Daily = orEmpty(daily[topic.ID])
 		view.TopComments = topComments(memberItems(topic.evidenceDocuments(), len(topic.evidenceDocuments()), itemOf), comments, urlByItem, maxCommentsPerTopic)
@@ -454,7 +462,7 @@ func topicView(topic storedTopic, itemOf map[string]string) Topic {
 	shown, deleted := storyEvents(topic.Events, topic.EventEdits)
 	return Topic{ID: topic.ID, Name: topic.Name, NameOverride: topic.NameOverride, Subject: topic.Subject, Matter: topic.Matter,
 		Domain: topic.Domain, DomainOverride: topicDomainOverride(topic.DomainOverride), Confirmed: topic.Confirmed, Archived: topic.Archived,
-		CreatedAt: format(topic.CreatedAt), LastSeenAt: format(topic.LastSeenAt), LifecycleStatus: topic.LifecycleStatus,
+		CreatedAt: format(topic.CreatedAt), LastSeenAt: format(topic.LastSeenAt), LastRunID: topic.LastRunID, LifecycleStatus: topic.LifecycleStatus,
 		Size: topic.Size, Sources: orEmptyMap(topic.Sources), Clusters: topic.Clusters, Daily: []DailyCount{},
 		RepresentativeIDs: memberItems(topic.RepresentativeDocumentIDs, evidencePerTopic, itemOf),
 		SampleIDs:         memberItems(topic.SampleDocumentIDs, samplesPerTopic, itemOf),

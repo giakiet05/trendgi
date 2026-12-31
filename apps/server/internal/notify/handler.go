@@ -58,6 +58,8 @@ type updateSettingsRequest struct {
 	OnAutoApprove    bool           `json:"on_auto_approve"`
 	OnAlerts         bool           `json:"on_alerts"`
 	OnNewTrend       bool           `json:"on_new_trend"`
+	OnRunSummary     *bool          `json:"on_run_summary"`
+	OnHighMemory     *bool          `json:"on_high_memory"`
 	Digest           DigestSchedule `json:"digest"`
 }
 
@@ -72,6 +74,14 @@ func (h *Handler) updateSettings(c *gin.Context) {
 		httpserver.WriteError(c, http.StatusBadRequest, httpserver.ErrorCodeMalformedRequest, "The request body must be a valid JSON object.", nil)
 		return
 	}
+	onRunSummary := true
+	if body.OnRunSummary != nil {
+		onRunSummary = *body.OnRunSummary
+	}
+	onHighMemory := true
+	if body.OnHighMemory != nil {
+		onHighMemory = *body.OnHighMemory
+	}
 	view, err := h.ops.UpdateSettings(c.Request.Context(), body.ExpectedRevision, SettingsUpdate{
 		EmailEnabled:    body.EmailEnabled,
 		EmailRecipients: body.EmailRecipients,
@@ -80,6 +90,8 @@ func (h *Handler) updateSettings(c *gin.Context) {
 		OnAutoApprove:   body.OnAutoApprove,
 		OnAlerts:        body.OnAlerts,
 		OnNewTrend:      body.OnNewTrend,
+		OnRunSummary:    onRunSummary,
+		OnHighMemory:    onHighMemory,
 		Digest:          body.Digest,
 	})
 	h.respond(c, http.StatusOK, view, err)

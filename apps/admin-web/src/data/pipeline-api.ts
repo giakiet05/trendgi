@@ -2,6 +2,7 @@ import { ApiError, queryString, request, requestPage } from './client';
 import { controlDemoRun, createDemoRun } from './demo-pipeline';
 import { demoSnapshot, updateDemo } from './demo-store';
 import { demoPage, type ListQuery } from './scraper-api';
+import type { NotificationSendReport } from './notify-api';
 import type { ConfigValue, DataMode, DocumentDetail, Item, ItemDocument, KafkaBacklog, Page, PipelineAction, PipelineCriteria, PipelineKind, PipelineRun, PipelineSummary, RawObservation } from './contracts';
 
 /** PipelineApi: the Backend owns runs; the dashboard starts and controls them through it. */
@@ -13,6 +14,8 @@ export interface PipelineApi {
   control(id: string, action: PipelineAction, revision: number): Promise<PipelineRun>;
   /** Keep a run's documents, clusters and map past the seven days details are stored, or release them. */
   pin(id: string, pinned: boolean): Promise<PipelineRun>;
+  /** Re-send a run's summary report over the enabled notification channels. */
+  notify(id: string): Promise<NotificationSendReport>;
   documents(query: ListQuery, signal?: AbortSignal): Promise<Page<ItemDocument>>;
   document(id: string, signal?: AbortSignal): Promise<DocumentDetail>;
 }
@@ -30,6 +33,7 @@ const live: PipelineApi = {
     body: JSON.stringify({ kind, ...(criteria ? { criteria } : {}), ...(evaluatedAt ? { evaluated_at: evaluatedAt } : {}), ...(parameters && Object.keys(parameters).length ? { parameters } : {}) }) }),
   control: (id, action, revision) => resource(`${root}/runs/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ expected_control_revision: revision }) }),
   pin: (id, pinned) => resource(`${root}/runs/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, { method: 'POST' }),
+  notify: id => resource(`${root}/runs/${encodeURIComponent(id)}/notify`, { method: 'POST' }),
   documents: (query, signal) => requestPage(`${root}/documents?${queryString(query)}`, signal),
   document: (id, signal) => resource(`${root}/documents/${encodeURIComponent(id)}`, { signal }),
 };
@@ -100,6 +104,7 @@ const demo: PipelineApi = {
   create: async (kind, criteria, key, evaluatedAt) => mutate((state, now) => createDemoRun(state, kind, criteria, key, now, evaluatedAt ?? null)),
   control: async (id, action, revision) => mutate((state, now) => controlDemoRun(state, id, action, revision, now)),
   pin: async (id, pinned) => mutate(state => { const run = found(state.pipelineRuns.find(item => item.id === id), 'PIPELINE_RUN_NOT_FOUND'); state.pipelineRuns.find(item => item.id === id)!.pinned = pinned; return { ...run, pinned }; }),
+  notify: async () => { throw new ApiError('DEMO_UNAVAILABLE', 'Notifications run on the server; switch to live data to send reports.', [], undefined, 409); },
   documents: async query => demoPage(filterDocuments(demoDocuments(), query), query, '-collected_at'),
   document: async id => {
     const state = demoSnapshot(), item = state.items.find(entry => entry.id === id);

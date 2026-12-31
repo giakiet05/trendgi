@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -20,11 +21,16 @@ const (
 
 // Options lets tests inject deterministic clocks, cooldowns and URLs.
 type Options struct {
-	Now           func() time.Time
-	AlertCooldown time.Duration
-	PublicURL     string
-	EnvMode       string
-	SendTimeout   time.Duration
+	Now                         func() time.Time
+	AlertCooldown               time.Duration
+	PublicURL                   string
+	EnvMode                     string
+	SendTimeout                 time.Duration
+	PrometheusURL               string
+	MemoryAlertThresholdPercent int
+	MemoryAlertInterval         time.Duration
+	MemoryAlertCooldown         time.Duration
+	HTTPClient                  *http.Client
 }
 
 // Service coordinates notification settings, event-driven alerts, scheduled digests and test sends.
@@ -87,7 +93,7 @@ func (s *Service) GetSettings(ctx context.Context) (SettingsView, error) {
 	if err != nil {
 		return SettingsView{}, err
 	}
-	return settings.ToView(s.emailConfigured(), s.telegramConfigured(), s.opts.Now()), nil
+	return s.settingsView(settings, s.opts.Now()), nil
 }
 
 // UpdateSettings validates and persists editable settings using expectedRevision CAS.
@@ -102,7 +108,38 @@ func (s *Service) UpdateSettings(ctx context.Context, expectedRevision int64, up
 		return SettingsView{}, err
 	}
 	s.events.Publish(events.Event{Type: events.TypeNotifySettings})
-	return saved.ToView(s.emailConfigured(), s.telegramConfigured(), now), nil
+	return s.settingsView(saved, now), nil
+}
+
+func (s *Service) settingsView(settings Settings, now time.Time) SettingsView {
+	view := settings.ToView(s.emailConfigured(), s.telegramConfigured(), now)
+	view.MemoryAlertsConfigured = s.opts.PrometheusURL != ""
+	threshold := s.opts.MemoryAlertThresholdPercent
+	if threshold <= 0 || threshold > 100 {
+		threshold = 85
+	}
+	view.MemoryAlertThresholdPercent = threshold
+	return view
+}
+
+// NotifyPipelineRun sends the run summary report immediately on all enabled channels.
+func (s *Service) NotifyPipelineRun(ctx context.Context, runID string) (SendReport, error) {
+	if s.reader == nil {
+		return SendReport{}, ErrDatabaseUnavailable
+	}
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return SendReport{}, err
+	}
+	summary, err := s.reader.GetPipelineRunSummary(ctx, runID)
+	if err != nil {
+		return SendReport{}, err
+	}
+	if summary == nil {
+		return SendReport{}, ErrDatabaseUnavailable
+	}
+	msg := FormatRunSummaryMessage(*summary, s.opts.PublicURL)
+	return s.dispatch(ctx, settings, msg, true), nil
 }
 
 // SendTest sends a verification message through all currently enabled channels and reports per-channel outcomes.
@@ -335,11 +372,26 @@ func (s *Service) handlePipelineCompleted(ctx context.Context, runID string) {
 		return
 	}
 	settings, err := s.store.GetSettings(ctx)
-	if err != nil || !settings.OnNewTrend || !s.hasActiveChannel(settings) {
+	if err != nil || !s.hasActiveChannel(settings) {
 		return
 	}
 	live, err := s.reader.IsLivePipelineRun(ctx, runID)
 	if err != nil || !live {
+		return
+	}
+	if settings.OnRunSummary || settings.OnAlerts {
+		summary, err := s.reader.GetPipelineRunSummary(ctx, runID)
+		if err != nil {
+			s.logger.WarnContext(ctx, "failed to load pipeline run summary", "run_id", runID, "error", err)
+		} else if summary != nil {
+			urgentWarning := summary.Verdict == "WARNING" && (summary.LLMUnexpectedReasoningCalls > 0 || summary.TopicsIncomplete > 0)
+			if settings.OnRunSummary || (settings.OnAlerts && urgentWarning) {
+				msg := FormatRunSummaryMessage(*summary, s.opts.PublicURL)
+				s.dispatch(ctx, settings, msg, false)
+			}
+		}
+	}
+	if !settings.OnNewTrend {
 		return
 	}
 	open, err := s.reader.ListOpenTrends(ctx)
@@ -468,13 +520,17 @@ func (s *Service) persistDeliveryOutcome(ctx context.Context, report SendReport)
 }
 
 func (s *Service) allowAlert(key string, now time.Time) bool {
+	return s.allowAlertWithCooldown(key, now, s.opts.AlertCooldown)
+}
+
+func (s *Service) allowAlertWithCooldown(key string, now time.Time, cooldown time.Duration) bool {
 	s.cooldownMu.Lock()
 	defer s.cooldownMu.Unlock()
 	last, ok := s.cooldowns[key]
 	if !ok {
 		return true
 	}
-	return now.Sub(last) >= s.opts.AlertCooldown
+	return now.Sub(last) >= cooldown
 }
 
 func (s *Service) recordAlertSent(key string, now time.Time) {

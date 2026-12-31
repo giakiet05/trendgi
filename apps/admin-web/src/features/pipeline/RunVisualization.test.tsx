@@ -26,7 +26,7 @@ it('opens a run-level visualization from the clustering step and preserves it ac
  expect(screen.getByRole('tab', { name: 'Visualization' })).toHaveAttribute('aria-selected', 'true');
  expect(screen.getByRole('tabpanel', { name: 'Visualization' })).toHaveTextContent('Run-level map');
  expect(screen.getByText('?step=CLUSTER_DOCUMENTS&view=visualization')).toBeInTheDocument();
- expect(within(screen.getByRole('tablist', { name: 'Run views' })).getAllByRole('tab')).toHaveLength(2);
+ expect(within(screen.getByRole('tablist', { name: 'Run views' })).getAllByRole('tab')).toHaveLength(3);
  fireEvent.click(screen.getByRole('tab', { name: 'Pipeline run' }));
  expect(screen.getByRole('navigation', { name: 'Run steps' })).toBeVisible();
  expect(screen.getByRole('button', { name: 'Summary' })).toBeVisible();
@@ -47,7 +47,7 @@ it('keeps the visualization journey visible before clustering has completed', ()
 it('retains the complete original pipeline sidebar on the summary screen', () => {
  const run = demoPipelineRuns(hours => new Date(Date.now() - hours * 3600_000).toISOString()).find(r => r.kind === 'INGEST')!;
  render(<AppProviders><MemoryRouter><RunView run={run}/></MemoryRouter></AppProviders>);
- expect(within(screen.getByRole('tablist', { name: 'Run views' })).getAllByRole('tab')).toHaveLength(2);
+ expect(within(screen.getByRole('tablist', { name: 'Run views' })).getAllByRole('tab')).toHaveLength(3);
  expect(screen.getByRole('button', { name: 'Summary' })).toBeVisible();
  expect(screen.getByRole('button', { name: 'Full run log' })).toBeVisible();
  expect(screen.getByRole('navigation', { name: 'Run steps' })).toBeVisible();

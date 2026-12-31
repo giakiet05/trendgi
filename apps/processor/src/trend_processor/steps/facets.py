@@ -27,7 +27,7 @@ from trend_processor.processing.llm_cache import (
     encode_facet_sorting,
     encode_facet_summaries,
 )
-from trend_processor.processing.llm_common import OK
+from trend_processor.processing.llm_common import OK, fatal_llm_error
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.post_picker import choose_candidates, rank_members
 from trend_processor.processing.sampling import pick
@@ -52,7 +52,7 @@ from trend_processor.processing.topic_facets import (
     render_summaries,
     settle_kind,
 )
-from trend_processor.steps.base import StepContext
+from trend_processor.steps.base import StepContext, StepError
 from trend_processor.steps.matter_check import add_usage, load_texts
 from trend_processor.storage.facets import (
     restore_facets,
@@ -212,7 +212,12 @@ class FacetUpdater:
 
         try:
             return self._cache.analyze(kind, identity_key, evidence, call, encode, decode)
+        except StepError:
+            raise
         except Exception as error:
+            fatal = fatal_llm_error(error)
+            if fatal is not None:
+                raise StepError(fatal[0], fatal[1]) from error
             logger.warning("facet call failed", exc_info=error, extra={"run_id": self._context.run_id, "step": STEP, "topic_id": topic_id, "kind": kind})
             return None
 
@@ -225,7 +230,7 @@ class FacetUpdater:
                 yield item, None
                 continue
             result, hit = answer
-            add_usage(self._counts, result.usage, hit)
+            add_usage(self._counts, result.usage, hit, expect_no_reasoning=self._analyst.plan_identity.reasoning_effort == "none")
             yield item, result
 
     def _read(self, work: TopicWork, document_ids: Sequence[str]) -> list[str]:

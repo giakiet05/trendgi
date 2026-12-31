@@ -8,12 +8,16 @@ import (
 )
 
 const (
-	defaultSMTPPort      = 587
-	defaultNotifyTimeout = 10 * time.Second
+	defaultSMTPPort               = 587
+	defaultNotifyTimeout          = 10 * time.Second
+	defaultMemoryThresholdPercent = 85
+	defaultMemoryAlertInterval    = 2 * time.Minute
+	defaultMemoryAlertCooldown    = 30 * time.Minute
+	defaultProcessorMemoryLimitMB = int64(3072)
 )
 
-// NotifyConfig holds environment-sourced credentials for Email (SMTP) and Telegram notifications (plan v0.9 3.16).
-// Both channels are optional; leaving one unconfigured keeps the server starting cleanly and marks that channel unconfigured in the UI.
+// NotifyConfig holds environment-sourced credentials for Email (SMTP) and Telegram notifications (plan v0.9 3.16),
+// plus optional Prometheus polling settings for container RAM alerts (plan v0.9.35).
 type NotifyConfig struct {
 	SMTPHost         string
 	SMTPPort         int
@@ -22,9 +26,14 @@ type NotifyConfig struct {
 	SMTPFrom         string
 	TelegramBotToken string
 	// PublicURL is the dashboard origin (AUTH_PUBLIC_URL) used to build clickable links in messages.
-	PublicURL      string
-	Mode           Mode
-	RequestTimeout time.Duration
+	PublicURL                   string
+	Mode                        Mode
+	RequestTimeout              time.Duration
+	PrometheusURL               string
+	MemoryAlertThresholdPercent int
+	MemoryAlertInterval         time.Duration
+	MemoryAlertCooldown         time.Duration
+	ProcessorMemoryLimitMB      int64
 }
 
 // EmailConfigured reports whether SMTP host and sender address are set.
@@ -37,12 +46,25 @@ func (c NotifyConfig) TelegramConfigured() bool {
 	return c.TelegramBotToken != ""
 }
 
-// DefaultNotifyConfig returns safe defaults with both channels unconfigured.
-func DefaultNotifyConfig() NotifyConfig {
-	return NotifyConfig{SMTPPort: defaultSMTPPort, RequestTimeout: defaultNotifyTimeout, Mode: ModeDev}
+// MemoryAlertsConfigured reports whether Prometheus polling is configured for container RAM alerts.
+func (c NotifyConfig) MemoryAlertsConfigured() bool {
+	return c.PrometheusURL != ""
 }
 
-// loadNotify reads optional SMTP_* and TELEGRAM_BOT_TOKEN variables without logging or persisting secrets.
+// DefaultNotifyConfig returns safe defaults with both channels and memory polling unconfigured.
+func DefaultNotifyConfig() NotifyConfig {
+	return NotifyConfig{
+		SMTPPort:                    defaultSMTPPort,
+		RequestTimeout:              defaultNotifyTimeout,
+		Mode:                        ModeDev,
+		MemoryAlertThresholdPercent: defaultMemoryThresholdPercent,
+		MemoryAlertInterval:         defaultMemoryAlertInterval,
+		MemoryAlertCooldown:         defaultMemoryAlertCooldown,
+		ProcessorMemoryLimitMB:      defaultProcessorMemoryLimitMB,
+	}
+}
+
+// loadNotify reads optional SMTP_*, TELEGRAM_BOT_TOKEN and Prometheus RAM alert variables without logging secrets.
 func loadNotify(lookup lookupFunc, auth AuthConfig, mode Mode) (NotifyConfig, error) {
 	cfg := DefaultNotifyConfig()
 	cfg.PublicURL = strings.TrimRight(auth.PublicURL, "/")
@@ -64,5 +86,30 @@ func loadNotify(lookup lookupFunc, auth AuthConfig, mode Mode) (NotifyConfig, er
 		return cfg, err
 	}
 	cfg.RequestTimeout = timeout
+	cfg.PrometheusURL = strings.TrimRight(strings.TrimSpace(valueOrDefault(lookup, "PROMETHEUS_URL", "")), "/")
+	if raw := strings.TrimSpace(valueOrDefault(lookup, "MEMORY_ALERT_THRESHOLD_PERCENT", "")); raw != "" {
+		pct, err := strconv.Atoi(raw)
+		if err != nil || pct < 1 || pct > 100 {
+			return cfg, fmt.Errorf("MEMORY_ALERT_THRESHOLD_PERCENT must be between 1 and 100")
+		}
+		cfg.MemoryAlertThresholdPercent = pct
+	}
+	memInterval, err := parsePositiveDuration(lookup, "MEMORY_ALERT_INTERVAL", cfg.MemoryAlertInterval)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.MemoryAlertInterval = memInterval
+	memCooldown, err := parsePositiveDuration(lookup, "MEMORY_ALERT_COOLDOWN", cfg.MemoryAlertCooldown)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.MemoryAlertCooldown = memCooldown
+	if raw := strings.TrimSpace(valueOrDefault(lookup, "PROCESSOR_MEMORY_LIMIT_MB", "")); raw != "" {
+		mb, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || mb < 1 {
+			return cfg, fmt.Errorf("PROCESSOR_MEMORY_LIMIT_MB must be a positive integer")
+		}
+		cfg.ProcessorMemoryLimitMB = mb
+	}
 	return cfg, nil
 }

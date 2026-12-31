@@ -773,12 +773,35 @@ class OpenAICompatResponsesClient:
             sdk, model, instructions, input, text_format.__name__, schema, max_output_tokens, options), self._max_retries, self._sleep)
         usage = _chat_usage_to_llm_usage(getattr(completion, "usage", None))
         choices = getattr(completion, "choices", None) or []
+        finish_reason = getattr(choices[0], "finish_reason", None) if choices else None
+        reasoning_tokens = usage.output_tokens_details.reasoning_tokens
+        if effort == "none" and reasoning_tokens > 0:
+            logger.warning(
+                "openai_compat returned reasoning_tokens=%d (output_tokens=%d max_output_tokens=%d "
+                "finish_reason=%s) while reasoning_effort=none for model=%s schema=%s",
+                reasoning_tokens,
+                usage.output_tokens,
+                max_output_tokens,
+                finish_reason,
+                model,
+                text_format.__name__,
+            )
+        if usage.output_tokens > max_output_tokens and finish_reason != "length":
+            logger.warning(
+                "openai_compat exceeded max_output_tokens without finish_reason=length: "
+                "output_tokens=%d max_output_tokens=%d reasoning_tokens=%d finish_reason=%s model=%s schema=%s",
+                usage.output_tokens,
+                max_output_tokens,
+                reasoning_tokens,
+                finish_reason,
+                model,
+                text_format.__name__,
+            )
         if not choices:
             return ParsedResponse(status="incomplete", output_parsed=None,
                                   incomplete_details=IncompleteDetails("empty_choices"), usage=usage)
 
         choice = choices[0]
-        finish_reason = getattr(choice, "finish_reason", None)
         message = getattr(choice, "message", None)
         refusal = getattr(message, "refusal", None) if message is not None else None
         if refusal:

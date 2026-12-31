@@ -28,7 +28,7 @@ from trend_processor.processing.llm_cache import (
     encode_inspection,
     encode_matter,
 )
-from trend_processor.processing.llm_common import OK
+from trend_processor.processing.llm_common import OK, fatal_llm_error
 from trend_processor.processing.manual import edited_by_user
 from trend_processor.processing.parallel import ordered_map
 from trend_processor.processing.review_rules import (
@@ -61,7 +61,7 @@ from trend_processor.processing.topic_names import (
     render_topic,
     same_name,
 )
-from trend_processor.steps.base import StepContext
+from trend_processor.steps.base import StepContext, StepError
 from trend_processor.steps.matter_check import add_usage, load_texts, posts_of
 from trend_processor.steps.topic_pairs import named_topics
 from trend_processor.storage.processing import TOPICS
@@ -130,11 +130,16 @@ class Fitted:
     narrow: bool = False
     failed: bool = False
 
-    def count(self, counts: Counter[str]) -> None:
-        """Add the outcome to the step counters."""
+    def count(self, counts: Counter[str], *, expect_no_reasoning: bool = False) -> None:
+        """Add the outcome to the step counters.
+
+        Args:
+            counts: Step counters updated in place.
+            expect_no_reasoning: When True, count live calls returning `reasoning_tokens > 0`.
+        """
 
         for usage, hit in self.calls:
-            add_usage(counts, usage, hit)
+            add_usage(counts, usage, hit, expect_no_reasoning=expect_no_reasoning)
         counts["matters_widened"] += self.widened
         counts["matters_still_narrow"] += self.narrow
         counts["matter_fits_failed"] += self.failed
@@ -175,7 +180,12 @@ def fit_matter(checker: NameChecker, cache: AnalysisCache, topic: NamedTopic, *,
             logger.warning("matter stays narrower than the name", extra={**extra, "status": wider.status})
             return Fitted(topic.matter, tuple(calls), narrow=True)
         narrow = not covers(replace(topic, matter=wider.matter))
+    except StepError:
+        raise
     except Exception as error:
+        fatal = fatal_llm_error(error)
+        if fatal is not None:
+            raise StepError(fatal[0], fatal[1]) from error
         logger.warning("matter not compared with the name", exc_info=error, extra=extra)
         return Fitted(topic.matter, tuple(calls), failed=True)
     logger.log(logging.WARNING if narrow else logging.INFO, "matter widened", extra={**extra, "still_narrow": narrow})
@@ -278,7 +288,12 @@ class SameNameMerger:
             try:
                 return self._cache.analyze(NAME_PAIR_KIND, self._checker.same_identity.key, render_same(first, second),
                                            lambda: self._checker.same_story(first, second), encode_inspection, decode_inspection)
+            except StepError:
+                raise
             except Exception as error:
+                fatal = fatal_llm_error(error)
+                if fatal is not None:
+                    raise StepError(fatal[0], fatal[1]) from error
                 self._log_failure(error, NAME_PAIR_KIND)
                 return Inspection(), False
 
@@ -326,10 +341,15 @@ class SameNameMerger:
 
         try:
             result, hit = self._cache.analyze(kind, key, evidence, call, encode, decode)
+        except StepError:
+            raise
         except Exception as error:
+            fatal = fatal_llm_error(error)
+            if fatal is not None:
+                raise StepError(fatal[0], fatal[1]) from error
             self._log_failure(error, kind)
             return None
-        add_usage(self._counts, result.usage, hit)
+        add_usage(self._counts, result.usage, hit, expect_no_reasoning=self._checker.search_identity.reasoning_effort == "none")
         return result
 
     def _log_failure(self, error: Exception, kind: str) -> None:
