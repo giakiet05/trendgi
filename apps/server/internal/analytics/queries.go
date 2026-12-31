@@ -48,8 +48,11 @@ type ListItem struct {
 	Archived  *bool       `bson:"archived" json:"archived,omitempty"`
 	Hidden    *ListHidden `bson:"hidden" json:"hidden,omitempty"`
 	// Removed is OFF_MATTER or DUPLICATE when REVIEW_TOPICS took the topic down.
-	Removed     *string `bson:"removed" json:"removed,omitempty"`
-	OpenTrendID string  `bson:"open_trend_id" json:"open_trend_id,omitempty"`
+	Removed         *string `bson:"removed" json:"removed,omitempty"`
+	LastRunID       string  `bson:"last_run_id" json:"last_run_id,omitempty"`
+	HasAnalysis     *bool   `bson:"has_analysis" json:"-"`
+	StaleUnanalyzed bool    `bson:"-" json:"stale_unanalyzed,omitempty"`
+	OpenTrendID     string  `bson:"open_trend_id" json:"open_trend_id,omitempty"`
 	Sparkline   []int64 `bson:"-" json:"sparkline,omitempty"`
 	// Status is the trend's status, or that of the topic's open trend.
 	Status string `bson:"status" json:"status,omitempty"`
@@ -146,7 +149,7 @@ var openTrendStatuses = bson.A{"EMERGING", "RISING", "FALLING"}
 // topicListFields are the topic fields the lists show, filter or search.
 var topicListFields = bson.M{"name": 1, "name_override": 1, "subject": 1, "matter": 1, "domain": 1, "domain_override": 1, "confirmed": 1,
 	"archived_model": 1, "analysis.summary": 1, "analysis.sentiment": 1, "analysis.risk": 1, "hidden": 1, "removed.reason": 1, "size": 1, "sources": 1,
-	"last_seen_at": 1, "lifecycle_status": 1, "engagement.views_total": 1, "engagement.interactions_total": 1}
+	"last_seen_at": 1, "last_run_id": 1, "lifecycle_status": 1, "engagement.views_total": 1, "engagement.interactions_total": 1}
 
 // topicStages reads topics with the status of their open trend and applies the filters only topics have.
 func topicStages(q ListQuery, scope any) mongo.Pipeline {
@@ -342,6 +345,8 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		row["posts_24h"], row["open_trend_id"], row["hidden"], row["confirmed"] = "$open.posts_24h", "$open._id", 1, bson.M{"$eq": bson.A{"$confirmed", true}}
 		row["removed"] = "$removed.reason"
 		row["archived"] = bson.M{"$eq": bson.A{"$archived_model", true}}
+		row["last_run_id"] = "$topic.last_run_id"
+		row["has_analysis"] = bson.M{"$ne": bson.A{fallback("$topic.analysis", nil), nil}}
 	} else {
 		for _, field := range []string{"topic_id", "score", "posts_24h", "previous_posts_24h", "channels_24h", "peak_posts", "started_at", "ended_at", "end_reason", "label"} {
 			row[field] = 1
@@ -386,10 +391,36 @@ func (r *Repository) List(ctx context.Context, collection string, q ListQuery) (
 		result.Counts["ALL"] = result.Counts["CONFIRMED"] + result.Counts["UNCONFIRMED"]
 	}
 	result.Page.TotalPages = totalPages(result.Page.TotalItems, q.Size)
+	if collection == "topics" && scope == nil && len(result.Items) > 0 {
+		if latestRunID := r.latestCompletedLiveRunID(ctx); latestRunID != "" {
+			for i := range result.Items {
+				item := &result.Items[i]
+				if item.HasAnalysis != nil && !*item.HasAnalysis && item.LastRunID != "" && item.LastRunID != latestRunID {
+					item.StaleUnanalyzed = true
+				}
+			}
+		}
+	}
 	if collection == "topics" && !q.NoSparkline && len(result.Items) > 0 {
 		return result, r.decorateTopics(ctx, result.Items)
 	}
 	return result, nil
+}
+
+// latestCompletedLiveRunID returns the newest live completed run ID, or empty when unavailable.
+func (r *Repository) latestCompletedLiveRunID(ctx context.Context) string {
+	var doc struct {
+		ID string `bson:"_id"`
+	}
+	opts := options.FindOne().SetSort(bson.D{{Key: "finished_at", Value: -1}, {Key: "_id", Value: -1}}).SetProjection(bson.M{"_id": 1})
+	err := r.topics.Database().Collection("pipeline_runs").FindOne(ctx, bson.M{
+		"status":    "COMPLETED",
+		"namespace": bson.M{"$in": bson.A{nil, ""}},
+	}, opts).Decode(&doc)
+	if err != nil {
+		return ""
+	}
+	return doc.ID
 }
 
 // decorateTopics adds the daily sparkline and the latest 24-hour count to one page of topics.

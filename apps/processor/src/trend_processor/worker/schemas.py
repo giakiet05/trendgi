@@ -391,11 +391,12 @@ class ControlCommand(Closed):
 
 
 class JobResult(BaseModel):
-    """Counters and step output of a completed job."""
+    """Counters, step output and peak resident memory of a completed job."""
 
     counts: dict[str, int]
     output: dict
     preprocessing_version: str
+    peak_rss_mb: int | None = None
 
 
 class JobError(BaseModel):

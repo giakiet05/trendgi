@@ -391,6 +391,64 @@ class OpenAICompatResponsesTest(unittest.TestCase):
         self.assertEqual([request.get("reasoning_effort") for request in sent], ["none", "low", None])
         self.assertNotIn("reasoning_effort", sent[2])
 
+    def test_warns_on_reasoning_tokens_with_effort_none_and_output_overflow(self) -> None:
+        """Warn on unexpected reasoning tokens under effort=none and on output exceeding max_output_tokens."""
+
+        responses: list[object] = []
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                _ = kwargs
+                return responses.pop(0)
+
+        adapter = OpenAICompatResponsesClient(
+            api_key="k",
+            base_url="https://api.sandbase.ai/v1",
+            sdk_client=SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions())),
+        )
+        ok_msg = SimpleNamespace(content=json.dumps(TOPIC, ensure_ascii=False), refusal=None)
+
+        # Case 1: completed with reasoning_tokens > 0 while reasoning_effort=none.
+        responses.append(SimpleNamespace(
+            choices=[SimpleNamespace(finish_reason="stop", message=ok_msg)],
+            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=150, completion_tokens_details=SimpleNamespace(reasoning_tokens=120)),
+        ))
+        with self.assertLogs("trend_processor.processing.llm_clients", level="WARNING") as logs:
+            res = adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning={"effort": "none"}, max_output_tokens=4000)
+        self.assertEqual(res.status, "completed")
+        self.assertTrue(any("reasoning_tokens=120" in line and "reasoning_effort=none" in line for line in logs.output))
+        self.assertFalse(any("exceeded max_output_tokens" in line for line in logs.output))
+
+        # Case 2: truncated by length with reasoning_tokens > 0 while reasoning_effort=none.
+        responses.append(SimpleNamespace(
+            choices=[SimpleNamespace(finish_reason="length", message=SimpleNamespace(content="", refusal=None))],
+            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=4000, completion_tokens_details=SimpleNamespace(reasoning_tokens=3950)),
+        ))
+        with self.assertLogs("trend_processor.processing.llm_clients", level="WARNING") as logs:
+            res = adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning={"effort": "none"}, max_output_tokens=4000)
+        self.assertEqual((res.status, res.incomplete_details.reason), ("incomplete", "max_output_tokens"))
+        self.assertTrue(any("reasoning_tokens=3950" in line for line in logs.output))
+        self.assertFalse(any("exceeded max_output_tokens" in line for line in logs.output))
+
+        # Case 3: reasoning requested explicitly -> no warning.
+        responses.append(SimpleNamespace(
+            choices=[SimpleNamespace(finish_reason="stop", message=ok_msg)],
+            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=500, completion_tokens_details=SimpleNamespace(reasoning_tokens=400)),
+        ))
+        with self.assertNoLogs("trend_processor.processing.llm_clients", level="WARNING"):
+            res = adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning={"effort": "low"}, max_output_tokens=4000)
+        self.assertEqual(res.status, "completed")
+
+        # Case 4: output_tokens exceeds max_output_tokens without finish_reason=length.
+        responses.append(SimpleNamespace(
+            choices=[SimpleNamespace(finish_reason="stop", message=ok_msg)],
+            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=150, completion_tokens_details=SimpleNamespace(reasoning_tokens=0)),
+        ))
+        with self.assertLogs("trend_processor.processing.llm_clients", level="WARNING") as logs:
+            res = adapter.parse(model="m", instructions="i", input="x", text_format=TopicBirth, reasoning={"effort": "none"}, max_output_tokens=100)
+        self.assertEqual(res.status, "completed")
+        self.assertTrue(any("exceeded max_output_tokens" in line and "output_tokens=150 max_output_tokens=100" in line for line in logs.output))
+
     def test_clean_json_text_and_end_to_end_analyzers(self) -> None:
         self.assertEqual(_clean_json_text('Sure! {"a": 1} thanks'), '{"a": 1}')
 

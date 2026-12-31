@@ -113,6 +113,24 @@ def clip_text(text: str, limit: int) -> str:
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
+def fatal_llm_error(error: BaseException) -> tuple[str, str] | None:
+    """Classify non-retryable billing or authentication LLM failures for fail-fast handling.
+
+    Args:
+        error: Exception raised by an LLM client call.
+
+    Returns:
+        `(code, message)` for HTTP 402 or HTTP 401 errors; None for all other errors.
+    """
+
+    status_code = getattr(error, "status_code", None)
+    if status_code == 402:
+        return "LLM_CREDIT_EXHAUSTED", "LLM provider returned HTTP 402 (insufficient credit)"
+    if status_code == 401:
+        return "LLM_AUTH_FAILED", "LLM provider returned HTTP 401 (authentication failed)"
+    return None
+
+
 def sum_usage(*usages: object | None) -> dict[str, int]:
     """Sum token usage of several calls (Decisions and Responses share the usage shape)."""
 

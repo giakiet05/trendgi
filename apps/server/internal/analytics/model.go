@@ -84,6 +84,10 @@ type Topic struct {
 	CreatedAt string `json:"created_at"`
 	// LastSeenAt is the evaluation time of the last run that continued the topic.
 	LastSeenAt string `json:"last_seen_at"`
+	// LastRunID identifies the latest pipeline run that matched this topic.
+	LastRunID string `json:"last_run_id,omitempty"`
+	// StaleUnanalyzed is true when a live topic has no LLM analysis and did not appear in the latest completed run.
+	StaleUnanalyzed bool `json:"stale_unanalyzed,omitempty"`
 	// LifecycleStatus is ACTIVE, DORMANT or ARCHIVED (plan v0.7 section 3.1).
 	LifecycleStatus *string `json:"lifecycle_status"`
 	// Size and Sources describe the topic's cluster in its latest run.

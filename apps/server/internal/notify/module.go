@@ -17,9 +17,10 @@ const digestCheckInterval = time.Minute
 
 // Module wires the notification service, HTTP handler and background loops.
 type Module struct {
-	service *Service
-	handler *Handler
-	hub     *events.Hub
+	service             *Service
+	handler             *Handler
+	hub                 *events.Hub
+	memoryAlertInterval time.Duration
 }
 
 // NewModule builds the notification module without performing network I/O.
@@ -31,6 +32,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.NotifyC
 	if err != nil {
 		return nil, err
 	}
+	repo.SetReportLimits(cfg.ProcessorMemoryLimitMB, cfg.MemoryAlertThresholdPercent)
 	email := NewEmailNotifier(cfg)
 	telegram := NewTelegramNotifier(cfg, "", nil)
 	var publisher events.Publisher = events.Nop{}
@@ -38,8 +40,12 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.NotifyC
 		publisher = hub
 	}
 	service, err := NewService(repo, repo, email, telegram, publisher, logger, Options{
-		PublicURL: cfg.PublicURL,
-		EnvMode:   string(cfg.Mode),
+		PublicURL:                   cfg.PublicURL,
+		EnvMode:                     string(cfg.Mode),
+		PrometheusURL:               cfg.PrometheusURL,
+		MemoryAlertThresholdPercent: cfg.MemoryAlertThresholdPercent,
+		MemoryAlertInterval:         cfg.MemoryAlertInterval,
+		MemoryAlertCooldown:         cfg.MemoryAlertCooldown,
 	})
 	if err != nil {
 		return nil, err
@@ -48,7 +54,7 @@ func NewModule(database *mongo.Database, logger *slog.Logger, cfg config.NotifyC
 	if err != nil {
 		return nil, err
 	}
-	return &Module{service: service, handler: handler, hub: hub}, nil
+	return &Module{service: service, handler: handler, hub: hub, memoryAlertInterval: cfg.MemoryAlertInterval}, nil
 }
 
 // Service returns the underlying Service so other modules (such as 3.14 auto-approve) can emit grouped summaries.
@@ -74,6 +80,7 @@ func (m *Module) Run(ctx context.Context) {
 	}
 	var loops sync.WaitGroup
 	loops.Go(func() { m.service.RunDigestLoop(ctx, digestCheckInterval) })
+	loops.Go(func() { m.service.RunMemoryMonitorLoop(ctx, m.memoryAlertInterval) })
 	if m.hub != nil {
 		loops.Go(func() { m.service.RunEventLoop(ctx, m.hub) })
 	}

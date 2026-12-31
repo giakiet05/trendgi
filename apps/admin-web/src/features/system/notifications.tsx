@@ -24,6 +24,8 @@ interface ChannelsEventsDraft {
   on_auto_approve: boolean;
   on_alerts: boolean;
   on_new_trend: boolean;
+  on_run_summary: boolean;
+  on_high_memory: boolean;
 }
 
 /**
@@ -54,6 +56,8 @@ function toDraft(settings: NotificationSettings): ChannelsEventsDraft {
     on_auto_approve: settings.on_auto_approve,
     on_alerts: settings.on_alerts,
     on_new_trend: settings.on_new_trend,
+    on_run_summary: settings.on_run_summary ?? true,
+    on_high_memory: settings.on_high_memory ?? true,
   };
 }
 
@@ -73,6 +77,8 @@ function toInput(settings: NotificationSettings, patch: Partial<NotificationSett
     on_auto_approve: settings.on_auto_approve,
     on_alerts: settings.on_alerts,
     on_new_trend: settings.on_new_trend,
+    on_run_summary: settings.on_run_summary ?? true,
+    on_high_memory: settings.on_high_memory ?? true,
     digest: {
       enabled: settings.digest.enabled,
       anchor_time: settings.digest.anchor_time,
@@ -163,7 +169,9 @@ export function NotificationsPage() {
       edits.telegram_chat_ids_text !== stored.telegram_chat_ids_text ||
       edits.on_auto_approve !== stored.on_auto_approve ||
       edits.on_alerts !== stored.on_alerts ||
-      edits.on_new_trend !== stored.on_new_trend
+      edits.on_new_trend !== stored.on_new_trend ||
+      edits.on_run_summary !== stored.on_run_summary ||
+      edits.on_high_memory !== stored.on_high_memory
     ),
   );
 
@@ -186,6 +194,8 @@ export function NotificationsPage() {
           on_auto_approve: draft.on_auto_approve,
           on_alerts: draft.on_alerts,
           on_new_trend: draft.on_new_trend,
+          on_run_summary: draft.on_run_summary,
+          on_high_memory: draft.on_high_memory,
         }),
       });
       setEdits(null);
@@ -309,6 +319,21 @@ export function NotificationsPage() {
           disabled={!isAdmin || save.isPending}
           onChange={value => change({ on_new_trend: value })}
         />
+        <CheckField
+          label="Pipeline run summary — send one compact report after each live run (tokens, topic failures, warnings, peak RAM)"
+          value={draft.on_run_summary}
+          disabled={!isAdmin || save.isPending}
+          onChange={value => change({ on_run_summary: value })}
+        />
+        <CheckField
+          label="Container memory alert — warn when a container exceeds the RAM threshold (requires PROMETHEUS_URL)"
+          value={draft.on_high_memory}
+          disabled={!isAdmin || save.isPending}
+          onChange={value => change({ on_high_memory: value })}
+        />
+        {data.memory_alerts_configured === false && (
+          <p className="muted">{t('Set')} <code>PROMETHEUS_URL</code> {t('in server environment variables to enable container RAM alerts.')}</p>
+        )}
 
         {savedNotice && <Notice success>{t('Notification settings saved.')}</Notice>}
         <ErrorBox error={save.error}/>

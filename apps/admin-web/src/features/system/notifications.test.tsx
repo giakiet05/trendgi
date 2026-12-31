@@ -16,6 +16,8 @@ const mockSettings: NotificationSettings = {
   on_auto_approve: true,
   on_alerts: true,
   on_new_trend: false,
+  on_run_summary: true,
+  on_high_memory: true,
   digest: {
     enabled: true,
     anchor_time: '08:00',

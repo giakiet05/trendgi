@@ -44,10 +44,13 @@ type Service interface {
 
 // Handler serves `/api/v1/admin/pipeline`.
 type Handler struct {
-	service         Service
-	logger          *slog.Logger
-	devMode         bool
-	backtestEnabled bool
+	service            Service
+	logger             *slog.Logger
+	devMode            bool
+	backtestEnabled    bool
+	runNotifier        func(context.Context, string) (any, error)
+	memoryLimitMB      int64
+	memoryThresholdPct int
 }
 
 // NewHandler rejects missing dependencies without performing I/O.
@@ -55,7 +58,33 @@ func NewHandler(service Service, logger *slog.Logger) (*Handler, error) {
 	if service == nil || logger == nil {
 		return nil, errors.New("pipeline service and logger are required")
 	}
-	return &Handler{service: service, logger: logger}, nil
+	return &Handler{
+		service:            service,
+		logger:             logger,
+		memoryLimitMB:      model.DefaultProcessorMemoryLimitMB,
+		memoryThresholdPct: model.DefaultMemoryAlertThresholdPercent,
+	}, nil
+}
+
+// WithReportLimits configures the processor RAM ceiling and warning threshold used in run reports.
+func (h *Handler) WithReportLimits(memoryLimitMB int64, thresholdPct int) *Handler {
+	if memoryLimitMB > 0 {
+		h.memoryLimitMB = memoryLimitMB
+	}
+	if thresholdPct > 0 && thresholdPct <= 100 {
+		h.memoryThresholdPct = thresholdPct
+	}
+	return h
+}
+
+// WithRunNotifier attaches the manual Telegram/email resend callback for `POST /runs/:run_id/notify`.
+func (h *Handler) WithRunNotifier(fn func(context.Context, string) (any, error)) *Handler {
+	h.runNotifier = fn
+	return h
+}
+
+func (h *Handler) runResponse(run model.PipelineRun) RunResponse {
+	return NewRunResponseWithLimits(run, h.memoryLimitMB, h.memoryThresholdPct)
 }
 
 // WithDevMode enables the development-only endpoints (`/dev/*`, ADR-0020) and returns the handler.
@@ -89,6 +118,7 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handler) error {
 	}
 	group.POST("/runs/:run_id/pin", func(c *gin.Context) { h.pin(c, true) })
 	group.POST("/runs/:run_id/unpin", func(c *gin.Context) { h.pin(c, false) })
+	group.POST("/runs/:run_id/notify", h.NotifyRun)
 	group.GET("/config", h.GetConfig)
 	group.PUT("/config", h.UpdateConfig)
 	group.GET("/config/history", h.ConfigHistory)
@@ -263,7 +293,26 @@ func (h *Handler) pin(c *gin.Context, pinned bool) {
 		h.writeError(c, "pin pipeline run failed", err)
 		return
 	}
-	httpserver.WriteSuccess(c, http.StatusOK, NewRunResponse(run))
+	httpserver.WriteSuccess(c, http.StatusOK, h.runResponse(run))
+}
+
+// NotifyRun re-sends a pipeline run summary report through the configured notification channels.
+func (h *Handler) NotifyRun(c *gin.Context) {
+	if h.runNotifier == nil {
+		httpserver.WriteError(c, http.StatusServiceUnavailable, httpserver.ErrorCodeDatabaseUnavailable, "Notifications are not configured.", nil)
+		return
+	}
+	runID := c.Param("run_id")
+	if _, err := h.service.GetRun(c.Request.Context(), runID); err != nil {
+		h.writeError(c, "get pipeline run failed", err)
+		return
+	}
+	report, err := h.runNotifier(c.Request.Context(), runID)
+	if err != nil {
+		h.writeError(c, "send pipeline run report failed", err)
+		return
+	}
+	httpserver.WriteSuccess(c, http.StatusOK, report)
 }
 
 // GetRun returns one run, refreshed from the worker while active.
@@ -273,7 +322,7 @@ func (h *Handler) GetRun(c *gin.Context) {
 		h.writeError(c, "get pipeline run failed", err)
 		return
 	}
-	httpserver.WriteSuccess(c, http.StatusOK, NewRunResponse(run))
+	httpserver.WriteSuccess(c, http.StatusOK, h.runResponse(run))
 }
 
 // ListRuns returns run history newest first.

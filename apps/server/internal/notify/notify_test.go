@@ -134,13 +134,14 @@ func (f *fakeNotifier) count() int {
 }
 
 type stubReader struct {
-	digest          DigestSummary
-	pipelineFailure map[string]*FailureAlert
-	scraperFailure  map[string]*FailureAlert
-	backupFailure   map[string]*FailureAlert
-	liveRuns        map[string]bool
-	openTrends      []TrendAlert
-	cooledTrends    []TrendAlert
+	digest           DigestSummary
+	pipelineFailure  map[string]*FailureAlert
+	scraperFailure   map[string]*FailureAlert
+	backupFailure    map[string]*FailureAlert
+	liveRuns         map[string]bool
+	pipelineSummary  map[string]*PipelineRunReportSummary
+	openTrends       []TrendAlert
+	cooledTrends     []TrendAlert
 }
 
 func (r *stubReader) BuildDigest(context.Context, time.Time) (DigestSummary, error) {
@@ -157,6 +158,9 @@ func (r *stubReader) GetBackupFailure(_ context.Context, runID string) (*Failure
 }
 func (r *stubReader) IsLivePipelineRun(_ context.Context, runID string) (bool, error) {
 	return r.liveRuns[runID], nil
+}
+func (r *stubReader) GetPipelineRunSummary(_ context.Context, runID string) (*PipelineRunReportSummary, error) {
+	return r.pipelineSummary[runID], nil
 }
 func (r *stubReader) ListOpenTrends(context.Context) ([]TrendAlert, error) { return r.openTrends, nil }
 

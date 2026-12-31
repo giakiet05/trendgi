@@ -1,6 +1,6 @@
 import { v7 as uuid } from 'uuid';
 import { ApiError } from './client';
-import { isActiveRun, processingSteps, sources, stepsByKind, type DemoState, type PipelineAction, type PipelineCriteria, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type StepAttempt } from './contracts';
+import { isActiveRun, processingSteps, sources, stepsByKind, type DemoState, type PipelineAction, type PipelineCriteria, type PipelineKind, type PipelineRun, type PipelineStep, type PipelineStepName, type RunReport, type StepAttempt } from './contracts';
 
 /** Simulated step duration; long enough to pause or cancel from the UI. */
 export const DEMO_STEP_MS = 1500;
@@ -16,10 +16,85 @@ const demoCounts: Partial<Record<PipelineStepName, Record<string, number>>> = {
   CLUSTER_DOCUMENTS: { documents_clustered: 5820, clusters: 42, outliers: 410 },
   MATCH_TOPICS: { clusters: 42, clusters_joined: 33, clusters_dropped: 4, clusters_skipped: 0, topics_created: 5, topics_matched: 31, candidate_topics: 58, regroup_documents: 2140, regroup_clusters: 9, regroup_asked: 6, regroup_joined: 2, regroup_created: 2, regroup_dropped: 2, regroup_skipped: 0, llm_input_tokens: 61000, llm_output_tokens: 900 },
   REVIEW_TOPICS: { topics_checked: 11, topics_kept: 9, topics_removed: 1, topics_watch: 1, topics_check_failed: 0, pairs_compared: 6, pairs_merged: 1, pairs_different: 5, pairs_unsure: 0, pairs_failed: 0, llm_input_tokens: 74000, llm_output_tokens: 17 },
-  ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 22, topics_reviewed: 9, topics_unconfirmed: 5, llm_input_tokens: 31000, llm_output_tokens: 5100 },
+  ANALYZE_TOPICS: { topics_analyzed: 9, topics_reused: 22, topics_reviewed: 9, topics_unconfirmed: 5, topics_incomplete: 2, topics_failed: 0, post_picks_failed: 0, reviews_failed: 0, facet_calls_failed: 0, facets_created: 14, facet_summaries_written: 38, llm_input_tokens: 1_234_154, llm_output_tokens: 520_530, llm_cache_hits: 18, llm_unexpected_reasoning_calls: 3 },
   DETECT_TRENDS: { topics_observed: 47, topics_with_open_trend: 6, trends_opened: 2, topics_few_posts: 36, topics_few_sources: 3, sources_down: 0 },
   UPDATE_TRENDS: { trends_updated: 8, trends_emerging: 2, trends_rising: 3, trends_falling: 2, trends_ended: 1, trends_ended_cooled_down: 1 },
 };
+
+const demoPeakRSSMB: Partial<Record<PipelineStepName, number>> = {
+  SEAL_INPUT: 410,
+  STORE_OBSERVATIONS: 680,
+  EXTRACT_OCR: 1290,
+  BUILD_DOCUMENTS: 1120,
+  SELECT_DOCUMENTS: 980,
+  EMBED_DOCUMENTS: 1940,
+  FILTER_OFF_QUERY: 1350,
+  CLUSTER_DOCUMENTS: 2680,
+  MATCH_TOPICS: 1580,
+  REVIEW_TOPICS: 1180,
+  ANALYZE_TOPICS: 1420,
+  DETECT_TRENDS: 890,
+  UPDATE_TRENDS: 840,
+};
+
+/** Compute a synthetic RunReport matching the Go server's BuildRunReport rules for demo mode. */
+function buildDemoReport(run: PipelineRun): RunReport {
+  const memoryLimitMB = 3072;
+  const threshold = 85;
+  let peakRSSMB: number | undefined;
+  let peakRSSStep: string | undefined;
+  const totals = { sealed: 0, created: 0, analyzed: 0, reused: 0, incomplete: 0, failed: 0, postPicks: 0, reviews: 0, facetFailed: 0, facets: 0, summaries: 0, opened: 0, updated: 0, input: 0, output: 0, cache: 0, unexpected: 0 };
+  for (const step of runSteps(run)) {
+    for (const att of step.attempts) {
+      if (att.peak_rss_mb != null && (peakRSSMB == null || att.peak_rss_mb > peakRSSMB)) {
+        peakRSSMB = att.peak_rss_mb;
+        peakRSSStep = step.name;
+      }
+    }
+    const c = step.attempts.at(-1)?.counts;
+    if (!c) continue;
+    totals.input += c.llm_input_tokens ?? 0;
+    totals.output += c.llm_output_tokens ?? 0;
+    totals.cache += c.llm_cache_hits ?? 0;
+    totals.unexpected += c.llm_unexpected_reasoning_calls ?? 0;
+    if (step.name === 'SEAL_INPUT') totals.sealed += c.records_sealed ?? 0;
+    if (step.name === 'MATCH_TOPICS') totals.created += c.topics_created ?? 0;
+    if (step.name === 'ANALYZE_TOPICS') {
+      totals.analyzed += c.topics_analyzed ?? 0;
+      totals.reused += c.topics_reused ?? 0;
+      totals.incomplete += c.topics_incomplete ?? 0;
+      totals.failed += c.topics_failed ?? 0;
+      totals.postPicks += c.post_picks_failed ?? 0;
+      totals.reviews += c.reviews_failed ?? 0;
+      totals.facetFailed += c.facet_calls_failed ?? 0;
+      totals.facets += c.facets_created ?? 0;
+      totals.summaries += c.facet_summaries_written ?? 0;
+    }
+    if (step.name === 'DETECT_TRENDS') totals.opened += c.trends_opened ?? 0;
+    if (step.name === 'UPDATE_TRENDS') totals.updated += c.trends_updated ?? 0;
+  }
+  const warnings: string[] = [];
+  if (totals.incomplete > 0) warnings.push('TOPICS_INCOMPLETE');
+  if (totals.failed > 0) warnings.push('TOPICS_FAILED');
+  if (totals.postPicks > 0) warnings.push('POST_PICKS_FAILED');
+  if (totals.reviews > 0) warnings.push('REVIEWS_FAILED');
+  if (totals.facetFailed > 0) warnings.push('FACET_CALLS_FAILED');
+  if (totals.unexpected > 0) warnings.push('UNEXPECTED_REASONING_TOKENS');
+  if (peakRSSMB != null && (peakRSSMB / memoryLimitMB) * 100 >= threshold) warnings.push('HIGH_MEMORY_USAGE');
+  warnings.sort();
+  const verdict = run.status === 'FAILED' || run.error ? 'FAILED' : warnings.length > 0 ? 'WARNING' : 'OK';
+  return {
+    verdict, warnings, duration_ms: run.worked_ms ?? 0, peak_rss_mb: peakRSSMB, peak_rss_step: peakRSSStep,
+    memory_limit_mb: memoryLimitMB, memory_threshold_percent: threshold,
+    records_sealed: totals.sealed, topics_created: totals.created, topics_analyzed: totals.analyzed, topics_reused: totals.reused,
+    topics_incomplete: totals.incomplete, topics_failed: totals.failed, post_picks_failed: totals.postPicks, reviews_failed: totals.reviews,
+    facet_calls_failed: totals.facetFailed, facets_created: totals.facets, facet_summaries_written: totals.summaries,
+    trends_opened: totals.opened, trends_updated: totals.updated,
+    llm_input_tokens: totals.input, llm_output_tokens: totals.output, llm_cache_hits: totals.cache,
+    llm_unexpected_reasoning_calls: totals.unexpected, topic_effort: 'none', facet_effort: 'none',
+    error_code: run.error?.code, error_message: run.error?.message,
+  };
+}
 
 /** Build an attempt record. */
 function attempt(number: number, status: StepAttempt['status'], at: string, finished: string | null, extra: Partial<StepAttempt> = {}): StepAttempt {
@@ -46,22 +121,26 @@ function countWork(run: PipelineRun): PipelineRun {
 export function demoPipelineRuns(at: (hoursAgo: number) => string): PipelineRun[] {
   const ingest = skeleton('INGEST', null, at(2), uuid());
   const [seal, ing, ocr, build] = ingest.stages[0].steps;
-  Object.assign(seal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(2), at(2), { counts: demoCounts.SEAL_INPUT })] });
-  Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.STORE_OBSERVATIONS })] });
-  Object.assign(ocr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.88), { counts: demoCounts.EXTRACT_OCR })] });
-  Object.assign(build, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.87), { counts: demoCounts.BUILD_DOCUMENTS })] });
+  Object.assign(seal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(2), at(2), { counts: demoCounts.SEAL_INPUT, peak_rss_mb: demoPeakRSSMB.SEAL_INPUT })] });
+  Object.assign(ing, { status: 'COMPLETED', attempts: [attempt(1, 'FAILED', at(2), at(1.98), { error: { code: 'INTERRUPTED', message: 'The worker shut down during the job.' } }), attempt(2, 'COMPLETED', at(1.9), at(1.88), { counts: demoCounts.STORE_OBSERVATIONS, peak_rss_mb: demoPeakRSSMB.STORE_OBSERVATIONS })] });
+  Object.assign(ocr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.88), { counts: demoCounts.EXTRACT_OCR, peak_rss_mb: demoPeakRSSMB.EXTRACT_OCR })] });
+  Object.assign(build, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1.88), at(1.87), { counts: demoCounts.BUILD_DOCUMENTS, peak_rss_mb: demoPeakRSSMB.BUILD_DOCUMENTS })] });
   ingest.stages[1].steps.forEach((step, index) => Object.assign(step, { status: 'COMPLETED',
-    attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] ?? null })] }));
+    attempts: [attempt(1, 'COMPLETED', at(1.87 - index * 0.01), at(1.86 - index * 0.01), { counts: demoCounts[step.name] ?? null, peak_rss_mb: demoPeakRSSMB[step.name] })] }));
   Object.assign(ingest, { status: 'COMPLETED', sealed: { offsets: demoOffsets, criteria: null, evaluated_at: at(2) }, preprocessing_version: 'v1', started_at: at(2), finished_at: at(1.84), control_revision: 1, control_action: 'retry' });
   const criteria: PipelineCriteria = { sources: null, last_seen_from: at(48), last_seen_until: at(1) };
   const reprocess = skeleton('REPROCESS', criteria, at(1), uuid());
   const [rSeal, rOcr, rBuild] = reprocess.stages[0].steps;
-  Object.assign(rSeal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { partitions: 0, records_sealed: 0, expired_records: 0, offset_resets: 0 } })] });
-  Object.assign(rOcr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { items_selected: 120, images_cached: 0, images_read: 0 } })] });
+  Object.assign(rSeal, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { partitions: 0, records_sealed: 0, expired_records: 0, offset_resets: 0 }, peak_rss_mb: 390 })] });
+  Object.assign(rOcr, { status: 'COMPLETED', attempts: [attempt(1, 'COMPLETED', at(1), at(1), { counts: { items_selected: 120, images_cached: 0, images_read: 0 }, peak_rss_mb: 860 })] });
   const failure = { code: 'STEP_FAILED', message: 'Py4JJavaError: executor lost (demo)' };
-  Object.assign(rBuild, { status: 'FAILED', attempts: [attempt(1, 'FAILED', at(1), at(0.98), { error: failure })] });
+  Object.assign(rBuild, { status: 'FAILED', attempts: [attempt(1, 'FAILED', at(1), at(0.98), { error: failure, peak_rss_mb: 1640 })] });
   Object.assign(reprocess, { status: 'FAILED', sealed: { offsets: [], criteria, evaluated_at: at(1) }, preprocessing_version: 'v1', started_at: at(1), finished_at: at(0.98), error: failure });
-  return [reprocess, ingest].map(countWork);
+  return [reprocess, ingest].map(run => {
+    countWork(run);
+    run.report = buildDemoReport(run);
+    return run;
+  });
 }
 
 /** Steps of a run in execution order. */
