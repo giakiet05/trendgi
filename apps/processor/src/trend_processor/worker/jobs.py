@@ -345,7 +345,16 @@ class JobManager:
         log_context["peak_rss_mb"] = peak_memory_mb() if measured else None
         with self._condition:
             # Completed work wins over a late cancel request, like scraper polls.
-            self._finish(record, JobState.COMPLETED, result=JobResult(counts=outcome.counts, output=outcome.output, preprocessing_version=self._version))
+            self._finish(
+                record,
+                JobState.COMPLETED,
+                result=JobResult(
+                    counts=outcome.counts,
+                    output=outcome.output,
+                    preprocessing_version=self._version,
+                    peak_rss_mb=log_context["peak_rss_mb"],
+                ),
+            )
         logger.info("job completed", extra={**log_context, "counts": outcome.counts})
 
     def _progress(self, record: JobRecord, counts: dict[str, int]) -> None:

@@ -95,6 +95,8 @@ type Settings struct {
 	OnAutoApprove      bool              `json:"on_auto_approve" bson:"on_auto_approve"`
 	OnAlerts           bool              `json:"on_alerts" bson:"on_alerts"`
 	OnNewTrend         bool              `json:"on_new_trend" bson:"on_new_trend"`
+	OnRunSummary       bool              `json:"on_run_summary" bson:"on_run_summary"`
+	OnHighMemory       bool              `json:"on_high_memory" bson:"on_high_memory"`
 	Digest             DigestSchedule    `json:"digest" bson:"digest"`
 	LastDigestSlot     *time.Time        `json:"last_digest_slot,omitempty" bson:"last_digest_slot,omitempty"`
 	LastNotifiedTrends map[string]string `json:"-" bson:"last_notified_trends,omitempty"`
@@ -117,15 +119,19 @@ type DigestScheduleView struct {
 // SettingsView is the public response of GET/PUT `/api/v1/admin/notifications/settings`.
 // It exposes whether each channel has credentials configured in the environment without revealing values.
 type SettingsView struct {
-	EmailConfigured    bool               `json:"email_configured"`
-	TelegramConfigured bool               `json:"telegram_configured"`
-	EmailEnabled       bool               `json:"email_enabled"`
-	EmailRecipients    []string           `json:"email_recipients"`
-	TelegramEnabled    bool               `json:"telegram_enabled"`
-	TelegramChatIDs    []string           `json:"telegram_chat_ids"`
-	OnAutoApprove      bool               `json:"on_auto_approve"`
-	OnAlerts           bool               `json:"on_alerts"`
-	OnNewTrend         bool               `json:"on_new_trend"`
+	EmailConfigured             bool               `json:"email_configured"`
+	TelegramConfigured          bool               `json:"telegram_configured"`
+	MemoryAlertsConfigured      bool               `json:"memory_alerts_configured"`
+	MemoryAlertThresholdPercent int                `json:"memory_alert_threshold_percent"`
+	EmailEnabled                bool               `json:"email_enabled"`
+	EmailRecipients             []string           `json:"email_recipients"`
+	TelegramEnabled             bool               `json:"telegram_enabled"`
+	TelegramChatIDs             []string           `json:"telegram_chat_ids"`
+	OnAutoApprove               bool               `json:"on_auto_approve"`
+	OnAlerts                    bool               `json:"on_alerts"`
+	OnNewTrend                  bool               `json:"on_new_trend"`
+	OnRunSummary                bool               `json:"on_run_summary"`
+	OnHighMemory                bool               `json:"on_high_memory"`
 	Digest             DigestScheduleView `json:"digest"`
 	LastDigestSlot     *time.Time         `json:"last_digest_slot"`
 	LastSentAt         *time.Time         `json:"last_sent_at"`
@@ -144,6 +150,8 @@ type SettingsUpdate struct {
 	OnAutoApprove   bool           `json:"on_auto_approve"`
 	OnAlerts        bool           `json:"on_alerts"`
 	OnNewTrend      bool           `json:"on_new_trend"`
+	OnRunSummary    bool           `json:"on_run_summary"`
+	OnHighMemory    bool           `json:"on_high_memory"`
 	Digest          DigestSchedule `json:"digest"`
 }
 
@@ -246,6 +254,53 @@ type TrendAlert struct {
 	PeakPosts int64
 }
 
+// PipelineRunReportSummary packages a finished pipeline run and its computed RunReport for notifications.
+type PipelineRunReportSummary struct {
+	RunID                       string
+	Kind                        string
+	Trigger                     string
+	Status                      string
+	StartedAt                   *time.Time
+	FinishedAt                  *time.Time
+	Verdict                     string
+	Warnings                    []string
+	DurationMs                  int64
+	PeakRSSMB                   *int64
+	PeakRSSStep                 string
+	MemoryLimitMB               int64
+	MemoryThresholdPercent      int
+	RecordsSealed               int64
+	TopicsCreated               int64
+	TopicsAnalyzed              int64
+	TopicsReused                int64
+	TopicsIncomplete            int64
+	TopicsFailed                int64
+	PostPicksFailed             int64
+	ReviewsFailed               int64
+	FacetCallsFailed            int64
+	FacetsCreated               int64
+	FacetSummariesWritten       int64
+	TrendsOpened                int64
+	TrendsUpdated               int64
+	LLMInputTokens              int64
+	LLMOutputTokens             int64
+	LLMCacheHits                int64
+	LLMUnexpectedReasoningCalls int64
+	TopicEffort                 string
+	ErrorCode                   string
+	ErrorMessage                string
+}
+
+// MemoryAlert represents one container whose memory working set exceeds the configured alert threshold.
+type MemoryAlert struct {
+	Namespace string
+	Pod       string
+	Container string
+	UsedMB    int64
+	LimitMB   int64
+	Percent   float64
+}
+
 // DefaultSettings returns safe initial settings with both channels off and sensible event defaults.
 func DefaultSettings() Settings {
 	return Settings{
@@ -256,6 +311,8 @@ func DefaultSettings() Settings {
 		OnAutoApprove:      true,
 		OnAlerts:           true,
 		OnNewTrend:         false,
+		OnRunSummary:       true,
+		OnHighMemory:       true,
 		Digest:             DigestSchedule{Enabled: true, AnchorTime: DefaultDigestAnchor, IntervalMinutes: DefaultDigestIntervalMinutes, Timezone: DefaultDigestTimezone},
 		LastNotifiedTrends: map[string]string{},
 	}
@@ -376,6 +433,8 @@ func (s Settings) ToView(emailConfigured, telegramConfigured bool, now time.Time
 		OnAutoApprove:      s.OnAutoApprove,
 		OnAlerts:           s.OnAlerts,
 		OnNewTrend:         s.OnNewTrend,
+		OnRunSummary:       s.OnRunSummary,
+		OnHighMemory:       s.OnHighMemory,
 		Digest: DigestScheduleView{
 			Enabled:         s.Digest.Enabled,
 			AnchorTime:      s.Digest.AnchorTime,

@@ -178,6 +178,7 @@ type Attempt struct {
 	FinishedAt       *time.Time       `bson:"finished_at"`
 	Progress         map[string]int64 `bson:"progress"`
 	Counts           map[string]int64 `bson:"counts"`
+	PeakRSSMB        *int64           `bson:"peak_rss_mb,omitempty"`
 	Error            *RunError        `bson:"error"`
 	SnapshotRevision int64            `bson:"snapshot_revision"`
 	CancelRevision   int64            `bson:"cancel_revision"`

@@ -29,7 +29,10 @@ function AnalysisPanel({ topic }: { topic: Topic }) {
     {analysis ? <>
       {analysis.development && <p className="trend-now-headline">{analysis.development}</p>}
       {analysis.summary ? <p className="topic-summary">{analysis.summary}</p> : <p className="muted">{t('The model returned no summary for this topic.')}</p>}
-    </> : <p className="muted body-copy">{t(topic.confirmed ? 'The LLM is off or has not written this topic yet.' : 'The LLM writes a topic after it confirms it as one story.')}</p>}
+    </> : <>
+      <p className="muted body-copy">{t(topic.confirmed ? 'The LLM is off or has not written this topic yet.' : 'The LLM writes a topic after it confirms it as one story.')}</p>
+      {topic.stale_unanalyzed && <p className="muted body-copy">{t('This topic did not appear in the latest completed run; its posts may have been merged into another topic and its counts reflect an earlier snapshot.')}</p>}
+    </>}
     {topic.subject && <div className="detail-pair"><span>{t('Who or what')}</span><span>{topic.subject}</span></div>}
     {topic.matter && <div className="detail-pair"><span>{t('What it is about')}</span><span>{topic.matter}</span></div>}
     <DomainReview topic={topic}/>

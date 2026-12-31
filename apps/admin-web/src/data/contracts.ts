@@ -149,7 +149,7 @@ export interface TopicFacet { id: string; name: string; description: string; sum
  */
 export interface Topic {
   id: string; name: string; name_override: string | null; subject: string | null; matter: string | null; domain: TopicDomain | null; domain_override: TopicDomainOverride | null;
-  confirmed: boolean; archived: boolean; created_at: string; last_seen_at: string; lifecycle_status: TopicLifecycle | null;
+  confirmed: boolean; archived: boolean; created_at: string; last_seen_at: string; last_run_id?: string; stale_unanalyzed?: boolean; lifecycle_status: TopicLifecycle | null;
   size: number; sources: Partial<Record<Source, number>>; clusters: number; daily: TopicDay[]; representative_ids: string[]; sample_ids: string[]; anchor_ids: string[];
   observations: TopicObservation[]; analysis: TopicAnalysis | null; events: StoryEvent[]; deleted_events: StoryEvent[]; hidden: TopicHidden | null; removed: TopicRemoval | null; reanalyze_requested_at: string | null;
   embedding_model: string | null; engagement: EngagementSummary | null; dynamics: TopicDynamics | null; top_comments: TopicComment[];
@@ -192,9 +192,19 @@ export const stepsByKind: Record<PipelineKind, PipelineStepName[]> = { INGEST: [
 export const processingSteps: PipelineStepName[] = ['SELECT_DOCUMENTS', 'EMBED_DOCUMENTS', 'FILTER_OFF_QUERY', 'CLUSTER_DOCUMENTS', 'MATCH_TOPICS', 'REVIEW_TOPICS', 'ANALYZE_TOPICS', 'DETECT_TRENDS', 'UPDATE_TRENDS'];
 export interface Offset { topic: string; partition: number; start_offset: number; end_offset: number }
 export interface PipelineCriteria { sources: Source[] | null; last_seen_from: string; last_seen_until: string }
-export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; error: { code: string; message: string } | null }
+export interface StepAttempt { number: number; job_id: string; status: StepStatus; accepted_at: string | null; started_at: string | null; finished_at: string | null; progress: Record<string, number> | null; counts: Record<string, number> | null; peak_rss_mb?: number | null; error: { code: string; message: string } | null }
+export type RunReportVerdict = 'OK' | 'WARNING' | 'FAILED';
+export interface RunReport {
+  verdict: RunReportVerdict; warnings: string[]; duration_ms: number; peak_rss_mb?: number | null; peak_rss_step?: string;
+  memory_limit_mb: number; memory_threshold_percent: number; records_sealed: number; topics_created: number;
+  topics_analyzed: number; topics_reused: number; topics_incomplete: number; topics_failed: number;
+  post_picks_failed: number; reviews_failed: number; facet_calls_failed: number; facets_created: number;
+  facet_summaries_written: number; trends_opened: number; trends_updated: number;
+  llm_input_tokens: number; llm_output_tokens: number; llm_cache_hits: number; llm_unexpected_reasoning_calls: number;
+  topic_effort?: string; facet_effort?: string; error_code?: string; error_message?: string;
+}
 export interface PipelineStep { name: PipelineStepName; status: StepStatus; attempts: StepAttempt[] }
-export interface PipelineRun extends WorkedTime { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null; pinned?: boolean; details_expired_at?: string | null; auto_retries?: number; auto_retried_step?: string }
+export interface PipelineRun extends WorkedTime { id: string; command_id: string; kind: PipelineKind; trigger: 'MANUAL' | 'SCHEDULED' | 'BACKTEST'; scheduled_for?: string | null; status: RunStatus; criteria: PipelineCriteria | null; evaluated_at?: string | null; parameters?: Record<string, unknown> | null; config_revision?: number; overrides?: { key: string; before: unknown; after: unknown }[]; sealed: { offsets: Offset[]; criteria: PipelineCriteria | null; evaluated_at: string | null } | null; preprocessing_version: string | null; stages: { name: PipelineStage; steps: PipelineStep[] }[]; control_revision: number; control_action: string; control_requested_at: string | null; error: { code: string; message: string } | null; requested_at: string; started_at: string | null; finished_at: string | null; pinned?: boolean; details_expired_at?: string | null; auto_retries?: number; auto_retried_step?: string; report?: RunReport }
 /** Cleaned, uncut content parts a compose recipe joins (ADR-0035); null for documents built before they existed. */
 export interface DocumentParts { title: string | null; text: string | null; transcript: string | null; ocr: string | null; hashtags: string[]; sources?: Record<string, string> | null }
 export interface ItemDocument { id: string; content_item_id: string; preprocessing_version: string; observation_id: string; source: Source; published_at: string | null; collected_at: string; analysis_text: string; parts?: DocumentParts | null; char_length: number; built_by_run_id: string; built_at: string }

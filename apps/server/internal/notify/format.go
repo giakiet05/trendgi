@@ -152,6 +152,107 @@ func FormatFailureAlertMessage(alert FailureAlert, publicURL string) Message {
 	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
 }
 
+// FormatRunSummaryMessage builds one concise summary message for a finished pipeline run.
+func FormatRunSummaryMessage(summary PipelineRunReportSummary, publicURL string) Message {
+	shortID := summary.RunID
+	if len(shortID) > 8 {
+		shortID = shortID[len(shortID)-8:]
+	}
+	verdictTag := "[OK]"
+	switch summary.Verdict {
+	case "WARNING":
+		verdictTag = "[WARN]"
+	case "FAILED":
+		verdictTag = "[ALERT]"
+	}
+	duration := formatDurationMs(summary.DurationMs)
+	subject := fmt.Sprintf("%s %s Pipeline #%s (%s)", brandPrefix, verdictTag, shortID, summary.Verdict)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s Pipeline #%s - %s (%s)\n", verdictTag, shortID, summary.Status, duration)
+	if summary.Kind != "" || summary.Trigger != "" {
+		fmt.Fprintf(&b, "Kind: %s | Trigger: %s\n", summary.Kind, summary.Trigger)
+	}
+	if summary.ErrorCode != "" {
+		fmt.Fprintf(&b, "Error: %s", summary.ErrorCode)
+		if msg := strings.TrimSpace(summary.ErrorMessage); msg != "" {
+			fmt.Fprintf(&b, " - %s", truncateRunes(msg, 200))
+		}
+		b.WriteByte('\n')
+	}
+	if len(summary.Warnings) > 0 {
+		fmt.Fprintf(&b, "Warnings: %s\n", strings.Join(summary.Warnings, ", "))
+	}
+	fmt.Fprintf(&b, "\nOutput:\n")
+	fmt.Fprintf(&b, "- Sealed: %s records\n", formatInt(summary.RecordsSealed))
+	fmt.Fprintf(&b, "- Topics: %s analyzed, %s reused, %s incomplete, %s failed\n",
+		formatInt(summary.TopicsAnalyzed), formatInt(summary.TopicsReused), formatInt(summary.TopicsIncomplete), formatInt(summary.TopicsFailed))
+	if summary.PostPicksFailed > 0 || summary.ReviewsFailed > 0 || summary.FacetCallsFailed > 0 {
+		fmt.Fprintf(&b, "- Sub-step failures: post_picks=%s, reviews=%s, facets=%s\n",
+			formatInt(summary.PostPicksFailed), formatInt(summary.ReviewsFailed), formatInt(summary.FacetCallsFailed))
+	}
+	fmt.Fprintf(&b, "- Facets: %s created, %s summaries | Trends: %s opened, %s updated\n",
+		formatInt(summary.FacetsCreated), formatInt(summary.FacetSummariesWritten), formatInt(summary.TrendsOpened), formatInt(summary.TrendsUpdated))
+	fmt.Fprintf(&b, "\nLLM (effort=%s):\n", defaultEffortLabel(summary.TopicEffort))
+	fmt.Fprintf(&b, "- Tokens: %s in / %s out | cache_hits=%s | rt>0=%s\n",
+		formatInt(summary.LLMInputTokens), formatInt(summary.LLMOutputTokens), formatInt(summary.LLMCacheHits), formatInt(summary.LLMUnexpectedReasoningCalls))
+	if summary.PeakRSSMB != nil && summary.MemoryLimitMB > 0 {
+		pct := float64(*summary.PeakRSSMB) / float64(summary.MemoryLimitMB) * 100
+		fmt.Fprintf(&b, "\nPeak RAM (%s): %s / %s MiB (%.1f%%)\n",
+			summary.PeakRSSStep, formatInt(*summary.PeakRSSMB), formatInt(summary.MemoryLimitMB), pct)
+	}
+	if link := dashboardURL(publicURL, "/admin/processing/runs/"+summary.RunID+"?view=report"); link != "" {
+		fmt.Fprintf(&b, "Report: %s", link)
+	}
+	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
+}
+
+// FormatMemoryAlertMessage builds one grouped alert when container working-set memory exceeds the configured threshold.
+func FormatMemoryAlertMessage(alerts []MemoryAlert, thresholdPct int, publicURL string, occurredAt time.Time) Message {
+	subject := fmt.Sprintf("%s [RAM ALERT] %d container(s) above %d%%", brandPrefix, len(alerts), thresholdPct)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Container memory exceeded %d%% threshold:\n", thresholdPct)
+	for _, a := range alerts {
+		name := a.Namespace + "/" + a.Container
+		if a.Pod != "" {
+			name = a.Namespace + "/" + a.Pod + " (" + a.Container + ")"
+		}
+		if a.LimitMB > 0 {
+			fmt.Fprintf(&b, "- %s: %s / %s MiB (%.1f%%)\n", name, formatInt(a.UsedMB), formatInt(a.LimitMB), a.Percent)
+		} else {
+			fmt.Fprintf(&b, "- %s: %.1f%%\n", name, a.Percent)
+		}
+	}
+	fmt.Fprintf(&b, "\nTime: %s\n", formatTime(occurredAt, defaultDisplayLocation))
+	if link := dashboardURL(publicURL, "/admin/processing"); link != "" {
+		fmt.Fprintf(&b, "Runs: %s", link)
+	}
+	return Message{Subject: subject, Body: strings.TrimSpace(b.String())}
+}
+
+func formatDurationMs(ms int64) string {
+	if ms <= 0 {
+		return "0s"
+	}
+	totalSec := ms / 1000
+	if totalSec < 60 {
+		return fmt.Sprintf("%ds", totalSec)
+	}
+	mins := totalSec / 60
+	secs := totalSec % 60
+	if mins < 60 {
+		return fmt.Sprintf("%dm %ds", mins, secs)
+	}
+	return fmt.Sprintf("%dh %dm", mins/60, mins%60)
+}
+
+func defaultEffortLabel(effort string) string {
+	if effort == "" {
+		return "default"
+	}
+	return effort
+}
+
 // FormatTrendMessage builds one grouped message for the live trends a run opened and ended.
 func FormatTrendMessage(opened, ended []TrendAlert, publicURL string, occurredAt time.Time) Message {
 	subject := fmt.Sprintf("%s %d new trend(s), %d ended", brandPrefix, len(opened), len(ended))

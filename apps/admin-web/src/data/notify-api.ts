@@ -23,6 +23,8 @@ export interface NotificationSettingsInput {
   on_auto_approve: boolean;
   on_alerts: boolean;
   on_new_trend: boolean;
+  on_run_summary: boolean;
+  on_high_memory: boolean;
   digest: NotificationDigestInput;
 }
 
@@ -30,6 +32,8 @@ export interface NotificationSettingsInput {
 export interface NotificationSettings extends NotificationSettingsInput {
   email_configured: boolean;
   telegram_configured: boolean;
+  memory_alerts_configured?: boolean;
+  memory_alert_threshold_percent?: number;
   digest: NotificationDigestView;
   last_digest_slot: string | null;
   last_sent_at: string | null;

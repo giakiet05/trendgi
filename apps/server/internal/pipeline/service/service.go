@@ -627,6 +627,10 @@ func applySnapshot(run *model.PipelineRun, step *model.Step, attempt *model.Atte
 		return
 	}
 	attempt.Counts = snapshot.Result.Counts
+	if snapshot.Result.PeakRSSMB != nil {
+		peak := *snapshot.Result.PeakRSSMB
+		attempt.PeakRSSMB = &peak
+	}
 	run.PreprocessingVersion = snapshot.Result.PreprocessingVersion
 	if step.Name == model.StepSealInput {
 		run.Sealed = sealedFrom(snapshot.Result.Output)

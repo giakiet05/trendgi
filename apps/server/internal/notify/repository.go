@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/giakiet05/thesis/apps/server/internal/pipeline/model"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -41,14 +42,27 @@ type SummaryReader interface {
 	GetScraperFailure(ctx context.Context, runID string) (*FailureAlert, error)
 	GetBackupFailure(ctx context.Context, runID string) (*FailureAlert, error)
 	IsLivePipelineRun(ctx context.Context, runID string) (bool, error)
+	GetPipelineRunSummary(ctx context.Context, runID string) (*PipelineRunReportSummary, error)
 	ListOpenTrends(ctx context.Context) ([]TrendAlert, error)
 	ListCooledTrends(ctx context.Context, ids []string) ([]TrendAlert, error)
 }
 
 // Repository implements SettingsStore and SummaryReader on MongoDB.
 type Repository struct {
-	database *mongo.Database
-	settings *mongo.Collection
+	database           *mongo.Database
+	settings           *mongo.Collection
+	memoryLimitMB      int64
+	memoryThresholdPct int
+}
+
+// SetReportLimits configures the processor RAM ceiling and warning threshold used for run summaries.
+func (r *Repository) SetReportLimits(memoryLimitMB int64, thresholdPct int) {
+	if memoryLimitMB > 0 {
+		r.memoryLimitMB = memoryLimitMB
+	}
+	if thresholdPct > 0 && thresholdPct <= 100 {
+		r.memoryThresholdPct = thresholdPct
+	}
 }
 
 var (
@@ -76,6 +90,8 @@ type storedSettings struct {
 	OnAutoApprove      bool              `bson:"on_auto_approve"`
 	OnAlerts           bool              `bson:"on_alerts"`
 	OnNewTrend         bool              `bson:"on_new_trend"`
+	OnRunSummary       *bool             `bson:"on_run_summary,omitempty"`
+	OnHighMemory       *bool             `bson:"on_high_memory,omitempty"`
 	Digest             DigestSchedule    `bson:"digest"`
 	LastDigestSlot     *time.Time        `bson:"last_digest_slot,omitempty"`
 	LastNotifiedTrends map[string]string `bson:"last_notified_trends,omitempty"`
@@ -103,6 +119,8 @@ func (r *Repository) GetSettings(ctx context.Context) (Settings, error) {
 func (r *Repository) UpdateSettings(ctx context.Context, expectedRevision int64, update SettingsUpdate, updatedAt time.Time) (Settings, error) {
 	updatedAt = updatedAt.UTC()
 	if expectedRevision == 0 {
+		onRunSummary := update.OnRunSummary
+		onHighMemory := update.OnHighMemory
 		doc := storedSettings{
 			ID:                 settingsDocID,
 			EmailEnabled:       update.EmailEnabled,
@@ -112,6 +130,8 @@ func (r *Repository) UpdateSettings(ctx context.Context, expectedRevision int64,
 			OnAutoApprove:      update.OnAutoApprove,
 			OnAlerts:           update.OnAlerts,
 			OnNewTrend:         update.OnNewTrend,
+			OnRunSummary:       &onRunSummary,
+			OnHighMemory:       &onHighMemory,
 			Digest:             update.Digest,
 			LastNotifiedTrends: map[string]string{},
 			Revision:           1,
@@ -146,6 +166,8 @@ func (r *Repository) casUpdateSettings(ctx context.Context, expectedRevision int
 			"on_auto_approve":   update.OnAutoApprove,
 			"on_alerts":         update.OnAlerts,
 			"on_new_trend":      update.OnNewTrend,
+			"on_run_summary":    update.OnRunSummary,
+			"on_high_memory":    update.OnHighMemory,
 			"digest":            update.Digest,
 			"updated_at":        updatedAt,
 		},
@@ -511,6 +533,54 @@ func (r *Repository) GetPipelineFailure(ctx context.Context, runID string) (*Fai
 	return alert, nil
 }
 
+// GetPipelineRunSummary loads a pipeline run and computes its summary report for notifications.
+func (r *Repository) GetPipelineRunSummary(ctx context.Context, runID string) (*PipelineRunReportSummary, error) {
+	var run model.PipelineRun
+	err := r.database.Collection(pipelineRunsCollection).FindOne(ctx, bson.M{"_id": runID}).Decode(&run)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classifyMongoError(ctx, "read pipeline run summary", err)
+	}
+	report := model.BuildRunReport(run, r.memoryLimitMB, r.memoryThresholdPct)
+	return &PipelineRunReportSummary{
+		RunID:                       run.ID,
+		Kind:                        string(run.Kind),
+		Trigger:                     run.Trigger,
+		Status:                      string(run.Status),
+		StartedAt:                   utcPtr(run.StartedAt),
+		FinishedAt:                  utcPtr(run.FinishedAt),
+		Verdict:                     report.Verdict,
+		Warnings:                    report.Warnings,
+		DurationMs:                  report.DurationMs,
+		PeakRSSMB:                   report.PeakRSSMB,
+		PeakRSSStep:                 report.PeakRSSStep,
+		MemoryLimitMB:               report.MemoryLimitMB,
+		MemoryThresholdPercent:      report.MemoryThresholdPercent,
+		RecordsSealed:               report.RecordsSealed,
+		TopicsCreated:               report.TopicsCreated,
+		TopicsAnalyzed:              report.TopicsAnalyzed,
+		TopicsReused:                report.TopicsReused,
+		TopicsIncomplete:            report.TopicsIncomplete,
+		TopicsFailed:                report.TopicsFailed,
+		PostPicksFailed:             report.PostPicksFailed,
+		ReviewsFailed:               report.ReviewsFailed,
+		FacetCallsFailed:            report.FacetCallsFailed,
+		FacetsCreated:               report.FacetsCreated,
+		FacetSummariesWritten:       report.FacetSummariesWritten,
+		TrendsOpened:                report.TrendsOpened,
+		TrendsUpdated:               report.TrendsUpdated,
+		LLMInputTokens:              report.LLMInputTokens,
+		LLMOutputTokens:             report.LLMOutputTokens,
+		LLMCacheHits:                report.LLMCacheHits,
+		LLMUnexpectedReasoningCalls: report.LLMUnexpectedReasoningCalls,
+		TopicEffort:                 report.TopicEffort,
+		ErrorCode:                   report.ErrorCode,
+		ErrorMessage:                report.ErrorMessage,
+	}, nil
+}
+
 // GetScraperFailure returns alert details for a failed/unhealthy/auth-required scraper run, or nil if healthy.
 func (r *Repository) GetScraperFailure(ctx context.Context, runID string) (*FailureAlert, error) {
 	var doc struct {
@@ -689,6 +759,14 @@ func (d storedSettings) toModel() Settings {
 	if notified == nil {
 		notified = map[string]string{}
 	}
+	onRunSummary := defaults.OnRunSummary
+	if d.OnRunSummary != nil {
+		onRunSummary = *d.OnRunSummary
+	}
+	onHighMemory := defaults.OnHighMemory
+	if d.OnHighMemory != nil {
+		onHighMemory = *d.OnHighMemory
+	}
 	return Settings{
 		EmailEnabled:       d.EmailEnabled,
 		EmailRecipients:    nonNilStrings(d.EmailRecipients),
@@ -697,6 +775,8 @@ func (d storedSettings) toModel() Settings {
 		OnAutoApprove:      d.OnAutoApprove,
 		OnAlerts:           d.OnAlerts,
 		OnNewTrend:         d.OnNewTrend,
+		OnRunSummary:       onRunSummary,
+		OnHighMemory:       onHighMemory,
 		Digest:             digest,
 		LastDigestSlot:     utcPtr(d.LastDigestSlot),
 		LastNotifiedTrends: notified,
@@ -718,6 +798,8 @@ func defaultInsertFields(exclude ...string) bson.M {
 		"on_auto_approve":      defaults.OnAutoApprove,
 		"on_alerts":            defaults.OnAlerts,
 		"on_new_trend":         defaults.OnNewTrend,
+		"on_run_summary":       defaults.OnRunSummary,
+		"on_high_memory":       defaults.OnHighMemory,
 		"digest":               defaults.Digest,
 		"last_notified_trends": defaults.LastNotifiedTrends,
 		"revision":             int64(0),

@@ -39,6 +39,7 @@ type AttemptResponse struct {
 	FinishedAt *string          `json:"finished_at"`
 	Progress   map[string]int64 `json:"progress"`
 	Counts     map[string]int64 `json:"counts"`
+	PeakRSSMB  *int64           `json:"peak_rss_mb,omitempty"`
 	Error      *model.RunError  `json:"error"`
 }
 
@@ -84,8 +85,9 @@ type RunResponse struct {
 	// Pinned and DetailsExpiredAt describe the run's documents, clusters and map, which live runs keep for 7 days.
 	Pinned           bool           `json:"pinned"`
 	DetailsExpiredAt *string        `json:"details_expired_at"`
-	AutoRetries      int64          `json:"auto_retries"`
-	AutoRetriedStep  model.StepName `json:"auto_retried_step,omitempty"`
+	AutoRetries      int64           `json:"auto_retries"`
+	AutoRetriedStep  model.StepName  `json:"auto_retried_step,omitempty"`
+	Report           model.RunReport `json:"report"`
 }
 
 // NewRunResponse maps a run into stages from its stored steps, in stored order.
@@ -94,6 +96,11 @@ type RunResponse struct {
 // runs created before a step was renamed or retired still show what they ran.
 // Both stages are always present; an empty Processing stage means it was not configured.
 func NewRunResponse(run model.PipelineRun) RunResponse {
+	return NewRunResponseWithLimits(run, model.DefaultProcessorMemoryLimitMB, model.DefaultMemoryAlertThresholdPercent)
+}
+
+// NewRunResponseWithLimits maps a run and evaluates its RunReport against the configured memory ceiling and warning threshold.
+func NewRunResponseWithLimits(run model.PipelineRun, memoryLimitMB int64, memoryThresholdPct int) RunResponse {
 	stages := []StageResponse{{Name: model.StagePreprocessing, Steps: []StepResponse{}}, {Name: model.StageProcessing, Steps: []StepResponse{}}}
 	for _, step := range run.Steps {
 		index := slices.IndexFunc(stages, func(stage StageResponse) bool { return stage.Name == step.Stage })
@@ -107,7 +114,8 @@ func NewRunResponse(run model.PipelineRun) RunResponse {
 		Criteria: criteriaResponse(run.Criteria), EvaluatedAt: optionalTime(run.EvaluatedAt), Parameters: run.Parameters, ConfigRevision: run.ConfigRevision, Overrides: overridesOrEmpty(run.Overrides), Stages: stages, ControlRevision: run.ControlRevision, ControlAction: run.ControlAction,
 		ControlRequestedAt: optionalTime(run.ControlRequestedAt), Error: run.Error, RequestedAt: formatTime(run.RequestedAt),
 		StartedAt: optionalTime(run.StartedAt), FinishedAt: optionalTime(run.FinishedAt), Worked: model.WorkedTime(run.Steps), Pinned: run.Pinned, DetailsExpiredAt: optionalTime(run.DetailsExpiredAt),
-		AutoRetries: run.AutoRetries, AutoRetriedStep: run.AutoRetriedStep}
+		AutoRetries: run.AutoRetries, AutoRetriedStep: run.AutoRetriedStep,
+		Report: model.BuildRunReport(run, memoryLimitMB, memoryThresholdPct)}
 	if run.Parameters != nil && run.Parameters.IsRetired() {
 		// Runs from before the pipeline overhaul used rules that no longer exist.
 		response.Parameters = nil
@@ -140,7 +148,7 @@ func newStepResponse(step model.Step) StepResponse {
 	for _, a := range step.Attempts {
 		response.Attempts = append(response.Attempts, AttemptResponse{Number: a.Number, JobID: a.JobID, Status: a.Status,
 			AcceptedAt: optionalTime(a.AcceptedAt), StartedAt: optionalTime(a.StartedAt), FinishedAt: optionalTime(a.FinishedAt),
-			Progress: a.Progress, Counts: a.Counts, Error: a.Error})
+			Progress: a.Progress, Counts: a.Counts, PeakRSSMB: a.PeakRSSMB, Error: a.Error})
 	}
 	return response
 }

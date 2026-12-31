@@ -45,12 +45,21 @@ logger = logging.getLogger("trend_processor.steps.matter_check")
 CHECK_COUNTERS = ("topics_checked", "topics_kept", "topics_removed", "topics_watch", "topics_check_failed")
 
 
-def add_usage(counts: Counter[str], usage: Mapping[str, int], hit: bool) -> None:
-    """Add the tokens of one answer to the step counters."""
+def add_usage(counts: Counter[str], usage: Mapping[str, int], hit: bool, *, expect_no_reasoning: bool = False) -> None:
+    """Add the tokens of one answer to the step counters.
+
+    Args:
+        counts: Step counters updated in place.
+        usage: Token usage dictionary for one LLM call.
+        hit: True when the answer was served from cache rather than a live call.
+        expect_no_reasoning: When True, increment `llm_unexpected_reasoning_calls` for live calls with `reasoning_tokens > 0`.
+    """
 
     counts["llm_input_tokens"] += usage["input_tokens"]
     counts["llm_output_tokens"] += usage["output_tokens"]
     counts["llm_cache_hits"] += hit
+    if expect_no_reasoning and not hit and int(usage.get("reasoning_tokens", 0) or 0) > 0:
+        counts["llm_unexpected_reasoning_calls"] += 1
 
 
 def load_texts(db: Database, document_ids: Sequence[str]) -> dict[str, str]:

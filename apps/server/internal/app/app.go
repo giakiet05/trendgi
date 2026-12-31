@@ -117,6 +117,10 @@ func New(cfg config.Config, logger *slog.Logger) (*Application, error) {
 		return nil, closeMongoAfterBuildFailure(mongoClient, cfg.HTTP.ShutdownTimeout,
 			fmt.Errorf("build notification module: %w", err))
 	}
+	pipelineModule.SetReportLimits(cfg.Notify.ProcessorMemoryLimitMB, cfg.Notify.MemoryAlertThresholdPercent)
+	pipelineModule.SetRunNotifier(func(ctx context.Context, runID string) (any, error) {
+		return notifyModule.Service().NotifyPipelineRun(ctx, runID)
+	})
 
 	proposalModule, err := proposal.NewModule(mongoClient.Database(), logger, hub, notifyModule.Service())
 	if err != nil {

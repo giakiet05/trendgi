@@ -121,6 +121,20 @@ func (m *Module) SetBacktestEnabled(enabled bool) {
 	}
 }
 
+// SetReportLimits configures the processor RAM ceiling and warning threshold used in run reports.
+func (m *Module) SetReportLimits(memoryLimitMB int64, thresholdPct int) {
+	if m != nil && m.handler != nil {
+		m.handler.WithReportLimits(memoryLimitMB, thresholdPct)
+	}
+}
+
+// SetRunNotifier attaches the manual resend callback for `POST /api/v1/admin/pipeline/runs/:run_id/notify`.
+func (m *Module) SetRunNotifier(fn func(context.Context, string) (any, error)) {
+	if m != nil && m.handler != nil {
+		m.handler.WithRunNotifier(fn)
+	}
+}
+
 // Run reconciles active pipeline runs and starts scheduled INGEST runs while the stored schedule is enabled, until ctx is cancelled.
 func (m *Module) Run(ctx context.Context) {
 	var loops sync.WaitGroup
